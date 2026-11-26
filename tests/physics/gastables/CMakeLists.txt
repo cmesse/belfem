@@ -8,6 +8,7 @@ set( SOURCES
         cl_GT_HeatPoly.cpp
         cl_GT_RefGas.cpp
         cl_GT_RefGas_Consistency.cpp
+        cl_GT_TransportSutherland.cpp
         )
 
 include_directories( ${BELFEM_SOURCE_DIR}/numerics/spline )

@@ -432,8 +432,12 @@ at their lowest interval, and `RefGasFactory` *synthesizes* the range below it a
 at construction — together with glue polynomials across interval junctions and, for species with
 critical data but no transport record, viscosity and conductivity from the Lucas and Chung
 correlations
-(`cl_GT_RefGas.hpp:55-61`; `create_cryo_poly_heat()` at `cl_GT_RefGas.cpp:243`,
-`create_cryo_poly_transport()` at `:290,306`).
+(`cl_GT_RefGas.hpp:55-61`; `create_cryo_poly_heat()` at `cl_GT_RefGas.cpp:244`,
+`create_cryo_poly_transport()` at `:291,307`). Below the lowest transport interval, viscosity and
+conductivity use Sutherland's law, matched to the interval's value and slope. If no positive
+Sutherland temperature is possible, BELFEM uses a power law instead. Below min(1 K, T_min / 2), the
+value stays constant (`cl_GT_TransportPolySutherland.hpp`; accuracy details are in `doc/README.md`,
+"Outside the tabulated intervals").
 
 So the only question to ask is whether the species has a record at all:
 

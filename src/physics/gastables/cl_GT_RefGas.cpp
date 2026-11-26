@@ -24,6 +24,7 @@
 #include "cl_GT_TransportPolyEmpty.hpp"
 #include "cl_GT_TransportPolyCustom.hpp"
 #include "cl_GT_TransportPolyGlue.hpp"
+#include "cl_GT_TransportPolySutherland.hpp"
 #include "cl_GT_ComparisonObjects.hpp"
 #include "fn_GT_create_glue_poly.hpp"
 #include "fn_create_fifth_order_beam_poly.hpp"
@@ -434,27 +435,25 @@ namespace belfem
         void
         RefGas::create_cryo_poly_transport( Cell< TransportPoly * > & aPolys )
         {
-            real tT = aPolys( 0 )->T_min();
-
-
-            // pick the initial poly
+            // the lowest tabulated interval, whatever the order of the input
+            // records (the list is sorted only after this call)
             TransportPoly * tPoly = aPolys( 0 );
+            for ( uint k = 1; k < aPolys.size(); ++k )
+            {
+                if ( aPolys( k )->T_min() < tPoly->T_min() )
+                {
+                    tPoly = aPolys( k );
+                }
+            }
+            const real tT = tPoly->T_min();
 
-            real tF     = tPoly->rawpoly( tT );
-            real tdFdT  = tPoly->drawpoly( tT );
-
-
-            Vector< real > tExponents = { 1.0, 0.0 };
-            Vector< real > tCoefficients( 2 );
-            tCoefficients( 0 ) = tdFdT;
-            tCoefficients( 1 ) =  tF - tdFdT * tT;
-
-            aPolys.push( new TransportPolyCustom(
+            // Sutherland's law below it, matched in value and slope
+            // (power law where no positive Sutherland temperature exists)
+            aPolys.push( new TransportPolySutherland(
                     tPoly->type(),
-                    0.0,
                     tT,
-                    tCoefficients,
-                    tExponents ) );
+                    tPoly->rawpoly( tT ),
+                    tPoly->drawpoly( tT ) ) );
         }
 
 

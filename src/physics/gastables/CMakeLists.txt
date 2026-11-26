@@ -11,6 +11,7 @@ set( SOURCES
         cl_GT_TransportPolyCustom.cpp
         cl_GT_TransportPolyGlue.cpp
         cl_GT_TransportPolyEmpty.cpp
+        cl_GT_TransportPolySutherland.cpp
         cl_GT_GasData.cpp
         cl_GT_InputThermo.cpp
         cl_GT_InputTransport.cpp

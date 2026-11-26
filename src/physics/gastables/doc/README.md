@@ -230,7 +230,7 @@ There is **no per-species cryogenic dataset**. Whatever a record's lowest interv
 polynomials across interval junctions, a hot extrapolation above the top interval, and, for
 species that have critical data but no transport record, viscosity and conductivity from the
 Lucas and Chung correlations
-(`cl_GT_RefGas.hpp:55-61`; `create_cryo_poly_heat()` at `cl_GT_RefGas.cpp:243`).
+(`cl_GT_RefGas.hpp:55-61`; `create_cryo_poly_heat()` at `cl_GT_RefGas.cpp:244`).
 
 So there is nothing to check for availability beyond whether the species has a record at all:
 
@@ -242,6 +242,27 @@ if (gas->has_thermo()) {
 
 Nothing signals that you have left the tabulated range. Validate extrapolated values against
 measurement before relying on them.
+
+Below the lowest transport interval, viscosity and thermal conductivity use Sutherland's law
+(Sutherland 1893):
+
+`X = beta T^(3/2) / (T + S)`
+
+BELFEM chooses `beta` and `S` so the curve matches the value and the slope `d ln X / d ln T` at the
+interval's lower end. This makes the join C1 (`cl_GT_TransportPolySutherland.hpp`). Sutherland
+derived the law for viscosity; applying it to conductivity and choosing the parameters to match the
+interval are BELFEM's choices. If the slope is outside the range that gives a positive `S` (1/2 to
+3/2), BELFEM uses a power law that matches the same value and slope. Below min(1 K, T_min / 2), the
+value stays constant. This keeps the `Gas` mixture splines, which are sampled from 0 K, from dividing
+by zero when applying their mixing rules.
+
+To check how well this form works, each record's data at 1000 K and above were used to estimate the
+values below, and these were compared with the NIST Chemistry WebBook (SRD 69) at 0.01 MPa. At 300 K,
+viscosity is 2 % to 7 % low for N2, O2, Ar, Kr, Xe and CH4, and 12 % to 16 % low for He, Ne and H2.
+For monatomic gases, conductivity follows viscosity; for polyatomic gases, conductivity can be up to
+22 % low at 300 K. At 200 K, viscosity is low by about 10 % to 27 %. The previous extrapolation
+overestimated viscosity and conductivity by 37 % to 112 % at 300 K. For species whose record starts
+at 1000 K, such as atomic O and H, values below that temperature are estimates.
 
 ---
 

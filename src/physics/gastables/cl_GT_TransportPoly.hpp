@@ -36,6 +36,7 @@ namespace belfem
             CUSTOM,
             GLUE,
             EMPTY,
+            SUTHERLAND,
             UNDEFINED
         };
 //------------------------------------------------------------------------------
