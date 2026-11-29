@@ -163,7 +163,7 @@ TEST( GASTABLES, RefGas_Methylperoxy )
     // J/mol, J/(mol K)
     EXPECT_NEAR( tGas->H( 298.15 ), 39168.001, 0.1 );
     EXPECT_NEAR( tGas->S( 298.15 ), 262.5216, 0.01 );
-    // 5.96 kJ/mol below the value of the record before its repair
+    // upper range: the heat capacity integrated from the reference state
     EXPECT_NEAR( tGas->H( 2000.0 ), 212670.309, 5.0 );
     EXPECT_NEAR( tGas->S( 2000.0 ), 436.4028, 0.01 );
 
