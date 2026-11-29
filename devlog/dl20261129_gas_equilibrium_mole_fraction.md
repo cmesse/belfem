@@ -57,6 +57,9 @@ changes at 900 and 1800 K).
 ## Open
 
 - `make check` with `USE_GASMODELS=ON` in a user build tree.
+- On a Blaze build `Equilibrium_Gas_Reference` fails as committed: its regression values were recorded on Armadillo,
+  and at one state `R`, `s`, `lambda` and `h` differ by 3e-8, 2e-8, 1e-7 and 5e-7 relative, above the thresholds. The
+  composition and balance checks pass. The cause of the difference is being traced.
 - The library's formation Gibbs values differ from a direct evaluation of the data file by up to about 3e-4 in
   `G/(Rm T)`; the gas constant the data were fitted with accounts for most of it, about 4e-5 is not explained.
 - The iteration converges on an absolute step: species near 1e-8 are accurate to about 1e-4 relative, and the test's

@@ -14,6 +14,7 @@
 #define protected public
 #define private   public
 #include "typedefs.hpp"
+#include "constants.hpp"
 #include "fn_GT_data_path.hpp"
 #include "cl_GT_InputThermo.hpp"
 #include "cl_GT_RefGas.hpp"
@@ -75,4 +76,32 @@ TEST( GASTABLES, input_thermo )
     EXPECT_NEAR( tGas->mHeatPolys(0)->mEntropyConstant, 8.532887803e-1, tEpsilon );
 
     delete tGas;
+}
+
+//------------------------------------------------------------------------------
+
+// ozone, NIST-JANAF table O-056: the entropy of the two intervals of the record
+// meets at 1000 K, and the upper one gives the tabulated value. The data are
+// read only, because creating a gas rebuilds the integration constants
+TEST( GASTABLES, input_thermo_ozone_entropy )
+{
+    gastables::InputThermo tThermo( gastables::data_path() + "/thermo.inp" );
+
+    gastables::RefGas tGas( "O3" );
+
+    tThermo.read_data( &tGas );
+
+    ASSERT_GE( int( tGas.mHeatPolys.size() ), 2 );
+
+    const gastables::HeatPoly * tLow  = tGas.mHeatPolys( 0 );
+    const gastables::HeatPoly * tHigh = tGas.mHeatPolys( 1 );
+
+    ASSERT_EQ( tLow->mTmax, 1000.0 );
+    ASSERT_EQ( tHigh->mTmin, 1000.0 );
+
+    EXPECT_NEAR( tLow->S( 1000.0 ) / constant::Rm,
+                 tHigh->S( 1000.0 ) / constant::Rm, 1.0e-4 );
+
+    // J/(mol K) at 2000 K
+    EXPECT_NEAR( tHigh->S( 2000.0 ), 336.469, 0.01 );
 }

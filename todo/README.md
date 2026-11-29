@@ -37,8 +37,9 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (13)
+## Active (14)
 
+- [o3_thermo_record](o3_thermo_record.md) — the `O3` record of `share/fluid/thermo.inp` jumps by 184 in `S/R` at 1000 K; one constant, checked against NIST-JANAF O-056; no result of a created gas moves; implemented, code jury reconciled, `make check` owed
 - [cubic_eos_phase_selection](cubic_eos_phase_selection.md) — a cubic-EoS `Gas` never picks the liquid root on its own (`mLiquidFlag` is written only by Helmholtz, one flag per object); design for the cubic's own saturation curve, per-point phase state with hysteresis, Gibbs selection without history; plan only
 - [dr193_usermat_table_extension](dr193_usermat_table_extension.md) — extend and source the quench deck's six short property tables (they end at 199–390 K, the hot spot reaches 1770 K, no table has a provenance line): a web-literature session with a DOI beside every number; plan only
 - [gas_equilibrium_condensed_species](gas_equilibrium_condensed_species.md) — `Gas::compute_equilibrium` treats a condensed species as a gas and `remix_R` counts its moles; pure-phase method of NASA RP-1311 for mixtures that hold one, ideal-gas `R` and mixing entropy over gas moles; implemented, code audit reconciled, `make check` owed
