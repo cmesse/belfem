@@ -95,17 +95,17 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         void
-        RefGas::set_liquid_flag()
+        RefGas::set_condensed_flag()
         {
-            mLiquidFlag = true;
+            mCondensedFlag = true;
         }
 
 //------------------------------------------------------------------------------
 
         void
-        RefGas::unset_liquid_flag()
+        RefGas::unset_condensed_flag()
         {
-            mLiquidFlag = false;
+            mCondensedFlag = false;
         }
 
 //------------------------------------------------------------------------------
@@ -206,6 +206,15 @@ namespace belfem
         {
             if( mHaveThermo  )
             {
+
+                // range of the data as read, before polynomials are added
+                mDataTmin = BELFEM_REAL_MAX;
+                mDataTmax = -BELFEM_REAL_MAX;
+                for ( HeatPoly * tPoly : mHeatPolys )
+                {
+                    mDataTmin = std::min( mDataTmin, tPoly->T_min() );
+                    mDataTmax = std::max( mDataTmax, tPoly->T_max() );
+                }
 
                 // epsilon environment for temperature
                 const real tEps = 1e-3;

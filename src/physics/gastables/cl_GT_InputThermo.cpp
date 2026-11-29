@@ -136,16 +136,16 @@ namespace belfem
                 }
                 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-                // read the liquid flag
+                // read the phase field: zero for a gas, otherwise condensed
                 uint tFlag = parse_int( tLine.substr( 51, 1 ),
-                        "liquid flag in thermo.inp" );
-                if ( tFlag == 1 )
+                        "phase field in thermo.inp" );
+                if ( tFlag != 0 )
                 {
-                    aRefgas->set_liquid_flag();
+                    aRefgas->set_condensed_flag();
                 }
                 else
                 {
-                    aRefgas->unset_liquid_flag();
+                    aRefgas->unset_condensed_flag();
                 }
 
                 // create words from line

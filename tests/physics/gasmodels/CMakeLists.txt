@@ -25,6 +25,7 @@ set( SOURCES
         cl_GM_Transport_Verification.cpp
         cl_GM_EoS_Nitrogen_VDI.cpp
         cl_GM_Gas_ReferenceState.cpp
+        cl_GM_Gas_Equilibrium.cpp
       )
 
 include_directories( ${BELFEM_SOURCE_DIR}/math/tools )

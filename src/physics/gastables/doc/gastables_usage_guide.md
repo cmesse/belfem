@@ -236,7 +236,7 @@ delete gas;
 ```
 
 `RefGas` also reports `has_components()` (whether an elemental composition was read) and
-`is_liquid()` (whether the CEA record describes a condensed phase), in addition to
+`is_condensed()` (whether the CEA record describes a condensed phase), in addition to
 `has_thermo()`, `has_viscosity()`, `has_conductivity()` and `is_noble()` (`cl_GT_RefGas.hpp`).
 
 ---

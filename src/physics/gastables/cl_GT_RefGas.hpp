@@ -107,8 +107,13 @@ namespace belfem
             bool mViscositySynthesized = false;
             bool mConductivitySynthesized = false;
 
-            // flag telling if this is a liquid polynomial according to CEA
-            bool mLiquidFlag = false;
+            // flag telling if this is a condensed species ( CEA phase field not zero )
+            bool mCondensedFlag = false;
+
+            // temperature range of the data record, without the polynomials
+            // that finalize_thermo() adds below and above it
+            real mDataTmin = BELFEM_QUIET_NAN;
+            real mDataTmax = BELFEM_QUIET_NAN;
 
             // flag telling if intermediate polynomials have been calculated
             bool mFinalizedFlag = false;
@@ -207,7 +212,15 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             inline bool
-            is_liquid() const;
+            is_condensed() const;
+
+//------------------------------------------------------------------------------
+
+            /**
+             * @return true if T lies in the temperature range of the data record
+             */
+            inline bool
+            in_data_range( const real T ) const;
 //------------------------------------------------------------------------------
 
             /**
@@ -536,7 +549,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             void
-            set_liquid_flag();
+            set_condensed_flag();
 
 
 //------------------------------------------------------------------------------
@@ -547,7 +560,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             void
-            unset_liquid_flag();
+            unset_condensed_flag();
 
 //------------------------------------------------------------------------------
 
@@ -795,9 +808,17 @@ namespace belfem
 // ------------------------------------------------------------------------------
 
         bool
-        RefGas::is_liquid() const
+        RefGas::is_condensed() const
         {
-            return mLiquidFlag;
+            return mCondensedFlag;
+        }
+
+// ------------------------------------------------------------------------------
+
+        bool
+        RefGas::in_data_range( const real T ) const
+        {
+            return T >= mDataTmin - 1e-3 && T <= mDataTmax + 1e-3;
         }
 
 // ------------------------------------------------------------------------------

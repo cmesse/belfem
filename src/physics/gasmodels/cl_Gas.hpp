@@ -119,6 +119,9 @@ namespace belfem
         //! the components list
         Cell<gastables::RefGas *> mExtra;
 
+        //! indices of the condensed components, empty for a pure gas mixture
+        Cell<index_t> mCondensed;
+
         //! help matrix for remixing
         SpMatrix mHelpMatrix;
 
@@ -159,6 +162,26 @@ namespace belfem
         Vector< int_t >  mPivotRAND ;
 
         mutable real mWorkTemperature;
+
+        //! mole fractions over the gas components only, for transport mixing
+        //! ( sized and used only if a component is condensed )
+        Vector<real> mGasFractions;
+
+        // scratch of compute_equilibrium_condensed()
+        Vector<real> mEqAmount;
+        Vector<real> mEqLog;
+        Vector<real> mEqDelta;
+        Vector<real> mEqPotential;
+        Vector<real> mEqStandard;
+        Vector<real> mEqElements;
+        Vector<real> mEqMultiplier;
+        Vector<real> mEqRHS;
+        Matrix<real> mEqMatrix;
+        Vector< int_t > mEqPivot;
+        Cell< index_t > mEqGas;
+        Cell< index_t > mEqSolid;
+        Cell< index_t > mEqActive;
+        Cell< index_t > mEqPresent;
 
         // Work matrices for gibbs
         Matrix<real> mFormationTable;
@@ -619,6 +642,19 @@ namespace belfem
                  const bool aRemixHeat=true,
                  const bool aRemixTransport=true );
 
+         /**
+          * equilibrium composition at assigned temperature and pressure
+          *
+          * @param[in]     T   temperature in K
+          * @param[in]     p   pressure in Pa
+          * @param[in,out] aX  in: mole fractions that define the element amounts,
+          *                    out: equilibrium mole fractions over all
+          *                    components, condensed ones included
+          *
+          * A mixture with condensed components is solved with pure condensed
+          * phases ( Gordon and McBride 1994 ); two phases of one substance in
+          * the same list are refused.
+          */
          void
          compute_equilibrium( const real T, const real p, Vector< real > & aX );
 
@@ -1147,6 +1183,24 @@ namespace belfem
 
          void
          update_mixture_entropy();
+
+//------------------------------------------------------------------------------
+
+        //! gas mole fraction of the mixture, one if no component is condensed
+        real
+        gas_fraction() const;
+
+//------------------------------------------------------------------------------
+
+        //! mole fractions used for transport mixing: the gas components only
+        const Vector<real> &
+        transport_fractions() const;
+
+//------------------------------------------------------------------------------
+
+        //! compute_equilibrium() for mixtures with condensed components
+        void
+        compute_equilibrium_condensed( const real T, const real p, Vector< real > & aX );
 
 //------------------------------------------------------------------------------
 

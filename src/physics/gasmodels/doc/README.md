@@ -392,6 +392,27 @@ combustion.remix_to_equilibrium(T, p,
                                  true);  // Remix transport properties
 ```
 
+### Condensed Species
+
+A species whose `thermo.inp` record has a nonzero phase field (for example graphite, `C(gr)`) is a
+pure condensed phase. A mixture that contains one needs the ideal gas model.
+
+- `compute_equilibrium` solves such a mixture after Gordon and McBride 1994 (NASA RP-1311, part I).
+  Condensed species have unit activity and are present only where they lower the Gibbs energy. The
+  input fractions define the element amounts, and condensed species with a positive input fraction
+  form the starting set. The result holds mole fractions over all components.
+- `BELFEM_ERROR` is raised for a non-positive temperature, pressure or sum of the input, a negative
+  input fraction, ionized species in the list, a positive element amount below `1e-12` of the
+  largest, an element that no gas species of the list carries, two phases of one substance, a state
+  without any gas, and a solve that does not converge.
+- `R`, and with it `rho`, `v`, `cv`, `gamma`, `c` and `dsdp`, counts gas moles only; the condensed
+  volume is neglected. The mixing entropy is summed over the gas species. `M`, `h` and `cp` include
+  all species, so do **not** form the gas constant as `Rm / M`.
+- Transport properties are those of the gas species.
+- These properties, `total` and the isentropic routines hold the composition **frozen**; derivatives
+  of a shifting equilibrium with condensed matter are not provided. Particles share the gas
+  temperature and velocity.
+
 ### Gibbs Energy
 
 ```cpp
