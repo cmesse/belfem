@@ -1956,11 +1956,13 @@ namespace belfem
 
             while ( tNorm > tEpsilon )
             {
-                // compute sum of X ( may be > 1 )
+                // aX holds moles per mole of the input, their sum changes with
+                // the reactions; the partial pressure takes the mole fraction
+                const real tTotal = sum( aX );
 
                 for ( uint k = 0; k < mNumberOfComponents; ++k )
                 {
-                    tMu( k ) = tMu0( k ) + constant::Rm * T * std::log( p / gastables::gPref * aX( k ));
+                    tMu( k ) = tMu0( k ) + constant::Rm * T * std::log( p / gastables::gPref * aX( k ) / tTotal );
                 }
 
                 // compute mass balance constraint

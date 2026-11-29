@@ -73,7 +73,8 @@ namespace
 
     // chemical potentials against multipliers fitted from the gas species here
     void
-    check_stationarity( Gas & aGas, const real T, const real p, const Vector< real > & aX )
+    check_stationarity( Gas & aGas, const real T, const real p, const Vector< real > & aX,
+                        const real aMin = 1e-8 )
     {
         const uint n = aGas.number_of_components();
         const Matrix< real > & tA = aGas.formation_table();
@@ -94,7 +95,7 @@ namespace
         Vector< real > tFull( tMu );
         for ( uint k = 0; k < n; ++k )
         {
-            if ( ! aGas.component( k )->is_condensed() && aX( k ) > 1e-8 )
+            if ( ! aGas.component( k )->is_condensed() && aX( k ) > aMin )
             {
                 tFull( k ) += std::log( p / gastables::gPref * aX( k ) / tGas );
             }
@@ -105,7 +106,7 @@ namespace
         Vector< int_t > tPivot( m, 0 );
         for ( uint k = 0; k < n; ++k )
         {
-            if ( ! aGas.component( k )->is_condensed() && aX( k ) > 1e-8 )
+            if ( ! aGas.component( k )->is_condensed() && aX( k ) > aMin )
             {
                 for ( uint i = 0; i < m; ++i )
                 {
@@ -138,7 +139,7 @@ namespace
                     EXPECT_GE( tResidual, -1e-8 ) << "absent condensed species " << k;
                 }
             }
-            else if ( aX( k ) > 1e-8 )
+            else if ( aX( k ) > aMin )
             {
                 EXPECT_NEAR( tResidual, 0.0, 1e-6 ) << "gas species " << k;
             }
@@ -226,37 +227,52 @@ TEST( GASMODELS, Equilibrium_Condensed_Removal )
 
 //------------------------------------------------------------------------------
 
-// mixtures without condensed species keep the values computed before condensed
-// species were treated separately
-TEST( GASMODELS, Equilibrium_Gas_Unchanged )
+// an all-gas mixture in which the number of moles changes. The mole fractions
+// come from a separate minimisation of the Gibbs energy with the same species
+// and the NASA polynomials of share/fluid/thermo.inp, written independently of
+// this library; the property data of the library differ from a direct
+// evaluation of that file by up to some 1e-5 in a mole fraction. R, s, mu,
+// lambda and h are values of this library, kept against unintended change
+TEST( GASMODELS, Equilibrium_Gas_Reference )
 {
     const Cell< string > tSpecies = { "CH4", "CO", "CO2", "H2", "H2O", "O2", "OH", "H" };
     const real tT[ 3 ] = { 900.0, 1800.0, 3200.0 };
     const real tP[ 3 ] = { 1.0e5, 2.0e6, 9.0e6 };
-    const real tRef[ 3 ][ 13 ] = {
-        { 0, 0, 0.29999999736043809, 0, 0.59999997712176034, 0.099999990326420971, 3.5191380549716961e-08, 0,
-          305.54509943392321, 9099.8740029590863, 3.7333030965727009e-05, 0.07171672868401098, -8453324.9094600752 },
-        { 0, 4.3587463722677602e-05, 0.29988929140283832, 2.2818151881143408e-05, 0.59946225391303154, 0.099820677732105775, 0.00076098839731361819, 3.8293910691349586e-07,
-          305.61347316872633, 9398.1530193863346, 6.5576971473985888e-05, 0.16553015012496344, -6860246.9381432822 },
-        { 0, 0.047727367140559168, 0.23823613603549609, 0.013620941894516838, 0.5294577868591841, 0.11326121287342671, 0.05431649634148767, 0.0033800588553295312,
-          320.54289699387715, 10449.368178270786, 0.0001004260777027542, 0.3001025404460016, -3013260.9413211197 } };
+    const real tRefX[ 3 ][ 8 ] = {
+        { 3.7255986653e-46, 1.31864175991e-12, 0.299999997357, 6.06000273405e-12, 0.599999977106, 0.0999999903208, 3.52090780701e-08, 2.87953582228e-16 },
+        { 7.74173906496e-23, 4.35970754153e-05, 0.299889272994, 2.2822815908e-05, 0.599462187397, 0.0998206598653, 0.000761076799947, 3.83052794357e-07 },
+        { 8.76850861222e-13, 0.0485850559924, 0.23713354918, 0.0138998631275, 0.528310417428, 0.113617254691, 0.0549564096468, 0.00349744993358 } };
+    const real tRefProps[ 3 ][ 5 ] = {
+        { 305.54509943392424, 9099.8740029591099, 3.7333030992570126e-05, 0.071716728828370074, -8453324.9094601199 },
+        { 305.61347756957088, 9398.153200373672, 6.5576973010924054e-05, 0.16553014840927699, -6860246.60878589 },
+        { 320.81697550416624, 10455.023967302724, 0.00010043662645747896, 0.30016875933237941, -2994964.617204912 } };
 
     for ( uint c = 0; c < 3; ++c )
     {
         Vector< real > tX( 8, 0.0 );
         tX( 0 ) = 0.3; tX( 5 ) = 0.7;
         Gas tGas( tSpecies, tX );
+        const Vector< real > tBefore = element_ratios( tGas, tX );
         tGas.remix_to_equilibrium( tT[ c ], tP[ c ] );
 
         for ( uint k = 0; k < 8; ++k )
         {
-            EXPECT_NEAR( tGas.molar_fractions()( k ), tRef[ c ][ k ], 1e-12 );
+            EXPECT_NEAR( tGas.molar_fractions()( k ), tRefX[ c ][ k ], 5e-6 ) << tSpecies( k ) << " at " << tT[ c ];
         }
-        EXPECT_NEAR( tGas.R( tT[ c ], tP[ c ] ) / tRef[ c ][ 8 ], 1.0, 1e-12 );
-        EXPECT_NEAR( tGas.s( tT[ c ], tP[ c ] ) / tRef[ c ][ 9 ], 1.0, 1e-12 );
-        EXPECT_NEAR( tGas.mu( tT[ c ], tP[ c ] ) / tRef[ c ][ 10 ], 1.0, 1e-12 );
-        EXPECT_NEAR( tGas.lambda( tT[ c ], tP[ c ] ) / tRef[ c ][ 11 ], 1.0, 1e-12 );
-        EXPECT_NEAR( tGas.h( tT[ c ], tP[ c ] ) / tRef[ c ][ 12 ], 1.0, 1e-12 );
+        const Vector< real > tAfter = element_ratios( tGas, tGas.molar_fractions() );
+        for ( uint e = 0; e < tAfter.length(); ++e )
+        {
+            EXPECT_NEAR( tAfter( e ), tBefore( e ), 1e-8 );
+        }
+        // the solver converges on an absolute step, so traces are not stationary
+        // to this accuracy
+        check_stationarity( tGas, tT[ c ], tP[ c ], tGas.molar_fractions(), 1e-6 );
+
+        EXPECT_NEAR( tGas.R( tT[ c ], tP[ c ] ) / tRefProps[ c ][ 0 ], 1.0, 1e-8 );
+        EXPECT_NEAR( tGas.s( tT[ c ], tP[ c ] ) / tRefProps[ c ][ 1 ], 1.0, 1e-8 );
+        EXPECT_NEAR( tGas.mu( tT[ c ], tP[ c ] ) / tRefProps[ c ][ 2 ], 1.0, 1e-7 );
+        EXPECT_NEAR( tGas.lambda( tT[ c ], tP[ c ] ) / tRefProps[ c ][ 3 ], 1.0, 1e-7 );
+        EXPECT_NEAR( tGas.h( tT[ c ], tP[ c ] ) / tRefProps[ c ][ 4 ], 1.0, 1e-8 );
     }
 }
 
