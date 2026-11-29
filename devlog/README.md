@@ -10,6 +10,7 @@ Session logs documenting changes made during AI-assisted development sessions.
 ACTIVE campaign (protocol §11); the dated entries below stay append-only.
 
 ## Entries
+- [dl20261129_ch3o2_thermo_record.md](dl20261129_ch3o2_thermo_record.md) — **The `CH3O2` record of `thermo.inp` repaired to the table it cites: one coefficient fitted, two constants; from 1005 K on `H` is 6 kJ/mol lower.**
 - [dl20261129_o3_thermo_record.md](dl20261129_o3_thermo_record.md) — **The `O3` record of `thermo.inp` jumped by 184 in `S/R` at 1000 K: one constant corrected, matches NIST-JANAF O-056; no result of a created gas moves.**
 - [dl20261129_gas_equilibrium_mole_fraction.md](dl20261129_gas_equilibrium_mole_fraction.md) — **All-gas chemical equilibrium used mole numbers per input mole for partial pressures (composition at p·n/n0, since f81dd84; up to 0.13 in a mole fraction); fixed; the test of 24036f2 that pinned the wrong values re-recorded against a separate minimisation; `make check` owed.**
 - [dl20261129_gas_equilibrium_condensed.md](dl20261129_gas_equilibrium_condensed.md) — **Condensed species in the chemical equilibrium: pure phases (RP-1311), `R` and mixing over gas moles; 40 + 17 tests pass out of tree; `make check` owed.**

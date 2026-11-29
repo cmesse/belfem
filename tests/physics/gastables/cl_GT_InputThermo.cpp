@@ -105,3 +105,41 @@ TEST( GASTABLES, input_thermo_ozone_entropy )
     // J/(mol K) at 2000 K
     EXPECT_NEAR( tHigh->S( 2000.0 ), 336.469, 0.01 );
 }
+
+//------------------------------------------------------------------------------
+
+// CH3O2: the 200-1000 K interval against the table of the article the record
+// cites ( Tsang and Hampson 1986, J. Phys. Chem. Ref. Data 15, page 1278 ), and
+// continuity with the upper interval at 1000 K. The data are read only
+TEST( GASTABLES, input_thermo_methylperoxy )
+{
+    gastables::InputThermo tThermo( gastables::data_path() + "/thermo.inp" );
+
+    gastables::RefGas tGas( "CH3O2" );
+
+    tThermo.read_data( &tGas );
+
+    ASSERT_GE( int( tGas.mHeatPolys.size() ), 2 );
+
+    const gastables::HeatPoly * tLow  = tGas.mHeatPolys( 0 );
+    const gastables::HeatPoly * tHigh = tGas.mHeatPolys( 1 );
+
+    ASSERT_EQ( tLow->mTmax, 1000.0 );
+    ASSERT_EQ( tHigh->mTmin, 1000.0 );
+
+    // T in K, cp and S in J/(mol K)
+    const real tTable[ 4 ][ 3 ] = { { 300.0, 54.693, 262.914 }, { 500.0, 74.551, 295.750 },
+                                    { 700.0, 88.697, 323.227 }, { 900.0, 98.742, 346.791 } };
+
+    for ( uint k = 0; k < 4; ++k )
+    {
+        EXPECT_NEAR( tLow->Cp( tTable[ k ][ 0 ] ), tTable[ k ][ 1 ], 0.3 ) << tTable[ k ][ 0 ];
+        EXPECT_NEAR( tLow->S( tTable[ k ][ 0 ] ), tTable[ k ][ 2 ], 0.15 ) << tTable[ k ][ 0 ];
+    }
+
+    EXPECT_NEAR( tLow->H( 1000.0 ) / ( constant::Rm * 1000.0 ),
+                 tHigh->H( 1000.0 ) / ( constant::Rm * 1000.0 ), 1.0e-4 );
+    EXPECT_NEAR( tLow->S( 1000.0 ) / constant::Rm, tHigh->S( 1000.0 ) / constant::Rm, 1.0e-4 );
+    EXPECT_NEAR( tLow->Cp( 1000.0 ) / constant::Rm, tHigh->Cp( 1000.0 ) / constant::Rm, 0.03 );
+}
+

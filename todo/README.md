@@ -37,8 +37,9 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (14)
+## Active (15)
 
+- [ch3o2_thermo_record](ch3o2_thermo_record.md) — the 200-1000 K interval of `CH3O2` in `thermo.inp` disagrees with the cited table (`cp` +17.5 J/(mol K) at 900 K) and jumps at 1000 K; one coefficient fitted to that table and two constants; implemented, code jury reconciled, `make check` owed
 - [o3_thermo_record](o3_thermo_record.md) — the `O3` record of `share/fluid/thermo.inp` jumps by 184 in `S/R` at 1000 K; one constant, checked against NIST-JANAF O-056; no result of a created gas moves; implemented, code jury reconciled, `make check` owed
 - [cubic_eos_phase_selection](cubic_eos_phase_selection.md) — a cubic-EoS `Gas` never picks the liquid root on its own (`mLiquidFlag` is written only by Helmholtz, one flag per object); design for the cubic's own saturation curve, per-point phase state with hysteresis, Gibbs selection without history; plan only
 - [dr193_usermat_table_extension](dr193_usermat_table_extension.md) — extend and source the quench deck's six short property tables (they end at 199–390 K, the hot spot reaches 1770 K, no table has a provenance line): a web-literature session with a DOI beside every number; plan only

@@ -146,3 +146,27 @@ TEST( GASTABLES, RefGas )
     // delete the gas object
     delete tGas;
 }
+
+//------------------------------------------------------------------------------
+
+// CH3O2 as a created gas: the enthalpy at 298.15 K comes from the header of the
+// record, the entropy from the lower polynomial, and the upper range follows it
+TEST( GASTABLES, RefGas_Methylperoxy )
+{
+    gastables::RefGasFactory tFactory;
+
+    gastables::RefGas * tGas = tFactory.create_refgas( "CH3O2" );
+
+    // the polynomials, not the splines the factory leaves selected
+    tGas->set_mode( gastables::RefGasMode::POLY );
+
+    // J/mol, J/(mol K)
+    EXPECT_NEAR( tGas->H( 298.15 ), 39168.001, 0.1 );
+    EXPECT_NEAR( tGas->S( 298.15 ), 262.5216, 0.01 );
+    // 5.96 kJ/mol below the value of the record before its repair
+    EXPECT_NEAR( tGas->H( 2000.0 ), 212670.309, 5.0 );
+    EXPECT_NEAR( tGas->S( 2000.0 ), 436.4028, 0.01 );
+
+    delete tGas;
+}
+
