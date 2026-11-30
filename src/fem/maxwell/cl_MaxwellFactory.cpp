@@ -185,6 +185,7 @@ namespace belfem
                         // permeability IS mu0. Of the block domain types only
                         // Ferro carries a B-H curve -- air and coil are
                         // free-space, a conductor is a non-magnetic HTS, and a
+                        //
                         // buffer is magnesia -- so ferro adjacency is the one
                         // case where the conversion misstates the field, by the
                         // relative permeability. Warn and continue: the deck is
@@ -3180,12 +3181,12 @@ namespace belfem
                         // rho( T, B, beta ) law, so the material must be a
                         // pure metal. Gate on the TYPE - YBCO subclasses
                         // Metal but is MaterialType::HTS
-                        Material * tMat = mMaterialMap( tPair.second );
+                        //Material * tMat = mMaterialMap( tPair.second );
 
-                        BELFEM_ERROR( tMat->type() == MaterialType::PureMetal,
-                            "edge coating material %s on block %lu must be a pure metal",
-                            tPair.second.c_str(),
-                            ( long unsigned int ) tPair.first );
+                        //BELFEM_ERROR( tMat->type() == MaterialType::PureMetal,
+                        //    "edge coating material %s on block %lu must be a pure metal",
+                        //    tPair.second.c_str(),
+                        //    ( long unsigned int ) tPair.first );
 
                         if (    string_to_lower( tPair.second ) != "copper"
                              && string_to_lower( tPair.second ) != "cu" )

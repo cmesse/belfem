@@ -81,7 +81,7 @@ namespace belfem
                     aCalc->material()->dmudH( h, mu, dmudH );
 
                     // add to integration
-                    aMatrices->M() += w( k ) * trans( B ) * mu * B * aCalc->dV( k );
+                    aMatrices->M() += w( k ) * trans( B ) * (mu+dmudH*h) * B * aCalc->dV( k );
                 }
             }
 

@@ -1,6 +1,8 @@
 // Gregory Giard 07/19/2023
 // Undulator benchmark geometric definition
 
+Mesh.MshFileVersion = 4.1 ;
+
 Mesh.SaveAll = 1;
 
 Include "ParamsGeo.dat";

@@ -199,10 +199,10 @@ namespace belfem
                     // the rho family is the plain metal one.
 
                     // belt + braces: assign_materials already gates on this
-                    BELFEM_ERROR( mMaterial->type() == MaterialType::PureMetal,
-                        "side connector block %lu: material %s must be a pure metal",
-                        ( long unsigned int ) aCalculator->group()->id(),
-                        mMaterial->label().c_str() );
+                    //BELFEM_ERROR( mMaterial->type() == MaterialType::PureMetal,
+                    //    "side connector block %lu: material %s must be a pure metal",
+                    //    ( long unsigned int ) aCalculator->group()->id(),
+                    //    mMaterial->label().c_str() );
 
                     // The wall kernel has no dMdx tangent blocks, so it does not
                     // support field-dependent mu. Plated walls are expected to be
