@@ -968,8 +968,11 @@ real T = 400.0, p = 101325.0;
 // Component 0 (N2) properties
 index_t i = 0;
 real v_N2 = air.v(i, T, p);     // Specific volume of N2
-real h_N2 = air.h(i, T, p);     // Specific enthalpy of N2
+real h_N2 = air.h(i, T, p);     // Specific enthalpy of N2 in J/kg
 real cp_N2 = air.cp(i, T, p);   // Specific heat of N2
+
+// For an ideal gas the component enthalpies, weighted by the mass
+// fractions, add up to air.h(T, p).
 
 // Useful for:
 // - Partial molar properties

@@ -4186,9 +4186,8 @@ namespace belfem
         // read-only handle: the component is only evaluated here
         const gastables::RefGas * tComponent = mComponents( aIndex );
 
-        return tComponent->h( T )
-               / tComponent->data()->M()
-               + mEoS->hdep( aIndex, T, p );
+        // RefGas::h returns J/kg
+        return tComponent->h( T ) + mEoS->hdep( aIndex, T, p );
     }
 
 //------------------------------------------------------------------------------

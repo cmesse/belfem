@@ -193,3 +193,35 @@ TEST( GASMODELS, Gas_Mixture_AllBackends )
         }
     }
 }
+
+//------------------------------------------------------------------------------
+
+// the enthalpies of the components, weighted by their mass fractions, are the
+// enthalpy of an ideal gas mixture, and each of them integrates its cp
+TEST( GASMODELS, Gas_Component_Enthalpy )
+{
+    Cell<string> tSpecies = { "H2", "O2", "H2O", "H", "N2" };
+    Vector<real> tMolarFractions = { 0.20, 0.15, 0.10, 0.05, 0.50 };
+
+    Gas tGas( tSpecies, tMolarFractions );
+    const Vector<real> & tY = tGas.mass_fractions();
+
+    const real tP = 1e5;
+
+    for ( real T : { 300.0, 998.0, 1003.0, 2500.0, 5000.0 } )
+    {
+        real tSum = 0.0;
+        for ( uint k = 0; k < tSpecies.size(); ++k )
+        {
+            const real h = tGas.h( k, T, tP );
+            tSum += tY( k ) * h;
+
+            // half a kelvin to either side
+            EXPECT_NEAR( ( tGas.h( k, T + 0.5, tP ) - tGas.h( k, T - 0.5, tP ) )
+                         / tGas.cp( k, T, tP ), 1.0, 1e-4 )
+                    << tSpecies( k ) << " at " << T;
+        }
+
+        EXPECT_NEAR( tSum, tGas.h( T, tP ), 1e-6 * tGas.cp( T, tP ) * T ) << T;
+    }
+}

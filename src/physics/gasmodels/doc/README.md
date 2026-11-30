@@ -530,7 +530,7 @@ Gas air(species, fractions, GasModel::IDGAS);
 // Access component 0 (N2)
 index_t i = 0;
 real cp_N2 = air.cp(i, 300.0, 101325.0);  // Component-specific cp
-real h_N2 = air.h(i, 300.0, 101325.0);    // Component-specific enthalpy
+real h_N2 = air.h(i, 300.0, 101325.0);    // Component-specific enthalpy in J/kg
 real v_N2 = air.v(i, 300.0, 101325.0);    // Component-specific volume
 ```
 
