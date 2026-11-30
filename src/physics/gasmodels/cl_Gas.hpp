@@ -654,6 +654,10 @@ namespace belfem
           * A mixture with condensed components is solved with pure condensed
           * phases ( Gordon and McBride 1994 ); two phases of one substance in
           * the same list are refused.
+          *
+          * An input with a wrong length, a value that is not finite, a fraction
+          * below -1e-12, a sum that is not positive and finite, or T or p not
+          * positive is an error. Fractions in [-1e-12, 0) are taken as zero.
           */
          void
          compute_equilibrium( const real T, const real p, Vector< real > & aX );
@@ -1195,6 +1199,13 @@ namespace belfem
         //! mole fractions used for transport mixing: the gas components only
         const Vector<real> &
         transport_fractions() const;
+
+//------------------------------------------------------------------------------
+
+        //! errors on an input compute_equilibrium() cannot use, and sets
+        //! round-off below zero to zero
+        void
+        check_equilibrium_input( const real T, const real p, Vector< real > & aX ) const;
 
 //------------------------------------------------------------------------------
 

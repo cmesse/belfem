@@ -1888,6 +1888,8 @@ namespace belfem
     void
     Gas::compute_equilibrium( const real T, const real p, Vector< real > & aX )
     {
+        this->check_equilibrium_input( T, p, aX );
+
         if( mNumberOfComponents > 1 && mCondensed.size() > 0 )
         {
             this->compute_equilibrium_condensed( T, p, aX );
@@ -2057,6 +2059,39 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     void
+    Gas::check_equilibrium_input(
+            const real T, const real p, Vector< real > & aX ) const
+    {
+        BELFEM_ERROR( std::isfinite( T ) && std::isfinite( p ) && T > 0.0 && p > 0.0,
+                      "invalid state T = %g, p = %g", ( double ) T, ( double ) p );
+
+        BELFEM_ERROR( aX.length() == mNumberOfComponents,
+                      "%u mole fractions given for %u components",
+                      ( unsigned int ) aX.length(),
+                      ( unsigned int ) mNumberOfComponents );
+
+        real tSum = 0.0;
+        for ( uint k = 0; k < mNumberOfComponents; ++k )
+        {
+            BELFEM_ERROR( std::isfinite( aX( k ) ) && aX( k ) >= -1e-12,
+                          "invalid mole fraction %g of %s", ( double ) aX( k ),
+                          mComponents( k )->label().c_str() );
+
+            // round-off below zero
+            if ( aX( k ) < 0.0 )
+            {
+                aX( k ) = 0.0;
+            }
+            tSum += aX( k );
+        }
+
+        BELFEM_ERROR( std::isfinite( tSum ) && tSum > 0.0,
+                      "the mole fractions do not have a positive, finite sum" );
+    }
+
+//------------------------------------------------------------------------------
+
+    void
     Gas::compute_equilibrium_condensed(
             const real T, const real p, Vector< real > & aX )
     {
@@ -2067,17 +2102,7 @@ namespace belfem
         const uint tNumElements = mElements.size();
         const Matrix< real > & tA = mFormationTable;   // species x element
 
-        BELFEM_ERROR( T > 0.0 && p > 0.0, "invalid state T = %g, p = %g",
-                      ( double ) T, ( double ) p );
-
         const real tSum = sum( aX );
-        BELFEM_ERROR( tSum > 0.0, "the mole fractions sum to zero" );
-
-        for ( uint k = 0; k < mNumberOfComponents; ++k )
-        {
-            BELFEM_ERROR( aX( k ) >= -1e-12, "negative mole fraction of %s",
-                          mComponents( k )->label().c_str() );
-        }
 
         // the charge balance is not an element with a positive amount
         for ( uint e = 0; e < tNumElements; ++e )

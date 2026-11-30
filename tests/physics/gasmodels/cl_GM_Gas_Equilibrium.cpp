@@ -10,6 +10,7 @@
  */
 
 #include <cmath>
+#include <limits>
 
 #include <gtest/gtest.h>
 
@@ -396,6 +397,93 @@ TEST( GASMODELS, Equilibrium_Condensed_Refusals )
 
     assert::set_throw_on_error( tThrow );
 }
+
+//------------------------------------------------------------------------------
+
+// inputs the solver cannot use are errors, on every path through it
+TEST( GASMODELS, Equilibrium_InputRefusals )
+{
+    const bool tThrow = assert::throw_on_error();
+    assert::set_throw_on_error( true );
+
+    const real tNan = std::numeric_limits< real >::quiet_NaN();
+    const real tInf = std::numeric_limits< real >::infinity();
+
+    // gas only, with a condensed component, ionised, one component. The last
+    // returns its result for any input the checks let through
+    const Cell< Cell< string > > tLists = {
+        { "N2", "O2", "NO" }, { "CH4", "H2", "C(gr)" }, { "N2", "N", "N+", "e-" }, { "N2" } };
+
+    for ( uint l = 0; l < tLists.size(); ++l )
+    {
+        const uint n = tLists( l ).size();
+        Vector< real > tFeed( n, 0.0 );
+        tFeed( 0 ) = 1.0;
+        Gas tGas( tLists( l ), tFeed );
+
+        for ( const real tBad : { 0.0, -1.0, tNan, tInf, -tInf } )
+        {
+            Vector< real > tX( tFeed );
+            EXPECT_ANY_THROW( tGas.compute_equilibrium( tBad, 1.0e5, tX ) ) << l << " T " << tBad;
+            EXPECT_ANY_THROW( tGas.compute_equilibrium( 1000.0, tBad, tX ) ) << l << " p " << tBad;
+        }
+        for ( const real tBad : { -2.0e-12, tNan, tInf, -tInf } )
+        {
+            Vector< real > tX( tFeed );
+            tX( n - 1 ) = tBad;
+            EXPECT_ANY_THROW( tGas.compute_equilibrium( 1000.0, 1.0e5, tX ) ) << l << " x " << tBad;
+        }
+        {
+            Vector< real > tX( n, 0.0 );
+            EXPECT_ANY_THROW( tGas.compute_equilibrium( 1000.0, 1.0e5, tX ) ) << l;
+        }
+        for ( const uint tLength : { n - 1, n + 1 } )
+        {
+            Vector< real > tX( tLength, 1.0 );
+            EXPECT_ANY_THROW( tGas.compute_equilibrium( 1000.0, 1.0e5, tX ) ) << l << " " << tLength;
+        }
+        {
+            // finite entries whose sum is not
+            Vector< real > tX( n, std::numeric_limits< real >::max() );
+            if ( n > 1 )
+            {
+                EXPECT_ANY_THROW( tGas.compute_equilibrium( 1000.0, 1.0e5, tX ) ) << l;
+            }
+        }
+    }
+
+    assert::set_throw_on_error( tThrow );
+}
+
+//------------------------------------------------------------------------------
+
+// round-off below zero counts as zero
+TEST( GASMODELS, Equilibrium_RoundOffBelowZero )
+{
+    const Cell< string > tSpecies = { "N2", "O2", "NO", "Ar" };
+    Vector< real > tX( 4, 0.0 );
+    tX( 0 ) = 0.8; tX( 1 ) = 0.2;
+    Gas tGas( tSpecies, tX );
+
+    Vector< real > tA( tX );
+    tGas.compute_equilibrium( 2000.0, 1.0e5, tA );
+
+    // the bound itself belongs to the range
+    for ( const real tBelow : { -1.0e-13, -1.0e-12 } )
+    {
+        Vector< real > tB( tX );
+        tB( 3 ) = tBelow;
+        tGas.compute_equilibrium( 2000.0, 1.0e5, tB );
+
+        EXPECT_EQ( tB( 3 ), 0.0 );
+        for ( uint k = 0; k < 4; ++k )
+        {
+            EXPECT_EQ( tA( k ), tB( k ) ) << k << " " << tBelow;
+        }
+    }
+}
+
+//------------------------------------------------------------------------------
 
 //------------------------------------------------------------------------------
 

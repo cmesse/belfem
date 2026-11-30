@@ -622,7 +622,10 @@ for (index_t i = 0; i < species.size(); ++i) {
 
 `compute_equilibrium( T, p, aX )` reads and writes `aX`. On entry, `aX` defines the elemental
 inventory that the solver conserves (`trans( formation_table() ) * aX`) and provides the starting
-point. After the inventory is taken, entries below `1e-9` are raised to that floor and the
+point. It must have one finite entry per component with a positive, finite sum; entries in
+`[-1e-12, 0)` count as zero. A wrong length, any other negative or non-finite entry, and a `T` or
+`p` that is not positive and finite are errors. For a list of two or more gas species without
+condensed ones, entries below `1e-9` are raised to that floor after the inventory is taken, and the
 iteration begins.
 
 On exit, `aX` contains the equilibrium molar fractions, normalized to sum to 1. The solver does
