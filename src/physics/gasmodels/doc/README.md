@@ -376,8 +376,9 @@ Gas combustion(species, initial_guess, GasModel::IDGAS);
 real T = 2500.0;  // High temperature
 real p = 101325.0;
 
-// Compute equilibrium composition at T, p
-Vector<real> equilibrium_fractions(species.size());
+// Compute equilibrium composition at T, p. On entry the vector fixes the
+// element amounts
+Vector<real> equilibrium_fractions = initial_guess;
 combustion.compute_equilibrium(T, p, equilibrium_fractions);
 
 // Apply equilibrium composition
