@@ -10,6 +10,7 @@ Session logs documenting changes made during AI-assisted development sessions.
 ACTIVE campaign (protocol §11); the dated entries below stay append-only.
 
 ## Entries
+- [dl20261130_transport_active_species.md](dl20261130_transport_active_species.md) — **The viscosity and conductivity rules loop over the species present: same bits, transport re-mix of default air 28 % faster; `make check` owed.**
 - [dl20261130_equilibrium_input_checks.md](dl20261130_equilibrium_input_checks.md) — **`compute_equilibrium` refuses a wrong length, values that are not finite, `T` or `p` not positive and fractions below -1e-12, on every path; round-off negatives count as zero; `make check` owed.**
 - [dl20261129_gas_spline_coefficients.md](dl20261129_gas_spline_coefficients.md) — **Spline and joint coefficients are solved in `x/1024` instead of expanded in closed form: round-off up to 1e-5 removed, Armadillo and Blaze gas properties agree to 7e-15 (`h` 5e-13), no slowdown; `make check` owed.**
 - [dl20261129_ch3o2_thermo_record.md](dl20261129_ch3o2_thermo_record.md) — **The `CH3O2` record of `thermo.inp` repaired to the table it cites: one coefficient fitted, two constants; from 1005 K on `H` is 6 kJ/mol lower.**

@@ -27,6 +27,7 @@ set( SOURCES
         cl_GM_Gas_ReferenceState.cpp
         cl_GM_Gas_Air.cpp
         cl_GM_Gas_Equilibrium.cpp
+        cl_GM_Gas_Transport_Species.cpp
       )
 
 include_directories( ${BELFEM_SOURCE_DIR}/math/tools )

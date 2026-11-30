@@ -304,6 +304,10 @@ BELFEM has not settled whether to keep this continuity convention or instead sto
 | `lambda(T, p)` | Thermal conductivity | W/(m·K) | RP-1311 Eqs. (5.4), (5.6) for mixtures |
 | `Pr(T, p)` | Prandtl number | - | `cp·μ/λ` |
 
+For an ideal-gas mixture a remix forms the viscosity and conductivity tables from the species whose
+transport fraction is not zero, so species at exactly zero cost nothing in these two rules. The
+equilibrium, the caloric properties and per-species queries use every species.
+
 ### Thermodynamic Coefficients
 
 | Function | Returns | Units | Notes |

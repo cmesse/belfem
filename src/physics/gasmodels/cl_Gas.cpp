@@ -233,6 +233,7 @@ namespace belfem
             mWorkMatrix.set_size( mNumberOfComponents, mNumberOfComponents, 0.0 );
             mWorkVector.set_size( mNumberOfComponents, 0.0 );
             mWorkVector2.set_size( mNumberOfComponents, 0.0 );
+            mTransportSpecies.reserve( mNumberOfComponents );
 
             // create the reference gases
             this->create_reference_gases( tFactory, aSpecies );
@@ -911,6 +912,19 @@ namespace belfem
     void
     Gas::remix_transport()
     {
+        // exactly zero: a small fraction still enters the denominators of the
+        // other species
+        const Vector<real> & tX = this->transport_fractions();
+
+        mTransportSpecies.clear();
+        for ( index_t k = 0; k < mNumberOfComponents; ++k )
+        {
+            if ( tX( k ) != 0.0 )
+            {
+                mTransportSpecies.push( k );
+            }
+        }
+
         real tT = 0;
 
         for ( uint k = 0; k < gastables::gNumberOfSplinePoints; ++k )
@@ -1282,19 +1296,22 @@ namespace belfem
         // - - - - - - - - - - - - - - - - - - - -
         // Step 1: Update Viscosity of components
         // - - - - - - - - - - - - - - - - - - - -
-        for ( uint k = 0; k < mNumberOfComponents; ++k )
+        for ( index_t k : mTransportSpecies )
         {
             const gastables::RefGas * tComponent = mComponents( k );
 
             mWorkVector( k ) = tComponent->mu( T );
         }
 
+        // the rows and columns of absent components stay zero
+        mWorkMatrix.fill( 0.0 );
+
         uint k;
 
         // - - - - - - - - - - - - - - - - - - - - - - -
         // Step 2: Calculate interaction parameter Phi
         // - - - - - - - - - - - - - - - - - - - - - - -
-        for ( uint i = 0; i < mNumberOfComponents; ++i )
+        for ( index_t i : mTransportSpecies )
         {
             // read-only handle: this pass only evaluates the components
             const gastables::RefGas * tComponent_i = mComponents( i );
@@ -1304,7 +1321,7 @@ namespace belfem
                 const double & tM_i = tComponent_i->data()->M();
                 const double & tMu_i = mWorkVector( i );
 
-                for ( uint j = 0; j < mNumberOfComponents; ++j )
+                for ( index_t j : mTransportSpecies )
                 {
                     if ( i != j )
                     {
@@ -1347,12 +1364,15 @@ namespace belfem
             }
             else
             {
-                for ( uint j = 0; j < mNumberOfComponents; ++j )
+                for ( index_t j : mTransportSpecies )
                 {
                     mWorkMatrix( i, j ) = 0.0;
                 }
             }
         } // end i-loop
+
+        BELFEM_ASSERT( this->unlisted_interaction_is_zero(),
+                      "a component outside the list has a viscosity interaction term" );
 
         mWorkTemperature = T;
     }
@@ -1370,14 +1390,14 @@ namespace belfem
         // - - - - - - - - - - - - - - - - - - - -
         // Step 1: Update Conductivities
         // - - - - - - - - - - - - - - - - - - - -
-        for ( uint k = 0; k < mNumberOfComponents; ++k )
+        for ( index_t k : mTransportSpecies )
         {
             const gastables::RefGas * tComponent = mComponents( k );
 
             mWorkVector2( k ) = tComponent->lambda( T );
         }
 
-        for ( uint i = 0; i < mNumberOfComponents; ++i )
+        for ( index_t i : mTransportSpecies )
         {
             // read-only handle: this pass only evaluates the components
             const gastables::RefGas * tComponent_i = mComponents( i );
@@ -1386,7 +1406,7 @@ namespace belfem
             {
                 const double & tM_i = tComponent_i->data()->M();
 
-                for ( uint j = 0; j < mNumberOfComponents; ++j )
+                for ( index_t j : mTransportSpecies )
                 {
                     if ( i != j )
                     {
@@ -1417,14 +1437,43 @@ namespace belfem
             }
             else
             {
-                for ( uint j = 0; j < mNumberOfComponents; ++j )
+                for ( index_t j : mTransportSpecies )
                 {
                     mWorkMatrix( i, j ) = 0.0;
                 }
             }
         }
 
+        BELFEM_ASSERT( this->unlisted_interaction_is_zero(),
+                      "a component outside the list has a conductivity interaction term" );
+
         mWorkTemperature = BELFEM_REAL_MAX;
+    }
+
+//------------------------------------------------------------------------------
+
+    bool
+    Gas::unlisted_interaction_is_zero() const
+    {
+        // the list is in ascending order
+        std::size_t tNext = 0;
+
+        for ( uint k = 0; k < mNumberOfComponents; ++k )
+        {
+            if ( tNext < mTransportSpecies.size() && mTransportSpecies( tNext ) == k )
+            {
+                ++tNext;
+                continue;
+            }
+            for ( uint l = 0; l < mNumberOfComponents; ++l )
+            {
+                if ( mWorkMatrix( k, l ) != 0.0 || mWorkMatrix( l, k ) != 0.0 )
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
 //------------------------------------------------------------------------------

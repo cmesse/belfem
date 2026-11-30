@@ -122,6 +122,10 @@ namespace belfem
         //! indices of the condensed components, empty for a pure gas mixture
         Cell<index_t> mCondensed;
 
+        //! positions of the components with a transport fraction that is not
+        //! zero, filled by remix_transport() for the mixture rules
+        Cell<index_t> mTransportSpecies;
+
         //! help matrix for remixing
         SpMatrix mHelpMatrix;
 
@@ -971,6 +975,13 @@ namespace belfem
 
         void
         evaluate_conductivity_interaction( const real T ) const ;
+
+//------------------------------------------------------------------------------
+
+        //! the interaction matrix holds zero in every row and column of a
+        //! component outside mTransportSpecies
+        bool
+        unlisted_interaction_is_zero() const ;
 
 //------------------------------------------------------------------------------
 
