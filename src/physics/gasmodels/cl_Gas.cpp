@@ -1967,6 +1967,21 @@ namespace belfem
                 mPivotRAND.set_size( tNumElements + 1 );
             }
 
+            mEqPresent.clear();
+            mEqActive.clear();
+            for ( uint k = 0; k < mNumberOfComponents; ++k )
+            {
+                mEqPresent.push( k );
+            }
+            for ( uint e = 0; e < tNumElements; ++e )
+            {
+                mEqActive.push( e );
+            }
+            mWorkVectorRAND2.fill( 0.0 );
+            this->select_independent_elements( mEqPresent, mEqActive, mWorkVectorRAND2 );
+            BELFEM_ERROR( mEqRows.size() == tNumElements,
+                    "the elements of this species list occur in fixed proportions, which this solver cannot balance" );
+
             // Step 1 : Link variables
 
             // Gibbs potential at reference pressure
@@ -2140,6 +2155,83 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+    real
+    Gas::select_independent_elements(
+            const Cell< index_t > & aSpecies,
+            const Cell< index_t > & aElements,
+            const Vector< real >  & aAmount )
+    {
+        // modified Gram-Schmidt on the columns; the amounts follow the same
+        // combinations, so what is left of a dependent column's amount is the
+        // violation of its balance
+        const real tTolerance = 1e-8;
+        const Matrix< real > & tA = mFormationTable;
+        const uint tNumSpecies = aSpecies.size();
+
+        if ( mEqBasis.n_rows() != mNumberOfComponents
+             || mEqBasis.n_cols() != mElements.size() )
+        {
+            mEqBasis.set_size( mNumberOfComponents, mElements.size() );
+            mEqBasisAmount.set_size( mElements.size() );
+        }
+
+        mEqRows.clear();
+        real tViolation = 0.0;
+
+        for ( index_t e : aElements )
+        {
+            const uint n = mEqRows.size();
+
+            real tNorm = 0.0;
+            for ( uint s = 0; s < tNumSpecies; ++s )
+            {
+                mEqBasis( s, n ) = tA( aSpecies( s ), e );
+                tNorm += mEqBasis( s, n ) * mEqBasis( s, n );
+            }
+
+            real tAmount = aAmount( e );
+
+            for ( uint j = 0; j < n; ++j )
+            {
+                real tProjection = 0.0;
+                for ( uint s = 0; s < tNumSpecies; ++s )
+                {
+                    tProjection += mEqBasis( s, j ) * mEqBasis( s, n );
+                }
+                for ( uint s = 0; s < tNumSpecies; ++s )
+                {
+                    mEqBasis( s, n ) -= tProjection * mEqBasis( s, j );
+                }
+                tAmount -= tProjection * mEqBasisAmount( j );
+            }
+
+            real tRest = 0.0;
+            for ( uint s = 0; s < tNumSpecies; ++s )
+            {
+                tRest += mEqBasis( s, n ) * mEqBasis( s, n );
+            }
+
+            if ( tRest > tTolerance * tTolerance * tNorm )
+            {
+                tRest = std::sqrt( tRest );
+                for ( uint s = 0; s < tNumSpecies; ++s )
+                {
+                    mEqBasis( s, n ) /= tRest;
+                }
+                mEqBasisAmount( n ) = tAmount / tRest;
+                mEqRows.push( e );
+            }
+            else
+            {
+                tViolation = std::max( tViolation, std::abs( tAmount ) );
+            }
+        }
+
+        return tViolation;
+    }
+
+//------------------------------------------------------------------------------
+
     void
     Gas::compute_equilibrium_condensed(
             const real T, const real p, Vector< real > & aX )
@@ -2260,6 +2352,26 @@ namespace belfem
                           mElementNames( e ).c_str() );
         }
 
+        // elements that only occur together among the species taking part give
+        // one balance; mEqPresent is free until the iteration starts
+        for ( index_t k : tGas )
+        {
+            tPresent.push( k );
+        }
+        for ( index_t k : tSolid )
+        {
+            tPresent.push( k );
+        }
+        const real tViolation = this->select_independent_elements(
+                tPresent, tElements, mEqElements );
+        tPresent.clear();
+
+        // the bound the iteration holds every balance to
+        BELFEM_ERROR( tViolation <= 1e-10 * tMaxElement,
+                "the element amounts do not match the fixed proportions of the species that take part" );
+
+        const Cell< index_t > & tRows = mEqRows;
+
         // standard potentials, dimensionless
         this->Gibbs( T, mEqStandard );
         mEqStandard /= constant::Rm * T;
@@ -2288,7 +2400,7 @@ namespace belfem
             }
         }
 
-        const uint tNumRows = tElements.size();
+        const uint tNumRows = tRows.size();
         uint tPhaseChanges = 0;
 
         // one system size for every set of present phases; unused rows are
@@ -2330,11 +2442,11 @@ namespace belfem
                 // element balances, Eq. (2.24)
                 for ( uint i = 0; i < tNumRows; ++i )
                 {
-                    const index_t e = tElements( i );
+                    const index_t e = tRows( i );
 
                     for ( uint j = 0; j < tNumRows; ++j )
                     {
-                        const index_t f = tElements( j );
+                        const index_t f = tRows( j );
                         for ( index_t k : tGas )
                         {
                             mEqMatrix( i, j ) += tA( k, e ) * tA( k, f ) * mEqAmount( k );
@@ -2362,7 +2474,7 @@ namespace belfem
                 {
                     for ( uint j = 0; j < tNumRows; ++j )
                     {
-                        mEqMatrix( tNumRows + c, j ) = tA( tPresent( c ), tElements( j ) );
+                        mEqMatrix( tNumRows + c, j ) = tA( tPresent( c ), tRows( j ) );
                     }
                     mEqRHS( tNumRows + c ) = mEqStandard( tPresent( c ) );
                 }
@@ -2372,7 +2484,7 @@ namespace belfem
                 {
                     for ( index_t k : tGas )
                     {
-                        mEqMatrix( tDim - 1, j ) += tA( k, tElements( j ) ) * mEqAmount( k );
+                        mEqMatrix( tDim - 1, j ) += tA( k, tRows( j ) ) * mEqAmount( k );
                     }
                 }
                 mEqMatrix( tDim - 1, tDim - 1 ) = tGasSum - tN;
@@ -2389,7 +2501,7 @@ namespace belfem
                 mEqMultiplier.fill( 0.0 );
                 for ( uint j = 0; j < tNumRows; ++j )
                 {
-                    mEqMultiplier( tElements( j ) ) = mEqRHS( j );
+                    mEqMultiplier( tRows( j ) ) = mEqRHS( j );
                 }
 
                 const real tDeltaN = mEqRHS( tDim - 1 );

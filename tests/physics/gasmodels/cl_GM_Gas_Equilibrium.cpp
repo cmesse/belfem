@@ -487,6 +487,171 @@ TEST( GASMODELS, Equilibrium_RoundOffBelowZero )
 
 //------------------------------------------------------------------------------
 
+// elements that occur only together among the species taking part give one
+// balance; a mixture that cannot react returns its feed
+TEST( GASMODELS, Equilibrium_DependentElements )
+{
+    // lists, and feeds in which carbon is absent or hydrogen and oxygen are
+    // bound in water
+    const Cell< Cell< string > > tLists = {
+        { "N2", "H2O", "CO", "C(gr)" }, { "H2O", "CO2", "C(gr)" }, { "CO2", "N2", "C(gr)" } };
+    const real tFeeds[ 3 ][ 4 ] = { { 0.7, 0.3, 0.0, 0.0 }, { 1.0, 0.0, 0.0, 0.0 },
+                                    { 0.4, 0.4, 0.2, 0.0 } };
+
+    for ( uint l = 0; l < 3; ++l )
+    {
+        const uint n = tLists( l ).size();
+        Vector< real > tFeed( n, 0.0 );
+        for ( uint k = 0; k < n; ++k )
+        {
+            tFeed( k ) = tFeeds[ l ][ k ];
+        }
+        Gas tGas( tLists( l ), tFeed );
+
+        for ( const real T : { 400.0, 1500.0, 4000.0 } )
+        {
+            Vector< real > tX( tFeed );
+            tGas.compute_equilibrium( T, 1.0e5, tX );
+            for ( uint k = 0; k < n; ++k )
+            {
+                EXPECT_NEAR( tX( k ), tFeed( k ), 1.0e-10 ) << "list " << l << " species " << k << " at " << T;
+            }
+        }
+    }
+}
+
+//------------------------------------------------------------------------------
+
+// the set of balances follows the feed from call to call
+TEST( GASMODELS, Equilibrium_DependentAfterIndependent )
+{
+    const Cell< string > tSpecies = { "N2", "H2O", "CO", "H2", "CO2", "C(gr)" };
+    Vector< real > tStart( 6, 1.0 / 6.0 );
+    Gas tGas( tSpecies, tStart );
+
+    Vector< real > tAll( 6, 0.0 );
+    tAll( 1 ) = 0.5; tAll( 2 ) = 0.5;
+    Vector< real > tFirst( tAll );
+    tGas.compute_equilibrium( 1200.0, 1.0e5, tFirst );
+    EXPECT_GT( tFirst( 3 ), 0.01 );
+    const Vector< real > tBefore = element_ratios( tGas, tAll );
+    const Vector< real > tAfter = element_ratios( tGas, tFirst );
+    for ( uint e = 0; e < tBefore.length(); ++e )
+    {
+        EXPECT_NEAR( tAfter( e ), tBefore( e ), 1.0e-9 ) << "element " << e;
+    }
+
+    // nitrogen alone, then the first feed again
+    Vector< real > tOne( 6, 0.0 );
+    tOne( 0 ) = 1.0;
+    tGas.compute_equilibrium( 1200.0, 1.0e5, tOne );
+    EXPECT_EQ( tOne( 0 ), 1.0 );
+    for ( uint k = 1; k < 6; ++k )
+    {
+        EXPECT_EQ( tOne( k ), 0.0 ) << k;
+    }
+
+    Vector< real > tAgain( tAll );
+    tGas.compute_equilibrium( 1200.0, 1.0e5, tAgain );
+    for ( uint k = 0; k < 6; ++k )
+    {
+        EXPECT_EQ( tAgain( k ), tFirst( k ) ) << k;
+    }
+}
+
+//------------------------------------------------------------------------------
+
+// a reaction between species with the same element proportions: one balance
+// for hydrogen and oxygen, checked against the equilibrium condition written out
+TEST( GASMODELS, Equilibrium_DependentReaction )
+{
+    const Cell< string > tSpecies = { "OH", "H2O2", "Ar", "C(gr)" };
+    Vector< real > tStart( 4, 0.25 );
+    Gas tGas( tSpecies, tStart );
+
+    for ( const real T : { 1200.0, 1500.0, 2000.0 } )
+    {
+        for ( const real p : { 1.0e5, 1.0e7 } )
+        {
+            Vector< real > tX( 4, 0.0 );
+            tX( 0 ) = 0.8; tX( 2 ) = 0.2;
+            tGas.compute_equilibrium( T, p, tX );
+
+            Vector< real > tG( 4, 0.0 );
+            tGas.Gibbs( T, tG );
+            tG /= constant::Rm * T;
+            const real tDimer = tG( 1 ) + std::log( p / gastables::gPref * tX( 1 ) );
+            const real tTwice = 2.0 * ( tG( 0 ) + std::log( p / gastables::gPref * tX( 0 ) ) );
+
+            EXPECT_GT( tX( 0 ), 1.0e-4 ) << T << " " << p;
+            EXPECT_GT( tX( 1 ), 1.0e-4 ) << T << " " << p;
+            EXPECT_NEAR( tDimer, tTwice, 1.0e-8 ) << T << " " << p;
+            // argon against the hydroxyl of both species
+            EXPECT_NEAR( tX( 2 ) / ( tX( 0 ) + 2.0 * tX( 1 ) ), 0.25, 1.0e-9 ) << T << " " << p;
+            EXPECT_EQ( tX( 3 ), 0.0 );
+        }
+
+        // argon alone on the same object, between the states
+        Vector< real > tArgon( 4, 0.0 );
+        tArgon( 2 ) = 1.0;
+        tGas.compute_equilibrium( T, 1.0e5, tArgon );
+        EXPECT_EQ( tArgon( 2 ), 1.0 );
+    }
+}
+
+//------------------------------------------------------------------------------
+
+// dependent lists that cannot be solved are errors that say why
+TEST( GASMODELS, Equilibrium_DependentRefusals )
+{
+    const bool tThrow = assert::throw_on_error();
+    assert::set_throw_on_error( true );
+
+    auto tMessage = []( Gas & aGas, const real T, Vector< real > aX )
+    {
+        try
+        {
+            aGas.compute_equilibrium( T, 1.0e5, aX );
+        }
+        catch ( const std::exception & tError )
+        {
+            return string( tError.what() );
+        }
+        return string();
+    };
+
+    {
+        // graphite has no data at 190 K, and the carbon of the feed exceeds
+        // what carbon dioxide holds
+        const Cell< string > tSpecies = { "CO2", "N2", "C(gr)" };
+        Vector< real > tX( 3, 0.0 );
+        tX( 0 ) = 0.5; tX( 2 ) = 0.5;
+        Gas tGas( tSpecies, tX );
+        EXPECT_NE( tMessage( tGas, 190.0, tX ).find( "do not match" ), string::npos );
+    }
+    {
+        // the solver for ionised lists keeps every balance: NO and NO+ hold
+        // nitrogen and oxygen one to one
+        const Cell< string > tSpecies = { "NO", "NO+", "e-" };
+        Vector< real > tX( 3, 0.0 );
+        tX( 0 ) = 1.0;
+        Gas tGas( tSpecies, tX );
+        EXPECT_NE( tMessage( tGas, 8000.0, tX ).find( "fixed proportions" ), string::npos );
+    }
+    {
+        // and solves an independent one
+        const Cell< string > tSpecies = { "N2", "N", "N+", "e-" };
+        Vector< real > tX( 4, 0.0 );
+        tX( 0 ) = 1.0;
+        Gas tGas( tSpecies, tX );
+        EXPECT_EQ( tMessage( tGas, 12000.0, tX ), string() );
+    }
+
+    assert::set_throw_on_error( tThrow );
+}
+
+//------------------------------------------------------------------------------
+
 // the gas constant follows the gas moles down to very small amounts
 TEST( GASMODELS, Equilibrium_Condensed_LittleGas )
 {

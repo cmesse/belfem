@@ -186,6 +186,12 @@ namespace belfem
         Cell< index_t > mEqSolid;
         Cell< index_t > mEqActive;
         Cell< index_t > mEqPresent;
+        //! the elements of mEqActive whose balances are independent
+        Cell< index_t > mEqRows;
+        //! scratch of select_independent_elements(): orthonormal columns and
+        //! the element amounts combined with them
+        Matrix<real> mEqBasis;
+        Vector<real> mEqBasisAmount;
 
         // Work matrices for gibbs
         Matrix<real> mFormationTable;
@@ -1217,6 +1223,22 @@ namespace belfem
         //! round-off below zero to zero
         void
         check_equilibrium_input( const real T, const real p, Vector< real > & aX ) const;
+
+//------------------------------------------------------------------------------
+
+        /**
+         * fills mEqRows with the elements of aElements whose columns of the
+         * formation table, taken over aSpecies, are independent
+         *
+         * @param aAmount  amount of every element. A balance that is dropped
+         *                 must follow from the kept ones: the largest violation
+         *                 is returned
+         */
+        real
+        select_independent_elements(
+                const Cell< index_t > & aSpecies,
+                const Cell< index_t > & aElements,
+                const Vector< real >  & aAmount );
 
 //------------------------------------------------------------------------------
 
