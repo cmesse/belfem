@@ -66,7 +66,7 @@ using namespace belfem;
 int main()
 {
     // Create ideal gas (air)
-    Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+    Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 
     // Define state
     real T = 300.0;      // Temperature (K)
@@ -217,7 +217,7 @@ Each Helmholtz model has an upper pressure limit, and `Helmholtz::v` aborts with
 **IDGAS:**
 ```cpp
 // Good for:
-Gas air_combustion;   // default ctor: the 14-species air mixture         // Combustion at ambient p
+Gas air_combustion;   // default ctor: the 17-species air mixture         // Combustion at ambient p
 Gas exhaust_gas("CO2", GasModel::IDGAS);            // Exhaust at low p
 Gas ammonia("NH3", GasModel::IDGAS);                // If p < 5 bar
 
@@ -413,7 +413,7 @@ gastables::RefGas * N2 = components(0);
 **Finding state from different input pairs:**
 
 ```cpp
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 
 // Given T and p, find v
 real T = 300.0, p = 101325.0;
@@ -541,7 +541,7 @@ real kappa = air.kappa(T, p);  // 1/Pa
 // β = 1/T
 // κ = 1/p
 
-Gas idgas;   // default ctor: the 14-species air mixture
+Gas idgas;   // default ctor: the 17-species air mixture
 real T = 300.0, p = 101325.0;
 real alpha = idgas.alpha(T, p);
 BELFEM_ASSERT(std::abs(alpha - 1.0/T) < 1e-9, "α = 1/T for ideal gas");
@@ -728,7 +728,7 @@ for (real T = 1000.0; T <= 5000.0; T += 500.0) {
 **Finding state after isentropic compression/expansion:**
 
 ```cpp
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 
 // Initial state
 real T1 = 300.0, p1 = 101325.0;
@@ -774,7 +774,7 @@ real T4_actual = T3 - eta_t * (T3 - T4_isentropic);
 **Computing stagnation temperature and pressure:**
 
 ```cpp
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 
 // Static conditions
 real T_static = 288.15;  // K
@@ -811,7 +811,7 @@ real Ma_exact = u / air.c(T_static, p_static);
 **Analyzing a normal shock:**
 
 ```cpp
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 
 // Upstream (before shock) - supersonic
 real T1 = 300.0, p1 = 101325.0, u1 = 600.0;  // M ≈ 1.7
@@ -846,7 +846,7 @@ std::printf("Normal shock: Ma1 = %.3f -> Ma2 = %.3f, p2/p1 = %.3f\n",
 **Computing oblique shock with flow deflection:**
 
 ```cpp
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 
 // Upstream conditions
 real T1 = 300.0, p1 = 101325.0, u1 = 700.0;  // M ≈ 2.0
@@ -873,7 +873,7 @@ std::printf("Oblique shock: alpha = %.1f deg, beta = %.1f deg\n",
 **Supersonic expansion around a corner:**
 
 ```cpp
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 
 // Upstream conditions (supersonic)
 real T1 = 300.0, p1 = 101325.0, u1 = 500.0;
@@ -909,7 +909,7 @@ and 300 K, meets all three.
 `A1` to `A2`:
 
 ```cpp
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 
 real A1 = 1.0, A2 = 2.0;                        // m², A2 >= A1 for expand
 real T1 = 300.0, p1 = 101325.0, u1 = 100.0;
@@ -1072,12 +1072,12 @@ Following BELFEM's manual memory philosophy:
 ```cpp
 // BAD - creates Gas repeatedly
 for (int i = 0; i < 10000; ++i) {
-    Gas air;   // default ctor builds the 14-species air mixture as an ideal gas  // Expensive!
+    Gas air;   // default ctor builds the 17-species air mixture as an ideal gas  // Expensive!
     real cp = air.cp(300.0, 101325.0);
 }
 
 // GOOD - reuse Gas object
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas  // Create once
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas  // Create once
 for (int i = 0; i < 10000; ++i) {
     real cp = air.cp(300.0 + i*0.1, 101325.0);  // Just evaluate
 }
@@ -1130,7 +1130,7 @@ Performance ranking (fastest to slowest):
 
 ```cpp
 // For performance-critical loop
-Gas fast_air;   // default ctor: the 14-species air mixture  // Fastest
+Gas fast_air;   // default ctor: the 17-species air mixture  // Fastest
 
 // For accuracy-critical calculation
 Gas accurate_H2(HelmholtzModel::NormalHydrogen);  // Most accurate

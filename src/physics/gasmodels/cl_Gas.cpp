@@ -48,10 +48,13 @@ namespace belfem
             mViscositySpline( gastables::gNumberOfSplinePoints, 0.0, gastables::gTmax ),
             mConductivitySpline( gastables::gNumberOfSplinePoints, 0.0, gastables::gTmax )
     {
-        // assume air as default gas
+        // assume air as default gas. N, NO and O carry no mole fraction at the
+        // standard state; an equilibrium needs them to dissociate air. Last in
+        // the list, so the positions of the other species do not depend on them
         this->initialize( {
                                   "Ar", "CH4", "CO", "CO2", "H2", "He", "Kr",
-                                  "N2", "N2O", "Ne", "NO2", "O2", "O3", "Xe" },
+                                  "N2", "N2O", "Ne", "NO2", "O2", "O3", "Xe",
+                                  "N", "NO", "O" },
                           {
                             9.34e-3,   // Ar
                             2.0e-6,    // CH4
@@ -66,7 +69,10 @@ namespace belfem
                             2.0e-8,    // NO2
                             2.0948e-1, // O2
                             8.0e-6,    // O3
-                            8.7e-8     // Xe
+                            8.7e-8,    // Xe
+                            0.0,       // N
+                            0.0,       // NO
+                            0.0        // O
                           },
                           GasModel::IDGAS );
 

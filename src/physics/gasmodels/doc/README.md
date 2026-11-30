@@ -76,7 +76,8 @@ The **gasmodels** module provides comprehensive **fluid property models** for ga
 using namespace belfem;
 
 // Pure gas, ideal gas model
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
+// N, NO and O have no mole fraction until an equilibrium forms them
 
 // Evaluate properties at T=300 K, p=101325 Pa
 real T = 300.0;
@@ -169,7 +170,7 @@ p·v = R·T
 
 **Example:**
 ```cpp
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 real v = air.v(300.0, 101325.0);  // v = R·T/p
 ```
 
@@ -433,7 +434,7 @@ combustion.Hf(T, formation_enthalpies);  // Formation enthalpies (J/mol)
 ### Isentropic Relations
 
 ```cpp
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 
 // State 1
 real T1 = 300.0, p1 = 101325.0;
@@ -590,12 +591,12 @@ real R_current = state.get(BELFEM_STATEVAL_R);  // Current mixture gas constant
 ```cpp
 // Stack allocation (automatic cleanup)
 {
-    Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+    Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
     real cp = air.cp(300.0, 101325.0);
 }  // air destructor called automatically
 
 // Heap allocation (manual cleanup)
-Gas * air = new Gas();   // default ctor: the 14-species air mixture
+Gas * air = new Gas();   // default ctor: the 17-species air mixture
 real cp = air->cp(300.0, 101325.0);
 delete air;  // Must delete manually
 ```

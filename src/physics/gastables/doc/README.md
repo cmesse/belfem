@@ -414,7 +414,7 @@ The gastables module is used by `gasmodels::Gas` for ideal gas mixtures:
 #include "cl_Gas.hpp"
 
 // Gas class internally uses RefGas objects
-Gas air;   // default ctor builds the 14-species air mixture as an ideal gas
+Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 
 // Properties are computed from RefGas polynomials
 real cp = air.cp(300.0, 101325.0);  // Uses N2, O2, Ar RefGas objects
