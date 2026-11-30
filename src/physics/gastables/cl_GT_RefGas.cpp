@@ -400,8 +400,12 @@ namespace belfem
                     tRHS( 3 ) = mHeatPolys( k )->Cp( tTmax );
                     tRHS( 4 ) = mHeatPolys( k )->dCpdT( tTmax );
 
-                    // scale conditions
-                    tRHS /= constant::Rm;
+                    // scale conditions, element by element: a vector division
+                    // rounds differently from backend to backend
+                    for ( uint i = 0; i < 5; ++i )
+                    {
+                        tRHS( i ) = tRHS( i ) / constant::Rm;
+                    }
 
                     // create the polynomials
                     create_glue_poly( tTmid, tDeltaT, tRHS, tCoefficients );
@@ -540,17 +544,27 @@ namespace belfem
                         tTmin = tTmid - tDeltaT;
                         tTmax = tTmid + tDeltaT;
 
-                        // calculate coefficients
+                        // calculate coefficients in u = T / S and bring them
+                        // back, see create_truss_poly
+                        constexpr real S = 1024.0;
                         create_fifth_order_beam_poly(
-                                tTmin,
+                                tTmin / S,
                                 tPoly0->rawpoly( tTmin ),
-                                tPoly0->drawpoly( tTmin ),
-                                tPoly0->ddrawpoly( tTmin ),
-                                tTmax,
+                                tPoly0->drawpoly( tTmin ) * S,
+                                tPoly0->ddrawpoly( tTmin ) * ( S * S ),
+                                tTmax / S,
                                 tPoly1->rawpoly( tTmax ),
-                                tPoly1->drawpoly( tTmax ),
-                                tPoly1->ddrawpoly( tTmax ),
+                                tPoly1->drawpoly( tTmax ) * S,
+                                tPoly1->ddrawpoly( tTmax ) * ( S * S ),
                                 tCoefficients );
+
+                        // highest power first
+                        real tPower = 1.0;
+                        for ( int j = 4; j >= 0; --j )
+                        {
+                            tPower /= S;
+                            tCoefficients( j ) *= tPower;
+                        }
 
                         // create steps
                         linspace( tTmin, tTmax, tN, tSteps );

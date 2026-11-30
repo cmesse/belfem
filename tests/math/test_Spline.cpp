@@ -959,3 +959,126 @@ TEST( SplineDebug, NonEquidistantThrows )
 
 #endif // NDEBUG
 #endif // BELFEM_SUPERLU
+
+//------------------------------------------------------------------------------
+// accuracy of the coefficients: they are applied in the absolute abscissa
+//------------------------------------------------------------------------------
+
+namespace
+{
+    // data that varies on the scale of x, as property tables do
+    belfem::real smooth_f( const belfem::real x ) { return std::pow( x + 2000.0, 0.7 ); }
+    belfem::real smooth_d( const belfem::real x ) { return 0.7 * std::pow( x + 2000.0, -0.3 ); }
+}
+
+TEST( Spline, TrussPolyReproducesItsConditions )
+{
+    // { left knot, spacing }: negative, zero and large offsets, x / dx up to 1e4
+    const belfem::real tCases[ 7 ][ 2 ] = { { -1000.0, 1.0 }, { -5.0, 5.0 }, { 0.0, 5.0 }, { 995.0, 5.0 },
+                                            { 5995.0, 5.0 }, { 12995.0, 5.0 }, { 10000.0, 1.0 } };
+
+    belfem::Vector< belfem::real > tX( 2 ), tF( 4 ), tC;
+
+    for ( belfem::uint k = 0; k < 7; ++k )
+    {
+        tX( 0 ) = tCases[ k ][ 0 ];
+        tX( 1 ) = tCases[ k ][ 0 ] + tCases[ k ][ 1 ];
+
+        for ( belfem::uint e = 0; e < 2; ++e )
+        {
+            tF( 2 * e )     = smooth_f( tX( e ) );
+            tF( 2 * e + 1 ) = smooth_d( tX( e ) );
+        }
+
+        belfem::create_truss_poly( tX, tF, tC );
+
+        for ( belfem::uint e = 0; e < 2; ++e )
+        {
+            EXPECT_NEAR( eval_cubic( tC, tX( e ) ) / tF( 2 * e ), 1.0, 1e-12 ) << tX( 0 );
+            EXPECT_NEAR( deval_cubic( tC, tX( e ) ) / tF( 2 * e + 1 ), 1.0, 1e-11 ) << tX( 0 );
+        }
+    }
+
+    // points that nearly coincide still give finite coefficients; at x / dx = 1e6
+    // no accuracy can be had from a polynomial applied in x
+    tX( 0 ) = 1.0;
+    tX( 1 ) = 1.0 + 1e-6;
+    for ( belfem::uint e = 0; e < 2; ++e )
+    {
+        tF( 2 * e )     = smooth_f( tX( e ) );
+        tF( 2 * e + 1 ) = smooth_d( tX( e ) );
+    }
+    belfem::create_truss_poly( tX, tF, tC );
+    for ( belfem::uint i = 0; i < 4; ++i )
+    {
+        EXPECT_TRUE( std::isfinite( tC( i ) ) );
+    }
+}
+
+#ifdef BELFEM_SUPERLU
+
+// everything derived from the stored coefficients on a table like the gas
+// tables: knot values, derivative, entropy and integral, across every knot
+TEST( Spline, DerivedQuantitiesFollowTheCoefficients )
+{
+    const belfem::uint tN = 1201;
+    const belfem::real tDx = 5.0;
+
+    // an enthalpy with cp = 900 + 0.2 x - 40000 / x
+    belfem::Vector< belfem::real > tX( tN ), tY( tN );
+    for ( belfem::uint k = 0; k < tN; ++k )
+    {
+        tX( k ) = 200.0 + k * tDx;
+        tY( k ) = 900.0 * tX( k ) + 0.1 * tX( k ) * tX( k ) - 40000.0 * std::log( tX( k ) );
+    }
+
+    belfem::SpMatrix tA;
+    belfem::spline::create_helpmatrix( tN, tDx, tA );
+    belfem::Spline tEntropy( tX, tY, tA, 298.15, 7000.0 );
+    belfem::Spline tIntegral( tX, tY, tA );
+    tIntegral.create_integral( 200.0, 0.0 );
+
+    EXPECT_NEAR( tEntropy.entropy( 298.15 ), 7000.0, 1e-8 );
+
+    // eight point Gauss rule on [ -1, 1 ]
+    const belfem::real tG[ 4 ] = { 0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363 };
+    const belfem::real tW[ 4 ] = { 0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763 };
+
+    for ( belfem::uint k = 0; k + 1 < tN; ++k )
+    {
+        const belfem::real a = tX( k );
+        const belfem::real b = tX( k + 1 );
+
+        ASSERT_NEAR( tEntropy.eval( a, k ) / tY( k ), 1.0, 1e-12 ) << a;
+        ASSERT_NEAR( tEntropy.eval( b, k ) / tY( k + 1 ), 1.0, 1e-12 ) << b;
+
+        if ( k > 0 )
+        {
+            // value, derivative, entropy and integral do not jump at a knot
+            ASSERT_NEAR( tEntropy.eval( a, k - 1 ) / tEntropy.eval( a, k ), 1.0, 1e-12 ) << a;
+            ASSERT_NEAR( tEntropy.deval( a, k - 1 ) / tEntropy.deval( a, k ), 1.0, 1e-9 ) << a;
+            ASSERT_NEAR( tEntropy.entropy( a, k - 1 ) / tEntropy.entropy( a, k ), 1.0, 1e-12 ) << a;
+            // the integral reaches 2e10, its round-off 1e-3
+            ASSERT_NEAR( tIntegral.integrate( a + 1e-4 ) - tIntegral.integrate( a - 1e-4 ),
+                         2e-4 * tEntropy.eval( a, k ), 5e-3 ) << a;
+        }
+
+        belfem::real tDh = 0.0;
+        belfem::real tDs = 0.0;
+        belfem::real tDi = 0.0;
+        for ( belfem::uint q = 0; q < 8; ++q )
+        {
+            const belfem::real t = ( q < 4 ? -tG[ q ] : tG[ q - 4 ] );
+            const belfem::real w = tW[ q % 4 ] * 0.5 * ( b - a );
+            const belfem::real x = 0.5 * ( a + b ) + 0.5 * ( b - a ) * t;
+            tDh += w * tEntropy.deval( x, k );
+            tDs += w * tEntropy.deval( x, k ) / x;
+            tDi += w * tEntropy.eval( x, k );
+        }
+        ASSERT_NEAR( ( tEntropy.eval( b, k ) - tEntropy.eval( a, k ) ) / tDh, 1.0, 1e-9 ) << a;
+        ASSERT_NEAR( ( tEntropy.entropy( b, k ) - tEntropy.entropy( a, k ) ) / tDs, 1.0, 1e-8 ) << a;
+        ASSERT_NEAR( ( tIntegral.integrate( b - 1e-9 ) - tIntegral.integrate( a + 1e-9 ) ) / tDi, 1.0, 1e-7 ) << a;
+    }
+}
+
+#endif // BELFEM_SUPERLU

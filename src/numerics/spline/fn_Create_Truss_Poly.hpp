@@ -14,6 +14,7 @@
 
 #include "typedefs.hpp"
 #include "cl_Vector.hpp"
+#include "fn_Solve_Small.hpp"
 namespace belfem
 {
 
@@ -32,33 +33,30 @@ namespace belfem
             const Vector< T > & aF,
                   Vector< T > & aC )
     {
-        // help variable
-        real tG = aX( 0 ) - aX( 1 );
-        real tH = aX( 0 ) + aX( 1 );
+        // the conditions are solved in u = x / S, and the coefficients brought
+        // back to x. A closed formula in x loses the digits of ( x / dx )^3 to
+        // cancellation; S is a power of two, so the way back is exact
+        constexpr real S = 1024.0;
+
+        const real u0 = aX( 0 ) / S;
+        const real u1 = aX( 1 ) / S;
+        const real e0 = aF( 1 ) * S;
+        const real e1 = aF( 3 ) * S;
+
+        real M[ 4 ][ 5 ] = {
+            { u0 * u0 * u0,   u0 * u0,  u0,  1.0, ( real ) aF( 0 ) },
+            { u1 * u1 * u1,   u1 * u1,  u1,  1.0, ( real ) aF( 2 ) },
+            { 3.0 * u0 * u0,  2.0 * u0, 1.0, 0.0, e0 },
+            { 3.0 * u1 * u1,  2.0 * u1, 1.0, 0.0, e1 } };
+
+        real c[ 4 ];
+        solve_small< 4 >( M, c );
 
         aC.set_size( 4 );
-
-        // a
-        aC( 0 ) = ( 2.0*( aF( 2 ) - aF( 0 ) ) + (aF( 1 ) + aF( 3 ) )* tG )*tG;
-
-        // b
-        aC( 1 ) = tG * (3*tH*( aF( 0 ) - aF( 2 ) ) - tG*( aF( 1 )*aX( 0 )
-                  + 2.0*( aF( 3 )*aX( 0 ) + aF( 1 )*aX( 1 ) ) + aF( 3 )*aX( 1 ) ) );
-
-        // c
-        aC( 2 ) = tG * ( aF( 3 )*std::pow( aX( 0 ), 3 ) + aX( 0 )*aX( 1 )*(
-                  6.0 * ( aF( 2 ) - aF( 0 ) ) +
-                  aX( 0 ) * ( 2.0 * aF( 1 ) + aF( 3 ) )
-        - aX( 1 ) * (aF( 1 ) + 2.0 * aF( 3 ) ) ) - aF( 1 )*std::pow( aX( 1 ), 3 ) );
-
-        // d
-        aC( 3 ) = tG * ( std::pow( aX( 0 ), 2 )
-                *( aF( 2 )*(aX( 0 ) - 3.0*aX( 1 )) - tG*aX( 1 )*aF( 3 ) )
-                  - std::pow( aX( 1 ), 2 ) *( aF( 0 )*(aX( 1 ) - 3.0*aX( 0 ) )
-                  + tG*aX( 0 )*aF( 1 ) ) );
-
-        // scale parameters to correct size
-        aC *= std::pow( tG, -4 );
+        aC( 0 ) = c[ 0 ] / ( S * S * S );
+        aC( 1 ) = c[ 1 ] / ( S * S );
+        aC( 2 ) = c[ 2 ] / S;
+        aC( 3 ) = c[ 3 ];
     }
 }
 #endif //BELFEM_FN_CREATE_CUBE_HPP

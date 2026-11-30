@@ -19,6 +19,7 @@ fitters. Used throughout the property databases (gas tables, materials) for smoo
 | `Spline` | Cubic spline, uniform grid, C² (natural/parabolic/clamped BCs) | `cl_Spline.hpp/.cpp` |
 | `spline::create_helpmatrix` | Build the shared help matrix for a grid | `cl_Spline.hpp:27-33` |
 | `create_truss_poly` | Cubic through 2 values + 2 slopes | `fn_Create_Truss_Poly.hpp` |
+| `solve_small` | Elimination for the conditions of `create_truss_poly` and of the gas heat joint | `fn_Solve_Small.hpp` |
 | `create_glue_poly` | Quartic through 5 conditions | `fn_Create_Glue_Poly.hpp` |
 
 ## Related modules

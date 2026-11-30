@@ -14,6 +14,7 @@
 
 #include "typedefs.hpp"
 #include "cl_Vector.hpp"
+#include "fn_Solve_Small.hpp"
 namespace belfem
 {
     namespace gastables
@@ -28,46 +29,31 @@ namespace belfem
                 const Vector <real> & aF,
                       Vector <real> & aC )
         {
-            // get boundary conditions on the left side
-            const real & f0  = aF( 0 );
-            const real & df0 = aF( 1 );
-            const real & f1  = aF( 2 );
-            const real & f2  = aF( 3 );
-            const real & df2 = aF( 4 );
+            // solved in u = x / S and brought back, see create_truss_poly
+            constexpr real S = 1024.0;
 
-            // get some shortcuts
-            const real & X  = aX;
-            const real   X2 = std::pow( aX, 2 );
-            const real   X3 = std::pow( aX, 3 );
-            const real   X4 = std::pow( aX, 4 );
+            const real ua = ( aX - aDeltaX ) / S;
+            const real um = aX / S;
+            const real ub = ( aX + aDeltaX ) / S;
 
-            const real & dX  = aDeltaX;
-            const real   dX2 = std::pow( aDeltaX, 2 );
-            const real   dX3 = std::pow( aDeltaX, 3 );
-            const real   dX4 = std::pow( aDeltaX, 4 );
+            // value and slope at the left end, value in the middle, value and
+            // slope at the right end
+            real M[ 5 ][ 6 ] = {
+                { ua*ua*ua*ua,     ua*ua*ua,     ua*ua,    ua,  1.0, aF( 0 ) },
+                { 4.0*ua*ua*ua,    3.0*ua*ua,    2.0*ua,   1.0, 0.0, aF( 1 ) * S },
+                { um*um*um*um,     um*um*um,     um*um,    um,  1.0, aF( 2 ) },
+                { ub*ub*ub*ub,     ub*ub*ub,     ub*ub,    ub,  1.0, aF( 3 ) },
+                { 4.0*ub*ub*ub,    3.0*ub*ub,    2.0*ub,   1.0, 0.0, aF( 4 ) * S } };
 
-            const real b = (f0-2.0*f1+f2);
+            real c[ 5 ];
+            solve_small< 5 >( M, c );
 
-            // populate data
             aC.set_size( 5 );
-
-            aC( 0 ) = -(df0*dX)+df2*dX-2.0*b;
-
-            aC( 1 ) = dX*((df0+df2)*dX+f0-f2)+4.0*(df0*dX-df2*dX+2.0*b)*X;
-
-            aC( 2 ) =      dX2*(df0*dX-df2*dX+4.0*b)
-                           -3.0*dX*((df0+df2)*dX+f0-f2)*X
-                           -6.0*(df0*dX-df2*dX+2*b)*X2;
-
-            aC( 3 ) = -(df0*dX*(dX+X)*(dX2+dX*X-4.0*X2))+(dX-X)
-                      *(-((dX+X)*(3.0*dX*(f0-f2)+8.0*b*X))
-                      +df2*dX*(-dX2+dX*X+4.0*X2));
-
-            aC( 4 ) = -2.0*b*X4+dX3*X*(3.0*f0-3.0*f2+df0*X-df2*X)
-                      +dX*X3*(-f0+f2-df0*X+df2*X)
-                      +dX4*(4.0*f1+(df0+df2)*X)-dX2*X2*(-4.0*b+(df0+df2)*X);
-
-            aC /= 4.0 * dX4;
+            aC( 0 ) = c[ 0 ] / ( S * S * S * S );
+            aC( 1 ) = c[ 1 ] / ( S * S * S );
+            aC( 2 ) = c[ 2 ] / ( S * S );
+            aC( 3 ) = c[ 3 ] / S;
+            aC( 4 ) = c[ 4 ];
         }
 //------------------------------------------------------------------------------
     } /* namespace gastables */
