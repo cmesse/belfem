@@ -286,15 +286,25 @@ For each comment in a diff:
 
 If the last answer is "only shorter", delete it.
 
-**Before every commit**, list the added comment lines that carry a history or provenance marker, over the paths you are about to commit (replace `src tests` with them). Resolve each hit: fix it, or keep it if it is allowed, such as an owned `TODO` naming a `todo/<task>.md` file (§7). A hit is a candidate, not a verdict.
+**Before every commit**, run the comment check on the paths you are about to commit:
 
 ```bash
-git diff HEAD -U0 -- src tests '*.cmake' '*CMakeLists.txt' ':!*.md' \
-  | grep -E '^\+.*(//|/\*)|^\+\s*(\*|!|#)' \
-  | grep -nE '[Cc]odex|[Gg]rok|[Cc]laude|[Gg]emini|[Jj]ury|[Rr]eviewer|[Rr]ound [0-9]|\b(DR|INC|L)-[0-9]+|tmp/|devlog|todo/|^\+\s*(//|\*)\s*[RFD][0-9]+[a-z]?:|\b[Mm]utation\b|[Pp]reviously|\b[Uu]sed to\b|\b[Nn]o longer\b|[Ww]as changed|[Rr]egression for|20[0-9]{2}-[0-9]{2}'
+scripts/check_comments.py <paths>            # working tree against HEAD; no paths: src tests examples config CMakeLists.txt
+scripts/check_comments.py --staged           # the index, as the pre-commit hook runs it
+scripts/check_comments.py --install-hook     # opt-in pre-commit hook for all worktrees; bypass once with --no-verify
 ```
 
-Then read every added comment block longer than three lines against the length rule in §4.
+It reads only the comment text of added lines, new untracked files included; string literals, `#include`, `#pragma` and
+`!$omp` do not count, Python triple-quoted strings do. It reports two classes. A **block** is history or provenance: an
+AI tool or the jury, a round label, a `DR-`/`INC-`/`L-` ID, a `tmp/` path, a devlog or `todo/` reference outside an owned
+`TODO(` comment (§7), a plan label such as `R3:`, a `Mutation:` note, an ISO date (`2026-09`, `2026/08/21`), "before the
+fix". Fix every block. A **warning** is wording with other uses ("previously", "no longer", "was removed", "reviewer",
+a short date such as `1/11/25`) and a run of more than three new comment lines without a citation or table, more than
+one in `tests/`: read each against §4 and §8, and fix it or keep it. Lines added under an existing comment are not
+counted with it.
+
+The hook checks the default paths only, uses the checker of the working tree, and lets the commit through if `python3`
+or the checker is missing. It also runs on rebase and cherry-pick; `--no-verify` skips it.
 
 For a cleanup sweep, five further rules:
 
@@ -314,7 +324,7 @@ For a cleanup sweep, five further rules:
 - `doc/ai_collaboration_protocol.md` §7.1 (the closed core) and §11 (why a review credit in a comment is not evidence).
 - The 2026-09-15 language agreements (`todo/` prose for non-native readers; no dates in source comments) are folded into §8 and §10.
 
-Enforcement: `scripts/comment_census.py` counts the anti-patterns in §3 across the tree, and `scripts/check_comment_only.sh` proves a sweep touched comments only. The pre-commit check in §13 is the per-commit gate; a script that runs it on the staged diff and blocks the commit is planned.
+Enforcement: `scripts/check_comments.py` is the per-commit gate of §13 and, installed as a hook, blocks the commit; `scripts/comment_census.py` counts the anti-patterns in §3 across the tree, and `scripts/check_comment_only.sh` proves a sweep touched comments only.
 
 ---
 

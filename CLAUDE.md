@@ -32,6 +32,8 @@ scripts/review_status.sh                   # commits since last auto-review + op
 scripts/check_doc_claims.py [--verbose]    # verify this file's checkable claims against the tree
 scripts/check_wrapper_policy.py            # L-21: direct third-party calls outside their wrapper module
 scripts/check_citations.py [--verbose]     # every author-year citation in src/ and doc/ resolves to a known work
+scripts/check_comments.py [--staged] [paths]  # added comments: history blocks the commit, long ones warn (§13 of the
+                                           # commenting guidelines); --install-hook for an opt-in pre-commit hook
 scripts/check_practice_drift.py [--strict]  # convention documents vs practice: devlog headers, index coverage,
                                            # auditor models and wrapper defaults; --self-test is the gate
 scripts/tests/mutate_check_practice_drift.py  # proves that gate can go red; anchors are exact checker substrings
@@ -389,8 +391,8 @@ bug where" notes — git holds the when and the who. One comment per idea, above
 three lines unless it carries a citation, an indivisible contract or a table of reference values. A
 test comment is one line: the source of the reference value and the reason for the tolerance. Cite; do not reproduce derivations. If a named constant, a predicate, or a
 `BELFEM_ASSERT` could replace the comment, replace it. Edit or delete a comment in the same diff
-that changes the code it describes. **Before every commit, run the pre-commit check of
-`doc/commenting_guidelines.md` §13 on the paths you commit.** The full rules, with worked rewrites and the
+that changes the code it describes. **Before every commit, run `scripts/check_comments.py <paths>` on the paths
+you commit** and fix every block (`doc/commenting_guidelines.md` §13). The full rules, with worked rewrites and the
 sweep gates, are in that file.
 
 ### Thread Safety
