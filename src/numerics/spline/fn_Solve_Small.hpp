@@ -21,13 +21,9 @@
 namespace belfem
 {
     /**
-     * Gaussian elimination with row pivoting for the few conditions that define
-     * a polynomial. Scalar code on the stack: the same operations, and so the
-     * same bits, with every linear algebra backend.
+     * Gaussian elimination with row pivoting; scalar, so bit-identical on every backend.
      *
-     * @param M   the N x N system, right hand side in the last column;
-     *            destroyed
-     * @param c   solution
+     * @param M   N x ( N + 1 ) augmented matrix, right hand side in the last column; destroyed
      */
     template< int N >
     inline void

@@ -151,21 +151,18 @@ TEST( GASTABLES, RefGas )
 
 //------------------------------------------------------------------------------
 
-// CH3O2 as a created gas: the enthalpy at 298.15 K comes from the header of the
-// record, the entropy from the lower polynomial, and the upper range follows it
+// h at 298.15 K from the record header
 TEST( GASTABLES, RefGas_Methylperoxy )
 {
     gastables::RefGasFactory tFactory;
 
     gastables::RefGas * tGas = tFactory.create_refgas( "CH3O2" );
 
-    // the polynomials, not the splines the factory leaves selected
     tGas->set_mode( gastables::RefGasMode::POLY );
 
     // J/mol, J/(mol K)
     EXPECT_NEAR( tGas->H( 298.15 ), 39168.001, 0.1 );
     EXPECT_NEAR( tGas->S( 298.15 ), 262.5216, 0.01 );
-    // upper range: the heat capacity integrated from the reference state
     EXPECT_NEAR( tGas->H( 2000.0 ), 212670.309, 5.0 );
     EXPECT_NEAR( tGas->S( 2000.0 ), 436.4028, 0.01 );
 
@@ -174,8 +171,7 @@ TEST( GASTABLES, RefGas_Methylperoxy )
 
 //------------------------------------------------------------------------------
 
-// the quartic of a heat joint meets its five conditions in the absolute
-// temperature: value and slope at both ends, value in the middle
+// value and slope at both ends, value in the middle
 TEST( GASTABLES, GluePolyReproducesItsConditions )
 {
     // { middle, half width }
@@ -195,7 +191,6 @@ TEST( GASTABLES, GluePolyReproducesItsConditions )
         const real m = tCases[ k ][ 0 ];
         const real b = tCases[ k ][ 0 ] + tCases[ k ][ 1 ];
 
-        // a heat capacity over R and its slope
         tF( 0 ) = std::pow( a + 2000.0, 0.2 );
         tF( 1 ) = 0.2 * std::pow( a + 2000.0, -0.8 );
         tF( 2 ) = std::pow( m + 2000.0, 0.2 );
@@ -214,9 +209,6 @@ TEST( GASTABLES, GluePolyReproducesItsConditions )
 
 //------------------------------------------------------------------------------
 
-// the joining polynomials meet their neighbours: heat capacity with its slope,
-// enthalpy and entropy; viscosity and conductivity with their slopes, and the
-// curvature of the logarithm of the property where one side is a joint
 TEST( GASTABLES, RefGas_JoinsContinuous )
 {
     gastables::RefGasFactory tFactory;
@@ -232,9 +224,7 @@ TEST( GASTABLES, RefGas_JoinsContinuous )
             const gastables::HeatPoly * b = tGas->mHeatPolys( k );
             const real T = b->T_min();
 
-            // 1e-7 is the mismatch below which a junction gets no joining
-            // polynomial; the entropy of a quartic joint in T is accurate to
-            // a few 1e-8 at high temperature
+            // 1e-7: below it a junction gets no joint; quartic joint entropy ~1e-8
             EXPECT_NEAR( a->Cp( T ) / b->Cp( T ), 1.0, 1e-7 ) << tLabel << " " << T;
             EXPECT_NEAR( a->H( T ) - b->H( T ), 0.0, 1e-9 * constant::Rm * T ) << tLabel << " " << T;
             EXPECT_NEAR( a->S( T ) - b->S( T ), 0.0, 3e-8 * constant::Rm ) << tLabel << " " << T;
@@ -250,15 +240,14 @@ TEST( GASTABLES, RefGas_JoinsContinuous )
                 const gastables::TransportPoly * b = ( *tPolys )( k );
                 const real T = b->T_min();
 
-                // only joints built from a polynomial on both sides meet
+                // only junctions with a polynomial on both sides
                 if ( a->T_max() != T ) continue;
 
                 EXPECT_NEAR( a->eval( T ) / b->eval( T ), 1.0, 1e-7 ) << tLabel << " " << T;
                 EXPECT_NEAR( a->deval( T ), b->deval( T ),
                              1e-7 * std::abs( b->eval( T ) ) / T ) << tLabel << " " << T;
 
-                // a joint is the quintic; the extension past the data takes
-                // value and slope only
+                // joints are quintics; extensions match value and slope only
                 auto tIsJoint = []( const gastables::TransportPoly * q )
                 {
                     return dynamic_cast< const gastables::TransportPolyCustom * >( q ) != nullptr

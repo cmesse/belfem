@@ -107,11 +107,10 @@ namespace belfem
             bool mViscositySynthesized = false;
             bool mConductivitySynthesized = false;
 
-            // flag telling if this is a condensed species ( CEA phase field not zero )
+            // CEA phase field not zero
             bool mCondensedFlag = false;
 
-            // temperature range of the data record, without the polynomials
-            // that finalize_thermo() adds below and above it
+            // range of the data record, without the polynomials finalize_thermo() adds
             real mDataTmin = BELFEM_QUIET_NAN;
             real mDataTmax = BELFEM_QUIET_NAN;
 
@@ -216,9 +215,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /**
-             * @return true if T lies in the temperature range of the data record
-             */
+            // within 1e-3 K of the data record's range
             inline bool
             in_data_range( const real T ) const;
 //------------------------------------------------------------------------------

@@ -9,12 +9,8 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
-// The transport interval below the lowest tabulated one: Sutherland's law matched
-// in value and slope (cl_GT_TransportPolySutherland). The interval is built from a
-// record's 1000-5000 K coefficients alone (share/fluid/trans.inp) and compared with
-// the record's own 250-1000 K fit (argon viscosity) and with reference data of the
-// NIST Chemistry WebBook, SRD 69, Thermophysical Properties of Fluid Systems, at
-// 0.01 MPa (argon and nitrogen conductivity).
+// Sutherland interval built from the 1000-5000 K fits of share/fluid/trans.inp.
+// References: the record's 250-1000 K fit; NIST Chemistry WebBook SRD 69, 0.01 MPa.
 
 #include <cmath>
 #include <gtest/gtest.h>
@@ -52,7 +48,6 @@ TEST( GASTABLES, TransportSutherland_C1_join )
     EXPECT_NEAR( tCryo.eval( 1000.0 ) / tHot.eval( 1000.0 ), 1.0, 1e-13 );
     EXPECT_NEAR( tCryo.deval( 1000.0 ) / tHot.deval( 1000.0 ), 1.0, 1e-12 );
 
-    // the analytic first and second derivatives against central differences
     const real tH = 1e-3;
     for ( real tT : { 50.0, 300.0, 900.0 } )
     {
@@ -72,12 +67,10 @@ TEST( GASTABLES, TransportSutherland_argon_validation )
     TransportPolySutherland tCryo( TransportPolyType::VISCOSITY, 1000.0,
                                    tHot.rawpoly( 1000.0 ), tHot.drawpoly( 1000.0 ) );
 
-    // Sutherland from the >= 1000 K data alone: within 7 % of the record's own
-    // fit at 300 K and 2 % at 500 K
     EXPECT_NEAR( tCryo.eval( 300.0 ) / tMid.eval( 300.0 ), 1.0, 0.07 );
     EXPECT_NEAR( tCryo.eval( 500.0 ) / tMid.eval( 500.0 ), 1.0, 0.02 );
 
-    // falsifier: the former interval, the tangent of ln mu in T, misses by > 40 %
+    // a tangent of ln mu in T misses by > 40 %
     const real tTangent = tHot.eval( 1000.0 )
             * std::exp( tHot.drawpoly( 1000.0 ) * ( 300.0 - 1000.0 ) );
     EXPECT_GT( tTangent / tMid.eval( 300.0 ), 1.4 );
@@ -102,8 +95,7 @@ TEST( GASTABLES, TransportSutherland_power_law_fallback )
 
 TEST( GASTABLES, TransportSutherland_finite_at_zero )
 {
-    // Gas::remix_transport samples from T = 0 and divides species values by each
-    // other: the interval must stay positive and finite there (constant below 1 K)
+    // Gas::remix_transport samples from T = 0; constant below 1 K
     TransportPoly tHot( TransportPolyType::VISCOSITY, 1000.0, 5000.0, tArgonHot );
     TransportPolySutherland tCryo( TransportPolyType::VISCOSITY, 1000.0,
                                    tHot.rawpoly( 1000.0 ), tHot.drawpoly( 1000.0 ) );
@@ -124,19 +116,14 @@ TEST( GASTABLES, TransportSutherland_atomic_oxygen )
     const real tMu  = tGas->mu( 1000.0 );
     const real tLam = tGas->lambda( 1000.0 );
 
-    // continuous at the join
     EXPECT_NEAR( tGas->mu( 999.999 ) / tMu, 1.0, 1e-5 );
     EXPECT_NEAR( tGas->lambda( 999.999 ) / tLam, 1.0, 1e-5 );
 
-    // a dilute gas: mu and lambda fall well below their 1000 K values at low T
-    // (the former tangent kept mu(200 K) at 0.52 mu(1000 K))
     EXPECT_LT( tGas->mu( 200.0 ) / tMu, 0.25 );
     EXPECT_GT( tGas->mu( 200.0 ) / tMu, 0.10 );
     EXPECT_LT( tGas->lambda( 200.0 ) / tLam, 0.25 );
 
-    // monatomic gas: lambda = 15/4 R mu / M holds in the data at 1000 K. Below it
-    // the ratio is ( T + S_mu ) / ( T + S_lambda ), constant only where the two
-    // records have the same slope at 1000 K, as atomic oxygen's nearly do
+    // lambda / mu ~ ( T + S_mu ) / ( T + S_lambda ), nearly constant for O
     const real tRatio1000 = tLam / tMu;
     EXPECT_NEAR( ( tGas->lambda( 300.0 ) / tGas->mu( 300.0 ) ) / tRatio1000, 1.0, 1e-3 );
 
@@ -155,12 +142,11 @@ TEST( GASTABLES, TransportSutherland_conductivity_vs_NIST )
     TransportPolySutherland tN2Cryo( TransportPolyType::CONDUCTIVITY, 1000.0,
                                      tN2.rawpoly( 1000.0 ), tN2.drawpoly( 1000.0 ) );
 
-    // monatomic argon within 7 %; polyatomic nitrogen within 18 %: Sutherland's
-    // form does not carry the internal-energy part of a polyatomic conductivity
+    // N2 tolerance is looser: Sutherland's form omits internal-energy contributions
     EXPECT_NEAR( tArCryo.eval( 300.0 ) / 0.0178075, 1.0, 0.07 );
     EXPECT_NEAR( tN2Cryo.eval( 300.0 ) / 0.0259393, 1.0, 0.18 );
 
-    // falsifier: the former tangent of ln lambda in T is > 40 % high for both
+    // a tangent of ln lambda in T is > 40 % high
     for ( const TransportPoly * tPoly : { &tAr, &tN2 } )
     {
         const real tReference = tPoly == &tAr ? 0.0178075 : 0.0259393;
@@ -174,13 +160,13 @@ TEST( GASTABLES, TransportSutherland_conductivity_vs_NIST )
 
 TEST( GASTABLES, TransportSutherland_edge_cases )
 {
-    // a slope just below 3/2 would make S overflow: the power law takes over
+    // slope within MaxSlopeGap of 3/2 (S ~ 1e12 K): power law instead
     TransportPolySutherland tSteep( TransportPolyType::VISCOSITY, 1000.0, 1.0, ( 1.5 - 1e-9 ) / 1000.0 );
     EXPECT_EQ( tSteep.sutherland_temperature(), -1.0 );
     EXPECT_TRUE( std::isfinite( tSteep.rawpoly( 300.0 ) ) );
     EXPECT_NEAR( tSteep.rawpoly( 1000.0 ), 1.0, 1e-13 );
 
-    // a record that starts below 1 K: the floor moves to T0 / 2, the join stays C1
+    // T0 below 1 K: floor at T0 / 2
     TransportPolySutherland tCold( TransportPolyType::VISCOSITY, 0.8, 1.0, 0.7 / 0.8 );
     EXPECT_NEAR( tCold.rawpoly( 0.8 ), 1.0, 1e-13 );
     EXPECT_NEAR( tCold.drawpoly( 0.8 ) * 0.8, 0.7, 1e-13 );

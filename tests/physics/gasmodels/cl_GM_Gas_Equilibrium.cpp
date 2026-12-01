@@ -29,12 +29,8 @@
 
 using namespace belfem;
 
-/*
- * Equilibrium with condensed species. The expected composition of the fuel-rich
- * state comes from a separate minimisation of the Gibbs energy with the same
- * species list and the NASA polynomials of share/fluid/thermo.inp, written
- * independently of this library.
- */
+// fuel-rich reference: independent Gibbs minimisation, same species,
+// NASA polynomials of share/fluid/thermo.inp
 namespace
 {
     const Cell< string > gSpecies = { "CH4", "C2H6", "CO", "CO2", "H2", "H2O", "C(gr)", "O2" };
@@ -42,7 +38,7 @@ namespace
     const real gT = 587.97;
     const real gP = 1.125e7;
 
-    // methane and oxygen at an oxidiser to fuel mass ratio, no carbon
+    // CH4 and O2 at oxidiser / fuel mass ratio aOF
     Vector< real >
     feed( Gas & aGas, const real aOF )
     {
@@ -54,7 +50,7 @@ namespace
         return tX;
     }
 
-    // element amounts per element, as ratios to the first
+    // element amounts, normalised to sum one
     Vector< real >
     element_ratios( Gas & aGas, const Vector< real > & aX )
     {
@@ -72,7 +68,7 @@ namespace
         return tB;
     }
 
-    // chemical potentials against multipliers fitted from the gas species here
+    // chemical potentials against least-squares element potentials
     void
     check_stationarity( Gas & aGas, const real T, const real p, const Vector< real > & aX,
                         const real aMin = 1e-8 )
@@ -165,7 +161,6 @@ TEST( GASMODELS, Equilibrium_Condensed_FuelRich )
         EXPECT_NEAR( tX( k ), tExpected[ k ], 2e-4 ) << "species " << k;
     }
 
-    // the small species relative to their own size
     EXPECT_NEAR( tX( 1 ) / tExpected[ 1 ], 1.0, 1e-2 );
     EXPECT_NEAR( tX( 2 ) / tExpected[ 2 ], 1.0, 1e-2 );
 
@@ -228,12 +223,8 @@ TEST( GASMODELS, Equilibrium_Condensed_Removal )
 
 //------------------------------------------------------------------------------
 
-// an all-gas mixture in which the number of moles changes. The mole fractions
-// come from a separate minimisation of the Gibbs energy with the same species
-// and the NASA polynomials of share/fluid/thermo.inp, written independently of
-// this library; the property data of the library differ from a direct
-// evaluation of that file by up to some 1e-5 in a mole fraction. R, s, mu,
-// lambda and h are values of this library, kept against unintended change
+// X: independent Gibbs minimisation on share/fluid/thermo.inp (library data differ
+// by ~1e-5); R, s, mu, lambda, h: regression values
 TEST( GASMODELS, Equilibrium_Gas_Reference )
 {
     const Cell< string > tSpecies = { "CH4", "CO", "CO2", "H2", "H2O", "O2", "OH", "H" };
@@ -265,8 +256,7 @@ TEST( GASMODELS, Equilibrium_Gas_Reference )
         {
             EXPECT_NEAR( tAfter( e ), tBefore( e ), 1e-8 );
         }
-        // the solver converges on an absolute step, so traces are not stationary
-        // to this accuracy
+        // traces may not be stationary to this accuracy: convergence uses an absolute step
         check_stationarity( tGas, tT[ c ], tP[ c ], tGas.molar_fractions(), 1e-6 );
 
         EXPECT_NEAR( tGas.R( tT[ c ], tP[ c ] ) / tRefProps[ c ][ 0 ], 1.0, 1e-8 );
@@ -291,8 +281,7 @@ TEST( GASMODELS, Equilibrium_Condensed_MixtureProperties )
     EXPECT_NEAR( tGas.R( gT, gP ), 488.0, 0.2 );
     EXPECT_NEAR( tGas.rho( gT, gP ), 39.20, 0.05 );
 
-    // entropy written out: every species at the reference pressure, the
-    // pressure and mixing terms for the gas moles only
+    // pressure and mixing entropy over the gas moles only
     real tGasFraction = 0.0;
     real tMass = 0.0;
     real tEntropy = 0.0;
@@ -329,7 +318,7 @@ TEST( GASMODELS, Equilibrium_Condensed_MixtureProperties )
     tGas.remix_mass( tY );
     EXPECT_NEAR( tGas.R( gT, gP ) / tByMoles, 1.0, 1e-12 );
 
-    // transport properties are those of the gas without the solid
+    // transport: the gas without the solid
     const Cell< string > tGasOnly = { "CH4", "C2H6", "CO", "CO2", "H2", "H2O", "O2" };
     const uint tIndex[ 7 ] = { 0, 1, 2, 3, 4, 5, 7 };
     Vector< real > tZ( 7, 0.0 );
@@ -339,8 +328,7 @@ TEST( GASMODELS, Equilibrium_Condensed_MixtureProperties )
     }
     Gas tCarrier( tGasOnly, tZ );
 
-    // the transport splines amplify a change of the last digits of a fraction
-    // to about 1e-8, which sets the tolerance
+    // spline round-off amplifies fraction differences to ~1e-8
     EXPECT_NEAR( tGas.mu( gT, gP ) / tCarrier.mu( gT, gP ), 1.0, 1e-7 );
     EXPECT_NEAR( tGas.lambda( gT, gP ) / tCarrier.lambda( gT, gP ), 1.0, 1e-7 );
 }
@@ -353,7 +341,7 @@ TEST( GASMODELS, Equilibrium_Condensed_Refusals )
     assert::set_throw_on_error( true );
 
     {
-        // carbon has no gas species to be carried by
+        // no gas species carries carbon
         const Cell< string > tSpecies = { "H2", "H2O", "O2", "C(gr)" };
         Vector< real > tX( 4, 0.25 );
         Gas tGas( tSpecies, tX );
@@ -372,8 +360,7 @@ TEST( GASMODELS, Equilibrium_Condensed_Refusals )
     }
 
     {
-        // charged species together with a condensed one
-        // solvable without the ions: only the refusal can stop it
+        // ions together with a condensed species
         const Cell< string > tSpecies = { "CH4", "H2", "CO", "O+", "e-", "C(gr)" };
         Vector< real > tX( 6, 1.0 / 6.0 );
         Gas tGas( tSpecies, tX );
@@ -400,7 +387,6 @@ TEST( GASMODELS, Equilibrium_Condensed_Refusals )
 
 //------------------------------------------------------------------------------
 
-// inputs the solver cannot use are errors, on every path through it
 TEST( GASMODELS, Equilibrium_InputRefusals )
 {
     const bool tThrow = assert::throw_on_error();
@@ -409,8 +395,7 @@ TEST( GASMODELS, Equilibrium_InputRefusals )
     const real tNan = std::numeric_limits< real >::quiet_NaN();
     const real tInf = std::numeric_limits< real >::infinity();
 
-    // gas only, with a condensed component, ionised, one component. The last
-    // returns its result for any input the checks let through
+    // gas only, condensed, ionised, single species
     const Cell< Cell< string > > tLists = {
         { "N2", "O2", "NO" }, { "CH4", "H2", "C(gr)" }, { "N2", "N", "N+", "e-" }, { "N2" } };
 
@@ -468,7 +453,7 @@ TEST( GASMODELS, Equilibrium_RoundOffBelowZero )
     Vector< real > tA( tX );
     tGas.compute_equilibrium( 2000.0, 1.0e5, tA );
 
-    // the bound itself belongs to the range
+    // bound inclusive
     for ( const real tBelow : { -1.0e-13, -1.0e-12 } )
     {
         Vector< real > tB( tX );
@@ -485,14 +470,9 @@ TEST( GASMODELS, Equilibrium_RoundOffBelowZero )
 
 //------------------------------------------------------------------------------
 
-//------------------------------------------------------------------------------
-
-// elements that occur only together among the species taking part give one
-// balance; a mixture that cannot react returns its feed
+// a mixture that cannot react returns its feed
 TEST( GASMODELS, Equilibrium_DependentElements )
 {
-    // lists, and feeds in which carbon is absent or hydrogen and oxygen are
-    // bound in water
     const Cell< Cell< string > > tLists = {
         { "N2", "H2O", "CO", "C(gr)" }, { "H2O", "CO2", "C(gr)" }, { "CO2", "N2", "C(gr)" } };
     const real tFeeds[ 3 ][ 4 ] = { { 0.7, 0.3, 0.0, 0.0 }, { 1.0, 0.0, 0.0, 0.0 },
@@ -541,7 +521,6 @@ TEST( GASMODELS, Equilibrium_DependentAfterIndependent )
         EXPECT_NEAR( tAfter( e ), tBefore( e ), 1.0e-9 ) << "element " << e;
     }
 
-    // nitrogen alone, then the first feed again
     Vector< real > tOne( 6, 0.0 );
     tOne( 0 ) = 1.0;
     tGas.compute_equilibrium( 1200.0, 1.0e5, tOne );
@@ -561,8 +540,7 @@ TEST( GASMODELS, Equilibrium_DependentAfterIndependent )
 
 //------------------------------------------------------------------------------
 
-// a reaction between species with the same element proportions: one balance
-// for hydrogen and oxygen, checked against the equilibrium condition written out
+// H2O2 = 2 OH: one balance for H and O
 TEST( GASMODELS, Equilibrium_DependentReaction )
 {
     const Cell< string > tSpecies = { "OH", "H2O2", "Ar", "C(gr)" };
@@ -591,7 +569,6 @@ TEST( GASMODELS, Equilibrium_DependentReaction )
             EXPECT_EQ( tX( 3 ), 0.0 );
         }
 
-        // argon alone on the same object, between the states
         Vector< real > tArgon( 4, 0.0 );
         tArgon( 2 ) = 1.0;
         tGas.compute_equilibrium( T, 1.0e5, tArgon );
@@ -601,7 +578,6 @@ TEST( GASMODELS, Equilibrium_DependentReaction )
 
 //------------------------------------------------------------------------------
 
-// dependent lists that cannot be solved are errors that say why
 TEST( GASMODELS, Equilibrium_DependentRefusals )
 {
     const bool tThrow = assert::throw_on_error();
@@ -621,8 +597,7 @@ TEST( GASMODELS, Equilibrium_DependentRefusals )
     };
 
     {
-        // graphite has no data at 190 K, and the carbon of the feed exceeds
-        // what carbon dioxide holds
+        // graphite has no data at 190 K; feed carbon exceeds CO2
         const Cell< string > tSpecies = { "CO2", "N2", "C(gr)" };
         Vector< real > tX( 3, 0.0 );
         tX( 0 ) = 0.5; tX( 2 ) = 0.5;
@@ -630,8 +605,7 @@ TEST( GASMODELS, Equilibrium_DependentRefusals )
         EXPECT_NE( tMessage( tGas, 190.0, tX ).find( "do not match" ), string::npos );
     }
     {
-        // the solver for ionised lists keeps every balance: NO and NO+ hold
-        // nitrogen and oxygen one to one
+        // the ionised solver keeps every balance; N : O fixed at 1 : 1
         const Cell< string > tSpecies = { "NO", "NO+", "e-" };
         Vector< real > tX( 3, 0.0 );
         tX( 0 ) = 1.0;
@@ -639,7 +613,6 @@ TEST( GASMODELS, Equilibrium_DependentRefusals )
         EXPECT_NE( tMessage( tGas, 8000.0, tX ).find( "fixed proportions" ), string::npos );
     }
     {
-        // and solves an independent one
         const Cell< string > tSpecies = { "N2", "N", "N+", "e-" };
         Vector< real > tX( 4, 0.0 );
         tX( 0 ) = 1.0;
@@ -652,7 +625,6 @@ TEST( GASMODELS, Equilibrium_DependentRefusals )
 
 //------------------------------------------------------------------------------
 
-// the gas constant follows the gas moles down to very small amounts
 TEST( GASMODELS, Equilibrium_Condensed_LittleGas )
 {
     const Cell< string > tSpecies = { "H2", "C(gr)" };
@@ -673,8 +645,7 @@ TEST( GASMODELS, Equilibrium_Condensed_LittleGas )
 
 //------------------------------------------------------------------------------
 
-// remix_to_equilibrium hands the member fractions to the solver; a condensed
-// species outside its data range is not offered
+// a condensed species outside its data range is not offered
 TEST( GASMODELS, Equilibrium_Condensed_Remix )
 {
     Vector< real > tStart( gSpecies.size(), 1.0 / gSpecies.size() );

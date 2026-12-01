@@ -119,11 +119,9 @@ namespace belfem
         //! the components list
         Cell<gastables::RefGas *> mExtra;
 
-        //! indices of the condensed components, empty for a pure gas mixture
         Cell<index_t> mCondensed;
 
-        //! positions of the components with a transport fraction that is not
-        //! zero, filled by remix_transport() for the mixture rules
+        //! indices of components with a nonzero transport fraction, set by remix_transport()
         Cell<index_t> mTransportSpecies;
 
         //! help matrix for remixing
@@ -167,8 +165,7 @@ namespace belfem
 
         mutable real mWorkTemperature;
 
-        //! mole fractions over the gas components only, for transport mixing
-        //! ( sized and used only if a component is condensed )
+        //! gas-only mole fractions, sized only if a component is condensed
         Vector<real> mGasFractions;
 
         // scratch of compute_equilibrium_condensed()
@@ -186,10 +183,9 @@ namespace belfem
         Cell< index_t > mEqSolid;
         Cell< index_t > mEqActive;
         Cell< index_t > mEqPresent;
-        //! the elements of mEqActive whose balances are independent
+        //! independent elements of mEqActive
         Cell< index_t > mEqRows;
-        //! scratch of select_independent_elements(): orthonormal columns and
-        //! the element amounts combined with them
+        //! scratch of select_independent_elements()
         Matrix<real> mEqBasis;
         Vector<real> mEqBasisAmount;
 
@@ -653,21 +649,13 @@ namespace belfem
                  const bool aRemixTransport=true );
 
          /**
-          * equilibrium composition at assigned temperature and pressure
-          *
           * @param[in]     T   temperature in K
           * @param[in]     p   pressure in Pa
-          * @param[in,out] aX  in: mole fractions that define the element amounts,
-          *                    out: equilibrium mole fractions over all
-          *                    components, condensed ones included
+          * @param[in,out] aX  in: mole fractions fixing element amounts,
+          *                    out: equilibrium mole fractions over all components
           *
-          * A mixture with condensed components is solved with pure condensed
-          * phases ( Gordon and McBride 1994 ); two phases of one substance in
-          * the same list are refused.
-          *
-          * An input with a wrong length, a value that is not finite, a fraction
-          * below -1e-12, a sum that is not positive and finite, or T or p not
-          * positive is an error. Fractions in [-1e-12, 0) are taken as zero.
+          * Condensed components are pure phases ( Gordon and McBride 1994 ).
+          * Invalid T, p or aX is an error; entries in [-1e-12, 0) count as zero.
           */
          void
          compute_equilibrium( const real T, const real p, Vector< real > & aX );
@@ -984,8 +972,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        //! the interaction matrix holds zero in every row and column of a
-        //! component outside mTransportSpecies
+        //! rows and columns outside mTransportSpecies are zero
         bool
         unlisted_interaction_is_zero() const ;
 
@@ -1207,32 +1194,27 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        //! gas mole fraction of the mixture, one if no component is condensed
+        //! gas mole fraction, one without condensed components
         real
         gas_fraction() const;
 
 //------------------------------------------------------------------------------
 
-        //! mole fractions used for transport mixing: the gas components only
+        //! gas-only mole fractions for transport mixing
         const Vector<real> &
         transport_fractions() const;
 
 //------------------------------------------------------------------------------
 
-        //! errors on an input compute_equilibrium() cannot use, and sets
-        //! round-off below zero to zero
+        //! validates compute_equilibrium() input, zeroes round-off below zero
         void
         check_equilibrium_input( const real T, const real p, Vector< real > & aX ) const;
 
 //------------------------------------------------------------------------------
 
         /**
-         * fills mEqRows with the elements of aElements whose columns of the
-         * formation table, taken over aSpecies, are independent
-         *
-         * @param aAmount  amount of every element. A balance that is dropped
-         *                 must follow from the kept ones: the largest violation
-         *                 is returned
+         * fills mEqRows with the elements whose formation-table columns over
+         * aSpecies are independent; returns the largest violation of a dropped balance
          */
         real
         select_independent_elements(
@@ -1242,7 +1224,6 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        //! compute_equilibrium() for mixtures with condensed components
         void
         compute_equilibrium_condensed( const real T, const real p, Vector< real > & aX );
 

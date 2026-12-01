@@ -80,9 +80,7 @@ TEST( GASTABLES, input_thermo )
 
 //------------------------------------------------------------------------------
 
-// ozone, NIST-JANAF table O-056: the entropy of the two intervals of the record
-// meets at 1000 K, and the upper one gives the tabulated value. The data are
-// read only, because creating a gas rebuilds the integration constants
+// O3: entropy of both intervals meets at 1000 K
 TEST( GASTABLES, input_thermo_ozone_entropy )
 {
     gastables::InputThermo tThermo( gastables::data_path() + "/thermo.inp" );
@@ -102,15 +100,13 @@ TEST( GASTABLES, input_thermo_ozone_entropy )
     EXPECT_NEAR( tLow->S( 1000.0 ) / constant::Rm,
                  tHigh->S( 1000.0 ) / constant::Rm, 1.0e-4 );
 
-    // J/(mol K) at 2000 K
+    // NIST-JANAF table O-056, J/(mol K)
     EXPECT_NEAR( tHigh->S( 2000.0 ), 336.469, 0.01 );
 }
 
 //------------------------------------------------------------------------------
 
-// CH3O2: the 200-1000 K interval against the table of the article the record
-// cites ( Tsang and Hampson 1986, J. Phys. Chem. Ref. Data 15, page 1278 ), and
-// continuity with the upper interval at 1000 K. The data are read only
+// CH3O2: Tsang and Hampson 1986, J. Phys. Chem. Ref. Data 15, page 1278
 TEST( GASTABLES, input_thermo_methylperoxy )
 {
     gastables::InputThermo tThermo( gastables::data_path() + "/thermo.inp" );

@@ -961,19 +961,18 @@ TEST( SplineDebug, NonEquidistantThrows )
 #endif // BELFEM_SUPERLU
 
 //------------------------------------------------------------------------------
-// accuracy of the coefficients: they are applied in the absolute abscissa
+// cubic coefficients in the absolute abscissa
 //------------------------------------------------------------------------------
 
 namespace
 {
-    // data that varies on the scale of x, as property tables do
     belfem::real smooth_f( const belfem::real x ) { return std::pow( x + 2000.0, 0.7 ); }
     belfem::real smooth_d( const belfem::real x ) { return 0.7 * std::pow( x + 2000.0, -0.3 ); }
 }
 
 TEST( Spline, TrussPolyReproducesItsConditions )
 {
-    // { left knot, spacing }: negative, zero and large offsets, x / dx up to 1e4
+    // { left knot, spacing }
     const belfem::real tCases[ 7 ][ 2 ] = { { -1000.0, 1.0 }, { -5.0, 5.0 }, { 0.0, 5.0 }, { 995.0, 5.0 },
                                             { 5995.0, 5.0 }, { 12995.0, 5.0 }, { 10000.0, 1.0 } };
 
@@ -999,8 +998,7 @@ TEST( Spline, TrussPolyReproducesItsConditions )
         }
     }
 
-    // points that nearly coincide still give finite coefficients; at x / dx = 1e6
-    // no accuracy can be had from a polynomial applied in x
+    // nearly coincident knots: finite coefficients only
     tX( 0 ) = 1.0;
     tX( 1 ) = 1.0 + 1e-6;
     for ( belfem::uint e = 0; e < 2; ++e )
@@ -1017,8 +1015,6 @@ TEST( Spline, TrussPolyReproducesItsConditions )
 
 #ifdef BELFEM_SUPERLU
 
-// everything derived from the stored coefficients on a table like the gas
-// tables: knot values, derivative, entropy and integral, across every knot
 TEST( Spline, DerivedQuantitiesFollowTheCoefficients )
 {
     const belfem::uint tN = 1201;
@@ -1054,7 +1050,6 @@ TEST( Spline, DerivedQuantitiesFollowTheCoefficients )
 
         if ( k > 0 )
         {
-            // value, derivative, entropy and integral do not jump at a knot
             ASSERT_NEAR( tEntropy.eval( a, k - 1 ) / tEntropy.eval( a, k ), 1.0, 1e-12 ) << a;
             ASSERT_NEAR( tEntropy.deval( a, k - 1 ) / tEntropy.deval( a, k ), 1.0, 1e-9 ) << a;
             ASSERT_NEAR( tEntropy.entropy( a, k - 1 ) / tEntropy.entropy( a, k ), 1.0, 1e-12 ) << a;

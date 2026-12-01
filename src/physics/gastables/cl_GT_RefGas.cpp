@@ -207,7 +207,6 @@ namespace belfem
             if( mHaveThermo  )
             {
 
-                // range of the data as read, before polynomials are added
                 mDataTmin = BELFEM_REAL_MAX;
                 mDataTmax = -BELFEM_REAL_MAX;
                 for ( HeatPoly * tPoly : mHeatPolys )
@@ -400,8 +399,7 @@ namespace belfem
                     tRHS( 3 ) = mHeatPolys( k )->Cp( tTmax );
                     tRHS( 4 ) = mHeatPolys( k )->dCpdT( tTmax );
 
-                    // scale conditions, element by element: a vector division
-                    // rounds differently from backend to backend
+                    // element-wise: a vector division rounds differently per backend
                     for ( uint i = 0; i < 5; ++i )
                     {
                         tRHS( i ) = tRHS( i ) / constant::Rm;
@@ -448,8 +446,7 @@ namespace belfem
         void
         RefGas::create_cryo_poly_transport( Cell< TransportPoly * > & aPolys )
         {
-            // the lowest tabulated interval, whatever the order of the input
-            // records (the list is sorted only after this call)
+            // lowest interval; aPolys is not sorted yet
             TransportPoly * tPoly = aPolys( 0 );
             for ( uint k = 1; k < aPolys.size(); ++k )
             {
@@ -460,8 +457,6 @@ namespace belfem
             }
             const real tT = tPoly->T_min();
 
-            // Sutherland's law below it, matched in value and slope
-            // (power law where no positive Sutherland temperature exists)
             aPolys.push( new TransportPolySutherland(
                     tPoly->type(),
                     tT,
@@ -544,8 +539,7 @@ namespace belfem
                         tTmin = tTmid - tDeltaT;
                         tTmax = tTmid + tDeltaT;
 
-                        // calculate coefficients in u = T / S and bring them
-                        // back, see create_truss_poly
+                        // solve in u = T / S; see create_truss_poly
                         constexpr real S = 1024.0;
                         create_fifth_order_beam_poly(
                                 tTmin / S,

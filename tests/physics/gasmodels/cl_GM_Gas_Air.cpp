@@ -25,10 +25,7 @@
 
 using namespace belfem;
 
-/*
- * The default gas, standard air. N, NO and O are listed with zero mole fraction
- * so that an equilibrium can dissociate it.
- */
+// default air lists N, NO and O at zero mole fraction
 namespace
 {
     uint
@@ -64,9 +61,7 @@ TEST( GASMODELS, DefaultAir_Species )
 
 //------------------------------------------------------------------------------
 
-// the composition is frozen unless an equilibrium is asked for: species without
-// a mole fraction change no property. Reference values: the same mixture with the
-// 14 species of non-zero mole fraction only
+// reference: the 14 species of non-zero mole fraction alone
 TEST( GASMODELS, DefaultAir_Frozen )
 {
     const real tT[ 3 ] = { 300.0, 1000.0, 6000.0 };
@@ -97,8 +92,6 @@ TEST( GASMODELS, DefaultAir_Frozen )
 
 //------------------------------------------------------------------------------
 
-// species without a mole fraction change no frozen property, to the last bit:
-// the default gas against the same mixture without N, NO and O
 TEST( GASMODELS, DefaultAir_FrozenEqualsMixtureWithout )
 {
     const Cell< string > tSpecies = { "Ar", "CH4", "CO", "CO2", "H2", "He", "Kr",
@@ -143,8 +136,7 @@ TEST( GASMODELS, DefaultAir_FrozenEqualsMixtureWithout )
 
 //------------------------------------------------------------------------------
 
-// hot air dissociates: element balance, and the equilibrium condition written
-// out for the three reactions that form N, O and NO
+// element balance; equilibrium of the reactions forming N, O and NO
 TEST( GASMODELS, DefaultAir_Dissociates )
 {
     const real p = 1.0e5;
@@ -163,7 +155,7 @@ TEST( GASMODELS, DefaultAir_Dissociates )
         const uint tNO = species_index( tAir, "NO" );
         const uint tO  = species_index( tAir, "O" );
 
-        // element amounts, as ratios to argon, which takes part in no reaction
+        // element amounts relative to inert argon
         const Matrix< real > & tA = tAir.formation_table();
         const uint tAr = species_index( tAir, "Ar" );
         for ( uint e = 0; e < tA.n_cols(); ++e )
@@ -195,9 +187,7 @@ TEST( GASMODELS, DefaultAir_Dissociates )
         ASSERT_GT( tX( tN ), 1e-8 );
         EXPECT_NEAR( tPotential( tN2 ), 2.0 * tPotential( tN ), 1e-6 ) << T;
 
-        // composition from a separate minimisation of the Gibbs energy (element
-        // potentials and total moles) with the formation Gibbs values of this
-        // library; R is a value of this library, kept against unintended change
+        // X: independent Gibbs minimisation on this library's data; R: regression
         const uint tRow = T > 5000.0 ? 1 : 0;
         const real tRefX[ 2 ][ 5 ] = {
             { 0.742662389241, 0.161673296806, 1.19874774224e-05, 0.0406698755414, 0.045495020556 },

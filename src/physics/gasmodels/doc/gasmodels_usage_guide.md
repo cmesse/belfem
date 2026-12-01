@@ -629,8 +629,7 @@ condensed ones, entries below `1e-9` are raised to that floor after the inventor
 iteration begins.
 
 On exit, `aX` contains the equilibrium molar fractions, normalized to sum to 1. The solver does
-not read the composition stored in the `Gas`, so the caller fills `aX` with the feed first; a
-vector without a positive sum is an error. `remix_to_equilibrium( T, p )` passes the gas's current molar fractions to
+not read the composition stored in the `Gas`, so the caller fills `aX` with the feed first. `remix_to_equilibrium( T, p )` passes the gas's current molar fractions to
 the solver and then calls `remix()`.
 
 The example prints with `std::printf`. BELFEM's `message( ... )` from `cl_Logger.hpp` also works,

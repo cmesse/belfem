@@ -27,16 +27,10 @@
 
 using namespace belfem;
 
-/*
- * The viscosity and conductivity mixture rules run over the species that are
- * present. The reference is the same rules with every species listed, formed in
- * the same run: leaving out a finite term that is multiplied by zero keeps
- * every bit.
- */
+// reference: the same mixture rules over every species; zero terms drop exactly
 namespace
 {
-    // mixtures with species present and absent; aCheck is called after every
-    // composition change
+    // calls aCheck after every composition change
     template< typename Check >
     void
     mixtures( Check aCheck )
@@ -44,8 +38,7 @@ namespace
         auto tTake = [ & ]( Gas & aGas ) { aCheck( aGas ); };
 
         {
-            // default air: species at zero, and one below the mixture rules'
-            // own cut that still enters the denominators
+            // default air: zero fractions and one below the mixture-rule cut
             Gas tGas;
             const Vector< real > tAir( tGas.molar_fractions() );
             const Vector< real > tAirMass( tGas.mass_fractions() );
@@ -62,7 +55,6 @@ namespace
             tTake( tGas );
         }
         {
-            // a condensed species with a mole fraction beside gases
             const Cell< string > tSpecies = { "CH4", "H2", "CO", "C(gr)", "Ar" };
             Vector< real > tX( 5, 0.0 );
             tX( 0 ) = 0.3; tX( 1 ) = 0.3; tX( 2 ) = 0.2; tX( 3 ) = 0.2;
@@ -73,7 +65,6 @@ namespace
             tTake( tGas );
         }
         {
-            // one species present
             const Cell< string > tSpecies = { "N2", "O2", "NO", "H2O", "CO2" };
             Vector< real > tX( 5, 0.0 );
             tX( 3 ) = 1.0;
@@ -81,7 +72,7 @@ namespace
             tTake( tGas );
         }
         {
-            // a species with viscosity and no conductivity, present and absent
+            // species without conductivity data
             const Cell< string > tSpecies = { "N2", "O2", "CO2", "H2O" };
             Vector< real > tX( 4, 0.25 );
             Gas tGas( tSpecies, tX );
@@ -112,7 +103,6 @@ namespace
 
 //------------------------------------------------------------------------------
 
-// the list is exactly the species with a transport fraction that is not zero
 TEST( GASMODELS, Transport_SpeciesList )
 {
     uint tCalls = 0;
@@ -153,7 +143,6 @@ TEST( GASMODELS, Transport_SameBitsAsOverAllSpecies )
             tAll.push( k );
         }
 
-        // the temperatures of the transport tables
         for ( uint s = 0; s < gastables::gNumberOfSplinePoints; ++s )
         {
             const real T = gastables::gDeltaT * s;
@@ -183,7 +172,6 @@ TEST( GASMODELS, Transport_SameBitsAsOverAllSpecies )
 
 //------------------------------------------------------------------------------
 
-// a species without conductivity data takes no part in the conductivity rule
 TEST( GASMODELS, Transport_NoConductivityNoInteraction )
 {
     const Cell< string > tSpecies = { "N2", "O2", "CO2", "H2O" };

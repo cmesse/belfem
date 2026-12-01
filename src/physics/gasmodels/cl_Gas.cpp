@@ -48,9 +48,7 @@ namespace belfem
             mViscositySpline( gastables::gNumberOfSplinePoints, 0.0, gastables::gTmax ),
             mConductivitySpline( gastables::gNumberOfSplinePoints, 0.0, gastables::gTmax )
     {
-        // assume air as default gas. N, NO and O carry no mole fraction at the
-        // standard state; an equilibrium needs them to dissociate air. Last in
-        // the list, so the positions of the other species do not depend on them
+        // air; N, NO, O appended at zero so the other indices stay fixed
         this->initialize( {
                                   "Ar", "CH4", "CO", "CO2", "H2", "He", "Kr",
                                   "N2", "N2O", "Ne", "NO2", "O2", "O3", "Xe",
@@ -670,7 +668,7 @@ namespace belfem
 
         mMassFractions /= mM;
 
-        // only gas moles carry pressure ( condensed volume neglected )
+        // gas moles only; condensed volume neglected
         mStatevals.set( BELFEM_STATEVAL_R, constant::Rm * this->gas_fraction() / mM );
 
         if ( mCondensed.size() > 0 )
@@ -750,7 +748,7 @@ namespace belfem
 
         mMassFractions /= mM;
 
-        // only gas moles carry pressure ( condensed volume neglected )
+        // gas moles only; condensed volume neglected
         mStatevals.set( BELFEM_STATEVAL_R, constant::Rm * this->gas_fraction() / mM );
 
         if ( mCondensed.size() > 0 )
@@ -912,8 +910,7 @@ namespace belfem
     void
     Gas::remix_transport()
     {
-        // exactly zero: a small fraction still enters the denominators of the
-        // other species
+        // exactly zero: tiny fractions still enter the denominators
         const Vector<real> & tX = this->transport_fractions();
 
         mTransportSpecies.clear();
@@ -1303,7 +1300,6 @@ namespace belfem
             mWorkVector( k ) = tComponent->mu( T );
         }
 
-        // the rows and columns of absent components stay zero
         mWorkMatrix.fill( 0.0 );
 
         uint k;
@@ -2028,8 +2024,7 @@ namespace belfem
 
             while ( tNorm > tEpsilon )
             {
-                // aX holds moles per mole of the input, their sum changes with
-                // the reactions; the partial pressure takes the mole fraction
+                // aX holds moles per mole of input; normalize for partial pressure
                 const real tTotal = sum( aX );
 
                 for ( uint k = 0; k < mNumberOfComponents; ++k )
@@ -2141,7 +2136,6 @@ namespace belfem
                           "invalid mole fraction %g of %s", ( double ) aX( k ),
                           mComponents( k )->label().c_str() );
 
-            // round-off below zero
             if ( aX( k ) < 0.0 )
             {
                 aX( k ) = 0.0;
@@ -2161,9 +2155,7 @@ namespace belfem
             const Cell< index_t > & aElements,
             const Vector< real >  & aAmount )
     {
-        // modified Gram-Schmidt on the columns; the amounts follow the same
-        // combinations, so what is left of a dependent column's amount is the
-        // violation of its balance
+        // modified Gram-Schmidt; a dependent column's leftover amount is its violation
         const real tTolerance = 1e-8;
         const Matrix< real > & tA = mFormationTable;
         const uint tNumSpecies = aSpecies.size();
@@ -2236,16 +2228,13 @@ namespace belfem
     Gas::compute_equilibrium_condensed(
             const real T, const real p, Vector< real > & aX )
     {
-        // Gordon and McBride 1994, NASA RP-1311 part I: assigned temperature
-        // and pressure, Eqs. (2.18), (2.24) - (2.26), step control (3.1) - (3.3),
-        // test for condensed phases (3.7)
+        // Gordon and McBride 1994, NASA RP-1311 part I, Eqs. (2.18), (2.24) - (2.26), (3.1) - (3.7)
 
         const uint tNumElements = mElements.size();
         const Matrix< real > & tA = mFormationTable;   // species x element
 
         const real tSum = sum( aX );
 
-        // the charge balance is not an element with a positive amount
         for ( uint e = 0; e < tNumElements; ++e )
         {
             BELFEM_ERROR( mElementNames( e ) != "E",
@@ -2263,7 +2252,6 @@ namespace belfem
             mEqMultiplier.set_size( tNumElements, 0.0 );
         }
 
-        // element amounts of the input, in the formation basis
         real tMaxElement = 0.0;
         for ( uint e = 0; e < tNumElements; ++e )
         {
@@ -2276,9 +2264,7 @@ namespace belfem
             tMaxElement = std::max( tMaxElement, std::abs( tAmount ) );
         }
 
-        // species that take part: all of their elements are present, and a
-        // condensed species has data at this temperature
-        // member lists: their storage is kept between calls
+        // participating species need all elements present; condensed species also need data at T
         Cell< index_t > & tGas = mEqGas;
         Cell< index_t > & tSolid = mEqSolid;
         Cell< index_t > & tElements = mEqActive;
@@ -2352,8 +2338,7 @@ namespace belfem
                           mElementNames( e ).c_str() );
         }
 
-        // elements that only occur together among the species taking part give
-        // one balance; mEqPresent is free until the iteration starts
+        // mEqPresent is scratch until the iteration starts
         for ( index_t k : tGas )
         {
             tPresent.push( k );
@@ -2366,13 +2351,11 @@ namespace belfem
                 tPresent, tElements, mEqElements );
         tPresent.clear();
 
-        // the bound the iteration holds every balance to
         BELFEM_ERROR( tViolation <= 1e-10 * tMaxElement,
                 "the element amounts do not match the fixed proportions of the species that take part" );
 
         const Cell< index_t > & tRows = mEqRows;
 
-        // standard potentials, dimensionless
         this->Gibbs( T, mEqStandard );
         mEqStandard /= constant::Rm * T;
 
@@ -2381,7 +2364,6 @@ namespace belfem
         const real tSize = 18.420681;                    // SIZE, p. 14
         const real tTolerance = 1e-10;
 
-        // start: uniform gas, the condensed species given in the input
         real tN = 1.0;
         mEqAmount.fill( 0.0 );
 
@@ -2403,8 +2385,7 @@ namespace belfem
         const uint tNumRows = tRows.size();
         uint tPhaseChanges = 0;
 
-        // one system size for every set of present phases; unused rows are
-        // those of the identity
+        // fixed size; rows from tDim on are identity
         const uint tMaxDim = tNumElements + mCondensed.size() + 1;
 
         if ( mEqRHS.length() != tMaxDim )
@@ -2506,7 +2487,7 @@ namespace belfem
 
                 const real tDeltaN = mEqRHS( tDim - 1 );
 
-                // corrections of the gas species, Eq. (2.18), and step length
+                // Eq. (2.18), step length
                 real tLimit = 5.0 * std::abs( tDeltaN );
                 real tLambda2 = 1.0;
 
@@ -2538,7 +2519,7 @@ namespace belfem
                     tLambda = std::min( tLambda, 2.0 / tLimit );
                 }
 
-                // convergence measure of the full corrections, Eq. (3.5)
+                // Eq. (3.5)
                 real tTotal = 0.0;
                 for ( index_t k : tGas )
                 {
@@ -2582,7 +2563,7 @@ namespace belfem
                 BELFEM_ERROR( tNewGas > 1e-10 * tTotal,
                         "no gas phase is left in the equilibrium mixture" );
 
-                // element residual after the update, Eq. (3.6a)
+                // Eq. (3.6a)
                 real tResidual = 0.0;
                 for ( index_t e : tElements )
                 {
@@ -2605,8 +2586,7 @@ namespace belfem
                         "To many iterations while trying to find chemical equilibrium." );
             }
 
-            // remove the condensed species with the most negative amount, else
-            // include the one that lowers the Gibbs energy most, Eq. (3.7)
+            // Eq. (3.7): drop the most negative condensed species, else add the one lowering Gibbs energy most
             index_t tWorst = BELFEM_UINT_MAX;
             real tValue = 0.0;
 
@@ -2667,7 +2647,6 @@ namespace belfem
                     "the set of condensed species does not settle" );
         }
 
-        // mole fractions over all species
         real tTotal = 0.0;
         for ( index_t k : tGas )
         {
@@ -4429,7 +4408,7 @@ namespace belfem
     {
         mMixtureEntropy = 0.0 ;
 
-        // condensed species form pure phases and do not mix
+        // condensed phases do not mix
         const Vector<real> & tFractions = this->transport_fractions();
 
         for( real tX : tFractions )
@@ -4451,8 +4430,7 @@ namespace belfem
             return 1.0;
         }
 
-        // summed over the gas components: one minus the condensed fractions
-        // would cancel when little gas is left
+        // not 1 - condensed, which cancels when little gas is left
         real tGas = 0.0;
 
         for ( uint k = 0; k < mNumberOfComponents; ++k )
@@ -4463,8 +4441,7 @@ namespace belfem
             }
         }
 
-        // a mixture without any gas has no gas constant of its own; the value
-        // of the all-gas formula is kept for it
+        // no gas: keep the all-gas value
         return tGas > 0.0 ? tGas : 1.0;
     }
 

@@ -36,8 +36,7 @@ namespace belfem
             const real um = aX / S;
             const real ub = ( aX + aDeltaX ) / S;
 
-            // value and slope at the left end, value in the middle, value and
-            // slope at the right end
+            // rows: f, f' left; f middle; f, f' right
             real M[ 5 ][ 6 ] = {
                 { ua*ua*ua*ua,     ua*ua*ua,     ua*ua,    ua,  1.0, aF( 0 ) },
                 { 4.0*ua*ua*ua,    3.0*ua*ua,    2.0*ua,   1.0, 0.0, aF( 1 ) * S },

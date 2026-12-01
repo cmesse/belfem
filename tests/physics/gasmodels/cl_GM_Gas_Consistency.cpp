@@ -124,8 +124,7 @@ TEST( GASMODELS, Helmholtz_u_Consistency )
 
 //------------------------------------------------------------------------------
 
-// the heat spline of a mixture: enthalpy, heat capacity and entropy are
-// continuous across the table points and agree with one another
+// h, cp and s continuous at the knots and mutually consistent
 TEST( GASMODELS, Gas_HeatSpline_Derived )
 {
     Cell<string> tSpecies = { "N2", "O2", "Ar", "CO2", "H2O" };
@@ -163,8 +162,7 @@ TEST( GASMODELS, Gas_HeatSpline_Derived )
 
 //------------------------------------------------------------------------------
 
-// the same numbers from every linear algebra backend, inside the joining
-// polynomial at 1000 K and far up the table
+// regression values, identical on every backend; 998 and 1003 K lie in the joint
 TEST( GASMODELS, Gas_Mixture_AllBackends )
 {
     Cell<string> tSpecies = { "N2", "O2", "Ar", "CO2", "H2O" };
@@ -196,8 +194,7 @@ TEST( GASMODELS, Gas_Mixture_AllBackends )
 
 //------------------------------------------------------------------------------
 
-// the enthalpies of the components, weighted by their mass fractions, are the
-// enthalpy of an ideal gas mixture, and each of them integrates its cp
+// sum of y_k h_k is the mixture h; dh_k / dT = cp_k
 TEST( GASMODELS, Gas_Component_Enthalpy )
 {
     Cell<string> tSpecies = { "H2", "O2", "H2O", "H", "N2" };
@@ -216,7 +213,6 @@ TEST( GASMODELS, Gas_Component_Enthalpy )
             const real h = tGas.h( k, T, tP );
             tSum += tY( k ) * h;
 
-            // half a kelvin to either side
             EXPECT_NEAR( ( tGas.h( k, T + 0.5, tP ) - tGas.h( k, T - 0.5, tP ) )
                          / tGas.cp( k, T, tP ), 1.0, 1e-4 )
                     << tSpecies( k ) << " at " << T;

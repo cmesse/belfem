@@ -260,8 +260,7 @@ To check how well this form works, each record's data at 1000 K and above were u
 values below, and these were compared with the NIST Chemistry WebBook (SRD 69) at 0.01 MPa. At 300 K,
 viscosity is 2 % to 7 % low for N2, O2, Ar, Kr, Xe and CH4, and 12 % to 16 % low for He, Ne and H2.
 For monatomic gases, conductivity follows viscosity; for polyatomic gases, conductivity can be up to
-22 % low at 300 K. At 200 K, viscosity is low by about 10 % to 27 %. The previous extrapolation
-overestimated viscosity and conductivity by 37 % to 112 % at 300 K. For species whose record starts
+22 % low at 300 K. At 200 K, viscosity is low by about 10 % to 27 %. For species whose record starts
 at 1000 K, such as atomic O and H, values below that temperature are estimates.
 
 ---

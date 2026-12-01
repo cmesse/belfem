@@ -33,9 +33,8 @@ namespace belfem
             const Vector< T > & aF,
                   Vector< T > & aC )
     {
-        // the conditions are solved in u = x / S, and the coefficients brought
-        // back to x. A closed formula in x loses the digits of ( x / dx )^3 to
-        // cancellation; S is a power of two, so the way back is exact
+        // solved in u = x / S and scaled back exactly (S = 2^10): a closed
+        // form in x loses the digits of ( x / dx )^3 to cancellation
         constexpr real S = 1024.0;
 
         const real u0 = aX( 0 ) / S;
