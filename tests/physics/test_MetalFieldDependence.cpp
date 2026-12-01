@@ -150,7 +150,7 @@ TEST( MetalRRR, SecantSatisfiesTheRRRIdentity )
 }
 
 // the cubic / log-polynomial switch sits at the stored point: samples on either side are checked
-// against an oracle built from the published g; continuity alone is no mutation gate
+// against an oracle built from the published g, since continuity alone would not catch a wrong branch
 TEST( MetalFieldDependence, KohlerBranchesMeetAtTheStoredSwitch )
 {
     struct KohlerBranch

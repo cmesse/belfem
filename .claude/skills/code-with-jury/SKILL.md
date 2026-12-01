@@ -51,7 +51,9 @@ permission to edit source — the session is read-only by default. Do not implem
 
 ### 4 — Implement
 
-Apply the plan as approved. Keep the diff to the plan's scope; a discovery that widens it comes
+Apply the plan as approved. Write comments last and keep them short (`doc/commenting_guidelines.md` §4:
+three lines unless they contain a citation, contract or table; tests get one line). Jury findings, rounds and
+reviewer names go in the devlog, never into a source comment. Keep the diff to the plan's scope; a discovery that widens it comes
 back here as a plan amendment, not as extra hunks. Syntax-gate what you write
 (`-fsyntax-only` with `-std=gnu++17` and the real warning flags — below the compile rung, say so),
 and never call it verified on that basis.

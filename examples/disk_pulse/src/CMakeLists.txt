@@ -52,8 +52,7 @@ endforeach()
 # INSTALLED BELFEM is meant to expose. Neither a source tree nor today's
 # install ships that spelling -- both carry belfem_user_api.hpp under
 # fem/kernel -- so generate a one-line forwarder and put it on the include
-# path. The block no-ops once a prefix ships the real header
-# (see todo/user_api_header_install.md).
+# path. The block no-ops once a prefix ships the real header.
 if(NOT EXISTS "${BELFEM_HEADER_ROOT}/belfem_user_api")
     set(BELFEM_USER_API_SHIM "${CMAKE_CURRENT_BINARY_DIR}/api_shim")
     file(MAKE_DIRECTORY "${BELFEM_USER_API_SHIM}")

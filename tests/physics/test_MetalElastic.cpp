@@ -16,7 +16,7 @@ namespace
     struct MetalRatio
     {
         const char * label ;
-        double       kRatio ;   // isothermal K( 4 K ) / K( 293 K ) of the source data, R1 fit 2026-09-15
+        double       kRatio ;   // isothermal K( 4 K ) / K( 293 K ) of the source data
     };
 
     // chromium is served with a constant Poisson ratio ( no source ratio ), tested separately

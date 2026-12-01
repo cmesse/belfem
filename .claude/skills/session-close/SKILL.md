@@ -78,6 +78,10 @@ Skip none of these that apply; they are owed in the session that did the work, n
 
 ## 5 — The commit
 
+**First, the comment check:** run the pre-commit check in `doc/commenting_guidelines.md` §13 on the
+paths you commit and resolve every hit. Cut any new comment over three lines that has no citation,
+contract or table. Dates, reviewer credits and plan labels go in the devlog, never in the source.
+
 **Commit with a pathspec, in one command with the add.**
 
 ```bash

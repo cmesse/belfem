@@ -4,7 +4,7 @@
 **Purpose:** What a source comment in BELFEM may say, what it must not say, where it goes, and how it is written — so that the comments that carry a contract, a reason, or a citation are not buried under the ones that do not
 **Module:** cross-cutting (C++ and Fortran)
 
-**Status:** proposed; revised after one blind jury round (Codex and Grok). Consolidated from four independent drafts and the language agreements of 2026-09-15. Once adopted, the rules apply to new code at once and to existing code through the cleanup sweeps planned in `todo/`. The census figures quoted below are approximate counts from `src/` on 2026-09-16; they motivate the rules and are not part of them.
+**Status:** adopted 2026-11-30 for every new or edited comment in `src/`, `tests/` and the CMake files. The pre-commit check in §13 applies to every commit. Consolidated from four independent drafts and the language agreements of 2026-09-15; revised after one blind jury round (Codex and Grok) and after the 2026-11-30 sweeps, which removed about 5 000 AI-written comment lines that broke these rules. The census figures quoted below are approximate counts from `src/` on 2026-09-16; they motivate the rules and are not part of them.
 
 ---
 
@@ -54,6 +54,7 @@ Doxygen blocks are the contract kind applied to a public interface (§5).
 | **History** — dates, bylines, "changed on", "removed 2026-08-29", "measured 2026-08-21 on tapestack3d", `Decision: <name>, <date>` | git holds the *when* and the *who*; a date in a comment is a journal entry that never gets a follow-up | about 130 dated comment lines in `src/`; 28 of them in `cl_FEM_Controller.cpp` |
 | **Provenance of a review** — `( Codex+Grok audit )`, `( Grok R1c )`, `( three-AI round 2026-08-21 )`, `// Created by claude on 1/11/25` | says who agreed, not why the code is right; meaningless to anyone outside the session | about 30 lines in `src/` |
 | **Pointers into the working record** — `tmp/ai_exchange/…`, `INC-551`, `DR-77`, `L-18`, a todo *step* ID such as `R3` | the exchange is swept; the incident IDs index a document the reader of the source does not have open; the same rule already bars `doc/` from citing devlogs and todos (Martin 2025, Ch. 5 "Nonlocal Information"). A durable `todo/<task>.md` *file path* is different and is allowed in a TODO (§7) | 3 lines in `src/` |
+| **Plan labels and test-design notes** — `R3:`, `F1:`, `D2:` step labels in banners or comments; `// Mutation: flipping the sign makes this go red`; `// regression for the bug where …`; `// before the fix this returned …` | the plan and the bug are history; a test's name and its one-line comment say what it checks, and the mutation that proves a test can fail belongs in the devlog | frequent in `tests/` before the 2026-11-30 sweeps |
 | **Experiment logs** — iteration counts, timestep traces, residuals from the run that motivated a rule | the rule matters; the run belongs in the devlog that recorded it | the controller watchdog, the STRUMPACK ordering notes, `powerlaws.hpp` |
 | **Derivations and tutorials** — a page of the paper above three lines of arithmetic, the user-library walkthrough repeated in three headers | the reader wanted the loop; the derivation belongs in `src/<module>/doc/` or the paper | `cl_Material_UserDefined.hpp` and `cl_MaterialFactory.hpp` carry the same tutorial |
 | **Nonlocal information** — a default that this function does not own, a behavior of a distant module | cannot be kept in sync from here (Martin). A member's own default initializer (`= 1e-6 ; // relative error criterion`) is local and is not this | check headers that restate `input.conf` defaults |
@@ -91,7 +92,9 @@ Doxygen blocks are the contract kind applied to a public interface (§5).
 
 **A warning is stated once, at the place the mistake would be made.** If two independently edited sites can each make the same mistake, such as the matrix `send`, `receive`, and `broadcast` in `commtools.hpp`, state the warning at the first site. Add a one-line pointer at later sites instead of copying it. The MUMPS symmetry note exists in three copies today (the wrapper, `cl_IWG.hpp`, and the eigenvalue caller), and one of them drifted into the "lower triangle" error above. That is the cost of the copy.
 
-**There is no line budget, but there is a length tripwire.** When a comment runs past about five lines, read it once more for a date, a measurement log, the *derivation* of a rejected alternative, a review credit, or a paper's argument. Those parts move. What is left — the rule, the one-line name of what was rejected, and the one fact the rule depends on — is usually two or three lines. Do not shorten by compressing into private abbreviations; shorten by removing what does not belong.
+**Three lines is the limit.** A new comment longer than three lines must carry a citation, a contract that cannot be split (ownership plus call order, say), or a table of reference values; anything else is cut before commit. Write the comment after the code, stating only the one fact the code cannot show. When a comment runs longer, read it once more for a date, a measurement log, the *derivation* of a rejected alternative, a review credit, or a paper's argument. Move those parts out. What is left — the rule, the one-line name of what was rejected, and the one fact the rule depends on — is usually two or three lines. Do not shorten by compressing into private abbreviations; shorten by removing what does not belong.
+
+**Comments in tests.** A test's name says what it checks. Its comment, if it has one, is one line: the source of the reference value (a table, a paper, a closed form, "regression value") and, where it is not obvious, the reason for the tolerance in a few words. No file-header essays on what the suite covers, no account of why the test was written, no mutation notes, no bug history.
 
 **Keep the local conclusion when moving background out.** A bare `// see doc/foo.md` beside a surprising branch is not enough; the reader should not need to open a second file to understand why the branch exists. State the condition and the consequence here, and point to the document for the derivation.
 
@@ -283,6 +286,16 @@ For each comment in a diff:
 
 If the last answer is "only shorter", delete it.
 
+**Before every commit**, list the added comment lines that carry a history or provenance marker, over the paths you are about to commit (replace `src tests` with them). Resolve each hit: fix it, or keep it if it is allowed, such as an owned `TODO` naming a `todo/<task>.md` file (§7). A hit is a candidate, not a verdict.
+
+```bash
+git diff HEAD -U0 -- src tests '*.cmake' '*CMakeLists.txt' ':!*.md' \
+  | grep -E '^\+.*(//|/\*)|^\+\s*(\*|!|#)' \
+  | grep -nE '[Cc]odex|[Gg]rok|[Cc]laude|[Gg]emini|[Jj]ury|[Rr]eviewer|[Rr]ound [0-9]|\b(DR|INC|L)-[0-9]+|tmp/|devlog|todo/|^\+\s*(//|\*)\s*[RFD][0-9]+[a-z]?:|\b[Mm]utation\b|[Pp]reviously|\b[Uu]sed to\b|\b[Nn]o longer\b|[Ww]as changed|[Rr]egression for|20[0-9]{2}-[0-9]{2}'
+```
+
+Then read every added comment block longer than three lines against the length rule in §4.
+
 For a cleanup sweep, five further rules:
 
 - **No change to any executable path.** Comment lines only. Line numbers embedded by `BELFEM_ERROR` and `BELFEM_ASSERT` through `__LINE__` will shift, so a byte-identical binary is not the gate; an unchanged `make check` and an unchanged diff of the preprocessed non-comment tokens are.
@@ -301,7 +314,7 @@ For a cleanup sweep, five further rules:
 - `doc/ai_collaboration_protocol.md` §7.1 (the closed core) and §11 (why a review credit in a comment is not evidence).
 - The 2026-09-15 language agreements (`todo/` prose for non-native readers; no dates in source comments) are folded into §8 and §10.
 
-None of this is enforced mechanically yet. A comment census script (banners, narration patterns, dated lines, provenance markers, dead code, `@brief` restatements, with the directive, string-literal and closed-core exclusions above) is the enforcement target. It will be specified in the `todo/` plan for the first cleanup sweep, which does not exist yet.
+Enforcement: `scripts/comment_census.py` counts the anti-patterns in §3 across the tree, and `scripts/check_comment_only.sh` proves a sweep touched comments only. The pre-commit check in §13 is the per-commit gate; a script that runs it on the staged diff and blocks the commit is planned.
 
 ---
 

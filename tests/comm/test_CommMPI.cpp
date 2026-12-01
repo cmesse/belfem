@@ -904,9 +904,8 @@ TEST( DrainCheck, StrayScalarFiresOnEveryRank )
 
     const belfem::proc_t tRank = belfem::comm_rank();
 
-    // The DR-100 class: a message on a pair's size/scalar tag that nobody
-    // receives ( the historical stray was a matrix header; one int lands on
-    // the same tag and takes the same probe branch ). send() waits for its
+    // A message on a pair's size/scalar tag that nobody receives ( one int
+    // lands on the same tag as a matrix header and takes the same probe branch ). send() waits for its
     // MPI_Isend to complete, which for a message this small Open MPI does
     // eagerly, without a matching receive ( btl_sm_eager_limit and
     // btl_tcp_eager_limit are both far above one int ). The MPI standard does

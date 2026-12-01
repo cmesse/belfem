@@ -384,11 +384,14 @@ preconditions, call order, MPI collectiveness), a literature citation
 stands for. Never narrate the next statement (`// loop over all blocks`), never restate a name in
 Doxygen (`@brief Constructor`), never leave commented-out code, and **never put history in
 source**: no dates, no reviewer credits, no `Decision: <name>, <date>`, no incident or
-debt-register IDs, no `tmp/` paths — git holds the when and the who. One comment per idea, above
-the block. Cite; do not reproduce derivations. If a named constant, a predicate, or a
+debt-register IDs, no `tmp/` paths, no plan step labels (`R3:`), no "Mutation:" or "regression for the
+bug where" notes — git holds the when and the who. One comment per idea, above the block, at most
+three lines unless it carries a citation, an indivisible contract or a table of reference values. A
+test comment is one line: the source of the reference value and the reason for the tolerance. Cite; do not reproduce derivations. If a named constant, a predicate, or a
 `BELFEM_ASSERT` could replace the comment, replace it. Edit or delete a comment in the same diff
-that changes the code it describes. The full rules, with worked rewrites and the sweep gates, are
-in `doc/commenting_guidelines.md`.
+that changes the code it describes. **Before every commit, run the pre-commit check of
+`doc/commenting_guidelines.md` §13 on the paths you commit.** The full rules, with worked rewrites and the
+sweep gates, are in that file.
 
 ### Thread Safety
 
