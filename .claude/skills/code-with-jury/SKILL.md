@@ -90,7 +90,7 @@ in the record.
 
 The row this loop reaches for most often: **critical framework code** — `src/mesh`,
 `src/fem/kernel`, dof manager, sidesets, blocks, calculator, basis, distributor, `src/fem/maxwell`
-factories — puts `gpt-6-astra` on the Codex seat for the plan audit and the code audit alike.
+factories — puts `gpt-6.2-astra` on the Codex seat for the plan audit and the code audit alike.
 Name the model in the exchange entry either way.
 
 ## When a voice is missing

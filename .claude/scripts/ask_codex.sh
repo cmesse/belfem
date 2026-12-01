@@ -9,11 +9,12 @@
 #   CODEX_BIN=/path/to/codex ask_codex.sh "..."             # override the CLI location
 #
 # Depth selection (doc/ai_collaboration_protocol.md, "Depth Selection"):
-#   CODEX_MODEL   gpt-6-astra|gpt-6.1-sol|gpt-6.1-terra|gpt-6-luna|gpt-5.6-sol|gpt-5.6-terra|gpt-5.6-luna|gpt-5.5|gpt-5.4|gpt-5.4-mini
-#                 (default gpt-6.1-terra). Only astra, gpt-6.1-terra and gpt-6-luna are named by
-#                 the depth table. gpt-6.1-sol is an escape hatch, not a tier: allowlisted but
+#   CODEX_MODEL   gpt-6.2-astra|gpt-6.2-sol|gpt-6.1-terra|gpt-6-luna|gpt-6-astra|gpt-6.1-sol|gpt-5.6-sol|gpt-5.6-terra|gpt-5.6-luna|gpt-5.5|gpt-5.4|gpt-5.4-mini
+#                 (default gpt-6.1-terra). Only gpt-6.2-astra, gpt-6.1-terra and gpt-6-luna are named by
+#                 the depth table. gpt-6.2-sol is an escape hatch, not a tier: allowlisted but
 #                 deliberately unnamed, pending a measured comparison against terra. The gpt-5.6
-#                 ids stay allowlisted only so an earlier round can be reproduced.
+#                 ids, gpt-6-astra and gpt-6.1-sol stay allowlisted only so an earlier round can be
+#                 reproduced.
 #   CODEX_EFFORT  low|medium|high|xhigh (default medium)
 #
 #   CODEX_MODEL=gpt-6.1-terra CODEX_EFFORT=high ask_codex.sh "..."
@@ -61,10 +62,10 @@ if [ -z "${CODEX_MODEL:-}" ]; then CODEX_MODEL="gpt-6.1-terra"; CODEX_MODEL_CHOS
 if [ -z "${CODEX_EFFORT:-}" ]; then CODEX_EFFORT="medium";      CODEX_EFFORT_CHOSEN=0; fi
 
 case "$CODEX_MODEL" in
-    gpt-6-astra|gpt-6.1-sol|gpt-6.1-terra|gpt-6-luna|gpt-5.6-sol|gpt-5.6-terra|gpt-5.6-luna|gpt-5.5|gpt-5.4|gpt-5.4-mini) ;;
+    gpt-6.2-astra|gpt-6.2-sol|gpt-6.1-terra|gpt-6-luna|gpt-6-astra|gpt-6.1-sol|gpt-5.6-sol|gpt-5.6-terra|gpt-5.6-luna|gpt-5.5|gpt-5.4|gpt-5.4-mini) ;;
     *)
         echo "ask_codex.sh: unknown CODEX_MODEL '$CODEX_MODEL'" >&2
-        echo "Allowed: gpt-6-astra gpt-6.1-sol gpt-6.1-terra gpt-6-luna gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5 gpt-5.4 gpt-5.4-mini" >&2
+        echo "Allowed: gpt-6.2-astra gpt-6.2-sol gpt-6.1-terra gpt-6-luna gpt-6-astra gpt-6.1-sol gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5 gpt-5.4 gpt-5.4-mini" >&2
         exit 1
         ;;
 esac

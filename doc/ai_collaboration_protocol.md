@@ -467,10 +467,10 @@ this repository can check; if the vendor config drifts, the wrapper defaults sta
 | Single narrow claim, round 1 | `gpt-6.1-terra`, `medium` | `high` |
 | Plan audit or code-diff audit, round 1 | `gpt-6.1-terra`, `high` | `high` |
 | Round ≥ 2, a round-1 split verdict, or a safety-boundary subject (ownership, lifetime, MPI collectives, ABI) | `gpt-6.1-terra`, `xhigh` | `xhigh` |
-| Critical framework code — `src/mesh`, `src/fem/kernel`, dof manager, sidesets, blocks, calculator, basis, distributor, `src/fem/maxwell` factories | `gpt-6-astra`, `high` (`xhigh` for round ≥ 2) | `high` |
+| Critical framework code — `src/mesh`, `src/fem/kernel`, dof manager, sidesets, blocks, calculator, basis, distributor, `src/fem/maxwell` factories | `gpt-6.2-astra`, `high` (`xhigh` for round ≥ 2) | `high` |
 | Unattended post-commit `--quick` | `gpt-6-luna`, `medium` | `grok-4.7`, `medium` |
 
-**Allowlisted but named by no row (by design):** `gpt-6.1-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.6-sol`
+**Allowlisted but named by no row (by design):** `gpt-6.2-sol`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.6-sol`
 
 That line is the *only* declaration of a deliberate exception, and it is anchored so a checker can
 read it without interpreting prose. Everything else in this section is free to describe a defect,
@@ -501,14 +501,14 @@ Four things the table encodes, each of which cost something to learn:
   audit.** The claim's confidence is the thing being tested; ordering a cheap round because you feel
   sure is exactly backwards when you are confidently wrong.
 - **The second rung raises effort, not model.** Moving both knobs at once makes it impossible to
-  learn which one helped. `gpt-6.1-sol` is allowlisted as an escape hatch but is named by no row,
+  learn which one helped. `gpt-6.2-sol` is allowlisted as an escape hatch but is named by no row,
   pending a measured comparison on a real BELFEM diff.
 - **Effort is capped at `xhigh`.** This is a cost-and-conservatism policy, not a proven
   constraint: `max` has shown no measured benefit here, and `ultra` is documented by the vendor as
   delegating to subagents — a different execution shape than the single-agent read-only audit the
   wrappers assume, and one no in-repo evidence confirms. Raise the cap only with a measurement.
 - **One row moves the model instead: critical framework code.** Mesh, kernel and dof-manager work
-  takes `gpt-6-astra` on the Codex seat for both the plan audit and the code audit, because a wrong
+  takes `gpt-6.2-astra` on the Codex seat for both the plan audit and the code audit, because a wrong
   ownership or lifetime call there is expensive to reverse — the tier-3 F18 case (a basis dof
   container shared by two kernels) turned on a one-line change. This is a deliberate exception to
   the rung discipline above, not a drift: the subject, not the round number, selects it.

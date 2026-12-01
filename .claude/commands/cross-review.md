@@ -20,7 +20,7 @@ Follow these steps IN ORDER — the ordering is the protocol (`doc/ai_collaborat
    | single narrow claim, round 1 | `gpt-6.1-terra` / `medium` | `grok-4.7` / `high` |
    | plan or code-diff audit, round 1 | `gpt-6.1-terra` / `high` | `grok-4.7` / `high` |
    | round ≥ 2, a split verdict, or a safety-boundary subject (ownership, lifetime, MPI collectives, ABI) | `gpt-6.1-terra` / `xhigh` | `grok-4.7` / `xhigh` |
-   | critical framework code (`src/mesh`, `src/fem/kernel`, dof manager, sidesets, blocks, calculator, basis, distributor, `src/fem/maxwell` factories) | `gpt-6-astra` / `high` (`xhigh` for round ≥ 2) | `grok-4.7` / `high` |
+   | critical framework code (`src/mesh`, `src/fem/kernel`, dof manager, sidesets, blocks, calculator, basis, distributor, `src/fem/maxwell` factories) | `gpt-6.2-astra` / `high` (`xhigh` for round ≥ 2) | `grok-4.7` / `high` |
 
    Only these four rows apply here. A jury round always runs **both** auditors, so the
    Codex-only prose-sweep rows of §9.1 have no meaning for this command — reach for
