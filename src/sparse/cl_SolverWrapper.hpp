@@ -50,10 +50,8 @@ namespace belfem
             //! trial and cuts the timestep. Default off — standalone users
             //! keep the loud abort. Rank-uniformity: MUMPS propagates errors
             //! to every rank ( non-failing ranks see INFO(1) = -1 ), and the
-            //! STRUMPACK wrapper reduces a success/failure verdict across ranks
-            //! before recording, so the recorded failure is uniform. Backends
-            //! without a soft path ( UMFPACK, PARDISO, SuperLU ) abort
-            //! regardless of this flag.
+            //! STRUMPACK wrapper reduces its verdict across ranks, so the recorded
+            //! failure is uniform. UMFPACK, PARDISO, SuperLU abort regardless.
             bool mSoftFail = false ;
             bool mFailed   = false ;
 
@@ -72,8 +70,7 @@ namespace belfem
                 mFailed = true ;
             }
 
-            //! Borrows the caller's matrix for the factorization lifetime.
-            //! It is never deleted here.
+            //! Borrowed; never deleted here.
             SpMatrix * mMatrix = nullptr ;
 
 //------------------------------------------------------------------------------
@@ -103,9 +100,7 @@ namespace belfem
             }
 
             /**
-             * True if a soft failure was recorded and not cleared since. Sticky
-             * until clear_failure(); disarming soft-fail does not clear it. A
-             * backend without a soft path never sets it, it aborts instead.
+             * Sticky soft-failure flag until clear_failure(); disarming does not clear it.
              */
             bool
             failed() const
@@ -124,12 +119,9 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Contract for implementers, both overloads: the MPI backends' overrides
-             *  are collective and must not take a rank-local early exit; the base
-             *  aborts ( BELFEM_ERROR ). Configuration errors abort. A numerical
-             *  factorization or solve failure is recorded through flag_failure()
-             *  when soft-fail is armed on a backend with a soft path ( MUMPS,
-             *  STRUMPACK, PETSc ) and aborts otherwise. */
+            /** Implementers: MPI backends' overrides are collective, no rank-local
+             *  early exit; the base aborts. Numerical failures are flagged when soft-fail
+             *  is armed ( MUMPS, STRUMPACK, PETSc ); everything else aborts. */
             virtual void
             solve( SpMatrix & aMatrix,
                    Vector <real> & aLHS,
@@ -191,9 +183,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * The determinant of the last factorization. Not a query: a wrapper
-         * that does not compute it aborts ( BELFEM_ERROR ), PARDISO included.
-         * The five accessors below share this rule.
+         * Determinant of the last factorization; aborts where not computed ( PARDISO too ).
+         * Same for the five accessors below.
          */
         virtual real
         get_determinant() const ;
@@ -201,7 +192,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * The first of the two condition-number estimates, dimensionless.
+         * First condition-number estimate, dimensionless.
          */
         virtual real
         get_cond1() const ;
@@ -209,8 +200,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * The second condition-number estimate, dimensionless. It weights the
-         * term reported by get_omega2().
+         * Second condition-number estimate; weights the get_omega2() term.
          */
        virtual real
        get_cond2() const ;
@@ -370,9 +360,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Flattens in column-major order: column j occupies entries j * n_rows
-             *  through j * n_rows + n_rows - 1. mat2vec() sizes aV; vec2mat()
-             *  requires aM to have the intended shape already. */
+            /** Column-major: column j starts at j * n_rows. mat2vec() sizes aV;
+             *  vec2mat() requires aM to be shaped already. */
             void
             mat2vec( const Matrix< real > & aM,
                            Vector< real > & aV );

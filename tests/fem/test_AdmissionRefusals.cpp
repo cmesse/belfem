@@ -8,18 +8,11 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The removed 'expk' key is refused by the two boundary-condition factories,
- * on every source shape, and a section without it still builds. The circuit
- * copy of the same refusal is covered in tests/circuit/test_HybridFactory.cpp.
+ * The removed 'expk' key is refused by both boundary-condition factories on
+ * every source shape. Factories are built from a 'boundary conditions'
+ * section without a mesh; on refusal they free what they built.
  *
- * Both factories are built straight from a 'boundary conditions' section; no
- * mesh is involved. They hand ownership of their conditions to the kernel, so
- * an accepted deck deletes them here. On a refused deck the factory frees
- * what it built before the throw: every condition, with the source function
- * it already owns, and the function of the condition being refused.
- *
- * Mu0Band: the thin-shell normal-field recovery admits an h-conductor whose
- * constant permeability is mu0 within a relative rounding allowance of 1e-6.
+ * Mu0Band: an h-conductor's constant permeability may differ from mu0 by 1e-6 relative.
  */
 
 #include <gtest/gtest.h>
@@ -41,9 +34,7 @@ using namespace belfem;
 
 namespace
 {
-    // a 'boundary conditions' deck in the test temp directory, under an
-    // absolute path so the case does not depend on the working directory;
-    // removed on scope exit
+    // a 'boundary conditions' deck under an absolute temp path, removed on scope exit
     class Deck
     {
         const std::string mPath ;
@@ -90,9 +81,8 @@ namespace
         aConditions.clear();
     }
 
-    // build the Maxwell factory on a deck and hand back what its constructor
-    // threw; an empty string means the deck was accepted. Only
-    // std::runtime_error is caught, so any other exception fails the test
+    // the Maxwell factory's refusal message, empty if accepted; only
+    // std::runtime_error is caught
     std::string
     maxwell_refusal( const std::string & aName, const std::string & aBody )
     {
@@ -136,10 +126,8 @@ namespace
 
     const char * gExpkRefusal = "no longer accepted" ;
 
-    // one section of type aType on sideset 1; aShape is the waveform body.
-    // The Maxwell cases use a background field: its amplitude has a unit
-    // ( A/m or T ), while a Maxwell dirichlet section checks the amplitude
-    // against an empty unit and refuses a dimensioned one
+    // one section of type aType on sideset 1. Maxwell cases use a background
+    // field: a Maxwell dirichlet section refuses a dimensioned amplitude
     std::string
     bc_section( const std::string & aType,
                 const std::string & aShape,
@@ -181,9 +169,7 @@ namespace
 // Maxwell
 //------------------------------------------------------------------------------
 
-// the refusal sits before the waveform dispatch: the key was only ever read
-// on the sigmoid branch, so it is refused on every shape, and on a section
-// with no 'type' at all
+// refused on every shape, and on a section with no 'type'
 TEST( AdmissionRefusals, ExpkOnAMaxwellBcIsRefused )
 {
     std::string tMessage = maxwell_refusal( "expk_mx_sigmoid.conf",
@@ -213,9 +199,8 @@ TEST( AdmissionRefusals, MaxwellBcWithoutExpkStillBuilds )
 
 //------------------------------------------------------------------------------
 
-// the first section is built with its function before the second is refused,
-// so the refusal runs over a condition that already owns its function. The
-// freeing itself can only turn red under valgrind
+// the refusal runs over a first condition that already owns its function;
+// a leak shows only under valgrind
 TEST( AdmissionRefusals, ARefusedSecondMaxwellBcFreesTheFirst )
 {
     const std::string tMessage = maxwell_refusal( "expk_mx_second.conf",

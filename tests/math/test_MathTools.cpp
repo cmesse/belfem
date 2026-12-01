@@ -802,12 +802,8 @@ TEST( QuadGradDebug, QuadraticGradientLengthMismatchThrows )
     GTEST_SKIP() << "the length mismatch is caught by an assertion, "
                     "which this build compiles out" ;
 #else
-    // the abscissa and the sampled function must have the same length: the
-    // right-end branch is chosen from aX.length(), so with a longer aX the
-    // last index of aF takes the interior formula and reads aF past its end.
-    // The index below is in range for both vectors and reads nothing out of
-    // range, so the length assertion is the only one that can fire.
-    // Mutation: drop that assertion and the case goes red.
+    // the right-end branch is chosen from aX.length(), so a longer aX reads aF
+    // past its end; the index below is in range, so only the length assertion fires
     belfem::Vector< belfem::real > tF = { 0.0, 1.0, 4.0 };
     belfem::Vector< belfem::real > tX = { 0.0, 1.0, 2.0, 3.0 };
 

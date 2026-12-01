@@ -32,9 +32,8 @@ namespace belfem
 {
 //------------------------------------------------------------------------------
 
-// The expression overload takes a non-const reference on purpose: an rvalue backend expression
-// then binds to the backend's own norm through argument-dependent lookup, while a const reference
-// here would make the two equally good matches and the call ambiguous.
+// non-const reference on purpose: a const one would tie with the backend's own norm for an
+// rvalue expression and make the call ambiguous
 #ifdef BELFEM_ARMADILLO
     template< typename ET >
     auto

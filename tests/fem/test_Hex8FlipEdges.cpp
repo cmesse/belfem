@@ -8,18 +8,11 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * EF_HEX8 edge-direction signs under a flipped mesh edge. The circulation
- * of dof k along mesh edge e must be s_k on its own edge and zero on every
- * other; with every s_k = +1, as in the unflipped batteries of
- * test_EdgeFunctions.cpp, an exchange of two signs is invisible. Edge 7
- * ( top loop ) and edge 11 ( vertical ) are the pair the row names, whose
- * sign lookups share the same four-block layout in cl_EF_HEX8.cpp, so each
- * is flipped alone here: once through the circulation identity, and once against the
- * unflipped element, where the E, curl and gradient columns of the flipped
- * edge must change sign and no other column may.
+ * EF_HEX8 edge-direction signs with one mesh edge flipped. With every
+ * s_k = +1 an exchange of two signs is invisible, so edges 7 and 11 (which
+ * share one sign-lookup layout in cl_EF_HEX8.cpp) are flipped one at a time.
  *
- * The corner and edge tables below are the ones test_EdgeFunctions.cpp
- * reads from cl_Element_HEX8.hpp.
+ * Corner and edge tables as in test_EdgeFunctions.cpp.
  */
 
 #include <gtest/gtest.h>
@@ -63,8 +56,8 @@ namespace
         return tX ;
     }
 
-    // circulation of every dof along every edge ( 2-point Gauss, straight
-    // edges ), expected s_k delta_jk, with mesh edge aFlipEdge reversed
+    // circulation of every dof along every edge (2-point Gauss), expected
+    // s_k delta_jk, with mesh edge aFlipEdge reversed
     void
     flipped_circulation_battery( const int aFlipEdge )
     {
@@ -97,8 +90,7 @@ namespace
         real tS[ 12 ];
         tFixture.element()->edge_directions( tS );
 
-        // the fixture really flipped the edge, and only that one; otherwise
-        // the battery below degenerates into the unflipped one
+        // the fixture flipped exactly this one edge
         for ( uint k = 0; k < 12; ++k )
         {
             ASSERT_EQ( tS[ k ], ( int ) k == aFlipEdge ? -1.0 : 1.0 ) << "edge " << k ;
@@ -131,11 +123,8 @@ namespace
         delete tEF ;
     }
 
-    // E, curl and gradient of a flipped element against the unflipped one
-    // at the same interior points: column k changes sign exactly when k is
-    // the flipped edge, and is unchanged otherwise. The circulation above
-    // reads E alone; this also covers the derivative tables C() and G()
-    // are built from
+    // flipped vs unflipped element: column k of E, curl and gradient changes
+    // sign exactly when k is the flipped edge
     void
     flipped_column_signs( const int aFlipEdge )
     {

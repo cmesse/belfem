@@ -123,8 +123,6 @@ namespace belfem
                 free( mRotationData );
             }
 
-            // both initialized to null; free() accepts null and a malloc( 0 )
-            // result alike
             free( mDOFs );
             free( mLocalDofs );
 
@@ -212,8 +210,7 @@ namespace belfem
                 }
             }
 
-            // TODO(cm): cell dofs are not linked here; link them when a facet
-            // IWG carries cell dofs
+            // TODO(cm): link cell dofs once a facet IWG carries them
 
             if( tNumberOfDofsPerNode > 0 )
             {
@@ -300,8 +297,7 @@ namespace belfem
                 tMode = SideSetDofLinkMode::Inactive ;
             }
 
-            // TODO(cm): face dofs on facets are not linked here; link them when
-            // a facet IWG carries face dofs
+            // TODO(cm): link face dofs once a facet IWG carries them
             switch ( tMode )
             {
                 case( SideSetDofLinkMode::Cut ) :

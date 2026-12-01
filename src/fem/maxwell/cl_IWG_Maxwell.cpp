@@ -543,8 +543,7 @@ namespace belfem
                 aCalc->create_matrix( "D-", d, e );
             }
 
-            // TODO(cm): move the enrichment block below into the Calculator
-            // once it has an enrichment hook
+            // TODO(cm): move the enrichment block into the Calculator
             if ( ! mUseEnrichment || ! aCalc->group()->has_enrichment() ) return ;
 
             // number of enriched functions

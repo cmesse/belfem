@@ -62,8 +62,7 @@ namespace belfem
                     // gradient on slave
                     const Matrix< real > & B = mCalc->Bs( p );
 
-                    // TODO(cm): P and Q feed only the assertions below but are
-                    // computed in release builds too; guard their calculation
+                    // TODO(cm): P and Q feed only the assertions; skip them in release
                     Matrix< real > P( mCalc->N( p ) * mCalc->X() );
                     Matrix< real > Q( mCalc->Nm( p ) * mCalc->Xm() );
                     Matrix< real > R( mCalc->Ns( p ) * mCalc->Xs() );

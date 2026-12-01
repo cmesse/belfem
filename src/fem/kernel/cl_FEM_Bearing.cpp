@@ -138,16 +138,9 @@ namespace belfem
             // single-source unit-weight shape ( the periodic pair ) is safely
             // pinnable this way — any other condensation shape would be
             // over-constrained, and a hanging source violates the flattening
-            // invariant of the T-matrix construction. Bearings hold dofs on
-            // the master only ( node dofs are attached to the mesh there, so
-            // a worker's bearing is empty and returned above ). The FIRST fix
-            // of a point must precede initialize(): the factories fix
-            // bearings and gauges at setup, and synchronize_dirichlet_bcs()
-            // carries the flag to every rank before the free/fixed split. A
-            // later call is a value update ( the gauge path re-imposes every
-            // timestep ); a first fix after the split would be invisible to
-            // the counts, the indices and the Dirichlet block the split
-            // froze, and is refused
+            // invariant of the T-matrix construction. Bearings hold dofs on the master only.
+            // The first fix must precede initialize(); later calls only update the value, and a
+            // first fix after the free/fixed split is refused.
             if ( tDof->is_hanging() )
             {
                 BELFEM_ERROR( tDof->number_of_sources() == 1,

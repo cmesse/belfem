@@ -324,11 +324,8 @@ namespace belfem
                     }
                 }
 
-                // a stamp that differs from this build's loads and is
-                // flagged; the checksum and the settings fingerprint gate its
-                // reuse. The stamp names the commit and whether the tree was
-                // dirty, not the diff, and a build not made from git has no
-                // stamp of its own to compare
+                // a differing stamp loads but is flagged; the checksum and settings fingerprint gate reuse.
+                // The stamp names the commit and dirty state, not the diff
                 const string & tStamp = mProto->meta_data()->mGitHash ;
                 if ( is_built_from_git() && tStamp.size() > 0 )
                 {

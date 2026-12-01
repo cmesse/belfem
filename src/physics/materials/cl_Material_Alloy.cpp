@@ -34,8 +34,7 @@ namespace belfem
 {
     namespace
     {
-        // owns the tensor scratch of Alloy::create_tables, so a refusal
-        // inside the self-consistent iteration frees it
+        // owns the tensor scratch of create_tables, freed on a refusal
         struct TensorScratch
         {
             Cell< Tensor< real > * > mTensors ;
@@ -161,8 +160,7 @@ namespace belfem
             BELFEM_ERROR( aMassFractions.length() == aComponents.size(),
                 "Mass fractions must be the same size as the number of components" );
 
-            // the RRR and the component names are checked before anything is
-            // built, so their refusals allocate nothing
+            // the RRR and the component names are checked before anything is allocated
             real tRRR = RRR ;
 
             if ( std::isnan( tRRR ) && this->is_constant( MaterialProperty::RRR ) )
@@ -230,10 +228,8 @@ namespace belfem
             this->set_constant( MaterialProperty::rho_0, tRhoI / ( tRRR - 1.0 ) );
             this->set_constant( MaterialProperty::RRR, tRRR );
 
-            // a refusal in the table build leaves the alloy without
-            // components and without a database, the state the destructor
-            // would produce. Reached in throw mode only: a release build
-            // aborts inside BELFEM_ERROR
+            // a refusal in the table build leaves no components and no database, as the
+            // destructor would ( throw mode only )
             try
             {
                 this->create_tables();
@@ -505,10 +501,8 @@ namespace belfem
                 ( uint ) this->constant_property( MaterialProperty::RRR ) );
 
 
-            // see Metal::populate_rho_database: a cached file is loaded only if it
-            // carries the current content revision, otherwise it is rebuilt. The
-            // verdict must be the same on every rank, hence probe-on-master plus
-            // broadcast.
+            // see Metal::populate_rho_database: a cache is loaded only at the current content
+            // revision; collective, the master probes and broadcasts
             bool tUsable = file_exists( tFile );
 
             if ( tUsable && comm_rank() == 0 )

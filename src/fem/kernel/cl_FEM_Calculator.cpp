@@ -204,9 +204,7 @@ namespace belfem
                     //    ( long unsigned int ) aCalculator->group()->id(),
                     //    mMaterial->label().c_str() );
 
-                    // The wall kernel has no dMdx tangent blocks, so it does not
-                    // support field-dependent mu. Plated walls are expected to be
-                    // copper with mu = mu0; any constant mu passes.
+                    // the wall kernel has no dMdx tangent blocks: mu must be constant
                     BELFEM_ERROR( tIsConstantMu0 || tIsConstantMu,
                         "side connector block %lu: material %s must have a constant mu",
                         ( long unsigned int ) aCalculator->group()->id(),
@@ -919,8 +917,7 @@ namespace belfem
                      mGroup->parent() != nullptr ? mGroup->parent()->integration_scheme() : IntegrationScheme::GAUSS );
             }
 
-            // the group's tables feed the edge-function precompute in
-            // allocate_memory(), so they are rebuilt first
+            // tables first: allocate_memory() precomputes the edge functions from them
             if( mGroup != nullptr )
             {
                 mGroup->initialize_lookup_tables( aOrder );
@@ -956,9 +953,7 @@ namespace belfem
             {
                 IWG * tEquation = mGroup->parent()->iwg();
 
-                // mVectors and mVectorMap are kept across a rebuild:
-                // create_vector() reuses an existing entry, and MaxwellData
-                // binds references to these Vector objects
+                // mVectors survive a rebuild: MaxwellData binds references to them
                 bool tHaveH = false ;
 
                 for ( const string & tLabel: tEquation->all_fields())
@@ -2600,12 +2595,8 @@ namespace belfem
                         n( 1 ) = J( 2, 2 ) * ( J( 0, 0 )-J( 1, 0 ) )-J( 2, 0 ) * ( J( 0, 2 )-J( 1, 2 ) );
                         n( 2 ) = J( 2, 0 ) * ( J( 0, 1 )-J( 1, 1 ) )-J( 2, 1 ) * ( J( 0, 0 )-J( 1, 0 ) );
 
-                        // the in-plane rows of Jm are barycentric derivatives while
-                        // the quad rule runs its in-plane coordinate over [-1,1], so
-                        // the pullback onto the side face carries a chain-rule
-                        // factor 1/2 at every point, the same 1/2 a [-1,1] edge
-                        // coordinate puts into dx/dr ( Bathe, Ch. 5, Example 5.8 );
-                        // the axial half-thickness is already inside |n|
+                        // barycentric in-plane rows of Jm vs. the [-1,1] quad rule: chain-rule factor 1/2
+                        // ( Bathe, Ch. 5, Example 5.8 ); the axial half-thickness is already inside |n|
                         mSurfaceIncrement = norm( mNormal );
                         mNormal /= mSurfaceIncrement ;
                         mSurfaceIncrement *= 0.5;
@@ -2618,12 +2609,8 @@ namespace belfem
                         n( 1 ) = J( 1, 0 ) * J( 2, 2 )-J( 1, 2 ) * J( 2, 0 );
                         n( 2 ) = J( 1, 1 ) * J( 2, 0 )-J( 1, 0 ) * J( 2, 1 );
 
-                        // the in-plane rows of Jm are barycentric derivatives while
-                        // the quad rule runs its in-plane coordinate over [-1,1], so
-                        // the pullback onto the side face carries a chain-rule
-                        // factor 1/2 at every point, the same 1/2 a [-1,1] edge
-                        // coordinate puts into dx/dr ( Bathe, Ch. 5, Example 5.8 );
-                        // the axial half-thickness is already inside |n|
+                        // barycentric in-plane rows of Jm vs. the [-1,1] quad rule: chain-rule factor 1/2
+                        // ( Bathe, Ch. 5, Example 5.8 ); the axial half-thickness is already inside |n|
                         mSurfaceIncrement = norm( mNormal );
                         mNormal /= mSurfaceIncrement ;
                         mSurfaceIncrement *= 0.5;
@@ -2636,12 +2623,8 @@ namespace belfem
                         n( 1 ) = J( 0, 2 ) * J( 2, 0 )-J( 0, 0 ) * J( 2, 2 );
                         n( 2 ) = J( 0, 0 ) * J( 2, 1 )-J( 0, 1 ) * J( 2, 0 );
 
-                        // the in-plane rows of Jm are barycentric derivatives while
-                        // the quad rule runs its in-plane coordinate over [-1,1], so
-                        // the pullback onto the side face carries a chain-rule
-                        // factor 1/2 at every point, the same 1/2 a [-1,1] edge
-                        // coordinate puts into dx/dr ( Bathe, Ch. 5, Example 5.8 );
-                        // the axial half-thickness is already inside |n|
+                        // barycentric in-plane rows of Jm vs. the [-1,1] quad rule: chain-rule factor 1/2
+                        // ( Bathe, Ch. 5, Example 5.8 ); the axial half-thickness is already inside |n|
                         mSurfaceIncrement = norm( mNormal );
                         mNormal /= mSurfaceIncrement ;
                         mSurfaceIncrement *= 0.5;

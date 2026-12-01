@@ -166,11 +166,8 @@ namespace belfem
                     ( int_t ) mParams->memory_budget() : 0 ;
 
             // BLR only on explicit request, mirroring the STRUMPACK
-            // grouping: an inverse switch would send every value except
-            // OFF — including the AUTOMATIC default — into BLR, and the
-            // unconditional CNTL(7) write below would turn that into silent
-            // LOSSY factorization at 1e-8 absolute on every MUMPS deck
-            // without a compression key. BLR is an
+            // grouping: otherwise CNTL(7) below would turn every deck without a
+            // compression key into a silent lossy factorization. BLR is an
             // accuracy-for-memory trade and must be a stated choice.
             // default covers OFF, AUTOMATIC and any future enumerator —
             // a new value must opt IN to compression, never fall into it
@@ -179,8 +176,7 @@ namespace belfem
                 case( CompressionMethod::BLR ):
                 {
                     // ICNTL(35) = Automatic ( 1 ), which MUMPS resolves to
-                    // FactorizationAndSolution ( 2 ); pinning 2 explicitly
-                    // is a driver-jury item, not this round
+                    // FactorizationAndSolution ( 2 )
                     mIParameters( static_cast< index_t >( mumps::Parameter::CompressionMode  ) )
                         = static_cast< int_t >( MumpsBlockLowRanking::Automatic ) ;
                     break;
@@ -235,12 +231,8 @@ namespace belfem
             this->hatch_turtle() ;
 
             // remember symmetry mode
-            // MUMPS symmetric modes require one entry from either triangle for
-            // each symmetric pair. BELFEM supplies the full matrix, so MUMPS
-            // sums off-diagonal pairs and factorizes a different matrix without
-            // failing. Reject symmetric modes rather than silently removing the
-            // requested memory saving. Supporting them requires one triangle.
-            // See src/sparse/doc/sparse_usage_guide.md, "Exploit Symmetry".
+            // BELFEM supplies the full matrix; MUMPS symmetric modes want one triangle
+            // and would silently factorize a different matrix.
             BELFEM_ERROR( aSymmetryMode == SymmetryMode::Unsymmetric,
                 "MUMPS symmetry mode %i is not supported: for SYM != 0 MUMPS wants ONE "
                 "representative per symmetric coordinate and sums ( i, j ) with ( j, i ), "
@@ -938,8 +930,7 @@ namespace belfem
             // the same branch and decodes the true failure instead of the
             // propagated -1 "error on rank N". A rank-0-only throw once left
             // the other ranks marching into the next collective and the job
-            // ended in a segmentation fault instead of reporting the error
-            // when INFOG(1) = -10.
+            // ended in a segfault.
             if( mInfoG( 0 ) < 0 )
             {
                 // soft-fail contract: record and return uniformly on all
@@ -1155,8 +1146,7 @@ namespace belfem
             // the same branch and decodes the true failure instead of the
             // propagated -1 "error on rank N". A rank-0-only throw once left
             // the other ranks marching into the next collective and the job
-            // ended in a segmentation fault instead of reporting the error
-            // when INFOG(1) = -10.
+            // ended in a segfault.
             if( mInfoG( 0 ) < 0 )
             {
                 // soft-fail contract: record and return uniformly on all
@@ -1818,8 +1808,7 @@ namespace belfem
                 }
             }
 
-            // bits this decoder does not know are reported whether or not a
-            // known bit came with them
+            // unknown bits are reported even alongside known ones
             const int_t tUnknown = tFlags & ~static_cast< int_t >( 31 );
             if( tUnknown != 0 )
             {

@@ -338,11 +338,7 @@ namespace belfem
                     // mNumMaxIter is a FLOOR, not a value to be replaced. The
                     // budget may only ever RAISE the restart cap.
                     //
-                    // A budget calibrated at one matrix size and applied
-                    // unguarded at another can cut a restart cap that was
-                    // converging. A heuristic that can weaken a working
-                    // configuration is a regression with a formula in front
-                    // of it.
+                    // A budget calibrated at another matrix size must not cut a converging cap.
                     aNumMaxIter = std::max( tDerived, mNumMaxIter );
                 }
 
@@ -1206,16 +1202,9 @@ namespace belfem
                     mShiftInvertSolver = new Solver( SolverType::MUMPS );
 
                     // UNSYMMETRIC ( SYM = 0 ), even though the matrix is
-                    // symmetric and MUMPS could halve the factor memory:
-                    // BELFEM hands MUMPS the FULL matrix, and under SYM != 0
-                    // MUMPS sums the two copies of every off-diagonal and
-                    // factorizes a different matrix without failing. The
-                    // wrapper refuses SYM != 0; the failure measured on this
-                    // eigen path is in src/sparse/doc/sparse_usage_guide.md,
-                    // "Exploit Symmetry". Every MUMPS solve in BELFEM runs
-                    // SYM = 0.
-                    // Do not "optimize" this without first making the caller
-                    // supply a triangle
+                    // symmetric: BELFEM hands MUMPS the FULL matrix, and SYM != 0 would factorize
+                    // a different matrix ( src/sparse/doc/sparse_usage_guide.md, "Exploit Symmetry" ).
+                    // Do not "optimize" this without first making the caller supply a triangle
                     mShiftInvertSolver->set_symmetry_mode(
                             SymmetryMode::Unsymmetric );
                 }
@@ -1553,10 +1542,6 @@ namespace belfem
                 {
                     // EVERY enumerator gets its own arm, and the default names
                     // the unmatched value instead of reading as a diagnosis.
-                    // Each outcome needs an explicit case. Otherwise, a later
-                    // outcome could inherit the Infeasible message and report a
-                    // solver failure as a basis-budget limit. The default must
-                    // identify an unhandled outcome, not provide a diagnosis.
                     char tUnhandled[ 96 ];
                     std::snprintf( tUnhandled, sizeof( tUnhandled ),
                         "unhandled eigen outcome %i - a missing arm, not a diagnosis",

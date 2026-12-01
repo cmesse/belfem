@@ -68,9 +68,8 @@ subroutine mumpstools_create_solver( aSolverID, aInfo, aHostIsWorking, aSymmetry
         forall( k=1:gMaxNumSolvers  ) gOccupied( k ) = 0
         gNumSolvers = 0
 
-        ! the driver reads KEEP( 40 ), its last-phase tag, at the top of
-        ! JOB = -1 before it initializes anything ( the OLDJOB check in
-        ! dmumps_driver.F ), and a fresh allocate leaves it undefined
+        ! JOB = -1 reads KEEP( 40 ) before initializing anything ( OLDJOB check in
+        ! dmumps_driver.F ); a fresh allocate leaves it undefined
         do k = 1, gMaxNumSolvers
             gSolvers( k )%KEEP( 40 ) = 0
         end do

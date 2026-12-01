@@ -10,20 +10,10 @@
  */
 
 /*
- * The tabulated critical-current functions and the tables they accept.
- *
- * The shipped tables in share/material store log10 jc and log10 n over
- * T, log10( B / T ) from -2 and the unfolded angle theta = 0 .. pi. Below
- * Bmin = 10 mT a table has no data. There JcFunctionDatabase continues n from
- * the table alone, and continues jc towards the measured self-field level
- * stored with a REBCO table; bscco jc has no such curve and keeps the clamp.
- * These cases pin the contracts: the value does not rise with |B| anywhere,
- * jc does not rise with T, the continuation joins the table C1, its level at
- * B = 0 carries no angle where the measured curve dominates, the exact
- * derivatives are the derivatives of the value, n stays a power law, and a
- * table that breaks the reader's assumptions is refused at load.
- * n is monotone in B only; nothing here asserts a temperature trend of n.
- * The tables are HDF5 files, so the file compiles to nothing without HDF5.
+ * The tabulated critical-current functions and the tables they accept. Tables store log10 jc and
+ * log10 n over T, log10( B / T ) from -2 and theta = 0 .. pi; below Bmin = 10 mT n continues from
+ * the table, REBCO jc towards the measured self-field level, bscco jc keeps the clamp.
+ * The file compiles to nothing without HDF5.
  */
 
 #include <algorithm>
@@ -78,8 +68,7 @@ namespace
 
     const char * gLabels[ 2 ] = { "jc", "n" };
 
-    // the largest rise from one sample to the next on the grids below:
-    // 2.1e-14 in B and 1.2e-14 in T, both roundoff
+    // largest measured rise between samples: 2.1e-14 in B, 1.2e-14 in T, both roundoff
     const real gMaxRelativeRise = 1e-13 ;
 
     std::unique_ptr< JcFunction >
@@ -89,10 +78,8 @@ namespace
         return std::unique_ptr< JcFunction >( tFactory.create_jc_function( aFile, aLabel ) );
     }
 
-    //! a table ( T, log10 B, theta ) written to a scratch HDF5 file in the
-    //! layout JcFunctionDatabase reads; the value at every node is
-    //! aValue( T, log10 B, theta ). aExtra may add groups beside the table.
-    //! Removed on scope exit
+    //! a scratch HDF5 table ( T, log10 B, theta ) in the JcFunctionDatabase layout, value
+    //! aValue( T, log10 B, theta ); aExtra may add groups. Removed on scope exit
     class ScopedTable
     {
         const std::string mPath ;
@@ -152,8 +139,7 @@ namespace
         }
     };
 
-    //! a constant order-1 table over T = 4 .. 24 K and log10 B = -2 .. -1 whose
-    //! angular window starts at aAngleOrigin and spans aAngleWidth
+    //! constant order-1 table, T = 4 .. 24 K, log10 B = -2 .. -1, window from aAngleOrigin, width aAngleWidth
     ScopedTable
     window_table( const std::string & aName, const real aAngleOrigin, const real aAngleWidth )
     {
@@ -164,9 +150,8 @@ namespace
             []( real, real, real ) { return 9.0 ; } );
     }
 
-    //! one HEX27 element in T ( 3 .. 5 K, xi = T - 4 ) and log10 B
-    //! ( -2 .. -1 ), over the full window in theta; the value is
-    //! 9 + ( log10 B + 2 ) aSlope( xi )
+    //! one HEX27 element, T = 3 .. 5 K ( xi = T - 4 ), log10 B = -2 .. -1, full theta window;
+    //! value 9 + ( log10 B + 2 ) aSlope( xi )
     ScopedTable
     face_table( const std::string & aName, const std::function< real( real ) > & aSlope )
     {
@@ -200,8 +185,7 @@ TEST( JcDatabaseTable, FoldedAngularWindowIsRefused )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // width pi, but [ -pi/2, pi/2 ] cannot serve an unfolded theta > pi/2.
-    // Mutation: turn the coverage guard into a width test and this goes red.
+    // width pi, but [ -pi/2, pi/2 ] cannot serve an unfolded theta > pi/2
     const ScopedTable tTable = window_table( "folded", -0.5 * gPi, gPi );
 
     EXPECT_THROW( belfem::material::JcFunctionDatabase( tTable.path(), "jc" ),
@@ -215,7 +199,7 @@ TEST( JcDatabaseTable, HalfWindowIsRefused )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // starts at 0 but stops at pi/2: a second refusal, from the upper bound
+    // stops at pi/2, short of the required upper bound
     const ScopedTable tTable = window_table( "half", 0.0, 0.5 * gPi );
 
     EXPECT_THROW( belfem::material::JcFunctionDatabase( tTable.path(), "jc" ),
@@ -229,7 +213,7 @@ TEST( JcDatabaseTable, FullWindowIsAccepted )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // the control for the two refusals: the same fixture over [ 0, pi ]
+    // control: [ 0, pi ]
     const ScopedTable tTable = window_table( "full", 0.0, gPi );
 
     EXPECT_NO_THROW( belfem::material::JcFunctionDatabase( tTable.path(), "jc" ) );
@@ -248,8 +232,7 @@ TEST( JcDatabaseTable, TwoAxisTableIsRefused )
         belfem::Vector< real >( { 4.0, -2.0 } ),
         []( real, real, real ) { return 9.0 ; } );
 
-    // the reader's own refusal, not an accident further down: in a release
-    // build nothing else stops a 2-axis table before it is read out of range
+    // the reader's own refusal: in a release build nothing else stops a 2-axis table read out of range
     try
     {
         belfem::material::JcFunctionDatabase tJc( tTable.path(), "jc" );
@@ -269,12 +252,8 @@ TEST( JcDatabaseTable, TableRisingInsideAnElementIsRefused )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // d log10 jc / d log10 B = 0.1 - ( xi - 0.5 )^2 on the lowest-field face:
-    // negative at all three temperature nodes, +0.1 at xi = 0.5. No
-    // continuation below Bmin can be monotone there, and a nodal check
-    // passes it.
-    // Mutation: check the nodal slopes instead of the Bernstein bound and
-    // this goes red
+    // d log10 jc / d log10 B = 0.1 - ( xi - 0.5 )^2 on the lowest-field face: negative at all three
+    // T nodes, +0.1 at xi = 0.5, so a nodal check passes it
     const ScopedTable tTable = face_table( "rising",
         []( const real xi ) { return 0.1 - ( xi - 0.5 ) * ( xi - 0.5 ); } );
 
@@ -289,7 +268,7 @@ TEST( JcDatabaseTable, TableFallingOnItsFaceIsAccepted )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // the control: a slope of -0.5 + 0.2 xi, negative on the whole face
+    // control: slope -0.5 + 0.2 xi, negative on the whole face
     const ScopedTable tTable = face_table( "falling",
         []( const real xi ) { return -0.5 + 0.2 * xi ; } );
 
@@ -327,9 +306,7 @@ TEST( JcDatabaseTable, NonFiniteTableIsRefused )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // one NaN node on the lowest-field face: no bound can be certified.
-    // Mutation: let the bound reductions skip a NaN coefficient and this
-    // goes red
+    // one NaN node on the lowest-field face: no bound can be certified
     const auto tTable = [ ]( const std::string & aName, const std::string & aLabel )
     {
         return ScopedTable( aName, aLabel, 1,
@@ -353,11 +330,7 @@ TEST( JcDatabaseTable, AngleSnappedOntoTheWindowHasNoTangent )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // a window starting 5e-7 rad above zero passes the coverage guard; an
-    // angle below it is held on the window end, so the value does not move
-    // with the angle there and neither may the tangent. Both the table and
-    // the continuation branch.
-    // Mutation: drop the snap test from deval_dbeta and this goes red
+    // below the accepted window starting at 5e-7 rad, the value is held and the angular tangent is zero
     const real tStart = 5e-7 ;
     const ScopedTable tTable( "snap", "n", 1,
         belfem::Vector< index_t >( { 3, 3, 5 } ),
@@ -386,10 +359,8 @@ TEST( JcDatabaseTable, NContinuesAsTheParabolaOfItsEdge )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // log10 n = log10 20 - 0.4 ( log10 B + 2 ): n = 20 at Bmin, falling with
-    // dn/dB = -0.4 * 20 / Bmin there. The parabola with that value and slope
-    // and zero slope at B = 0 gives n( 0 ) = 20 ( 1 + 0.4 / 2 ) = 24 and
-    // n( Bmin / 2 ) = 20 + 8 * 0.75 / 2 = 23
+    // log10 n = log10 20 - 0.4 ( log10 B + 2 ); the parabola with value, slope at Bmin and zero
+    // slope at B = 0 gives n( 0 ) = 24 and n( Bmin / 2 ) = 23
     const ScopedTable tTable( "nparabola", "n", 1,
         belfem::Vector< index_t >( { 3, 3, 5 } ),
         belfem::Vector< real >( { 10.0, 0.5, 0.25 * gPi } ),
@@ -414,8 +385,7 @@ TEST( JcDatabaseTable, JcWithoutAMeasuredCurveKeepsTheClamp )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // no /source rows: below Bmin the value is the edge value and the field
-    // slope is zero, as for bscco
+    // no /source rows: below Bmin the edge value with zero field slope, as for bscco
     const ScopedTable tTable = face_table( "clamp",
         []( const real xi ) { return -0.5 + 0.2 * xi ; } );
 
@@ -427,10 +397,8 @@ TEST( JcDatabaseTable, JcWithoutAMeasuredCurveKeepsTheClamp )
 
 namespace
 {
-    //! a jc table with jc = 10 at Bmin falling as B^-0.1, T = 4 .. 74 K, and
-    //! a measured self-field curve 100, 90, 95, 80, 60 at 10, 20, 30, 45,
-    //! 50 K, calibrated to 60 at 77.5 K ( the curve's end value, so the
-    //! scale is 1 )
+    //! jc = 10 at Bmin falling as B^-0.1, T = 4 .. 74 K; measured self-field curve 100, 90, 95, 80, 60
+    //! at 10, 20, 30, 45, 50 K, calibrated to 60 at 77.5 K ( scale 1 )
     ScopedTable
     measured_table( const std::string & aName )
     {
@@ -444,8 +412,7 @@ namespace
                 const real tT[ 5 ] = { 10.0, 20.0, 30.0, 45.0, 50.0 };
                 const real tIcw[ 5 ] = { 100.0, 90.0, 95.0, 80.0, 60.0 };
 
-                // two angles per temperature, averaged by the reader, and a
-                // row at finite field that it must ignore
+                // two angles per temperature, averaged by the reader, and a finite-field row it must ignore
                 belfem::Matrix< real > tPoints( 11, 4 );
                 for ( index_t k = 0; k < 5; ++k )
                 {
@@ -483,17 +450,9 @@ TEST( JcDatabaseTable, MeasuredCurveIsProjectedNonIncreasing )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // the raw curve rises from 20 to 30 K; the anchor uses its running
-    // maximum from high to low T, 100, 95, 95, 80, 60. The knot slopes are
-    // -0.5 and -4 at the ends ( one-sided secants ), 0 at 20 and 30 K
-    // ( a zero secant ), and at 45 K, between secants -1 over 15 K and -4
-    // over 5 K, the weighted harmonic mean 60 / ( 25 / -1 + 35 / -4 )
-    // = -16/9. The Hermite on [ 45, 50 ] K then gives 70 + 5 ( -16/9 ) / 8
-    // + 20 / 8 = 71.3889 at 47.5 K, and outside the knots the curve continues
-    // linearly. The measured level dominates the requirement by a factor of
-    // four or more, so the smooth maximum adds less than 1e-5.
-    // Mutation: drop the projection, or swap the two weights, and this goes
-    // red
+    // anchor: running maximum 100, 95, 95, 80, 60; knot slopes -0.5, 0, 0, -16/9 ( weighted harmonic
+    // mean ), -4. Hermite on [ 45, 50 ] K gives 71.3889 at 47.5 K, linear outside the knots; the
+    // smooth maximum adds less than 1e-5
     const ScopedTable tTable = measured_table( "projected" );
     const belfem::material::JcFunctionDatabase tJc( tTable.path(), "jc" );
 
@@ -523,11 +482,8 @@ TEST( JcDatabaseTable, AnchorFallsThroughTheZeroOfTheContinuedCurve )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // beyond 50 K the measured curve continues as 60 - 4 ( T - 50 ), which
-    // crosses zero at 65 K; the anchor is then the requirement, and must
-    // keep falling smoothly through the crossing.
-    // Mutation: scale the smooth maximum's width with |a| + |b| and this
-    // goes red
+    // beyond 50 K the curve 60 - 4 ( T - 50 ) crosses zero at 65 K; the requirement anchor
+    // must keep falling smoothly through the crossing
     const ScopedTable tTable = measured_table( "zero" );
     const belfem::material::JcFunctionDatabase tJc( tTable.path(), "jc" );
 
@@ -548,12 +504,8 @@ TEST( JcDatabaseTable, JcContinuesAsTheQuadraticToItsAnchor )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // at 10 K the anchor is J = 100, the edge V = 10 with S = -1 / Bmin.
-    // Delta = ( V - J ) / Bmin = -90 / Bmin and beta = S / Delta = 1/90, so
-    // the origin slope is s0 = 2 Delta - S = -179 / Bmin and at B = Bmin / 2
-    // the Hermite gives 0.5 J + 0.125 s0 Bmin + 0.5 V - 0.125 S Bmin = 32.75.
-    // It is the quadratic, so its slope there is the mean of the end slopes,
-    // ( -179 - 1 ) / 2 / Bmin = -90 / Bmin
+    // at 10 K: J = 100, V = 10, S = -1 / Bmin, origin slope s0 = -179 / Bmin; the Hermite at
+    // Bmin / 2 gives 32.75 with slope ( s0 + S ) / 2 = -90 / Bmin ( it is the quadratic )
     const ScopedTable tTable = measured_table( "quadratic" );
     const belfem::material::JcFunctionDatabase tJc( tTable.path(), "jc" );
 
@@ -568,9 +520,7 @@ TEST( JcDatabaseTable, JcContinuesAsTheQuadraticToItsAnchor )
 
 TEST( JcDatabaseTable, NothingRisesWithField )
 {
-    // B = 0, then a log grid from 1 uT through Bmin to 10^1.9 T, for T every
-    // 2 K and theta every 5 degrees.
-    // Mutation: read the field axis backwards and this goes red
+    // B = 0, then a log grid 1 uT .. 10^1.9 T, T every 2 K, theta every 5 degrees
     for ( const ShippedTable & tTable : gShipped )
     {
         for ( const char * tLabel : gLabels )
@@ -603,9 +553,7 @@ TEST( JcDatabaseTable, NothingRisesWithField )
 
 TEST( JcDatabaseTable, JcDoesNotRiseWithTemperature )
 {
-    // from below the table's Tmin to beyond its Tmax, at fields on both sides
-    // of Bmin. Mutation: read the measured curve's temperature axis
-    // backwards and this goes red
+    // from below Tmin to beyond Tmax, at fields on both sides of Bmin
     const real tFields[ 7 ] = { 0.0, 0.1 * gBmin, 0.5 * gBmin, 0.99 * gBmin, gBmin, 0.1, 1.0 };
 
     for ( const ShippedTable & tTable : gShipped )
@@ -636,12 +584,8 @@ TEST( JcDatabaseTable, JcDoesNotRiseWithTemperature )
 
 TEST( JcDatabaseTable, ContinuationJoinsTheTableC1 )
 {
-    // value and exact field slope just below Bmin against the table's at
-    // Bmin, relative to the natural scale value / Bmin. Secant tests cannot
-    // resolve this where the table is flat in B: the slope there is smaller
-    // than the rounding noise of a difference quotient.
-    // Mutation: drop the edge slope from the continuation's field derivative
-    // and this goes red
+    // value and exact field slope just below Bmin against the table's, relative to value / Bmin;
+    // a secant cannot resolve the slope where the table is flat in B
     const real tBelow = gBmin * ( 1.0 - 1e-9 );
 
     for ( int s = 0; s < 5; ++s )
@@ -670,13 +614,8 @@ TEST( JcDatabaseTable, ContinuationJoinsTheTableC1 )
 
 TEST( JcDatabaseTable, SelfFieldLevelIsAngleFreeWhereTheCurveDominates )
 {
-    // at B = 0 the continuation returns the measured, angle-free level
-    // wherever that level clears the table's requirement at every angle by
-    // a margin well above the smooth maximum's width. On sp-ap that holds at
-    // 83, 84, 88 and 89 K, by at least 4 percent; the smooth maximum then
-    // exceeds the measured level by at most ( 1e-3 )^2 / ( 4 * 0.04 ) = 6e-6
-    // of it. Elsewhere the level is lifted, and carries the angle.
-    // Mutation: anchor on the requirement alone and this goes red
+    // at B = 0 the level is measured and angle-free where it clears the requirement by a margin
+    // above the smooth maximum's width: sp-ap at 83, 84, 88, 89 K by >= 4 %, excess <= 6e-6
     const std::unique_ptr< JcFunction > tJc = shipped( "sp-ap.hdf5", "jc" );
 
     for ( const real T : { 83.0, 84.0, 88.0, 89.0 } )
@@ -694,14 +633,8 @@ TEST( JcDatabaseTable, SelfFieldLevelIsAngleFreeWhereTheCurveDominates )
 
 TEST( JcDatabaseTable, TangentsAreTheDerivativesOfTheValue )
 {
-    // the three exact derivatives against central differences, below Bmin
-    // and inside the table, at points off every element face and away from
-    // Tmin and Tmax. The temperatures cross many points where the jc anchor
-    // switches between the measured level and the requirement, so the smooth
-    // maximum's own derivative is exercised. Measured agreement is 2e-8 of
-    // the scale; the band is 1e-6.
-    // Mutation: drop the mixed-derivative term of the edge slope's T tangent
-    // and this goes red
+    // exact derivatives against central differences, below Bmin and inside the table, off element
+    // faces and away from Tmin, Tmax; measured agreement 2e-8 of the scale, band 1e-6
     const real tStep[ 3 ] = { 1e-6 * gBmin, 1e-5, 1e-6 };
 
     for ( const ShippedTable & tTable : gShipped )
@@ -743,8 +676,7 @@ TEST( JcDatabaseTable, TangentsAreTheDerivativesOfTheValue )
 
 TEST( JcDatabaseTable, NStaysAPowerLawAtZeroField )
 {
-    // n( 0 ) >= n( Bmin ) by construction; the smallest on the shipped tables
-    // is 1.29 ( superox near Tc ), well above 1.01
+    // n( 0 ) >= n( Bmin ) by construction; smallest on the shipped tables 1.29 ( superox near Tc )
     for ( const ShippedTable & tTable : gShipped )
     {
         const std::unique_ptr< JcFunction > tN = shipped( tTable.mFile, "n" );
@@ -763,8 +695,7 @@ TEST( JcDatabaseTable, NStaysAPowerLawAtZeroField )
 
 TEST( JcDatabaseTable, BelowTminTheValueIsHeld )
 {
-    // the temperature window is clamped: below Tmin the value is the value at
-    // Tmin and the T tangent is zero, on both sides of Bmin
+    // below Tmin the value is held and the T tangent is zero, on both sides of Bmin
     const struct { const char * mFile ; const char * mLabel ; real mTmin ; } tCases[ 2 ] = {
         { "sp-ap.hdf5", "jc", 3.0 },
         { "bscco-2223.hdf5", "n", 4.0 } };

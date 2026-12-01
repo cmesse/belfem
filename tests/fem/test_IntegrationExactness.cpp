@@ -171,9 +171,8 @@ namespace
         }
     }
 
-    // the line rule the dispatch returns must have exactly the reference nodes
-    // and weights, each node carrying its own weight. The moment test cannot
-    // show this: a different rule of the same size and degree passes it
+    // the dispatched line rule has exactly the reference nodes and weights;
+    // the moment test cannot tell two rules of the same size and degree apart
     void
     check_line_rule( const IntegrationScheme aScheme, const uint aOrder,
                      const Vector< real > & aNodes, const Vector< real > & aWeights )
@@ -186,7 +185,6 @@ namespace
         ASSERT_EQ( tW.length(), tN ) << "order " << aOrder ;
         ASSERT_EQ( tP.n_cols(), tN ) << "order " << aOrder ;
 
-        // one permutation, sorting by node, applied to nodes and weights alike
         Cell< uint > tPerm( tN, 0 );
         for( uint k = 0; k < tN; ++k ) tPerm( k ) = k ;
         std::sort( tPerm.begin(), tPerm.end(),
@@ -216,8 +214,8 @@ TEST( IntegrationExactness, LINE_LOBATTO )
     check_all_orders( GeometryType::LINE, 20, IntegrationScheme::LOBATTO );
 }
 
-// GAUSSCLASSIC is the tensor-product rule; GAUSS replaces it with dedicated
-// tables at QUAD orders 4-13 and HEX orders 3-7, so the sweeps above miss it there
+// GAUSS replaces the tensor-product rule at QUAD orders 4-13 and HEX 3-7,
+// so the sweeps above miss GAUSSCLASSIC there
 TEST( IntegrationExactness, QUAD_GAUSSCLASSIC )
 {
     check_all_orders( GeometryType::QUAD, 20, IntegrationScheme::GAUSSCLASSIC );

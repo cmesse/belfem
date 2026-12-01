@@ -77,10 +77,7 @@ namespace belfem
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-        /**
-         * constructor from any Armadillo expression ( eOp, eGlue, Glue, mtOp, views ):
-         * the backend evaluates it straight into the member, no intermediate Mat
-         */
+        /** constructor from any Armadillo expression, evaluated straight into the member */
         template< typename ET >
         Matrix( const arma::Base< T, ET > & aExpression )
                 : mMatrix( aExpression.get_ref() ) {}
@@ -114,8 +111,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
 
-        /** Returns a borrowed raw buffer under the layout contract stated
-         *  in cl_Matrix.hpp; may be nullptr when empty. */
+        /** borrowed raw buffer, layout per cl_Matrix.hpp; may be nullptr when empty */
         inline T *
         data()
         {
@@ -199,9 +195,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** The logical element count n_rows() * n_cols() ( Armadillo's
-         *  n_elem ). Not a transfer length: that is spacing() * n_cols(),
-         *  see cl_Matrix.hpp. */
+        /** logical count n_rows() * n_cols(); not a transfer length, see cl_Matrix.hpp */
         inline size_t
         capacity() const
         {
@@ -523,11 +517,7 @@ namespace belfem
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-        /**
-         * compound assignment from any Armadillo expression, reaching the
-         * backend's in-place path; without this overload the expression
-         * materialized into a Mat first
-         */
+        /** compound assignment from any Armadillo expression, in place, no temporary Mat */
         template< typename ET >
         Matrix< T > &
         operator+=( const arma::Base< T, ET > & aExpression )

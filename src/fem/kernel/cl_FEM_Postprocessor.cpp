@@ -20,8 +20,7 @@ namespace belfem
 {
     namespace fem
     {
-        // singular values of a gradient block below its largest one over this
-        // number are dropped from the node fit
+        // cut-off ratio for singular values of a gradient block
         constexpr real gMaxRecoveryCondition = 1e10 ;
 
         Postprocessor::Postprocessor( Kernel * aKernel, DofManager * aField ) :
@@ -657,7 +656,6 @@ namespace belfem
 
             mElementType = tElements( mMyElementIndices( 0 ) )->type() ;
 
-            // flag selected elements for the is_flagged() checks in the patch loops
             mMesh->unflag_all_elements();
             mMesh->unflag_all_nodes();
             for ( index_t e : mMyElementIndices )
@@ -682,14 +680,14 @@ namespace belfem
             mLastBlockID = gNoID ;
             mNumTruncated = 0 ;
 
-            // a second initialize() after a thrown error must not leak the first attempt
+            // a retry after a thrown error must not leak
             this->delete_node_matrices();
 
             for ( index_t i : mMyNodeIndices )
             {
                 mesh::Node * tNode = tNodes( i );
 
-                // the frame map holds its values; the matrix map owns its pointers
+                // the matrix map owns its pointers
                 NodeFrame & tFrame = mNodeFrames[ tNode ];
                 this->compute_node_frame( tNode, tFrame );
 
@@ -738,10 +736,10 @@ namespace belfem
 
             if ( mShellLocal )
             {
-                // ( s1, s2, eta ) in 3D, ( s, eta ) in 2D, whatever the mesh order
+                // ( s1, s2, eta ) in 3D, ( s, eta ) in 2D
                 mNumCoefficients = mNumDimensions + 1 ;
 
-                // the bottom facet is the face at zeta = -1 of the reference element
+                // bottom facet: zeta = -1
                 const uint tBottomFacet = mElementType == ElementType::PENTA6TS ? 3 : 0 ;
 
                 Cell< mesh::Element * > & tElements = mMesh->elements();
@@ -780,8 +778,7 @@ namespace belfem
                     tIsFirst = false ;
                 }
 
-                // the thickness coordinate of the reference element is read as
-                // the last row of the integration rule
+                // thickness coordinate: last row of the integration rule
                 const Matrix< real > & tXi = mField->block(
                         tElements( mMyElementIndices( 0 ) )->block_id() )->calculator()->integration()->points() ;
                 BELFEM_ERROR( tXi.n_rows() == mNumDimensions,
@@ -841,7 +838,7 @@ namespace belfem
 
             if ( mShellLocal )
             {
-                // the thickness coordinate of the reference element is its last one
+                // thickness coordinate: last row of the integration rule
                 const Matrix< real > & tXi = mCalculator->integration()->points() ;
                 if ( mZeta.length() != tNumPoints )
                 {
@@ -869,8 +866,7 @@ namespace belfem
                     "thin shell element %lu: its bottom and top faces coincide",
                     ( long unsigned int ) aElement->id() );
 
-                // the edge functions blend the faces over the prescribed layer
-                // thickness, the geometric one only stands in when none is set
+                // the prescribed layer thickness; the geometric one is the fallback
                 mElementThickness = mMesh->block( aElement->block_id() )->thickness() ;
                 if ( std::isnan( mElementThickness ) )
                 {
@@ -903,9 +899,7 @@ namespace belfem
         real
         Postprocessor::shell_offset( const uint aLocalNode, const uint aK ) const
         {
-            // eta runs from the node through the element along the stack:
-            // positive into the element above a bottom-face node, negative
-            // into the element below a top-face node
+            // eta > 0 above a bottom-face node, < 0 below a top-face node
             return mIsBottomNode( aLocalNode ) == 1 ?
                      0.5 * ( 1.0 + mZeta( aK ) ) * mElementThickness :
                     -0.5 * ( 1.0 - mZeta( aK ) ) * mElementThickness ;
@@ -923,7 +917,6 @@ namespace belfem
 
             if ( mShellLocal )
             {
-                // a refilled slot must not carry a stale axis component
                 for ( uint d=0; d<3; ++d )
                 {
                     aFrame.Normal[ d ] = 0.0 ;
@@ -936,7 +929,7 @@ namespace belfem
             real tTau = 0.0 ;
             bool tFinite = true ;
 
-            // the patch is the same union of selected siblings the fit uses
+            // same patch as the fit
             mesh::Node * tOrg = aNode->original() ;
             for ( uint d=0; d<=tOrg->number_of_duplicates(); ++d )
             {
@@ -959,8 +952,7 @@ namespace belfem
                             const real tDelta = mIntPoints( k, i ) - aFrame.Origin[ i ];
                             tDistance += tDelta * tDelta ;
                         }
-                        // std::max keeps the running value against a NaN, so
-                        // finiteness is tracked separately
+                        // std::max swallows a NaN
                         tFinite = tFinite && std::isfinite( tDistance );
                         tH = std::max( tH, std::sqrt( tDistance ) );
 
@@ -986,7 +978,7 @@ namespace belfem
                 "recovery patch of node %lu has non-finite coordinates",
                 ( long unsigned int ) aNode->id() );
 
-            // a degenerate scale is left at one, invert_node_matrix() catches the patch
+            // degenerate scale -> 1; invert_node_matrix() catches the patch
             aFrame.H   = tH   > 0.0 ? tH   : 1.0 ;
             aFrame.Tau = tTau > 0.0 ? tTau : 1.0 ;
 
@@ -1013,7 +1005,7 @@ namespace belfem
                 }
                 else
                 {
-                    // the axis least aligned with the normal keeps the cross product regular
+                    // axis least aligned with the normal
                     uint tAxis = 0 ;
                     for ( uint i=1; i<3; ++i )
                     {
@@ -1046,9 +1038,8 @@ namespace belfem
         void
         Postprocessor::add_node_gram( mesh::Node * aNode, const NodeFrame & aFrame )
         {
-            // weighted least-squares patch fit ( Zienkiewicz & Zhu 1992 ),
-            // written in the node's own frame; the shell coordinates ( s1, s2,
-            // eta ) are BELFEM's extension, see postprocessor_recovery_theory.md
+            // weighted least-squares patch fit ( Zienkiewicz & Zhu 1992 ) in the node frame;
+            // shell coordinates: postprocessor_recovery_theory.md
             const Vector< real > & tVolumes = mMesh->field_data( "_Volumes" );
 
             mesh::Node * tOrg = aNode->original() ;
@@ -1065,7 +1056,6 @@ namespace belfem
                     this->link_patch_element( tElement );
                     const uint tLocalNode = this->local_node_index( tElement, tSibling );
 
-                    // use element volume as weight
                     const real tW = tVolumes( tElement->index() );
 
                     for ( uint k=0; k<mIntPoints.n_rows(); ++k )
@@ -1118,7 +1108,7 @@ namespace belfem
         void
         Postprocessor::invert_node_matrix( Matrix< real > & aInverse )
         {
-            // with a basis centered at the node, G( 0, 0 ) is the patch weight
+            // basis centered at the node: G( 0, 0 ) is the patch weight
             const real tWeightSum = mVandermonde( 0, 0 );
             BELFEM_ERROR( tWeightSum > 0.0 && std::isfinite( tWeightSum ),
                 "recovery patch with weight sum %g", tWeightSum );
@@ -1266,10 +1256,7 @@ namespace belfem
             {
                 // this early return must mirror the communication pattern of
                 // the normal path EXACTLY: one barrier and one matrix send,
-                // matching root's single synch_target_fields() collect. An extra
-                // send is a stray base-tag message. Its unmatched size header
-                // truncates the next one-element collect when a rank owns no
-                // postprocessor nodes.
+                // matching root's single synch_target_fields() collect.
                 comm_barrier();
                 Matrix< real > tNull ;
                 send( tNull );
@@ -1319,7 +1306,6 @@ namespace belfem
                     ( unsigned int ) mCommRank,
                     tWeight );
 
-                // the target values of every integration point, once per element
                 const uint tNumPoints = mIntPoints.n_rows() ;
                 if ( mPointValues.n_rows() != tNumPoints || mPointValues.n_cols() != mNumTargetFields )
                 {
@@ -1338,9 +1324,7 @@ namespace belfem
                 // element references, plus registered siblings that are selected in
                 // this postprocessor: same-domain pairs ( cohomology cuts ) recover
                 // continuous fields from the full disc, while cross-domain siblings
-                // ( material interfaces ) are not selected here and may jump. Each
-                // target is fit in its own frame; the face the element sees is the
-                // one of the node it references
+                // ( material interfaces ) are not selected here and may jump.
                 for ( uint i=0; i<tElement->number_of_nodes(); ++i )
                 {
                     mesh::Node * tNode = tElement->node( i );
@@ -1388,8 +1372,7 @@ namespace belfem
                 const Matrix< real > & tRhs = *tPair.second ;
                 const Matrix< real > & tInv = *mNodeMatrices( tNode );
 
-                // the local basis is one at the node in slot 0 and zero in every
-                // other slot, so the recovered value is row 0 of G^-1 b
+                // basis is one at the node in slot 0: the value is row 0 of G^-1 b
                 for ( uint j=0; j<mNumTargetFields; ++j )
                 {
                     real tValue = 0.0 ;

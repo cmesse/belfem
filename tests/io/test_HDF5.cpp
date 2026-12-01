@@ -26,8 +26,7 @@
 // BELFEM I/O Module Tests -- HDF5 Focus
 //
 // This file tests the high-level HDF5 wrapper contract exposed by belfem::HDF5,
-// not the internal hdf5:: helper templates. The raw HDF5 C API appears only in
-// section 11, to write a file the way a tool outside BELFEM writes it.
+// not the internal hdf5:: helper templates; section 11 uses the raw C API.
 //
 // Scope covered here:
 //   - file modes and file lifecycle
@@ -128,15 +127,13 @@ namespace
         }
     }
 
-    // the library-wide transient datatype count taken before a refused read,
-    // so the assertion is a delta and does not depend on what else is open
+    // transient datatype count before a refused read, so the check is a delta
     struct HandleCensus
     {
         belfem::index_t mDataTypes = belfem::HDF5::number_of_open_datatypes();
     };
 
-    // a refused read must leave no dataset or datatype open. Dataspaces have
-    // no census in the library; the same owner closes them
+    // a refused read leaves no dataset or datatype open ( dataspaces have no census )
     void
     expect_no_handle_left( const belfem::HDF5 & aFile, const HandleCensus & aBefore )
     {
@@ -1106,8 +1103,7 @@ TEST_F( HDF5Test, WidthMismatchIsConvertedNotOverrun )
     static_assert( sizeof( belfem::uint ) == 4,
                    "the narrow side of the width mismatch must be 4 bytes" );
 
-    // the 4-byte target sits between two canaries: a read at the file's
-    // 8-byte width would spill into mAfter
+    // canaries around the 4-byte target catch a read at the file's 8-byte width
     struct Canary
     {
         belfem::uint mBefore;
@@ -1170,8 +1166,7 @@ TEST_F( HDF5Test, WidthMismatchIsConvertedNotOverrun )
                 { 3u, 1u, 4u, 1u, 5u };
         expect_vector_eq( tNarrowVector, tExpectedVector );
 
-        // prefilled with ones: a 4-byte short write into the 8-byte target
-        // would leave the high half set, a zero prefill could not see it
+        // prefilled with ones so a 4-byte short write leaves the high half set
         belfem::lluint tWideTarget = ~belfem::lluint( 0 );
         tFile.load_data( "narrow_scalar", tWideTarget );
         EXPECT_EQ( tWideTarget, 42ull );
@@ -1252,8 +1247,7 @@ TEST_F( HDF5Test, ClassMismatchIsRefusedInEveryBuild )
     }
 }
 
-// the two refusals the class check does not cover: a raw-array read whose
-// expected length differs from the dataset, and a 1-D read of a 2-D dataset
+// refusals outside the class check: raw-array length mismatch, 1-D read of 2-D
 TEST_F( HDF5Test, RefusedReadsLeaveNoHandleBehind )
 {
     this->reset_path();
@@ -1288,13 +1282,8 @@ TEST_F( HDF5Test, RefusedReadsLeaveNoHandleBehind )
 // 11. Files written outside BELFEM
 //-----------------------------------------------------------------------------
 
-// h5py writes variable-length strings with the UTF-8 character set, which
-// BELFEM's own writer never produces, so the round trips above cannot reach
-// the loader's character-set copy. The dataset is written here with the raw
-// API the way h5py writes it — a test-only use of the C API, since no wrapper
-// writes UTF-8 — and must come back byte for byte. Were the
-// loader to request ASCII, H5Dread would refuse the UTF-8 to ASCII
-// conversion and the load would throw
+// h5py writes variable-length strings as UTF-8, which BELFEM's writer never
+// produces; written here with the raw API, they must load byte for byte
 TEST_F( HDF5Test, Utf8VlenStringsLoadVerbatim )
 {
     mPath = ::testing::TempDir() + this->make_path();
@@ -1337,8 +1326,7 @@ TEST_F( HDF5Test, Utf8VlenStringsLoadVerbatim )
         tFile.load_data( "cell", tActual );
         expect_cell_string_eq( tActual, tExpected );
 
-        // the multibyte entries keep their byte length, so nothing was
-        // transcoded on the way in
+        // multibyte entries keep their byte length: nothing was transcoded
         ASSERT_EQ( tActual.size(), 3u );
         EXPECT_EQ( tActual( 0 ).size(), 3u );
         EXPECT_EQ( tActual( 1 ).size(), 3u );

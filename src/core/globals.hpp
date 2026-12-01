@@ -44,10 +44,8 @@ namespace belfem
     //! NaN until the executable or the deck sets it
     greal gTbulk ;
 
-    //! minimum resistivity in Ohm*m, default: 0. Precondition for every
-    //! writer: gRhoMin < gRhoMax. The resistivity clamp passes both to
-    //! std::clamp, whose behavior is undefined on an inverted window, and
-    //! checks the ordering nowhere on its hot path
+    //! minimum resistivity in Ohm*m, default: 0. Writers must keep gRhoMin < gRhoMax:
+    //! the clamp passes both to std::clamp unchecked ( UB when inverted )
     greal gRhoMin ;
 
     //! maximum resistivity in Ohm*m, default: 1e10

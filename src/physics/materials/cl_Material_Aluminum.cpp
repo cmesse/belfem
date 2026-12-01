@@ -41,9 +41,8 @@ namespace belfem
 
             this->create_kohler();
 
-            // quasi-harmonic K and G on the thermal strain ( Metal::create_mech ): isothermal anchor and softening
-            // constants fitted 0-300 K to Kamm and Alers 1964, 10.1063/1.1713309, Table I ( single crystal,
-            // Hill average ), adiabatic -> isothermal with this class's alpha, cp, rho
+            // quasi-harmonic K and G ( Metal::create_mech ), fitted 0-300 K to Kamm and Alers 1964,
+            // 10.1063/1.1713309, Table I ( single crystal, Hill average ), converted to isothermal
             this->create_mech( 69.51, 0.3409, 300., 6.88, 9.72 );
 
             if ( ! std::isnan( RRR ) )

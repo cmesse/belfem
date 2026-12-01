@@ -32,28 +32,21 @@ TEST( JcCustomGuard, SetCustomRejectsJcAndN )
 }
 
 //------------------------------------------------------------------------------
-// The two-dependency jc and n registration honors the pair it is given.
-//
 // set_user_defined_function( Property, Dependency1, Dependency2, MatFunc2* )
-// always calls the installed function as f( material, normB, angleNxB ), so
-// ( normB, angleNxB ) is the only declaration it can accept; any other pair
-// would transpose the author's arguments silently. The cases below run
-// through a dlopen-loaded fixture because that is the only surface a plugin
-// author has. The refusal cases were accepted before the guard landed.
+// always calls f( material, normB, angleNxB ), so ( normB, angleNxB ) is the
+// only declaration it may accept; any other pair would misdeliver arguments
+// silently. The cases run through a dlopen-loaded fixture, the plugin surface.
 //------------------------------------------------------------------------------
 
 #ifdef BELFEM_TEST_PLUGIN_ROOT
 
 namespace
 {
-    //! the fixture built by tests/physics/CMakeLists.txt; the constructor
-    //! takes this absolute path straight to dlopen, so no data-path search
-    //! is involved
+    //! built by tests/physics/CMakeLists.txt; passed straight to dlopen
     const std::string tPluginPath =
             std::string( BELFEM_TEST_PLUGIN_ROOT ) + "/material/libtest_material_plugin.so" ;
 
-    // runs aCall, requires a std::runtime_error whose what() carries the
-    // literal part of the BELFEM_ERROR text
+    // requires a std::runtime_error whose what() contains the literal BELFEM_ERROR text
     template< typename F >
     void
     expect_refusal( F && aCall, const std::string & aSubstring )
@@ -72,8 +65,7 @@ namespace
         EXPECT_TRUE( tThrown ) << "expected a refusal carrying \"" << aSubstring << "\"";
     }
 
-    // builds the fixture material of a label; the refusal cases raise out of
-    // the constructor
+    // fixture material of a label; refusal cases raise out of the constructor
     void
     load_plugin_material( const char * aLabel )
     {
@@ -97,8 +89,8 @@ TEST( JcCustomGuard, TwoArgumentJcAndNHonorTheDeclaredFieldAndAngle )
     EXPECT_TRUE(  tMaterial.depends( belfem::MaterialProperty::n, belfem::MaterialDependency::angleNxB ) );
     EXPECT_FALSE( tMaterial.depends( belfem::MaterialProperty::n, belfem::MaterialDependency::T ) );
 
-    // the sentinel scales of test_material_plugin.cpp: both values are exactly
-    // representable, and a transposed delivery would give 752500000 and 11.5
+    // the sentinel scales of test_material_plugin.cpp: a transposed delivery would
+    // give 752500000 and 11.5
     EXPECT_DOUBLE_EQ( tMaterial.jc( 2.5, 0.75 ), 2500750000.0 );
     EXPECT_DOUBLE_EQ( tMaterial.n( 2.5, 0.75 ), 22.0 );
 }

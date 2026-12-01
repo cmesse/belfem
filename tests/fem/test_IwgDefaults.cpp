@@ -8,11 +8,8 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The symmetry default of the IWG base constructor. A subclass that omits
- * the argument must come out Unsymmetric: MUMPS is handed the full matrix,
- * and a symmetric mode makes it factorize a different one ( cl_IWG.hpp,
- * the comment on the constructor ). Free of Maxwell headers on purpose:
- * this translation unit is compiled unconditionally.
+ * An IWG subclass that omits the symmetry argument must be Unsymmetric:
+ * MUMPS is handed the full matrix. No Maxwell headers: always compiled.
  */
 
 #include <gtest/gtest.h>
@@ -26,8 +23,7 @@ using namespace belfem;
 
 namespace
 {
-    // the shape the user guide documents for IWG_Custom: type and
-    // dimensionality only, every other argument left to its default
+    // IWG_Custom as the user guide documents it: type and dimensionality only
     class IwgProbe : public fem::IWG
     {
         public:
@@ -37,7 +33,6 @@ namespace
             }
     };
 
-    // the same subclass with the symmetry stated
     class SymmetricIwgProbe : public fem::IWG
     {
         public:
@@ -57,8 +52,7 @@ TEST( IwgDefaults, SubclassOmittingTheArgumentIsUnsymmetric )
 
 TEST( IwgDefaults, ExplicitSymmetricIsHonored )
 {
-    // the accessor reports what the constructor was given, so the case
-    // above pins the default and not a constant accessor
+    // an explicit mode checks that the accessor is not constant
     SymmetricIwgProbe tProbe ;
     EXPECT_EQ( tProbe.symmetry_mode(), SymmetryMode::PositiveDefiniteSymmetric );
 }

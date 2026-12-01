@@ -35,23 +35,15 @@ namespace
         return tPhononLambda;
     }
 
-    // CODATA 2018, written out rather than read from the kernel so that a
-    // constant wrong on both sides cannot cancel
+    // CODATA 2018, written out so that a constant wrong in the kernel cannot cancel
     const double tPi     = 3.141592653589793238462643383279502884;
     const double tKB     = 1.380649e-23;
     const double tPlanck = 6.62607015e-34;
     const double tLight  = 299792458.0;
     const double tZeta3  = 1.2020569031595943;
 
-    // The kernel reduced to a single scattering rate. With the Umklapp,
-    // impurity and gap channels off, tau = hbar / ( K5 kB T z ) and the
-    // Callaway integral collapses to
-    //   kappa = kB ( kB T )^2 J3( theta / T ) / ( 2 pi^2 v_g hbar^2 K5 ),
-    //   J3( x ) = int_0^x z^3 e^z / ( e^z - 1 )^2 dz,  J3( inf ) = 6 zeta( 3 )
-    // ( 10.1103/PhysRev.113.1046 ). The boundary rate v_g / L0 is not zero
-    // but 3e-9 1/s against an optical rate of 4e10 1/s, and the tail beyond
-    // theta / T = 60 is below 1e-20, so both sit far below the band asserted
-    // against this value.
+    // optical rate only: kappa = kB ( kB T )^2 J3( theta / T ) / ( 2 pi^2 v_g hbar^2 K5 ),
+    // J3( inf ) = 6 zeta( 3 ) ( 10.1103/PhysRev.113.1046 ); boundary rate and tail are negligible
     double
     optical_channel_closed_form( const double aT,
                                  const double aVg,
@@ -75,8 +67,7 @@ namespace
                / ( 2.0 * tPi * tPi * aVg * tHbar * tHbar * tK5 );
     }
 
-    // the single-rate parameter set of the closed form above: every channel
-    // but the optical one is switched off through its own parameter
+    // parameters of the closed form above: every channel but the optical one off
     void
     fill_optical_only_params( double * aParams,
                               const double aT,
@@ -100,8 +91,7 @@ namespace
         aParams[ 19 ] = 501.0;   // Raman shift [1/cm]
     }
 
-    //! YBCO with its raw law made public; the default constructor is the one
-    //! the factory calls, so the probe is the object a solver would get
+    //! YBCO with lambda_custom public, default-constructed as the factory does
     struct RawYBCO : public belfem::material::YBCO
     {
         using belfem::material::YBCO::lambda_custom;
@@ -164,17 +154,14 @@ TEST( CallawayConductivityOpticalChannel, SingleRateMatchesClosedForm )
 
     EXPECT_NEAR( tKernel, tClosedForm, 1e-7 * tClosedForm );
 
-    // the same rate at another temperature pins U( T ), which is where the
-    // unit of the Raman shift enters
+    // a second temperature pins U( T ), where the unit of the Raman shift enters
     fill_optical_only_params( tParams, 20.0, 1.06 );
     const double tKernelCold = callaway_phonon_lambda( tParams );
     const double tClosedFormCold = optical_channel_closed_form( 20.0, 3000.0, 6000.0, 2e27, 1.06, 501.0 );
 
     EXPECT_NEAR( tKernelCold, tClosedFormCold, 1e-7 * tClosedFormCold );
 
-    // K5 is linear in the coupling and kappa is its reciprocal, so doubling
-    // the coupling halves the result; this separates the coupling from the
-    // phonon energy, which the two cases above share
+    // kappa ~ 1 / coupling: separates the coupling from the phonon energy
     fill_optical_only_params( tParams, 50.0, 2.12 );
     const double tKernelStrong = callaway_phonon_lambda( tParams );
 
@@ -261,16 +248,12 @@ TEST( YBCOThermalConductivity, LambdaSplineOriginSlopeIsLorenzOverRho0 )
 
     const belfem::real tRho0 = tYBCO.constant_property( belfem::MaterialProperty::rho_0 );
 
-    // the lambda spline is clamped at T = 0 to the slope of the electronic
-    // term L0 T / ( rho_i + rho_0 ), whose ideal part vanishes as T^5; a
-    // Tangent start is an identity row of the slope system, so deval( 0 )
-    // returns the imposed value to the roundoff of that solve
+    // the spline is clamped at T = 0 to the electronic slope; a Tangent start returns it to solve roundoff
     const belfem::real tSlope = belfem::constant::L0 / tRho0;
 
     EXPECT_NEAR( tYBCO.dlambdadT( 0.0 ), tSlope, 1e-9 * tSlope );
 
-    // the reciprocal is the mutation this case exists for; the two candidates
-    // are a factor four apart, so the band above cannot cover both
+    // guards the reciprocal: the two candidates are a factor four apart
     EXPECT_GT( std::abs( tSlope - tRho0 / belfem::constant::L0 ), 0.5 * tSlope );
 }
 
@@ -278,8 +261,7 @@ TEST( YBCOThermalConductivity, LambdaSplineMatchesRawLawBelowFirstKnots )
 {
     RawYBCO tProbe;
 
-    // off-knot ( the knots are 4 K apart from 0 ) and above 1 K, below which
-    // the raw law is not finite
+    // off-knot ( knots 4 K apart from 0 ), above 1 K where the raw law is finite
     const std::array< belfem::real, 5 > tTemperatures = { 1.5, 2.0, 2.5, 3.0, 3.5 };
 
     belfem::real tMaxDeviation = 0.0;
@@ -298,8 +280,6 @@ TEST( YBCOThermalConductivity, LambdaSplineMatchesRawLawBelowFirstKnots )
 
     RecordProperty( "max_relative_deviation", std::to_string( tMaxDeviation ) );
 
-    // knot resolution alone: the electronic term is nearly linear here. The
-    // measured maximum is 4.8e-4 on both backends, the band is ten times
-    // that; a reciprocal start slope gives about -19 % at 2 K
+    // measured maximum 4.8e-4 on both backends, band ten times that; a reciprocal start slope gives -19 % at 2 K
     EXPECT_LT( tMaxDeviation, 0.005 );
 }

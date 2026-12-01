@@ -45,8 +45,7 @@ namespace belfem
          *
          * Components are created in netlist line order ( elements and
          * directives merged by line ), which freezes the unknown-current
-         * layout for restart. Labels are the case-folded instance
-         * names.
+         * layout for restart. Labels are case-folded instance names.
          *
          * v1 element support, refusals are hard errors naming the card:
          *  - R/C/L: value from the positional field or the r=/c=/l= keyword

@@ -75,16 +75,9 @@ namespace belfem
 
                 mDofIndexTables.clear() ;
 
-                // collect_hanging_dofs() copies dofs of mDOFs into mHangingDOFs and
-                // separates the two only at its end, so a refusal in between leaves
-                // them sharing pointers. Flag what mDOFs owns and delete only the
-                // unflagged hanging dofs. The order is load-bearing; slots may be
-                // null after a refusal inside create_dofs(). The mesh bases are
-                // released first, because a field destroyed between
-                // connect_dofs_to_mesh() and the disconnect at the end of
-                // DofManager::initialize() -- a refusal, or a field that was never
-                // initialized -- would otherwise leave the mesh pointing at the
-                // dofs deleted below
+                // collect_hanging_dofs() leaves mDOFs and mHangingDOFs sharing pointers until its
+                // end: flag what mDOFs owns and delete only unflagged hanging dofs ( slots may be null ).
+                // Release the mesh bases first, or a refused field leaves the mesh pointing at deleted dofs.
                 this->disconnect_dofs_from_mesh() ;
 
                 for ( Dof * tDof : mHangingDOFs )
@@ -403,7 +396,6 @@ namespace belfem
                     receive( tLambdaDofTypes );
                 }
 
-                // Create the dofs based on the given IDs
 
                 // total number of dofs ( master: all, other: on this proc )
                 index_t tNumNodeDofs = tNodeDofIDs.length() ;
@@ -653,11 +645,8 @@ namespace belfem
             void
             DofData::connect_dofs_to_mesh()
             {
-                // release what a previous manager left on these bases before
-                // counting: a counter above the array's length would send
-                // holds_dof() past the array if the counting below throws.
-                // A connect that throws leaves bare counters, which
-                // disconnect_dofs_from_mesh() clears
+                // release what a previous manager left before counting, so a throw cannot leave a
+                // counter past the array; disconnect_dofs_from_mesh() clears bare counters
                 for( Dof * tDof : mDOFs )
                 {
                     tDof->mesh_basis()->reset_dof_container() ;
@@ -685,16 +674,9 @@ namespace belfem
             void
             DofData::disconnect_dofs_from_mesh()
             {
-                // a basis releases its container if it still holds this dof, if
-                // the container is empty, or if there is no array at all. A
-                // second manager on the same mesh replaces the container before
-                // it inserts, so a container with entries belongs to exactly one
-                // manager, a count of zero has no readable entry, and a basis
-                // that was counted but never allocated has no array to protect
-                // and only gets its counter cleared. The stored pointers are
-                // compared, never dereferenced; reset() calls this before it
-                // deletes. Slots may be null after a refusal inside
-                // create_dofs() or collect_hanging_dofs()
+                // a basis releases its container if it holds this dof, is empty, or has no array; a
+                // container with entries belongs to exactly one manager. Pointers are compared, never
+                // dereferenced; slots may be null after a refusal.
                 for( Dof * tDof : mDOFs )
                 {
                     if ( tDof != nullptr )
@@ -710,10 +692,8 @@ namespace belfem
                     }
                 }
 
-                // connect_dofs_to_mesh() ran over the whole list on the master;
-                // remove_hanging_dofs_from_container() moved the hanging dofs
-                // out of mDOFs afterwards, so their bases are reset here too.
-                // A basis is shared by every dof manager on the mesh.
+                // the hanging dofs were connected too, before they left mDOFs; bases are shared by
+                // every dof manager on the mesh
                 for( Dof * tDof : mHangingDOFs )
                 {
                     if ( tDof != nullptr )
@@ -1952,9 +1932,7 @@ namespace belfem
 
                             if ( ! tFacet0->has_slave() ) continue ;
 
-                            // TODO(cm): build the slave orientation for periodic partners
-                            // and thin-shell facets as well; until then hanging dofs on
-                            // those facets are not supported here
+                            // TODO(cm): build the slave orientation for periodic partners and thin-shell facets
                             Cell< mesh::Node * > tNodesInSlaveOrientation( tFacet0->number_of_nodes(), nullptr );
                             Cell< mesh::Node * > tNodesInMasterOrientation( tFacet0->number_of_nodes(), nullptr );
                             Cell< mesh::Node * > tSources( 2 * tFacet0->number_of_nodes(), nullptr );
@@ -2119,7 +2097,6 @@ namespace belfem
                     Cell< Vector< id_t > > tAllHangingDofIDs( n, {} );
                     collect( tAllHangingDofIDs );
 
-                    // now we create a list with all source dofs that are needed per proc
 
                     Cell< Vector< id_t > > tAllSourceDofIDs( n, {} );
 

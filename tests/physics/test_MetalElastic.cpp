@@ -1,12 +1,7 @@
 /*
  * BELFEM -- The Berkeley Lab Finite Element Framework
- * Elastic moduli of the pure metals: the quasi-harmonic closure of Metal::create_mech.
- *
- * K and G soften with the volumetric thermal strain, E and nu follow. The served
- * Poisson ratio must not fall with temperature beyond data accuracy, must have zero
- * slope at 0 K and stay inside ( -1, 1/2 ); the bulk modulus must soften by the
- * amount the source data show. Copper is pinned to Ledbetter 1981
- * ( 10.1002/pssa.2210660209, Table 2 ) converted to isothermal values.
+ * Elastic moduli of the pure metals ( Metal::create_mech ): nu bounded and non-decreasing with
+ * zero slope at 0 K, K softening as in the source data; copper vs Ledbetter 1981, Table 2.
  */
 
 #include <cmath>
@@ -73,10 +68,8 @@ TEST( MetalElastic, CopperMatchesLedbetter1981Isothermal )
     belfem::MaterialFactory tFactory ;
     belfem::Material * tCopper = tFactory.create_material( "copper", 100.0, false );
 
-    // Ledbetter 1981, 10.1002/pssa.2210660209, Table 2: G( 5 K ) = 51.72, G( 295 K ) = 47.57,
-    // B( 5 K ) = 144.46, B( 295 K ) = 139.74 GPa ( adiabatic ). G is state independent; the bulk
-    // modulus is served isothermal, K_T = K_S / ( 1 + alpha_V^2 T K_S / ( rho cp ) ): 135.7 GPa at 295 K,
-    // unchanged at 5 K. E and nu follow: 127.8 GPa and 0.343 at 295 K.
+    // Ledbetter 1981, 10.1002/pssa.2210660209, Table 2 ( adiabatic ). K is served isothermal,
+    // K_T = K_S / ( 1 + alpha_V^2 T K_S / ( rho cp ) ): 135.7 GPa at 295 K; E, nu follow.
     EXPECT_NEAR( tCopper->G( 5.0 )   * 1e-9,  51.72, 0.5 );
     EXPECT_NEAR( tCopper->G( 295.0 ) * 1e-9,  47.57, 0.5 );
     EXPECT_NEAR( tCopper->K( 5.0 )   * 1e-9, 144.46, 1.5 );
@@ -84,7 +77,6 @@ TEST( MetalElastic, CopperMatchesLedbetter1981Isothermal )
     EXPECT_NEAR( tCopper->E( 295.0 ) * 1e-9, 127.8,  1.0 );
     EXPECT_NEAR( tCopper->nu( 295.0 ),         0.343, 0.002 );
 
-    // the sign that started this: nu rises from 5 K to 295 K
     EXPECT_GT( tCopper->nu( 295.0 ), tCopper->nu( 5.0 ) );
 
     delete tCopper ;
@@ -95,8 +87,7 @@ TEST( MetalElastic, ChromiumServesConstantPoissonRatio )
     belfem::MaterialFactory tFactory ;
     belfem::Material * tChromium = tFactory.create_material( "chromium", 50.0, false );
 
-    // deltaG = deltaK by decision ( the spin density wave anomalies are not represented ):
-    // nu = 0.2371 at every temperature, E and K still soften
+    // nu constant by decision: the spin density wave anomalies are not represented
     EXPECT_NEAR( tChromium->nu( 4.0 ),   0.2371, 1e-3 );
     EXPECT_NEAR( tChromium->nu( 293.0 ), 0.2371, 1e-3 );
     EXPECT_LT( std::abs( tChromium->nu( 293.0 ) - tChromium->nu( 4.0 ) ), 1e-4 );

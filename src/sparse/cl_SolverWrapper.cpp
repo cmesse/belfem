@@ -397,11 +397,8 @@ namespace belfem
 // cannot influence and therefore most need to warn about. Moving it to BELFEM_OMP
 // would silently delete the oversubscription warning on every default build.
 #ifdef OMP
-            // The budget is physical cores, not logical CPUs.
-            // std::thread::hardware_concurrency() returns the logical count. On a
-            // 10-core, 20-thread workstation with ten ranks, it would recommend
-            // OMP_NUM_THREADS = 2: 20 threads on 10 cores. examples/scripts/Allrun
-            // refuses that configuration, and doc/parallel_execution.md forbids it.
+            // The budget is physical cores: hardware_concurrency() counts logical
+            // CPUs and would recommend oversubscription.
             const unsigned int tMine       = physical_cores_available( true ) ;
             const unsigned int tMaxThreads = omp_get_max_threads() ;
             const unsigned int tRanks      = gComm.node_size() ;

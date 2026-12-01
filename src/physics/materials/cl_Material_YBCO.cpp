@@ -481,10 +481,8 @@ namespace belfem
             // Fitted against measurements from Sommerfeld et al. 2003
             // (10.1103/PhysRevB.67.174520).
             //
-            // b, d, and Gamma are fitted after correcting the optical-channel
-            // units in debye.f90 and making alpha( T ) below the split follow cp.
-            // These changes increase the phonon channel
-            // ( grueneisen( T ) ~2.1 at 2 K ).
+            // b, d and Gamma are fitted to the optical channel of debye.f90 with alpha( T ) below the
+            // split following cp ( grueneisen( T ) ~2.1 at 2 K ).
             // The fit is DEGENERATE: the electronic term k_e = L0 T / rho( T )
             // below alone reproduces the data to 10 % rms, and every fit
             // reaches the same floor by suppressing k_ph ( ~ 1 W/(m K) ). The

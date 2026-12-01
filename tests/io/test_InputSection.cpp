@@ -10,19 +10,10 @@
  */
 
 /*
- * The two id-list readers of an input section, and where they disagree.
- *
- * get_id_groups keeps brackets: ids inside one bracket form one group, and
- * outside a bracket EVERY id is its own group, including each member of an
- * a:b range. So "42:48" is seven groups and "[42:48]" is one. The circuit
- * factory and the cohomology turn each group into one condition, so the
- * difference decides how many conditions a deck imposes.
- *
- * get_ids drops the brackets and returns one flat list, so both spellings
- * give the same seven ids.
- *
- * Both keep the word order of the deck and expand a range in ascending order
- * whichever way it is written.
+ * get_id_groups keeps brackets: one bracket is one group, outside a bracket
+ * every id ( each member of an a:b range too ) is its own group, so "42:48" is
+ * seven groups and "[42:48]" one; each group becomes one condition. get_ids
+ * returns one flat list. Both keep deck word order and sort ranges ascending.
  */
 
 #include <cstdio>
@@ -41,8 +32,7 @@ using namespace belfem ;
 
 namespace
 {
-    // a deck in the test temp directory, removed again on scope exit; the
-    // path is absolute, so the case does not depend on the working directory
+    // a deck in the test temp directory at an absolute path, removed on scope exit
     struct Deck
     {
         std::string mPath ;
@@ -94,8 +84,7 @@ namespace
         }
     }
 
-    // runs aCall and requires a std::runtime_error whose what() carries both
-    // literal fragments of the BELFEM_ERROR text
+    // requires a std::runtime_error whose what() carries both fragments
     template< typename F >
     void
     expect_refusal( F && aCall,
@@ -182,8 +171,7 @@ TEST( InputSection, NonIntegerIdIsRefused )
 
     const input::Section * tSection = tInput.section( "test" );
 
-    // the bad word comes first: "1, x" would reach the unit parser when the
-    // deck is read, as a number followed by the unit x, and refuse there.
+    // the bad word comes first: "1, x" would parse as a number with unit x.
     // get_ids names the section type
     expect_refusal( [ & ]()
         {

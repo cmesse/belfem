@@ -90,8 +90,7 @@ namespace belfem
         Cell< mesh::Face * >    mFaces ;
         Cell< mesh::ControlPoint * > mControlPoints;
 
-        //! the line elements of a 3D Gmsh mesh, owned and deleted by the mesh;
-        //! empty in 2D, where the facets own them
+        //! 3D Gmsh line elements, owned by the mesh; empty in 2D, where the facets own them
         Cell< mesh::Element * > mBoundaryEdges ;
 
         Cell< mesh::Node * >         mHangingNodes;
@@ -156,11 +155,8 @@ namespace belfem
         // compute orientations on finalize
         bool mComputeFacetOrientationsWhenFinalizing = true ;
 
-        //! Non-owning views onto nodes that mNodes owns and ~Mesh deletes. The
-        //! abstract nodes of a cut are adopted into mNodes by the cut processor
-        //! ( CutProcessor::collect_duplicates ) before the cut factory fills
-        //! this list; set_abstract_nodes() is an alternate adopter that nothing
-        //! in the tree calls.
+        //! non-owning views onto nodes in mNodes; the cut processor adopts the abstract
+        //! nodes into mNodes before the cut factory fills this list
         Cell< mesh::Node * > mAutoPins ;
         Cell< mesh::Node * > mAbstractNodes ;
         Cell< mesh::Node * > mOrphanedNodes ;
@@ -185,10 +181,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Reads a mesh from a file. Collective unless aParallelMode is false.
-         * Only the master rank reads the file; every other rank gets an empty
-         * mesh that knows the dimension count. Constructing it on a subset of
-         * ranks deadlocks.
+         * Reads a mesh from a file. Collective unless aParallelMode is false: the master
+         * rank reads, the others get an empty mesh; a subset of ranks deadlocks.
          */
         Mesh( const string & aPath,
             const proc_t aMasterProc = 0,
@@ -199,9 +193,8 @@ namespace belfem
 
         /**
          * creates a tensor mesh of first, second or third order
-         * ( B-splines only for order > 1 ). aComputeConnectivities is the
-         * sixth argument: proc_t is an int, so a bool in the fifth position
-         * binds to aMasterProc. An order above 1 requires the connectivities.
+         * ( B-splines for order > 1, which requires aComputeConnectivities ). Pass that as
+         * the sixth argument: a bool in the fifth position binds to aMasterProc.
          */
         Mesh( const uint aOrder,
               const Vector< index_t > aNumNodes,
@@ -213,9 +206,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Multiplies the node and control-point coordinates by aFactor, e.g.
-         * to convert from mm to m; a 2D mesh's stored third coordinate is
-         * reset to zero. BELFEM assumes SI units downstream.
+         * Multiplies node and control-point coordinates by aFactor ( e.g. mm to m );
+         * a 2D mesh's third coordinate is reset to zero.
          */
          void
          scale_mesh( const real aFactor );
@@ -438,8 +430,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** Returns views of entities the mesh owns through the containers
-         *  below. These lists delete nothing. */
+        /** views of mesh-owned entities; these lists delete nothing */
         Cell< mesh::Node * > & hanging_nodes();
         Cell< mesh::Edge * > & hanging_edges();
         Cell< mesh::Face * > & hanging_faces();
@@ -452,15 +443,13 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** Takes ownership of aBlock: ~Mesh deletes the block and, through it,
-         *  its elements. */
+        /** takes ownership of aBlock and, through it, of its elements */
         void
         add_block( mesh::Block * aBlock );
 
 //------------------------------------------------------------------------------
 
-        /** Takes ownership of aSideSet: ~Mesh deletes the sideset and, through
-         *  it, its facets. The facets are registered in the facet map. */
+        /** takes ownership of aSideSet and its facets; registers the facets in the facet map */
         void
         add_sideset( mesh::SideSet * aSideSet );
 
@@ -603,9 +592,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * The nodes. This group of accessors returns entities the mesh owns and
-         * deletes. Elements and facets are the exception: their block or
-         * sideset owns them. Callers never delete them.
+         * Mesh-owned entities, except elements and facets, which their block or sideset
+         * owns. Callers never delete them.
          */
         Cell< mesh::Node * > &
         nodes();
@@ -644,8 +632,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * A flat list of the elements of all blocks. The blocks own and
-         * delete the elements; this container does not.
+         * flat list of the elements of all blocks; the blocks own them
          */
         Cell< mesh::Element * > &
         elements();
@@ -653,8 +640,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * A flat list of the facets of all sidesets. The sidesets own and
-         * delete the facets; this container does not.
+         * flat list of the facets of all sidesets; the sidesets own them
          */
         Cell< mesh::Facet * > &
         facets();
@@ -731,9 +717,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Only the master rank partitions the mesh and sets the element and
-         * node ownerships. Every other rank does nothing. This function is not
-         * collective.
+         * Master rank only partitions and sets the ownerships; not collective.
          */
         void
         partition(
@@ -843,8 +827,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Writable reference to the current time [s]. This is the value
-         * written to the output files.
+         * writable current time [s], the value written to the output files
          */
         real &
         time_stamp();
@@ -974,8 +957,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** Collective and asymmetric: every rank must enter; rank 0 distributes
-         *  the per-owner edge signs, every other rank receives. */
+        /** collective: rank 0 distributes the per-owner edge signs, the others receive */
         void
         distribute_edge_directions();
 
@@ -1001,10 +983,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** Adopts the nodes. Those not already on the mesh are pushed into the
-         *  owned node container and given indices. Every node field is
-         *  resized. The mesh deletes them. Asserted to run only while the
-         *  abstract-node list is empty. */
+        /** adopts the nodes ( new ones get indices, the mesh deletes them ) and resizes every
+         *  node field; only while the abstract-node list is empty ( asserted ) */
         void
         set_abstract_nodes( Cell< mesh::Node * > & aNodes );
 

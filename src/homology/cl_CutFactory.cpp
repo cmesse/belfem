@@ -1001,7 +1001,6 @@ namespace belfem
                 }
             }
 
-            // build the face graph and count its disconnected subgraphs
             mMesh->unflag_all_faces() ;
 
             tCount = 0 ;
@@ -1601,8 +1600,7 @@ namespace belfem
                 "Invalid element type at terminal loop %lu",
                 ( long unsigned int ) aCurve->id() );
 
-            // every check runs before the first allocation, so a failing one
-            // leaves neither a half-built loop nor an advanced id counter
+            // all checks precede the first allocation
             for ( const Segment * tOrg : tSegments )
             {
                 for ( uint k = 0; k < tOrg->number_of_nodes(); ++k )
@@ -1619,8 +1617,7 @@ namespace belfem
                 }
             }
 
-            // one arclength sample per node of the open curve, as
-            // CurveFactory::compute_coordinates writes it
+            // one arclength sample per node of the open curve
             const index_t tNumSamples =
                 ( tType == ElementType::LINE3 ? 2 : 1 ) * tSegments.size() + 1 ;
 
@@ -1722,7 +1719,7 @@ namespace belfem
             {
                 case ElementType::LINE2 :
                 {
-                    // we only copy the first node because this is a closed loop
+                    // closed loop: first node of each segment only
                     tNodes.set_size( tSegments.size(), nullptr );
                     tCount = 0 ;
                     for ( Segment * tSegment : tSegments )
@@ -1733,7 +1730,7 @@ namespace belfem
                 }
                 case ElementType::LINE3 :
                 {
-                    // we only copy the first node because this is a closed loop
+                    // closed loop: first node and midpoint of each segment
                     tNodes.set_size( 2 * tSegments.size(), nullptr );
                     tCount = 0 ;
                     for ( Segment * tSegment : tSegments )
@@ -1854,8 +1851,7 @@ namespace belfem
         {
             mMesh->unflag_all_nodes();
 
-            // every component enters cross() and norm(); Vector( n ) is the
-            // size-only constructor and leaves them unwritten under Blaze
+            // Vector( n ) leaves the entries unwritten under Blaze
             Vector< real > tP( 3, 0.0 );
             Vector< real > tT( 3, 0.0 );
             Vector< real > tS( 3, 0.0 );
@@ -1912,9 +1908,6 @@ namespace belfem
                     tSegment->node( 0 )->unflag();
                     tSegment->node( 1 )->unflag();
 
-                    // setup path, and the pointer is dereferenced below: the
-                    // search fails when the first segment does not lie on
-                    // sideset_a ( the first id listed for the curve )
                     BELFEM_ERROR( tFacet != nullptr,
                         "Terminal curve %lu: no facet of sideset %lu carries both nodes of its first segment ( %lu, %lu )",
                         ( long unsigned int ) tCurve->id(),
@@ -1922,9 +1915,7 @@ namespace belfem
                         ( long unsigned int ) tSegment->node( 0 )->id(),
                         ( long unsigned int ) tSegment->node( 1 )->id() );
 
-                    // the master must still own the segment's ( original )
-                    // nodes: the slave side was relinked to duplicates, and the
-                    // sense is read off the master's edge direction below
+                    // the master owns the original nodes and gives the sense
                     tFacet->master()->get_corner_nodes_of_facet( tFacet->index_on_master(), tMasterNodes );
                     BELFEM_ERROR( tMasterNodes.size() == 2
                                   && (    ( tMasterNodes( 0 ) == tSegment->node( 0 ) && tMasterNodes( 1 ) == tSegment->node( 1 ) )
@@ -1948,11 +1939,8 @@ namespace belfem
                         ( long unsigned int ) tCurve->sideset_a()->id() );
                     tB /= tWidth ;
 
-                    // tR = z x tB = -( master's edge direction ). tT is parallel or
-                    // antiparallel to it, so the distance is 0 or 2 and 1.0 splits
-                    // them. Homology::reorient_generators applies a global -1 that is
-                    // calibrated to this sense; changing it here inverts every 2-D
-                    // thin shell current
+                    // tR = -( master's edge direction ). Homology::reorient_generators is
+                    // calibrated to this sense; changing it inverts every 2-D shell current
                     tR = cross( tS, tB );
                     tR /= norm( tR );
 
@@ -2015,8 +2003,7 @@ namespace belfem
                 Cell< Protoshell * > & aShells,
                 const index_t aNumMeshCurves )
         {
-            // the side curves are the tail of aMesh->curves(): they leave the
-            // mesh before they are deleted, or ~Mesh would free them twice
+            // detach the side curves from aMesh->curves() before deleting them
             auto tRefuse = [ & ]()
             {
                 aMesh->curves().set_size( aNumMeshCurves );
@@ -2133,8 +2120,7 @@ namespace belfem
 
             const index_t tNumMeshCurves = mMesh->curves().size() ;
 
-            // the mesh takes each shell's side curves before the next shell
-            // is built, so a throw while building a later shell leaks none
+            // the mesh takes each shell's side curves at once, so a later throw leaks none
             for ( Protoshell * tProtoshell : mProtoshells )
             {
                 tProtoshell->side_curves() = tFactory.thin_shell_side_curves( tProtoshell->sidesets(), tBoundaries ) ;

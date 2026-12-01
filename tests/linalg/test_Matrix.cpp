@@ -46,8 +46,7 @@ namespace
 // =============================================================================
 
 
-// Matrix is a value type, not a base class: final, no vtable, no size overhead over the backend object
-// it wraps. All three are compile-time contracts.
+// Matrix is a final value type with no vtable and no size overhead over its backend
 static_assert( std::is_final< belfem::Matrix< belfem::real > >::value,
                "belfem::Matrix must be final" );
 static_assert( ! std::is_polymorphic< belfem::Matrix< belfem::real > >::value,
@@ -283,10 +282,8 @@ TEST( Matrix, SetSizeWithValue )
     EXPECT_NEAR( tMat( 4, 6 ), 1.0, tEps );
 }
 
-// the three fill paths take the value as T, not as real. 2^53+1 is the
-// smallest odd integer a double cannot represent: a real round trip returns
-// 2^53, which is even. Values are read through the accessor only -- Blaze
-// pads the inter-column stride, so a data() offset is not the element.
+// the fill paths take the value as T: 2^53+1 would round to 2^53 through real.
+// Read through the accessor only, Blaze pads the column stride.
 TEST( Matrix, IntegerFillIsExact )
 {
     const uint64_t tOdd = ( uint64_t( 1 ) << 53 ) + 1;
@@ -760,12 +757,8 @@ TEST( Matrix, InvRoundTrip )
     EXPECT_NEAR( tProduct( 1, 1 ), 1.0, tEps );
 }
 
-// the product is spelled as ONE source expression, B * inv( A ), so the
-// operand reaching operator* is whatever inv() returns: a wrapper that ever
-// hands back a lazy inverse again lands on the defective path here, whereas
-// a named Matrix temporary would take the Matrix * Matrix overload and hide
-// it; the shape is asserted before any entry is read because operator() is
-// unchecked in release
+// ONE source expression, so operator* sees whatever inv() returns ( a lazy inverse
+// would hit the defective path ). Shape asserted first: operator() is unchecked in release
 TEST( Matrix, ProductWithInverseKeepsNonSquareShape )
 {
     belfem::Matrix< belfem::real > tA = { { 2.0, 1.0 }, { 1.0, 3.0 } };
@@ -785,7 +778,6 @@ TEST( Matrix, ProductWithInverseKeepsNonSquareShape )
     EXPECT_NEAR( tC( 2, 0 ), 9.0 / 5.0, tEps );
     EXPECT_NEAR( tC( 2, 1 ), 7.0 / 5.0, tEps );
 
-    // the degenerate 1x1 inverse, after the 3x2 verdict is in
     belfem::Matrix< belfem::real > tG = { { 2.0 }, { 4.0 } };
     belfem::Matrix< belfem::real > tH = { { 4.0 } };
 

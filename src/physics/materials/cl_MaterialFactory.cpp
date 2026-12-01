@@ -121,9 +121,7 @@ namespace belfem
 
     MaterialFactory::MaterialFactory( const input::Section* aSection, const bool aBuildTables )
     {
-        // a constructor that throws runs no destructor, so the materials
-        // already in the map would be stranded. Reached in throw mode only:
-        // a release build aborts inside BELFEM_ERROR
+        // a throwing constructor runs no destructor: free the materials built so far ( throw mode only )
         try
         {
             this->create_materials( aSection, aBuildTables ) ;
@@ -149,11 +147,8 @@ namespace belfem
             const input::Section * tMatSection = aSection->section( d ) ;
             string tMatLabel = tMatSection->type();
 
-            // "buffer" is one of Magnesia's builtin type names ( builtin_name ),
-            // so a section labelled "buffer" is reserved for Magnesia. Whether
-            // a thin-shell layer becomes DomainType::Buffer is decided by its
-            // material lacking the rho property ( create_buffers ), not by this
-            // label
+            // "buffer" is reserved for Magnesia; DomainType::Buffer follows from a missing rho
+            // ( create_buffers ), not from this label
             const bool tIsBuffer = string_to_lower( tMatLabel ) == "buffer" ;
 
             std::unique_ptr< Material > tMat ;
@@ -169,10 +164,8 @@ namespace belfem
                     "Material name 'buffer' is reserved for the builtin Magnesia; "
                     "it cannot carry a b-h curve." );
 
-                // the curve always builds an iron. A 'builtin' value is
-                // tolerated when it cannot contradict that: the valueless
-                // marker ( stored as "true" ), an iron alias, or a name the
-                // factory does not know, such as a user's nameplate
+                // the curve always builds an iron; 'builtin' is tolerated if valueless ( "true" ),
+                // an iron alias, or a name the factory does not know
                 if ( tMatSection->key_exists( "builtin" ) )
                 {
                     const string tBuiltin = tMatSection->get_string( "builtin" ) ;
@@ -193,12 +186,8 @@ namespace belfem
                     this->create_bh_curve( tBhFile, tMatSection->get_string( "curve" ) ) ) ;
 
                 // The curve branch leaves the loop below, so it needs
-                // its own check. 'builtin' is tolerated and ONLY here, with
-                // the values admitted above: beside 'curve' it is a losing
-                // selector that two shipped decks carry valueless. The
-                // exemption is exactly that one key -- 'builtin iron' is a
-                // different key name and stays an error, because it does
-                // nothing and reads as if it did
+                // its own check; only 'builtin' with the values above is exempt ( 'builtin iron'
+                // is a different key and stays an error )
                 check_unused_input( tMatSection, tMatLabel,
                                     "b-h curve ferromagnet",
                                     { "curve", "bhfile", "builtin" },
@@ -253,9 +242,8 @@ namespace belfem
                 const real tRRR = tMatSection->key_exists( "RRR" )
                         ? tMatSection->get_real( "RRR" ) : BELFEM_QUIET_NAN ;
 
-                // an alloy name's rrr<N> token wins over the argument in
-                // the constructor, so a differing RRR key would be dropped
-                // silently. Checked on the name, before anything is built
+                // the name's rrr<N> token wins in the constructor, so a differing RRR key is checked
+                // on the name, before anything is built
                 if ( tMatSection->key_exists( "RRR" ) )
                 {
                     Cell< std::pair< string, real > > tComponents ;
@@ -410,11 +398,6 @@ namespace belfem
             }
             else if (tMatSection->section_exists( "custom" ))
             {
-                // An older deck may still call this subsection 'custom'. Without
-                // this branch, it matches no shape and reaches the error below.
-                // The error does not mention the subsection in the same block.
-                // This is a diagnostic, not an alias. The old spelling does not
-                // load a material.
                 BELFEM_ERROR( false,
                     "Material '%s' has a 'custom' subsection. That subsection was renamed to 'usermat' "
                     "( BELFEM 0.9.0 ) -- rename it in the input file.",
@@ -682,10 +665,8 @@ namespace belfem
             return BuiltinKind::OtherKnown ;
         }
 
-        // a formula: at least one pure metal, and nothing but pure metals
-        // and the rrr token. The labels are the letter runs that to_pair()
-        // matches, a maximal run of letters directly followed by a digit;
-        // the digits are skipped, never converted, so no length overflows
+        // a formula: only pure metals ( at least one ) and the rrr token; labels are the letter
+        // runs to_pair() matches, digits are skipped, never converted
         const auto tIsLetter = []( const char c )
         {
             return ( c >= 'A' && c <= 'Z' ) || ( c >= 'a' && c <= 'z' ) ;

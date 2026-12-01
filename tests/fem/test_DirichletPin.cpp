@@ -38,18 +38,14 @@ using namespace belfem;
 
 namespace
 {
-    // the contract under test: a Dirichlet condition imposed on a sideset
-    // node whose dof is condensed onto ONE unit-weight source lands on that
-    // SOURCE dof ( the alias stays unfixed and reconstructs through the
-    // T-matrix ); a non-unit single-source weight, a first free-to-fixed
-    // flip after initialize(), and a non-duplicate dof condensed onto more
-    // than one source are refused in every build. A duplicate node keeps
-    // the fix on its alias
+    // contract: Dirichlet on a node condensed onto ONE unit-weight source lands
+    // on the source ( the alias reconstructs via the T-matrix ). Refused in every
+    // build: a non-unit weight, a first fix after initialize(), several sources.
+    // A duplicate node keeps the fix on its alias
 
     constexpr real tDirichletValue = 7.5 ;
 
-    // runs aCall, requires a std::runtime_error whose what() carries the
-    // literal part of the BELFEM_ERROR text
+    // requires a std::runtime_error carrying the literal BELFEM_ERROR text
     template< typename F >
     void
     expect_refusal( F && aCall, const char * aSubstring )
@@ -68,23 +64,20 @@ namespace
         EXPECT_TRUE( tThrown ) << "expected a refusal carrying \"" << aSubstring << "\"";
     }
 
-    //! two unit squares that do NOT share their interface nodes; the right
-    //! square's interface nodes hang on the left square's by single sources,
-    //! the shape of a periodic pair
+    //! two unit squares NOT sharing interface nodes; R's interface nodes hang on
+    //! L's by single sources ( a periodic pair )
     //!
     //!   4---3  6---8      node 5 ( 1, 0 ) hangs on node 2 ( 1, 0 )
     //!   | L |  | R |      node 6 ( 1, 1 ) hangs on node 3 ( 1, 1 )
     //!   1---2  5---7      TRI3 {1,2,3} {1,3,4} {5,7,8} {5,8,6}, all CCW
     //!
-    //! sideset 10 is the top edge of R ( 8 -> 6 ): its node 6 is condensed
-    //! onto node 3, which lies OUTSIDE the sideset. Sideset 11 is the left
-    //! edge of L ( 4 -> 1 ). Nothing is imposed by the fixture itself.
+    //! sideset 10: top edge of R ( 8 -> 6 ), node 6 condensed onto node 3 outside
+    //! it. Sideset 11: left edge of L ( 4 -> 1 ). The fixture imposes nothing.
     class GluedStrip
     {
         public:
 
-            // owners in construction order: a throw in the constructor
-            // destroys what was built, in reverse order
+            // owners in construction order, so a throwing ctor unwinds in reverse
             std::unique_ptr< Mesh >                   mMesh ;
             std::unique_ptr< fem::KernelParameters >  mParams ;
             std::unique_ptr< fem::Kernel >            mKernel ;
@@ -92,19 +85,15 @@ namespace
 
 //------------------------------------------------------------------------------
 
-            //! aWeight: weight of node 6 on node 3 ( node 5 always hangs on
-            //! node 2 with unit weight ). With aTieToBothCorners, node 6
-            //! hangs on nodes 3 and 2 with weights 0.5 each and aWeight is
-            //! ignored. With aMarkTieAsDuplicate, node 6 is a duplicate of
-            //! node 3 ( one-way link, no reverse registration on node 3 )
+            //! aWeight: weight of node 6 on node 3 ( node 5 hangs on node 2 at 1 ).
+            //! aTieToBothCorners: node 6 hangs on nodes 3 and 2 at 0.5 each.
+            //! aMarkTieAsDuplicate: node 6 is a one-way duplicate of node 3
             explicit
             GluedStrip( const real aWeight = 1.0,
                         const bool aTieToBothCorners = false,
                         const bool aMarkTieAsDuplicate = false )
             {
-                // third argument must stay false: connectivity computation
-                // would create edges in finalize() and the MeshChecker in
-                // the Kernel ctor refuses pre-existing edges
+                // must stay false: the Kernel ctor's MeshChecker refuses pre-existing edges
                 mMesh.reset( new Mesh( 2, 0, false ) );
 
                 mesh::ElementFactory tFactory ;
@@ -119,9 +108,7 @@ namespace
                 tNodes.push( new mesh::Node( 7, 2.0, 0.0 ) );
                 tNodes.push( new mesh::Node( 8, 2.0, 1.0 ) );
 
-                // the duplicate link and the ties must exist before the
-                // Kernel is built: its ctor collects the hanging bases from
-                // the mesh and walks element adjacency through original()
+                // links and ties must precede the Kernel, whose ctor collects hanging bases
                 if ( aMarkTieAsDuplicate )
                 {
                     tNodes( 5 )->set_original( tNodes( 2 ) );
@@ -172,9 +159,7 @@ namespace
 
                 mMesh->blocks().push( tBlock );
 
-                // the LINE2 of each facet is owned by the Facet and must
-                // not be pushed into elements(); set_master relinks the
-                // facet nodes to the canonical face order
+                // each facet owns its LINE2; do not push it into elements()
 
                 // sideset 10: the top edge of R ( ids 8 -> 6 ) is local
                 // edge 1 ( nodes 1 -> 2 ) of triangle 4
@@ -230,8 +215,7 @@ namespace
                         { 1 },
                         { 10, 11 } );
 
-                // set_equation inside create_field resolves the Dof-level
-                // sources, so the alias dof already hangs before initialize()
+                // create_field resolves the sources, so the alias hangs before initialize()
                 mField = mKernel->create_field( tIWG );
                 mField->set_solver( gDefaultSolver );
             }
@@ -284,8 +268,7 @@ TEST( DirichletPin, SingleSourcePinFixesTheSource )
 
     tStrip.impose_top( tDirichletValue );
 
-    // the condition lands on the independent dof; the stored weight is
-    // exactly 1.0, so the division lands exactly on the value
+    // lands on the independent dof; the weight is exactly 1.0, so the value is exact
     EXPECT_TRUE( tSource->is_fixed() );
     EXPECT_EQ( tSource->value(), tDirichletValue );
 
@@ -393,8 +376,7 @@ TEST( DirichletPin, ReimpositionAfterInitializationIsAccepted )
 
     fem::Dof * tSource = tStrip.node_dof( 3 );
 
-    // the per-timestep path: the source was fixed before the freeze, so a
-    // later imposition only updates its value
+    // the source was fixed before the freeze, so a later imposition only updates it
     tStrip.impose_top( tDirichletValue );
     tStrip.mField->initialize();
     ASSERT_TRUE( tStrip.mField->is_initialized() );
@@ -418,10 +400,8 @@ TEST( DirichletPin, TwoSourcesAreRefused )
         GTEST_SKIP() << "serial-only fixture" ;
     }
 
-    // a non-duplicate alias on two sources outside the sideset: the alias is
-    // eliminated from the system and reconstructed from its free sources
-    // after every solve, so a fix on it would be lost silently. The helper
-    // refuses this shape
+    // a non-duplicate alias on two sources is reconstructed after every solve,
+    // so a fix on it would be lost silently: refused
     GluedStrip tStrip( 1.0, true );
 
     fem::Dof * tAlias = tStrip.node_dof( 6 );
@@ -445,11 +425,8 @@ TEST( DirichletPin, DuplicateWithTwoSourcesKeepsTheAliasFix )
         GTEST_SKIP() << "serial-only fixture" ;
     }
 
-    // a duplicate never reaches the helper: a cut duplicate reconstructs as
-    // its original plus the cut currents at unit weight, and enforcing the
-    // value would constrain the sum of those currents, so the alias fix
-    // stays inert by design. This checks the flag before any solve; it does not show
-    // what the reconstruction makes of it
+    // a duplicate never reaches the helper: its fix stays inert by design ( it
+    // would constrain the sum of the cut currents ). Checks the flag only.
     GluedStrip tStrip( 1.0, true, true );
 
     ASSERT_TRUE( tStrip.mMesh->node( 6 )->is_duplicate() );

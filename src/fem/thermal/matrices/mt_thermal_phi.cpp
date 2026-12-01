@@ -25,8 +25,7 @@ namespace belfem
             // grab the material
             Material * tMaterial = aCalc->group()->material();
 
-            // the same reference density as MaxwellData: density at gTroom,
-            // else ref_density, scaled by density_correction
+            // as MaxwellData: density at gTroom, else ref_density, times density_correction
             real rho = BELFEM_QUIET_NAN ;
             if ( tMaterial->have( MaterialProperty::density ) )
             {

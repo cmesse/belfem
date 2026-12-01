@@ -65,10 +65,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Collective. With soft-fail armed, flag_failure() records the
-             *  iteration-limit, divergence-tolerance, null and breakdown reasons.
-             *  PETSc call errors and all other reasons abort. The inherited matrix
-             *  overload aborts. */
+            /** Collective. With soft-fail armed, iteration-limit, divergence, null and
+             *  breakdown reasons are flagged; all else aborts, as does the matrix overload. */
             void
             solve(
                     SpMatrix      & aMatrix,

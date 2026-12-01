@@ -21,10 +21,8 @@ namespace belfem
     {
 //------------------------------------------------------------------------------
 
-        /** Every rank must call it. The integral is computed on aMasterRank from
-         *  that rank's mesh and then broadcast, so every rank returns it. Not
-         *  a distributed integral: on a partitioned mesh only the master's
-         *  entities are integrated. */
+        /** Collective. Integrates aMasterRank's mesh only ( not distributed )
+         *  and broadcasts the result. */
         real
         integrate_scalar_over_sidesets(
                 Mesh * aMesh,

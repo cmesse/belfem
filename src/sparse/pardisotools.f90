@@ -10,11 +10,8 @@
 
 !> see also https://software.intel.com/content/www/us/en/develop/articles/pardiso-parameter-table.html
 
-!> MKL's own Fortran interface for pardiso ( sixteen arguments, assumed-size arrays ), included the
-!> way mumpstools.f90 includes dmumps_struc.h: the vendor header is the source of truth, and every
-!> call below is checked against it at compile time. It declares default INTEGER throughout, which
-!> is the LP64 MKL this project links; Intel's ILP64 story for Fortran is -fdefault-integer-8, which
-!> BELFEM does not pass, so the ILP64 combination is refused below instead of compiling silently.
+!> MKL's own Fortran pardiso interface; every call below is checked against it at compile time.
+!> It declares default INTEGER ( LP64 ); ILP64 would need -fdefault-integer-8, so it is refused below.
 include 'mkl_pardiso.f90'
 
 #ifdef BELFEM_INT64
@@ -85,8 +82,7 @@ end module pardisotools
 !> 7: Flag that selects the reduce ordering
 !>
 !>
-!> 8: reserved ( was "compute determinant"; MKL PARDISO returns no determinant and
-!>    documents iparm( 33 ) as reserved, so the value is read and ignored )
+!> 8: reserved ( MKL PARDISO returns no determinant; the value is read and ignored )
 
 function pardisotools_initialize_parameters( aParameters ) bind( c ) result( aStatus )
     use pardisotools
@@ -206,7 +202,7 @@ function pardisotools_initialize_parameters( aParameters ) bind( c ) result( aSt
     gParameters( 27 ) = 1
 #endif
 
-    ! 33: reserved in MKL PARDISO ( must stay 0 ); the Panua/Schenk determinant flag does not exist here
+    ! 33: reserved in MKL PARDISO, must stay 0
     gParameters( 33 ) = 0
 
     ! 1-based/0-based input data indexing
@@ -242,8 +238,7 @@ function pardisotools_symbolic_factorization( &
     ! the phase of the current call
     integer( int_t ) :: tPhase
 
-    ! placeholders for the arguments this phase does not use; one object per dummy argument
-    ! that MKL declares INTENT( INOUT ) or INTENT( OUT ), so no actual is bound twice
+    ! placeholders, one object per INOUT/OUT dummy so no actual is bound twice
     integer :: tPerm( 1 ) = 0
     real*8  :: tB( 1 ) = 0.0d0
     real*8  :: tX( 1 ) = 0.0d0
@@ -301,8 +296,7 @@ function pardisotools_solve( &
     integer( int_t ), intent( in ),    dimension( aNNZ )      :: aIndices
     real( c_double ), intent( in ),    dimension( aNNZ )      :: aValues
     real( c_double ), intent( inout ), dimension( aN, aNRHS ) :: aLHS
-    ! MKL declares the right-hand side INTENT( INOUT ) ( it is overwritten when iparm( 6 ) = 1,
-    ! which this wrapper never sets ), so the Fortran intent has to say inout as well
+    ! MKL declares the right-hand side INTENT( INOUT ), so the Fortran intent says inout too
     real( c_double ), intent( inout ), dimension( aN, aNRHS ) :: aRHS
     integer( int_t ), intent( out ) ,  dimension( 8 )         :: aInfo
     integer( int_t )                                          :: aStatus
@@ -406,7 +400,7 @@ function pardisotools_solve( &
     ! Number of negative eigenvalues
     aInfo( 7 ) = tParameters( 23 )
 
-    ! iparm( 33 ) is reserved in MKL PARDISO and stays 0; slot 8 is kept for the C interface
+    ! iparm( 33 ) is reserved in MKL PARDISO and stays 0
     aInfo( 8 ) = tParameters( 33 )
 
 end function pardisotools_solve
@@ -419,8 +413,7 @@ function pardisotools_free() bind( c ) result( aStatus )
 
     integer( int_t ) :: aStatus
 
-    ! placeholders: the release phase reads none of them, but MKL declares perm, b and x as
-    ! INTENT( INOUT ) / INTENT( OUT ), so each gets its own object
+    ! placeholders, unread by the release phase; MKL's INOUT/OUT dummies each get their own object
     real*8  :: tA( 1 ) = 0.0d0
     integer :: tIA( 1 ) = 0
     integer :: tJA( 1 ) = 0

@@ -372,8 +372,7 @@ TEST( StringTools, UnitToSiDimensionless )
 
 TEST( StringTools, UnitToSiExponentGuard )
 {
-    // a unit exponent must be an integer with |e| <= 32; anything else is a
-    // BELFEM_ERROR, which test_core_main turns into a std::runtime_error
+    // a unit exponent must be an integer with |e| <= 32
     for ( const string & tSpec : { string( "m^inf" ), string( "m^nan" ),
                                    string( "m^1.5" ), string( "m^abc" ),
                                    string( "m^" ),    string( "m^40" ),

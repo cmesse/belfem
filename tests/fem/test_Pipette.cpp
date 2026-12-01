@@ -8,10 +8,8 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * Sign contract of mesh::Pipette, and the sign of the thermal volume weight
- * on a thin-shell layer element. Free of Maxwell headers on purpose: this
- * translation unit is compiled unconditionally, while the ghost-stack
- * batteries are not.
+ * mesh::Pipette sign contract and the thermal volume weight sign on a
+ * thin-shell layer. No Maxwell headers: always compiled.
  */
 
 #include <gtest/gtest.h>
@@ -47,16 +45,11 @@ using namespace belfem;
 namespace
 {
 //------------------------------------------------------------------------------
-// C: mesh::Pipette is a SIGNED measure for every type except QUAD4TS
+// mesh::Pipette is a SIGNED measure for every type except QUAD4TS
 //------------------------------------------------------------------------------
 
-    //! one row of the battery. mSwap holds the transpositions the MeshChecker
-    //! applies to this type; its swap methods are private, so they are
-    //! reproduced here and must match cl_MeshChecker.hpp. Neither PENTA6TS
-    //! nor HEX8TS has a swap of its own there: the checker shares swap_penta6
-    //! and swap_hex8 with PENTA6 and HEX8. The reference geometry of every
-    //! row, the TS types included, comes from create_unity_nodes for the
-    //! row's own type, with no remap
+    //! mSwap reproduces the private MeshChecker transpositions and must match
+    //! cl_MeshChecker.hpp ( the TS types share swap_penta6 / swap_hex8 )
     struct PipetteCase
     {
         ElementType mType ;
@@ -76,7 +69,6 @@ namespace
             { ElementType::HEX8,     true,  false, 2, { { 1, 3 }, { 5, 7 } } },
             { ElementType::HEX8TS,   true,  false, 2, { { 1, 3 }, { 5, 7 } } } };
 
-    //! the element under test together with the nodes it owns
     struct PipetteElement
     {
         mesh::Element        * mElement = nullptr ;
@@ -97,7 +89,7 @@ namespace
         }
     };
 
-    //! reference element of measure one from ElementFactory::create_unity_nodes
+    //! reference element of measure one
     void
     build_reference_element( const ElementType aType, PipetteElement & aOut )
     {
@@ -125,8 +117,7 @@ namespace
         delete tReference ;
     }
 
-    //! affine map for the two-dimensional types, deliberately not axis
-    //! aligned and not symmetric
+    //! deliberately not axis aligned and not symmetric
     Matrix< real >
     pipette_affine_2d()
     {
@@ -136,8 +127,7 @@ namespace
         return A ;
     }
 
-    //! the three-dimensional counterpart. The last row is scaled to put the
-    //! determinant on 2.3 rather than tuning an entry by hand
+    //! the last row is scaled to put the determinant on 2.3
     Matrix< real >
     pipette_affine_3d()
     {
@@ -177,18 +167,13 @@ namespace
     }
 
 //------------------------------------------------------------------------------
-// D1: the thermal volume weight on a single thin-shell layer element
+// the thermal volume weight on a single thin-shell layer element
 //------------------------------------------------------------------------------
 
     /**
-     * one QUAD4TS layer wound the way ThinShellFactory winds them: the offset
-     * is the tape direction rotated to ( dy, -dx ), and the node order is
-     * bottom0, bottom1, top1, top0. That winding is clockwise, so the scalar
-     * map's determinant is negative -- the premise the test establishes
-     * before it reads a matrix.
-     *
-     * The block carries the layer thickness for documentary value only; the
-     * thermal dV takes it from the element geometry, not from the block.
+     * one QUAD4TS layer wound as ThinShellFactory winds it ( bottom0, bottom1,
+     * top1, top0 ): clockwise, so the map's determinant is negative. The thermal
+     * dV takes the thickness from the geometry, not the block.
      */
     class ShellThermalProblem
     {
@@ -206,9 +191,7 @@ namespace
                                  const real aThickness,
                                  const real aAngle )
             {
-                // third argument false: the MeshChecker in the Kernel ctor
-                // refuses a mesh that already has edges, and connectivity
-                // computation inside finalize() would create them
+                // false: the Kernel's MeshChecker refuses a mesh that already has edges
                 mMesh = new Mesh( 2, 0, false );
 
                 const real tDx = aLength * std::cos( aAngle );
@@ -235,10 +218,7 @@ namespace
                 tElement->set_block_id( 1 );
                 mMesh->elements().push( tElement );
 
-                // domain type stays Default: a ThinShell block would send
-                // Kernel::compute_element_volumes down the facet-area path,
-                // which needs a mesh::ThinShell container this fixture has
-                // no use for
+                // Default, not ThinShell: that would need a mesh::ThinShell container
                 mesh::Block * tBlock = new mesh::Block( 1, 1 );
                 tBlock->set_thickness( aThickness );
                 tBlock->insert_element( tElement );
@@ -298,11 +278,10 @@ TEST( Pipette, MeasuresAreSignedExceptQuad4Ts )
         PipetteElement tRef ;
         build_reference_element( tCase.mType, tRef );
 
-        // the factory's unity nodes give every reference element measure one
         EXPECT_NEAR( pipette_measure( tCase.mType, tRef.mElement ),
                 1.0, 1.0e-12 );
 
-        // affine image: the measure scales with det A and with nothing else
+        // the measure scales with det A and with nothing else
         const real tDetA = tCase.mIs3D ? det( tA3 ) : det( tA2 );
 
         for ( mesh::Node * tNode : tRef.mNodes )
@@ -332,7 +311,6 @@ TEST( Pipette, MeasuresAreSignedExceptQuad4Ts )
         EXPECT_NEAR( pipette_measure( tCase.mType, tRef.mElement ),
                 tDetA, 1.0e-12 * tDetA );
 
-        // reversed winding
         pipette_swap_nodes( tRef, tCase );
 
         if ( tCase.mAbsolute )
@@ -348,8 +326,7 @@ TEST( Pipette, MeasuresAreSignedExceptQuad4Ts )
                 << "a reversed element must measure negative" ;
         }
 
-        // the permutation is an involution: applied twice it restores the
-        // node order, and with it the sign
+        // the permutation is an involution
         pipette_swap_nodes( tRef, tCase );
 
         for ( uint k = 0; k < tRef.mNodes.size(); ++k )
@@ -365,10 +342,8 @@ TEST( Pipette, MeasuresAreSignedExceptQuad4Ts )
 
 //------------------------------------------------------------------------------
 
-// The oracle is the integrated volume weight read off the assembled mass
-// matrix, not a temperature: with the unit coefficient and the partition of
-// unity, sum_ij M_ij IS the measure. A uniformly negated system solves to
-// the same temperatures but reports -0.2 here.
+// oracle: with unit coefficient, sum_ij M_ij IS the measure; a negated
+// system solves to the same temperatures but reports -0.2 here
 TEST( Pipette, AllShellThermalMassIsPositive )
 {
     if ( comm_size() != 1 )
@@ -383,8 +358,7 @@ TEST( Pipette, AllShellThermalMassIsPositive )
 
     ShellThermalProblem tProblem( tLength, tThickness, tAngle );
 
-    // premise: the production winding is clockwise. Signed area from the
-    // four corners, the expression mesh::Pipette uses for a plain QUAD4
+    // premise: the production winding is clockwise ( mesh::Pipette's QUAD4 area )
     mesh::Element * tQuad = tProblem.mMesh->elements()( 0 );
     real tX[ 4 ];
     real tY[ 4 ];
@@ -405,9 +379,7 @@ TEST( Pipette, AllShellThermalMassIsPositive )
     ASSERT_TRUE( tBlock != nullptr );
     ASSERT_EQ( tBlock->number_of_elements(), 1u );
 
-    // compute_mkf reads the calculator off the group, and the element
-    // matrices are sized by the caller: neither the IWG constructor nor
-    // link_to_group does it
+    // the caller links the group and sizes the element matrices
     tProblem.mIWG->link_to_group( tBlock );
 
     fem::TimestepMatrices * tMatrices = tProblem.mIWG->matrices();
@@ -450,8 +422,7 @@ TEST( Pipette, AllShellThermalMassIsPositive )
     }
     ASSERT_GT( tMaxK, 0.0 );
 
-    // a constant field is in the Laplacian's kernel: the Cartesian gradient
-    // operator's node contributions cancel row by row
+    // a constant field is in the Laplacian's kernel
     for ( uint i = 0; i < 4; ++i )
     {
         real tRowSum = 0.0 ;

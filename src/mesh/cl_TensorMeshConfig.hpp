@@ -213,10 +213,8 @@ namespace belfem
             BELFEM_ASSERT( i < mDimension, "Invalid dimension : %u", ( unsigned int ) i );
             BELFEM_ASSERT( ! std::isnan( x ), "coordinate is NaN" );
 
-            // clamped as a real: converting a value that does not fit in
-            // index_t, such as one element or more below the origin, is
-            // undefined. The first test also sends NaN to element 0, which
-            // std::clamp would pass through
+            // clamped as a real: converting a value outside index_t is undefined; the first
+            // test also sends NaN to element 0, which std::clamp would pass through
             const real tS = std::floor( ( x - mOrigin( i ) ) * mInvElementSteps( i ) );
             if ( ! ( tS > 0.0 ) )
             {

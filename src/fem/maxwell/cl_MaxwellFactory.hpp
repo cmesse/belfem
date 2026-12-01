@@ -53,9 +53,7 @@ namespace belfem
             bool mOwnKernelParameters = true ;
             KernelParameters * mKernelParameters = nullptr ;
 
-            //! the mesh this factory creates ( the file mesh on the master,
-            //! an empty one on the workers ); owned until create_magnetic_kernel()
-            //! hands it to the kernel, borrowed for reading afterwards
+            //! owned until create_magnetic_kernel() hands it over, borrowed afterwards
             Mesh * mMesh = nullptr ;
             bool mOwnMesh = true ;
             string mMeshPath ;
@@ -129,8 +127,7 @@ namespace belfem
 
             ~MaxwellFactory();
 
-            // owns raw pointers ( the mesh until handover, input file,
-            // factories, topology ); a copy would double-delete them
+            // owns raw pointers; a copy would double-delete them
             MaxwellFactory( const MaxwellFactory & ) = delete ;
             MaxwellFactory & operator=( const MaxwellFactory & ) = delete ;
             MaxwellFactory( MaxwellFactory && ) = delete ;
@@ -171,13 +168,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /**
-             * whether a constant permeability counts as mu0 for the thin-shell
-             * normal-field recovery beside an h-conductor: within a relative
-             * rounding allowance of 1e-6, so mu0 written to seven significant
-             * digits passes and a real conductor's susceptibility does not.
-             * False for NaN
-             */
+            /** whether a constant mu counts as mu0 for the thin-shell recovery
+             *  ( relative tolerance 1e-6 ); false for NaN */
             static bool
             mu_is_mu0( const real aMu );
 
@@ -225,37 +217,23 @@ namespace belfem
             set_block_types_in_magnetic_equation();
 
 //------------------------------------------------------------------------------
-            //! orient the facets for the cut, rank 0 only. Between two
-            //! domain types, the master follows the DomainType enum order:
-            //! conductor > coil > ferro > buffer > air ( see
-            //! en_DomainType.hpp ). In 3D, facets with one domain type on
-            //! both sides inherit the orientation of their neighbors, and
-            //! then every thin-shell sideset is made consistent: each
-            //! connected patch takes one winding by a vote, which may give
-            //! some cross-type facets the lower domain type as master;
-            //! patches with the same two blocks on their sides get the same
-            //! master block; and a sideset with one block on both of its
-            //! sides is refused
+            //! orient the facets for the cut, rank 0 only; the master follows the
+            //! DomainType enum order unless a 3D thin-shell patch vote overrides it.
+            //! Refuses a sideset with one block on both sides
             void
             fix_facet_masters();
 
 //------------------------------------------------------------------------------
 
-            //! give every connected patch of each thin-shell sideset one
-            //! consistent winding, and the patches of one sideset that have
-            //! the same two blocks on their sides one master block; 3D only,
-            //! needs facet-to-facet
-            //! connectivity, runs at the end of fix_facet_masters and
-            //! before flip_thin_shell_sidesets
+            //! one winding per connected thin-shell patch, one master block per block
+            //! pair; 3D, at the end of fix_facet_masters
             void
             align_thin_shell_facets();
 
 //------------------------------------------------------------------------------
 
-            //! refuse a thin-shell sideset with a facet that lacks an element
-            //! on one side, or with a block that is master on some facets and
-            //! slave on others: the cut opens a shell block by block. 3D,
-            //! after align_thin_shell_facets
+            //! refuse a thin-shell sideset with a one-sided facet or a block that is
+            //! both master and slave; 3D, after align_thin_shell_facets
             void
             check_thin_shell_block_sides();
 
@@ -377,23 +355,16 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /**
-             * fixes the automatic gauge pins on the master mesh, one per
-             * connected phi component, except in a component whose phi is
-             * already fixed by a symmetry plane or a dirichlet sideset.
-             * Called when the deck has no bearing
-             */
+            /** one automatic gauge pin per connected phi component without a fixed phi;
+             *  master mesh, only when the deck has no bearing */
             void
             impose_autopins();
 
 //------------------------------------------------------------------------------
 
-            /**
-             * walks the phi component of aPin and returns the first node
-             * flagged on plane 1 ( a fixed phi ), or nullptr. Element flag 0
-             * must mark the phi blocks. aVisited is the queue and, on return,
-             * the list of nodes flagged on plane 0 by this search
-             */
+            /** first node of the phi component of aPin with a fixed phi ( node flag 1 ),
+             *  or nullptr. Element flag 0 must mark the phi blocks; aVisited returns
+             *  the nodes flagged on plane 0 */
             mesh::Node *
             find_fixed_phi_contact(
                     mesh::Node           * aPin,
@@ -401,9 +372,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /**
-             * pushes the unvisited originals of the flagged elements of aNode
-             */
+            /** pushes the unvisited originals of the flagged elements of aNode */
             void
             push_phi_neighbors(
                     mesh::Node           * aNode,

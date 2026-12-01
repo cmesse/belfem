@@ -76,13 +76,8 @@ namespace belfem
             Matrix< real > mVandermonde ;
             Map< mesh::Node * , Matrix< real > * > mNodeMatrices ;
 
-            // the local frame the fit of one node is written in: origin and
-            // in-plane scale for every postprocessor; shell normal, tangents
-            // and thickness scale only in shell mode. Fixed-size geometry,
-            // not linear algebra: a loop that pairs a component with mesh
-            // data runs to mNumDimensions, and the components beyond it stay
-            // zero. The 3D tangent construction writes only two components
-            // of T1 and relies on the third being zero
+            // frame of one node's fit; shell fields only in shell mode. Components
+            // beyond mNumDimensions stay zero; the 3D tangents rely on T1's unwritten one being zero
             struct NodeFrame
             {
                 real Origin[ 3 ] = { 0.0, 0.0, 0.0 };
@@ -93,9 +88,7 @@ namespace belfem
                 real Tau = 1.0 ;
             };
 
-            // one frame per selected node, held from one build of the node
-            // matrices to the next; a Vector member would put a backend
-            // object and its heap buffers into every node
+            // one frame per selected node; plain data, no backend objects
             static_assert( std::is_trivially_copyable< NodeFrame >::value,
                 "NodeFrame must stay plain data" );
 
@@ -103,28 +96,25 @@ namespace belfem
 
             uint mNumCoefficients = 0 ;
 
-            // shell mode: linear thin-shell layers ( PENTA6TS, QUAD4TS ) are fit
-            // in ( s1, s2, eta ), eta the curvilinear offset through the stack
+            // shell mode: thin-shell layers ( PENTA6TS, QUAD4TS ) are fit in ( s1, s2, eta )
             bool mShellLocal = false ;
 
-            // shell mode, per local node index: 1 if the node lies on the
-            // element's bottom face, 0 if on its top face
+            // shell mode, per local node: 1 on the bottom face, 0 on the top
             Cell< uint > mIsBottomNode ;
 
-            // scratch of the element currently linked by link_patch_element()
+            // scratch of the element linked by link_patch_element()
             Matrix< real > mNodeCoords ;
             Matrix< real > mIntPoints ;
             Vector< real > mZeta ;
             Vector< real > mShellDirection ;
             real mElementThickness = 1.0 ;
 
-            // scratch for one local coordinate, and for the per-point results
             Vector< real > mLocalPoint ;
             Vector< real > mOffset ;
             Matrix< real > mPointValues ;
             Matrix< real > mNodeRhs ;
 
-            // scratch for recovery_block_inverse(), called by invert_node_matrix()
+            // scratch for recovery_block_inverse()
             Matrix< real > mSchur ;
             Vector< real > mCoupling ;
             Vector< real > mSchurCoupling ;
@@ -133,7 +123,7 @@ namespace belfem
             Vector< real > mSvdS ;
             Vector< real > mSvdWork ;
 
-            // node fits in which invert_node_matrix() dropped a direction
+            // node fits with a dropped direction
             index_t mNumTruncated = 0 ;
 
             Vector< real > mNull ;
@@ -161,10 +151,8 @@ namespace belfem
         public:
 //------------------------------------------------------------------------------
 
-            /** Collective. The constructor, the synch_* calls, run() and the first
-             *  initialize() communicate and must be entered by every rank,
-             *  including ranks without owned nodes. aKernel and aField are
-             *  borrowed. */
+            /** Collective, also on ranks without owned nodes: ctor, synch_*, run() and the
+             *  first initialize(). aKernel and aField are borrowed. */
             Postprocessor( Kernel * aKernel , DofManager * aField = nullptr );
 
             virtual ~Postprocessor() ;
@@ -205,8 +193,7 @@ namespace belfem
             DofManager *
             projector() ;
 
-            /** node fits of this rank in which the inversion dropped a
-             *  direction; set by initialize() */
+            /** node fits of this rank with a dropped direction */
             index_t
             number_of_truncated_patches() const ;
 

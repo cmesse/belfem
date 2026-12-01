@@ -85,8 +85,6 @@ namespace belfem
                     // are derived from the hierarchical p=2 Nédélec space
                     // and the thin-shell reduction in Messe et al. 2023.
                     // TODO(cm): implement the quadratic thin-shell edge functions
-                    // ( plan: todo/deferred/edge_function_quadratic_shells.md ) and
-                    // remove this error
                     BELFEM_ERROR( false,
                         "Edge function for quadratic thin shell %s is not "
                         "implemented. Use linear shells (QUAD4TS/PENTA6TS/HEX8TS) "

@@ -103,7 +103,6 @@ namespace belfem
         // length of string
         size_t tLength = aString.size();
 
-        // special characters
         const char tSpace = 32;
         const char tTab   =  9;
         const char tCr    = 13;
@@ -111,10 +110,8 @@ namespace belfem
         const char tQuote = 34;
         const char tHash  = 35;
 
-        // grab array of instring
         const char * tChars = aString.c_str();
 
-        // create new string
         string aOutString;
         aOutString.reserve( tLength );
 
@@ -123,39 +120,31 @@ namespace belfem
 
         bool tInQuote    = false;
 
-        // loop over all chars
         for( size_t c=0; c < tLength; ++c )
         {
-            // shift space flag
             tIsSpaceOld = tIsSpace;
 
-            // generate new space flag
             tIsSpace = (    tChars[ c ] == tSpace
                          || tChars[ c ] == tTab
                          || tChars[ c ] == tCr
                          || tChars[ c ] == tLf );
 
 
-            // test if flag is space
             if ( tIsSpace )
             {
-                // test if is in quote
                 if( tInQuote )
                 {
                     aOutString.append( aString.substr( c, 1 ) );
                 }
                 else if( ! tIsSpaceOld )
                 {
-                    // add space to string
                     aOutString.append( " " );
                 }
             }
             else if ( tChars[ c ] == tQuote )
             {
-                // flip quote switch
                 tInQuote = ! tInQuote;
 
-                // add character to outstring
                 aOutString.append( aString.substr( c, 1 ) );
             }
             else if ( tChars[ c ] == tHash )
@@ -164,19 +153,15 @@ namespace belfem
             }
             else
             {
-                // add character to outstring
                 aOutString.append( aString.substr( c, 1 ) );
             }
         }
 
-        // treat last string
         if ( tIsSpace && aOutString.size() > 0 )
         {
-            // erase last character
             aOutString.erase( aOutString.end() - 1 );
         }
 
-        // output result
         return aOutString;
     }
 
@@ -393,15 +378,10 @@ namespace belfem
                 tSplit = tUnit.find( "^", 0 );
                 if ( tSplit < tUnit.length())
                 {
-                    // to_real() returns NaN when nothing parses, so a malformed exponent
-                    // lands in the error below instead of an uncaught std::stod exception
+                    // to_real() returns NaN on a parse failure, so the error below catches it
                     const real tExponent = to_real( tUnit.substr( tSplit + 1, tUnit.length()));
 
-                    // unit string from an input file: tPower is an int that the bookkeeping
-                    // below multiplies by small factors ( tPower * 2, * 3, * 4 ), so the
-                    // exponent must be an integer -- a fraction would be truncated silently --
-                    // and small enough that those products cannot overflow. No physical unit
-                    // gets anywhere near |32|.
+                    // tPower is an int later multiplied by up to 4: the exponent must be a small integer
                     BELFEM_ERROR( std::isfinite( tExponent )
                                   && tExponent == std::trunc( tExponent )
                                   && std::abs( tExponent ) <= 32.0,
@@ -881,10 +861,7 @@ namespace belfem
                 }
 
                 // magnetic density: tesla is V*s/m^2 = kg/( s^2 * A ), so mass
-                // +1, current -1, time -2, and no length term. The "V" block
-                // uses exponents mass +1, length +2, current -1, and time -3.
-                // Copying that block would make check_unit accept voltage where
-                // flux density is required and reject a correctly written V*s/m^2.
+                // +1, current -1, time -2, and no length term ( unlike the "V" block ).
                 else if ( tUnit == "G" )
                 {
                     tScale = 1e-4;

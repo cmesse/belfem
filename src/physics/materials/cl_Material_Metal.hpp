@@ -496,28 +496,15 @@ namespace belfem
             eps( const real T ) const ;
 
             /**
-             * Elastic moduli in the quasi-harmonic approximation: a modulus depends on the
-             * volume, not on the temperature, and its logarithmic volume derivative is a
-             * material constant ( Garai and Laugier 2007, 10.1063/1.2424535, eq. 10 with a
+             * Quasi-harmonic elastic moduli ( Garai and Laugier 2007, 10.1063/1.2424535, eq. 10 with a
              * constant Anderson-Grueneisen parameter ),
              *
              *   K( T ) = K0 exp( -deltaK eps( T ) ),   G( T ) = G0 exp( -deltaG eps( T ) ),
              *   E = 9 K G / ( 3 K + G ),               nu = ( 3 K - 2 G ) / ( 6 K + 2 G ),
              *
-             * with eps( T ) the strain the thermal expansion curve already integrates for the
-             * density. K is the ISOTHERMAL bulk modulus, the one a quasi-static stress
-             * analysis wants; G is the same in the adiabatic and isothermal description.
-             * The anchor ( T2, E2, nu2 ) must therefore be isothermal as well: ultrasonic
-             * data are adiabatic and are converted with K_T = K_S / ( 1 + alpha_V^2 T K_S /
-             * ( rho cp ) ) in the offline fit that also produces deltaK and deltaG. The
-             * analytic curve passes through the anchor; the served spline reproduces it to
-             * the interpolation accuracy of its 4 K grid.
-             *
-             * Structural properties: E and nu have zero slope at 0 K because alpha does;
-             * nu rises with T iff deltaG > deltaK; K and G stay positive. A sampled check
-             * over the whole served range refuses constants that make nu fall by more than
-             * 1e-3 anywhere ( a genuine inversion is ten times that; iron's isothermal nu is
-             * flat within 1e-4 and passes ).
+             * with eps( T ) the thermal strain. K is ISOTHERMAL, so the anchor must be too ( ultrasonic
+             * data converted with K_T = K_S / ( 1 + alpha_V^2 T K_S / ( rho cp ) ) ). A sampled check
+             * refuses constants that make nu fall by more than 1e-3 in the served range.
              *
              * @param E2      isothermal Young's modulus at the anchor temperature [GPa]
              * @param nu2     isothermal Poisson's ratio at the anchor

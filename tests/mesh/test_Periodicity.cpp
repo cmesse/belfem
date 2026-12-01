@@ -4,16 +4,10 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any
  * required approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * Unit tests for mesh::PeriodicityFactory::create_periodicity() on hand-built
- * HEX8 bars: the node bijection and its positional pairing contract, the
- * absolute tolerance at the facet and node stages, the candidate named by the
- * k-d tree on a rejection, and conductor edges tied through the master-element
- * fallback when the cap wrappers carry no edge container.
- *
- * The mesh main forces the throwing reaction, so every BELFEM_ERROR on the
- * refusal paths is observable as a std::runtime_error in both builds. A mesh
- * is never reused after a refusal: the factory leaves node links, flags and
- * indices dirty when it throws.
+ * Unit tests for mesh::PeriodicityFactory::create_periodicity() on HEX8 bars.
+ * The mesh main forces the throwing reaction, so every BELFEM_ERROR is
+ * observable as a std::runtime_error in both builds. A mesh is never reused
+ * after a refusal: the factory leaves node links, flags and indices dirty.
  */
 
 #include <gtest/gtest.h>
@@ -44,8 +38,7 @@ namespace
 {
     const real tTiny = 1e-12 ;
 
-    // runs aCall, requires a std::runtime_error whose what() carries the
-    // literal part of the BELFEM_ERROR text
+    // requires a std::runtime_error whose what() contains the literal BELFEM_ERROR text
     template< typename F >
     void
     expect_refusal( F && aCall, const std::string & aSubstring )
@@ -64,9 +57,8 @@ namespace
         EXPECT_TRUE( tThrown ) << "expected a refusal carrying \"" << aSubstring << "\"";
     }
 
-    // wraps a fresh QUAD4 element into a facet whose nodes are taken from
-    // facet aIndex of aMaster; the facet owns the wrapper, the sideset owns
-    // the facet, so the wrapper is never pushed into a block
+    // a QUAD4 facet with the nodes of facet aIndex of aMaster; the facet owns the
+    // wrapper, the sideset owns the facet, so the wrapper never enters a block
     Facet *
     create_cap_facet( ElementFactory & aFactory,
                       const id_t aID,
@@ -81,13 +73,11 @@ namespace
         return tFacet ;
     }
 
-    // M x M x N HEX8 bar in gmsh corner order, one block. Grid point
-    // ( i, j, l ) has id l * ( M + 1 )^2 + j * ( M + 1 ) + i + 1 and sits at
-    // ( i - c, j - c, l ), c = M / 2 when centred. Sideset 1 is the z = 0 cap
-    // ( master side ), sideset 2 the z = N cap ( slave side ); facet ids are
-    // disjoint from the brick ids. Coordinates may be edited before
-    // finalize(). The plane triples are members so the factory's non-const
-    // Cell< Node * > & overload binds to construction pointers.
+    // M x M x N HEX8 bar, one block. Grid point ( i, j, l ) has id
+    // l * ( M + 1 )^2 + j * ( M + 1 ) + i + 1 at ( i - c, j - c, l ), c = M / 2
+    // when centred. Sideset 1 is the z = 0 cap ( master ), sideset 2 the z = N cap
+    // ( slave ). Coordinates may be edited before finalize(). The plane triples are
+    // members so the non-const Cell< Node * > & overload binds.
     struct PeriodicBrick
     {
         Mesh * mMesh ;
@@ -105,8 +95,7 @@ namespace
             return l * mNPL + j * ( mM + 1 ) + i + 1 ;
         }
 
-        // node id - 1 is the push position; the by-id accessor needs the map
-        // that finalize() builds
+        // node id - 1 is the push position; the by-id accessor needs finalize()
         Node *
         node( const uint i, const uint j, const uint l )
         {
@@ -198,8 +187,7 @@ namespace
             mMesh->sidesets().push( tTop );
         }
 
-        // one side face of the first brick in sideset 3: two of its nodes
-        // lie on the z = 0 cap and two do not, so it is on neither plane
+        // a side face of the first brick in sideset 3, on neither plane
         void
         add_lateral_sideset()
         {
@@ -233,8 +221,7 @@ namespace
             mMesh->finalize();
         }
 
-        // edges on the bricks only: the cap wrappers stay without an edge
-        // container, so the factory must reach the edges through the master
+        // edges on the bricks only: the factory must reach the edges through the master
         void
         create_conductor_edges()
         {
@@ -253,10 +240,8 @@ namespace
             aFactory.set_slave_plane( mSlaveTriple );
         }
 
-        // slave frame rotated 90 degrees about z through the origin
-        // ( P = e_y, Q = -e_x ): the partner of ( x, y, 0 ) is ( -y, x, N ).
-        // Needs the centred cap, because the in-plane coordinates are taken
-        // from absolute positions
+        // slave frame rotated 90 degrees about z ( P = e_y, Q = -e_x ): the partner of
+        // ( x, y, 0 ) is ( -y, x, N ). Needs the centred cap ( absolute positions )
         void
         set_twist_planes( PeriodicityFactory & aFactory )
         {
@@ -290,8 +275,8 @@ namespace
         }
     };
 
-    // the pair lists are a bijection between the two caps, ids are untouched,
-    // node indices are restored, and slave( k ) is the partner of master( k )
+    // the pair lists are a bijection between the caps, ids untouched, node indices
+    // restored, slave( k ) the partner of master( k )
     void
     expect_node_bijection( Mesh * aMesh, Periodicity * aPeriodicity, const index_t aNumCapNodes )
     {
@@ -324,9 +309,8 @@ namespace
         }
     }
 
-    // every master edge is tied to a slave edge whose endpoints are the
-    // partners of its own, in the same order; aNumReversed counts the slave
-    // edges the factory had to flip out of their creation order
+    // every master edge is tied to the slave edge between its endpoints' partners,
+    // same order; aNumReversed counts the flipped slave edges
     void
     expect_edges_tied( Periodicity * aPeriodicity,
                        const index_t aNumEdges,
@@ -448,8 +432,8 @@ TEST( Periodicity, NodeMismatchIsRefusedInEveryBuild )
 {
     PeriodicBrick tBar( 1, 2, false );
 
-    // opposite in-plane shifts keep the cap centroid, so the facet stage
-    // accepts the pair and the node stage is left with two orphans
+    // opposite in-plane shifts keep the centroid: the facet stage accepts, the
+    // node stage is left with two orphans
     tBar.perturb( 0, 0, 2,  1e-6, 0.0, 0.0 );
     tBar.perturb( 1, 1, 2, -1e-6, 0.0, 0.0 );
     tBar.finalize();
@@ -467,10 +451,9 @@ TEST( Periodicity, NodeMismatchIsRefusedInEveryBuild )
 
 namespace
 {
-    // unit HEX8 bricks that share no nodes: three masters with a bottom cap
-    // ( sideset 1, z = 0 ) and three slaves with a top cap ( sideset 2,
-    // z = 1 ). The first master cap sits in-plane at ( 3, 0 ) and no slave
-    // cap is within the tolerance of any master cap
+    // disjoint unit HEX8 bricks: three masters with a bottom cap ( sideset 1, z = 0 ),
+    // three slaves with a top cap ( sideset 2, z = 1 ); the first master cap sits at
+    // ( 3, 0 ), no slave cap is within tolerance of any master cap
     struct LooseBricks
     {
         Mesh * mMesh ;
@@ -591,8 +574,8 @@ TEST( Periodicity, ClosestCandidateIsNamedByLinearDistance )
     tFactory.set_master_plane( tBricks.mMasterTriple );
     tFactory.set_slave_plane( tBricks.mSlaveTriple );
 
-    // the tree roots at ( 0, 100 ) and descends to ( 3, 5 ) first; the far
-    // side ( -1, 0 ) is 4 m away and must not be pruned by the 3 m split
+    // the tree roots at ( 0, 100 ) and descends to ( 3, 5 ) first; the far side
+    // ( -1, 0 ) is 4 m away and must not be pruned by the 3 m split
     Facet * tNearest = tBricks.nearest_slave_facet( 3.0, 0.0 );
     ASSERT_NE( tNearest, nullptr );
     EXPECT_EQ( tNearest, tBricks.mSlaveFacets( 0 ) );
@@ -611,8 +594,7 @@ TEST( Periodicity, ClosestCandidateIsNamedByLinearDistance )
 
 TEST( Periodicity, ConductorEdgesAreTiedThroughTheMasterFallback )
 {
-    // translation: creation order ( lower id first ) is preserved by the
-    // layer shift, so no slave edge needs flipping
+    // translation preserves creation order: no slave edge is flipped
     {
         PeriodicBrick tBar( 2, 2, false );
         tBar.finalize();
@@ -626,8 +608,8 @@ TEST( Periodicity, ConductorEdgesAreTiedThroughTheMasterFallback )
         expect_edges_tied( tPeriodicity, 12, 0 );
     }
 
-    // twist: the partner ids of a y-edge ( i, j ) -> ( i, j + 1 ) descend,
-    // so each of the six y-edges is flipped and the six x-edges are not
+    // twist: the partner ids of a y-edge descend, so the six y-edges are flipped
+    // and the six x-edges are not
     {
         PeriodicBrick tBar( 2, 2, true );
         tBar.finalize();
@@ -643,9 +625,8 @@ TEST( Periodicity, ConductorEdgesAreTiedThroughTheMasterFallback )
 }
 
 //------------------------------------------------------------------------------
-// tag_periodic_sidesets: a sideset on a periodic plane becomes Periodic; a
-// sideset that already carries another type is refused, since the tag would
-// replace it and no consumer reads the old type again
+// tag_periodic_sidesets: a sideset on a periodic plane becomes Periodic; one
+// that already carries another type is refused
 //------------------------------------------------------------------------------
 
 TEST( Periodicity, TagPeriodicSidesetsTagsBothCapsOnly )
@@ -658,8 +639,7 @@ TEST( Periodicity, TagPeriodicSidesetsTagsBothCapsOnly )
     tBar.set_translation_planes( tFactory );
     tFactory.tag_periodic_sidesets();
 
-    // the lateral sideset must carry nodes, or the tagger skips it and
-    // the Default expectation would hold for nothing
+    // the lateral sideset must carry nodes, or the tagger skips it
     EXPECT_GT( tBar.mMesh->sideset( 3 )->nodes().size(), 0u );
     EXPECT_EQ( tBar.mMesh->sideset( 1 )->domain_type(), DomainType::Periodic );
     EXPECT_EQ( tBar.mMesh->sideset( 2 )->domain_type(), DomainType::Periodic );
@@ -697,8 +677,7 @@ TEST( Periodicity, PeriodicTypedSidesetIsAccepted )
     tBar.set_translation_planes( tFactory );
     EXPECT_NO_THROW( tFactory.tag_periodic_sidesets() );
 
-    // the lateral sideset must carry nodes, or the tagger skips it and
-    // the Default expectation would hold for nothing
+    // the lateral sideset must carry nodes, or the tagger skips it
     EXPECT_GT( tBar.mMesh->sideset( 3 )->nodes().size(), 0u );
     EXPECT_EQ( tBar.mMesh->sideset( 1 )->domain_type(), DomainType::Periodic );
     EXPECT_EQ( tBar.mMesh->sideset( 2 )->domain_type(), DomainType::Periodic );

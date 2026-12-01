@@ -51,9 +51,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Collective. A success/failure verdict is reduced across ranks; a
-             *  failure is recorded through flag_failure() when soft-fail is armed
-             *  and aborts otherwise. The inherited matrix overload aborts. */
+            /** Collective, verdict reduced across ranks. A failure is flagged when
+             *  soft-fail is armed, else aborts. The matrix overload aborts. */
             void
             solve(
                     SpMatrix & aMatrix,

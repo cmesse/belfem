@@ -305,8 +305,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        // Debug tier: both counter guards run once per adjacency entry.
-        // A release build wraps at the counter's width instead of aborting
+        // debug tier only: a release build wraps at the counter's width
         void
         Vertex::increment_vertex_counter()
         {

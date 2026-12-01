@@ -1,33 +1,9 @@
 /*
  * BELFEM -- The Berkeley Lab Finite Element Framework
- * The deck-facing contract of MaterialFactory and material::Alloy.
- *
- * AlloyRRR: an alloy derives its residual resistivity from RRR in the
- * constructor, so a missing or non-physical RRR is refused there, whether the
- * value comes from the factory argument or from the deck; an in-formula
- * rrr<N> token and the RRR key build the same material, and may stand side by
- * side only if they agree.
- *
- * BuiltinForms: the three spellings of a builtin section -- the inner key,
- * the section label, and the legacy 'name : builtin ;' header -- each select
- * the material named, with the deck's RRR forwarded into the constructor.
- *
- * AllowList: a key or subsection the resolved shape never reads is refused
- * instead of dropped.
- *
- * CurveShape: a b-h curve section refuses a 'builtin' value that names a
- * known material other than iron, and tolerates everything else.
- *
- * ConstantLaws: constant jc and n through the deck, or set programmatically,
- * leave the power law finite, with ec defaulted when none is given.
- *
- * Every factory here is built with tables off: no rho database is written
- * into the working directory; the temperature splines are still built. The
- * exceptions, the stale rho database and its content revision, build their
- * tables in scratch working directories of their own. On a refused deck the factory frees the
- * materials it built before the throw, and an alloy refused inside its own
- * constructor frees its components; that freeing can only turn red under
- * valgrind.
+ * The deck-facing contract of MaterialFactory and material::Alloy: the alloy RRR gate and the
+ * rrr<N> token, the three builtin forms, the per-shape allow-list, the b-h curve builtin value,
+ * and constant jc and n. Factories run with tables off except the rho database cases, which use
+ * scratch working directories. Freeing on a refused deck only turns red under valgrind.
  */
 
 #include <algorithm>
@@ -62,8 +38,7 @@ using belfem::ResistivityLaw ;
 
 namespace
 {
-    // the constant-jc overload of the power law reads rho( gTbulk ): pin it
-    // for the duration of a test and hand the previous value back afterwards
+    // the constant-jc power law reads rho( gTbulk ): pin it for the test, restore it afterwards
     struct TbulkGuard
     {
         const real mSaved ;
@@ -79,9 +54,7 @@ namespace
         }
     };
 
-    // a 'materials' deck in the test temp directory; the parser needs a
-    // file. The path is absolute, so the case does not depend on the working
-    // directory. Removed again by the destructor so the test leaves no litter
+    // a 'materials' deck at an absolute path in the test temp directory, removed by the destructor
     struct Deck
     {
         const std::string mPath ;
@@ -99,9 +72,8 @@ namespace
         }
     };
 
-    // a fresh directory under the test temp directory, made the working
-    // directory for the guard's lifetime; on scope exit the previous working
-    // directory is restored and this one removed with its contents
+    // a fresh working directory for the guard's lifetime; on exit the previous one is restored
+    // and this one removed with its contents
     class WorkDir
     {
         const std::filesystem::path mPrevious ;
@@ -143,9 +115,8 @@ namespace
         }
     }
 
-    // build the factory on a deck and hand back what its constructor threw;
-    // an empty string means the deck was accepted. Only std::runtime_error is
-    // caught, so any other exception fails the test
+    // what the factory constructor threw, empty if the deck was accepted; only
+    // std::runtime_error is caught
     std::string
     refusal( const std::string & aName, const std::string & aBody )
     {
@@ -170,8 +141,7 @@ namespace
         return aText.find( aPart ) != std::string::npos ;
     }
 
-    // the residual the regula-falsi in Metal::set_RRR() drives to zero,
-    // evaluated on the rho_0 the material stores afterwards
+    // the set_RRR() regula-falsi residual, evaluated on the stored rho_0
     void
     expect_rrr_identity( Material * aMaterial, const real aRRR )
     {
@@ -192,14 +162,13 @@ namespace
 }
 
 //------------------------------------------------------------------------------
-// R1: the alloy's RRR gate
+// the alloy's RRR gate
 //------------------------------------------------------------------------------
 
 TEST( AlloyRRR, AlloyWithoutValidRRRIsRefused )
 {
     MaterialFactory tFactory ;
 
-    // the factory argument, missing and at the boundary
     EXPECT_THROW( tFactory.create_material( "pb40sn60", BELFEM_QUIET_NAN, false ),
                   std::runtime_error );
     EXPECT_THROW( tFactory.create_material( "pb40sn60", 1.0, false ),
@@ -215,13 +184,11 @@ TEST( AlloyRRR, AlloyWithoutValidRRRIsRefused )
         EXPECT_TRUE( contains( aError.what(), gAlloyRefusal ) ) << aError.what();
     }
 
-    // just above the boundary the alloy constructs
     Material * tAlloy = tFactory.create_material( "pb40sn60", 1.5, false );
     ASSERT_NE( tAlloy, nullptr );
     EXPECT_DOUBLE_EQ( tAlloy->constant_property( MaterialProperty::RRR ), 1.5 );
     delete tAlloy ;
 
-    // the deck twins: no RRR key, and RRR at the boundary
     std::string tMessage = refusal( "alloy_no_rrr",
         "    solder\n    {\n        builtin : pb40sn60 ;\n    }" );
     EXPECT_TRUE( contains( tMessage, gAlloyRefusal ) ) << tMessage ;
@@ -231,10 +198,8 @@ TEST( AlloyRRR, AlloyWithoutValidRRRIsRefused )
     EXPECT_TRUE( contains( tMessage, gAlloyRefusal ) ) << tMessage ;
 }
 
-// the rho database is cached in the working directory under a name that
-// carries the RRR as an integer, so RRR 5 and 5.5 share Pb40Sn60_RRR5.hdf5 and
-// the second build reloads the first one's file. The alloy refused after its
-// components exist frees them; that can only turn red under valgrind
+// the cached rho database name carries the RRR as an integer, so RRR 5 and 5.5 share
+// Pb40Sn60_RRR5.hdf5 and the second build reloads the first one's file
 TEST( AlloyRRR, ARhoDatabaseForAnotherRRRIsRefused )
 {
 #ifndef BELFEM_HDF5
@@ -263,8 +228,7 @@ TEST( AlloyRRR, ARhoDatabaseForAnotherRRRIsRefused )
 #ifdef BELFEM_HDF5
 namespace
 {
-    // replaces the cache's revision dataset by a one-dimensional dataset of
-    // aLength entries, each aValue, stored as aType; aLength 0 only deletes it
+    // replaces the revision dataset by aLength entries of aValue stored as aType; 0 only deletes it
     void
     rewrite_revision( const std::string & aPath, const double aValue, const hsize_t aLength,
                       const hid_t aType = H5T_NATIVE_UINT )
@@ -285,7 +249,6 @@ namespace
                                      H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT );
             ASSERT_GE( tSet, 0 );
 
-            // written from double memory, HDF5 converts to the file type
             const belfem::Cell< double > tValues( aLength, aValue );
             EXPECT_GE( H5Dwrite( tSet, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL,
                                  H5P_DEFAULT, tValues.data() ), 0 );
@@ -296,7 +259,6 @@ namespace
         H5Fclose( tFile );
     }
 
-    // the one rho database the current directory holds
     std::string
     the_rho_database()
     {
@@ -314,10 +276,7 @@ namespace
 }
 #endif
 
-// the cache name holds only the label and the integer RRR, so a table sampled
-// from an older law is told apart by its content revision alone: a missing,
-// different or malformed revision rebuilds the table, and the rebuilt file
-// carries the current one
+// the cache name holds only label and integer RRR; a missing, different or malformed revision rebuilds the table
 TEST( RhoDatabase, AnotherRevisionIsRebuilt )
 {
 #ifndef BELFEM_HDF5
@@ -349,8 +308,7 @@ TEST( RhoDatabase, AnotherRevisionIsRebuilt )
 #endif
 }
 
-// the metal saver is a separate function; an alloy builds its components
-// with tables off, so the alloy test above never reaches it
+// an alloy builds its components with tables off, so only this case reaches the metal saver
 TEST( RhoDatabase, AMetalTableCarriesTheRevision )
 {
 #ifndef BELFEM_HDF5
@@ -368,15 +326,13 @@ TEST( RhoDatabase, AMetalTableCarriesTheRevision )
 }
 
 //------------------------------------------------------------------------------
-// R2: the rrr token and the RRR key
+// the rrr token and the RRR key
 //------------------------------------------------------------------------------
 
 TEST( AlloyRRR, RRRTokenAndArgumentAgree )
 {
-    // three routes to the same alloy: the RRR key beside the formula, the
-    // token inside the formula as a section type ( lowercased by the
-    // parser ), and the token in mixed case through the inner key, which
-    // keeps the deck's spelling
+    // RRR key beside the formula, token as section type ( lowercased by the parser ), and
+    // mixed-case token through the inner key, which keeps the deck's spelling
     Deck tDeck( "alloy_routes",
         "    solder\n    {\n        builtin : pb40sn60 ;\n        RRR : 5 ;\n    }\n"
         "    pb40sn60rrr5 : builtin\n    {\n    }\n"
@@ -400,8 +356,7 @@ TEST( AlloyRRR, RRRTokenAndArgumentAgree )
         EXPECT_DOUBLE_EQ( tMat->constant_property( MaterialProperty::RRR ), 5.0 );
     }
 
-    // the label keeps the name the material was created under; only the
-    // values are required to agree
+    // labels keep the creation name; only the values must agree
     EXPECT_EQ( tByKey->label(),   "pb40sn60" );
     EXPECT_EQ( tByToken->label(), "pb40sn60rrr5" );
     EXPECT_EQ( tByMixed->label(), "Pb40Sn60RRR5" );
@@ -430,7 +385,6 @@ TEST( AlloyRRR, RRRTokenAndArgumentAgree )
 
 TEST( AlloyRRR, RRRKeyMustAgreeWithTheToken )
 {
-    // the agreeing pair is redundant, not contradictory
     Deck tDeck( "alloy_token_and_key",
         "    solder\n    {\n        builtin : pb40sn60rrr5 ;\n        RRR : 5 ;\n    }" );
     belfem::InputFile tFile( tDeck.mPath );
@@ -440,7 +394,6 @@ TEST( AlloyRRR, RRRKeyMustAgreeWithTheToken )
     EXPECT_DOUBLE_EQ( tFactory.materials()( "solder" )->constant_property( MaterialProperty::RRR ), 5.0 );
     delete_materials( tFactory );
 
-    // a differing key is refused, naming both values
     const std::string tMessage = refusal( "alloy_token_against_key",
         "    solder\n    {\n        builtin : pb40sn60rrr5 ;\n        RRR : 100 ;\n    }" );
     EXPECT_TRUE( contains( tMessage, "carries RRR 5," ) ) << tMessage ;
@@ -449,14 +402,12 @@ TEST( AlloyRRR, RRRKeyMustAgreeWithTheToken )
 }
 
 //------------------------------------------------------------------------------
-// R3: the three builtin forms
+// the three builtin forms
 //------------------------------------------------------------------------------
 
 TEST( BuiltinForms, ThreeBuiltinFormsAndAnRRRYieldFourMaterials )
 {
-    // form 1: the inner key; form 2: the section label; form 3: the legacy
-    // header, which the parser stores both as a key of 'materials' and as the
-    // section's own label; and an alloy through form 1
+    // form 3, the legacy header, is stored both as a key of 'materials' and as the section label
     Deck tDeck( "builtin_forms",
         "    cu\n    {\n        builtin : copper ;\n        RRR : 100 ;\n    }\n"
         "    silver : builtin\n    {\n        RRR : 50 ;\n    }\n"
@@ -477,7 +428,6 @@ TEST( BuiltinForms, ThreeBuiltinFormsAndAnRRRYieldFourMaterials )
     Material * tAluminum = tFactory.materials()( "aluminum" );
     Material * tSolder   = tFactory.materials()( "solder" );
 
-    // each form built the class it names, and no other of the four
     EXPECT_NE( dynamic_cast< belfem::material::Copper * >( tCopper ), nullptr );
     EXPECT_EQ( dynamic_cast< belfem::material::Silver * >( tCopper ), nullptr );
     EXPECT_EQ( dynamic_cast< belfem::material::Aluminum * >( tCopper ), nullptr );
@@ -498,7 +448,6 @@ TEST( BuiltinForms, ThreeBuiltinFormsAndAnRRRYieldFourMaterials )
     EXPECT_EQ( dynamic_cast< belfem::material::Silver * >( tSolder ), nullptr );
     EXPECT_EQ( dynamic_cast< belfem::material::Aluminum * >( tSolder ), nullptr );
 
-    // labels are class names; the map key is the deck section type
     EXPECT_EQ( tCopper->label(),   "Copper" );
     EXPECT_EQ( tSilver->label(),   "Silver" );
     EXPECT_EQ( tAluminum->label(), "Aluminum" );
@@ -508,7 +457,6 @@ TEST( BuiltinForms, ThreeBuiltinFormsAndAnRRRYieldFourMaterials )
         EXPECT_EQ( tMat->type(), MaterialType::PureMetal ) << tMat->label();
     }
 
-    // the deck's RRR reached each constructor
     EXPECT_DOUBLE_EQ( tCopper->constant_property( MaterialProperty::RRR ),   100.0 );
     EXPECT_DOUBLE_EQ( tSilver->constant_property( MaterialProperty::RRR ),    50.0 );
     EXPECT_DOUBLE_EQ( tAluminum->constant_property( MaterialProperty::RRR ),  20.0 );
@@ -527,7 +475,6 @@ TEST( BuiltinForms, ThreeBuiltinFormsAndAnRRRYieldFourMaterials )
         expect_rrr_identity( tAluminum, 20.0 );
     }
 
-    // the alloy through the deck is the alloy through the argument
     MaterialFactory tDirect ;
     Material * tReference = tDirect.create_material( "pb40sn60", 5.0, false );
     const real tRho0 = tReference->constant_property( MaterialProperty::rho_0 );
@@ -540,32 +487,28 @@ TEST( BuiltinForms, ThreeBuiltinFormsAndAnRRRYieldFourMaterials )
 }
 
 //------------------------------------------------------------------------------
-// R4: the per-shape allow-list
+// the per-shape allow-list
 //------------------------------------------------------------------------------
 
 TEST( AllowList, UnusedMaterialKeysAreRefused )
 {
-    // RRR on a superconductor: read by the factory, dropped by the
-    // constructor, so only the allow-list can name it
+    // RRR on a superconductor is dropped by the constructor, so only the allow-list can name it
     std::string tMessage = refusal( "ybco_rrr",
         "    ybco\n    {\n        builtin : ybco ;\n        jc : 3e10 A/m^2 ;\n"
         "        n : 25 ;\n        RRR : 50 ;\n    }" );
     EXPECT_TRUE( contains( tMessage, "never reads the key 'rrr'" ) ) << tMessage ;
 
-    // a superconductor key on a pure metal
     tMessage = refusal( "copper_resistivity_type",
         "    cu\n    {\n        builtin : copper ;\n        resistivity type : riva ;\n    }" );
     EXPECT_TRUE( contains( tMessage, "never reads the key 'resistivity type'" ) ) << tMessage ;
 
-    // a labelled subsection is looked up by nobody
     tMessage = refusal( "ybco_labelled_defect",
         "    ybco\n    {\n        builtin : ybco ;\n        jc : 3e10 A/m^2 ;\n"
         "        n : 25 ;\n        defect : mine\n        {\n        }\n    }" );
     EXPECT_TRUE( contains( tMessage, "carries a labelled subsection" ) ) << tMessage ;
 }
 
-// the copper is in the map when the ybco is refused, so the factory must
-// free it; that can only turn red under valgrind
+// the copper must be freed when the ybco is refused; only visible under valgrind
 TEST( AllowList, ARefusedSecondMaterialFreesTheFirst )
 {
     const std::string tMessage = refusal( "copper_then_ybco_rrr",
@@ -583,14 +526,12 @@ TEST( CurveShape, BuiltinKindClassifiesNames )
 {
     using Kind = MaterialFactory::BuiltinKind ;
 
-    // the valueless marker names nothing the factory knows
     EXPECT_EQ( MaterialFactory::builtin_kind( "true" ),         Kind::Unknown );
 
     EXPECT_EQ( MaterialFactory::builtin_kind( "iron" ),         Kind::Iron );
     EXPECT_EQ( MaterialFactory::builtin_kind( "FERRO" ),        Kind::Iron );
     EXPECT_EQ( MaterialFactory::builtin_kind( "fe" ),           Kind::Iron );
 
-    // a nameplate splits into a non-metal component
     EXPECT_EQ( MaterialFactory::builtin_kind( "aisi305" ),      Kind::Unknown );
 
     EXPECT_EQ( MaterialFactory::builtin_kind( "copper" ),       Kind::OtherKnown );
@@ -599,10 +540,9 @@ TEST( CurveShape, BuiltinKindClassifiesNames )
     EXPECT_EQ( MaterialFactory::builtin_kind( "Pb38Sn62" ),     Kind::OtherKnown );
     EXPECT_EQ( MaterialFactory::builtin_kind( "pb40sn60rrr5" ), Kind::OtherKnown );
 
-    // a digit run too long for an int is skipped, not converted
     EXPECT_EQ( MaterialFactory::builtin_kind( "lot999999999999999999999999" ), Kind::Unknown );
 
-    // zinc is not an alias, so the formula is not known
+    // zinc is not an alias
     EXPECT_EQ( MaterialFactory::builtin_kind( "Cu50Zn50" ),     Kind::Unknown );
 }
 
@@ -668,7 +608,7 @@ TEST( BufferLabel, OtherShapesAreRefused )
 }
 
 //------------------------------------------------------------------------------
-// R5: constant jc and n
+// constant jc and n
 //------------------------------------------------------------------------------
 
 TEST( ConstantLaws, ConstantJcAndNLeaveThePowerLawFinite )
@@ -698,12 +638,10 @@ TEST( ConstantLaws, ConstantJcAndNLeaveThePowerLawFinite )
     EXPECT_DOUBLE_EQ( jc, 3e10 );
     EXPECT_DOUBLE_EQ( n, 25.0 );
 
-    // the field accessors fall back to the constant
     EXPECT_DOUBLE_EQ( tHts->jc( 0.7, 0.4 ), jc );
     EXPECT_DOUBLE_EQ( tHts->jc( 0.7, 0.4, 77.0 ), jc );
 
-    // the closed form the constant overload evaluates: the power law in
-    // parallel with rho_n at the bulk temperature, floored at zero
+    // the power law in parallel with rho_n at the bulk temperature, floored at zero
     const real tRhoN = tHts->rho( 77.0 );
     ASSERT_TRUE( std::isfinite( tRhoN ) );
     ASSERT_GT( tRhoN, 0.0 );
@@ -722,8 +660,7 @@ TEST( ConstantLaws, ConstantJcAndNLeaveThePowerLawFinite )
 
     delete_materials( tFactory );
 
-    // the riva boundary on a constant n: n = 1 is the ohmic resistor and is
-    // refused, n = 25 constructs under the riva law
+    // n = 1 is the ohmic resistor and refused under riva
     std::string tMessage = refusal( "ybco_riva_n_one",
         "    ybco\n    {\n        builtin : ybco ;\n        jc : 3e10 A/m^2 ;\n"
         "        n : 1 ;\n        resistivity type : riva ;\n    }" );
@@ -749,7 +686,6 @@ TEST( ConstantLaws, ProgrammaticConstantsDefaultEcAndN )
     Material * tHts = tFactory.create_material( "ybco", 50.0, false );
     ASSERT_NE( tHts, nullptr );
 
-    // no ec: the jc setter supplies the default
     tHts->set_constant( MaterialProperty::jc, 3.1e10 );
     tHts->set_constant( MaterialProperty::n, 25.0 );
 

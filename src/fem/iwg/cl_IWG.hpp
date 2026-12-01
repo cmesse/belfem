@@ -306,26 +306,16 @@ namespace belfem
         public:
 //------------------------------------------------------------------------------
 
-            // This class OWNS the DofTable* held in mBlockDofs, mSideSetDofs
-            // and mSideSetOnlyDofs -- allocated with new, deleted in the
-            // destructor. The implicit copy would shallow-copy those pointers
-            // and double-free them, so copying and moving are deleted rather
-            // than left to the compiler. Deep-copy semantics are not wanted:
-            // an IWG is created once, linked, and used in place.
+            // Owns the DofTable* in mBlockDofs, mSideSetDofs and mSideSetOnlyDofs; copy and
+            // move are deleted to prevent a double free.
             IWG( const IWG & ) = delete ;
             IWG & operator=( const IWG & ) = delete ;
             IWG( IWG && ) = delete ;
             IWG & operator=( IWG && ) = delete ;
 
             // The symmetry default is UNSYMMETRIC on purpose, and must stay
-            // that way. BELFEM supplies MUMPS with the full matrix. With
-            // SYM != 0 ( PositiveDefiniteSymmetric = SYM 1;
-            // GeneralSymmetric = SYM 2 ), MUMPS sums each off-diagonal pair
-            // and factorizes a different matrix. cl_SolverMUMPS.cpp rejects
-            // symmetric modes. The default still belongs here, because this
-            // is where an IWG that never thinks about symmetry gets its
-            // answer. See src/sparse/doc/sparse_usage_guide.md,
-            // "Exploit Symmetry".
+            // that way: BELFEM hands MUMPS the full matrix, and SYM != 0 factorizes a different
+            // matrix ( src/sparse/doc/sparse_usage_guide.md, "Exploit Symmetry" ).
             //
             // Scope, deliberately narrow: the mode set here travels to the
             // solver on the ordinary DofManager solve path
@@ -335,13 +325,7 @@ namespace belfem
             // accord, and the triangle requirement is MUMPS's, not a property
             // of every backend that reads SymmetryMode.
             //
-            // A caller must choose Symmetric explicitly and supply one matrix
-            // triangle. An IWG must not inherit it by omitting an argument.
-            // The user guide documents deriving IWG_Custom from this class
-            // ( dof_manager_usage_guide.md, "class IWG_Custom : public IWG" ).
-            // A user following the guide does not pass this argument. A
-            // symmetric default would therefore hand them SYM = 1 and a
-            // silently wrong factorization.
+            // Symmetric must be chosen explicitly, with one triangle supplied.
             IWG( const IwgType aType,
                  const ModelDimensionality aDimensionality,
                  const IwgMode aMode=IwgMode::Iterative,
@@ -394,11 +378,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** The caller provides aJacobian, sized number_of_dofs_per_element()
-             *  squared, in the element's local dof order and in column-major
-             *  order. The
-             *  implementation fills it. The compute_* overloads below share this
-             *  contract for their matrix and vector arguments. */
+            /** aJacobian is caller-sized ( number_of_dofs_per_element() squared ), local dof
+             *  order, column-major. The compute_* overloads share the caller-sizing and dof order. */
             virtual void
             compute_jacobian(
                     Element        * aElement,
@@ -446,8 +427,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** The IWG borrows the group, its calculator and the pointers reachable
-             *  from them. It owns and deletes nothing linked here. */
+            /** Borrows the group and its calculator; owns nothing linked here. */
             virtual void
             link_to_group( Group * aGroup );
 
@@ -492,9 +472,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * TODO(cm): retire number_of_dofs_per_node() for the block-scoped
-             * overload below. Exit criterion: the call in
-             * cl_FEM_DofMgr_SolverData.cpp has moved to that overload.
+             * TODO(cm): retire for the block-scoped overload below.
              */
             uint
             number_of_dofs_per_node() const ;
@@ -669,9 +647,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** forgets aField if it is the linked one. The kernel calls this
-             *  when a field refused to link and is about to be freed, so the
-             *  equation does not keep pointing at that dof manager */
+            /** forgets aField if linked; called before a field that refused to link is freed */
             void
             detach_field( const DofManagerBase * aField );
 
@@ -703,8 +679,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * The Newton relaxation factor, dimensionless; 1 is an undamped step.
-             * The setter does not clamp it.
+             * Newton relaxation factor, dimensionless; 1 is undamped. Not clamped.
              */
              real
              omega() const;
@@ -712,8 +687,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * All ranks must call it. The value from rank 0 is broadcast to all
-             * ranks.
+             * Collective: rank 0's value is broadcast.
              */
             void
             set_omega( const real & aOmega );
@@ -721,8 +695,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * All ranks must call it. The penalty factor of the weak boundary
-             * condition at slot aIndex is taken from rank 0 and broadcast.
+             * Collective: the penalty at slot aIndex is broadcast from rank 0.
              */
             void
             set_penalty( const real aPsi, const uint aIndex=0 );
@@ -934,8 +907,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** The caller pre-sizes aData. Row i holds element node i. Column j holds
-             *  aFieldLabels( j ). BELFEM_ASSERT checks this in debug builds only. */
+            /** aData is pre-sized: row i = element node i, column j = aFieldLabels( j ). */
             void
             collect_node_data(
                     Element        * aElement,
@@ -958,8 +930,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            // TODO(cm): retire both collect_node_data overloads; the remaining
-            // caller is cl_FEM_Calculator.cpp
+            // TODO(cm): retire both collect_node_data overloads ( caller: cl_FEM_Calculator.cpp )
             void
             collect_node_data(
                     Element        * aElement,
@@ -968,10 +939,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            // TODO(cm): retire this overload once the caller named above no
-            // longer uses collect_node_data. aData must hold
-            // aOffset + number_of_nodes() entries; aOffset is advanced past
-            // the appended values.
+            // aData holds aOffset + number_of_nodes() entries; aOffset is advanced past them
             void
             collect_node_data(
                     Element        * aElement,
@@ -1038,8 +1006,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** A timestep IWG returns the work matrices it owns. The base
-             *  implementation aborts with BELFEM_ERROR. */
+            /** Timestep IWGs return the work matrices they own; the base aborts. */
             virtual TimestepMatrices *
             matrices();
 
@@ -1061,17 +1028,14 @@ namespace belfem
 
 //---------------------------------------------------------------------------------
             /**
-             * The group's calculator, borrowed and re-pointed by every
-             * link_to_group(). A reference into one of its scratch vectors stays
-             * valid, but the next collect into the same slot overwrites the
-             * contents.
+             * The group's calculator, borrowed and re-pointed by every link_to_group().
+             * The next collect into a slot overwrites the scratch a reference points to.
              */
             Calculator *
             calc();
 
 //------------------------------------------------------------------------------
-            // This list holds nodes that carry, for example, the currents of
-            // Maxwell cuts. The pointer list is copied; the mesh owns the nodes.
+            // nodes carrying e.g. Maxwell cut currents; the mesh owns them
 
             void
             set_abstract_nodes( Cell< mesh::Node * > & aNodes );
@@ -1181,10 +1145,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Sizes the group's node-coordinate work matrix before its element loop.
-             *  The loop then allocates nothing. It also records the element
-             *  geometry counts. An override must size every buffer its kernel
-             *  writes into. */
+            /** Sizes the work buffers before the element loop so it allocates nothing.
+             *  An override must size every buffer its kernel writes into. */
             virtual void
             allocate_work_matrices( Group * aGroup );
 
@@ -1208,10 +1170,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Sizes aX to number_of_nodes x mNumberOfSpatialDimensions, the problem
-             *  dimension the derived IWG's constructor sets ( 2 or 3; link_to_group()
-             *  does not set it, and an IWG that leaves the sentinel trips the assert ),
-             *  and fills row k with node k's coordinates. */
+            /** Sizes aX to number_of_nodes x mNumberOfSpatialDimensions ( set by the derived
+             *  constructor, asserted ) and fills row k with node k's coordinates. */
             void
             collect_node_coords( Element * aElement, Matrix< real > & aX );
 

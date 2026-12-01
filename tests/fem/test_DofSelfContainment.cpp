@@ -8,21 +8,13 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The flattening invariant of hanging dofs, as a property of the built dof
- * set: a hanging dof never lists itself among its sources, and no source
- * hangs in turn. Dof::set_sources only asserts the second half, and only in
- * an assertions-active build; at that moment the dof being set does not
- * hang yet, so a self-source would pass the assert. The walk below runs in
- * every build.
+ * A hanging dof never lists itself among its sources, and no source hangs in
+ * turn; Dof::set_sources asserts only the second half, so the walk below runs
+ * in every build.
  *
  * DofData::reset deletes every dof exactly once, also in the states a refusal
- * inside the setup leaves: collect_hanging_dofs shares pointers between the
- * dof and hanging-dof containers until its end, and create_dofs leaves null
- * slots. It also releases the mesh dof containers that still hold its dofs,
- * the empty ones a sibling's connect left behind, and the counters of bases
- * that were never allocated. These tests build those states by hand; the
- * refusal path itself needs a hanging-edge fixture, because the mesh
- * flattens node source chains before the dof stage.
+ * inside the setup leaves ( shared pointers, null slots ), and releases only the
+ * mesh dof containers that are its own or empty. The states are built by hand.
  */
 
 #include <gtest/gtest.h>
@@ -48,9 +40,8 @@ using namespace belfem;
 
 namespace
 {
-    //! two unit squares that do NOT share their interface nodes; the right
-    //! square's interface nodes hang on the left square's, one by a single
-    //! unit source and one by two half-weight sources
+    //! two unit squares NOT sharing interface nodes; R's hang on L's, one by a
+    //! single unit source and one by two half-weight sources
     //!
     //!   4---3  6---8      node 5 ( 1, 0 ) hangs on node 2
     //!   | L |  | R |      node 6 ( 1, 1 ) hangs on nodes 3 and 2, 0.5 each
@@ -59,8 +50,7 @@ namespace
     {
         public:
 
-            // owners in construction order: a throw in the constructor
-            // destroys what was built, in reverse order
+            // owners in construction order, so a throwing ctor unwinds in reverse
             std::unique_ptr< Mesh >                   mMesh ;
             std::unique_ptr< fem::KernelParameters >  mParams ;
             std::unique_ptr< fem::Kernel >            mKernel ;
@@ -68,8 +58,7 @@ namespace
 
             HangingStrip()
             {
-                // third argument must stay false: the MeshChecker in the
-                // Kernel ctor refuses pre-existing edges
+                // must stay false: the Kernel ctor's MeshChecker refuses pre-existing edges
                 mMesh.reset( new Mesh( 2, 0, false ) );
 
                 mesh::ElementFactory tFactory ;
@@ -84,8 +73,7 @@ namespace
                 tNodes.push( new mesh::Node( 7, 2.0, 0.0 ) );
                 tNodes.push( new mesh::Node( 8, 2.0, 1.0 ) );
 
-                // the ties must exist before the Kernel is built: its ctor
-                // collects the hanging bases from the mesh
+                // ties must precede the Kernel, whose ctor collects hanging bases
                 {
                     Cell< mesh::Node * > tSources = { tNodes( 1 ) };
                     Vector< real >       tWeights( 1, 1.0 );
@@ -139,7 +127,6 @@ namespace
             HangingStrip & operator=( const HangingStrip & ) = delete ;
             HangingStrip & operator=( HangingStrip && ) = delete ;
 
-            //! the dof of every mesh node, hanging or not
             Cell< fem::Dof * >
             node_dofs()
             {
@@ -192,8 +179,7 @@ TEST( DofSelfContainment, NoHangingDofContainsItselfOrAHangingSource )
 
     HangingStrip tStrip ;
 
-    // the property must hold where the sources are resolved ( inside
-    // create_field ) and after the dof manager is frozen
+    // checked after create_field and after the dof manager is frozen
     uint tNumHanging = 0 ;
     expect_flat_and_self_free( tStrip, "after create_field", tNumHanging );
     EXPECT_EQ( tNumHanging, 2u ) << "the fixture must produce both ties" ;
@@ -243,8 +229,7 @@ TEST( DofSelfContainment, SolvedDofContainerHoldsNoHangingDof )
 
 namespace
 {
-    //! a dof that counts its destructions, so the oracle sees a double
-    //! delete and a leak alike
+    //! counts its destructions, so a double delete and a leak both show
     class CountingDof : public fem::Dof
     {
         uint & mDestroyed ;
@@ -288,9 +273,8 @@ namespace
         }
     };
 
-    //! replaces the node's dof container by one that holds only aDof, the
-    //! readable state a finished connect_dofs_to_mesh() leaves on a basis it
-    //! fills; the strip's field has already filled every node
+    //! leaves only aDof in the node's dof container, as a finished
+    //! connect_dofs_to_mesh() would
     void
     connect_alone( mesh::Node * aNode, fem::Dof * aDof )
     {
@@ -463,8 +447,7 @@ TEST( DofDataReset, ACountedBasisWithoutAnArrayIsCleared )
         GTEST_SKIP() << "serial-only fixture" ;
     }
 
-    // a basis that was counted but never allocated has nothing to free
-    // and its counter is cleared
+    // a counted but unallocated basis: nothing to free, counter cleared
     ResetCase tCase ;
     mesh::Node * tNode = tCase.mStrip.mMesh->node( 2 );
 
@@ -487,8 +470,7 @@ TEST( DofDataReset, AnEmptyAllocationIsReleased )
         GTEST_SKIP() << "serial-only fixture" ;
     }
 
-    // an allocated container with no entries belongs to nobody and is
-    // released
+    // an allocated empty container belongs to nobody and is released
     ResetCase tCase ;
     mesh::Node * tNode = tCase.mStrip.mMesh->node( 3 );
 

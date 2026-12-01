@@ -26,8 +26,7 @@ namespace belfem
            Vector< real > & aValues,
            const bool aAbortOnComplex = true )
     {
-        // setup-grade call: the backend's own square check is off in release ( armadillo.hpp ),
-        // and a non-finite entry makes the decomposition fail silently on one backend
+        // the backend's square check is off in release; non-finite input fails silently on one backend
         BELFEM_ERROR( aMatrix.n_cols() == aMatrix.n_rows(),
                       "eigen(): matrix must be square ( %lu x %lu )",
                       ( unsigned long ) aMatrix.n_rows(), ( unsigned long ) aMatrix.n_cols() );
@@ -36,8 +35,7 @@ namespace belfem
 
         arma::cx_vec tValues ;
 
-        // arma::eig_gen reports failure ( non-finite input, no convergence ) by emptying
-        // tValues; indexing it afterwards would read out of bounds
+        // eig_gen signals failure by emptying tValues
         BELFEM_ERROR( arma::eig_gen( tValues, aMatrix.matrix_data() ),
                       "eigen(): the eigenvalue decomposition failed ( non-finite entries or no convergence )" );
 
@@ -76,8 +74,7 @@ namespace belfem
     eigen_sym( const Matrix< real > & aMatrix,
                Vector< real > & aValues )
     {
-        // setup-grade call: the backend's own square check is off in release ( armadillo.hpp ),
-        // and a non-finite entry makes the decomposition fail silently on one backend
+        // the backend's square check is off in release; non-finite input fails silently on one backend
         BELFEM_ERROR( aMatrix.n_cols() == aMatrix.n_rows(),
                       "eigen_sym(): matrix must be square ( %lu x %lu )",
                       ( unsigned long ) aMatrix.n_rows(), ( unsigned long ) aMatrix.n_cols() );

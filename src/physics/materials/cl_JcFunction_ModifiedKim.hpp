@@ -99,9 +99,7 @@ namespace belfem
              * Evaluates the modified Kim model:
              * Jc = Jc0 / [1 + √(k²·sin²(θ) + cos²(θ)) · B/B0]^α
              *
-             * The law is even in θ because it uses only cos² and sin². An
-             * unfolded angle θ ∈ [0, π] gives the same result as a folded
-             * [0, π/2] input, so this law needs no internal fold.
+             * Symmetric about θ = π/2 ( cos² and sin² only ), so an unfolded θ ∈ [0, π] needs no fold.
              */
             real
             eval( const real normB, const real angle  ) const override
@@ -117,16 +115,11 @@ namespace belfem
             }
 
             /**
-             * @brief Derivative of eval with respect to the field magnitude
+             * @brief Derivative of eval with respect to the field magnitude, exact
              * @param normB Magnetic field magnitude [T]
              * @param angle Angle between surface normal and field [rad]
-             * @param T Temperature [K], unused: the law has no temperature dependence
-             * @return d(Jc)/d|B| [A/m²/T]
-             *
-             * With s = √(k²·sin²(θ) + cos²(θ)):
-             * dJc/dB = -α · Jc · s / ( B0 + s·B )
-             *
-             * Exact for the law in eval().
+             * @param T Temperature [K], unused
+             * @return d(Jc)/d|B| [A/m²/T] = -α · Jc · s / ( B0 + s·B ), s = √(k²·sin²(θ) + cos²(θ))
              */
             real
             deval_dB( const real normB, const real angle, const real T ) const override

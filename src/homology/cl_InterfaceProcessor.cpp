@@ -38,16 +38,14 @@ namespace belfem
                 return "" ;
             }
 
-            // the name with the enumerator value, since to_string maps
-            // several types to one name ( both coatings print as Coating )
+            // to_string maps several types to one name
             string
             domain_type_label( const DomainType aType )
             {
                 return to_string( aType ) + " ( " + std::to_string( static_cast< int >( aType ) ) + " )" ;
             }
 
-            // the keys of a node map in ascending order: Map is a hash map
-            // and its iteration order must not reach the mesh
+            // sorted: Map's hash order must not reach the mesh
             void
             sorted_keys( const Map< id_t, Node * > & aMap, Cell< id_t > & aKeys )
             {
@@ -136,15 +134,13 @@ namespace belfem
                 }
             }
 
-            // collect the blocks
             Vector< id_t > tBlockIDs( mSideSets.size(), 0 );
             index_t tCount = 0 ;
             for ( SideSet * tSideSet : mSideSets )
             {
                 Facet * tFacet = tSideSet->facets()( 0 );
 
-                // the master blocks are duplicated too; otherwise nodes on the
-                // air side would be left hanging, except at the cuts
+                // duplicate the master blocks too, or air-side nodes would hang
                 tBlockIDs( tCount++ ) = tFacet->master()->block_id() ;
             }
 
@@ -254,8 +250,7 @@ namespace belfem
                     Node * C = mDuplicates( A->id() );
                     Node * D = mDuplicates( B->id() );
 
-                    // shared copies may have been tied by an earlier set, and
-                    // the partner ties the pair again from its side
+                    // may already be tied by an earlier set or by the partner
                     if ( C->is_periodic() || D->is_periodic() )
                     {
                         BELFEM_ERROR( C->periodic() == D && D->periodic() == C,
@@ -345,7 +340,6 @@ namespace belfem
                 mBlockIndices[ tBlock->id() ] = tCount++ ;
             }
 
-            // populate the bitsets
             for ( id_t tID : mTopology->groups( DomainType::Air ) )
             {
                 mIsAirBlock.set( mBlockIndices( tID ) );
@@ -372,7 +366,6 @@ namespace belfem
         {
             this->refuse_mixed_master_types();
 
-            // count interface classes
             DynamicBitset tBitset( mMesh->number_of_blocks() );
 
             // collect strings
@@ -381,31 +374,23 @@ namespace belfem
             // temporary map to link sideset ids with strings
             Map< id_t, string > tMapA ;
 
-            // first we need to identify how many interface sets we have
             for ( index_t s=0 ; s < mNumOriginalSidesets ; ++s )
             {
-                // get first facet
                 Facet * tFacet = mMesh->sidesets()( s )->facets()(0);
 
-                // skip if this is a boundary
                 if ( ! tFacet->has_slave() ) continue;
 
-                // get block index of master
                 index_t tMasterIndex = mBlockIndices( tFacet->master()->block_id() );
 
-                // get block index of slave
                 index_t tSlaveIndex = mBlockIndices( tFacet->slave()->block_id() ) ;
 
-                // check if we want to duplicate at  this interface
                 if ( ! this->duplicates_at( tFacet ) ) continue;
 
-                // now we create the bit string
                 tBitset.reset();
 
                 tBitset.set( tMasterIndex );
                 tBitset.set( tSlaveIndex );
 
-                // add bitset string to cell
                 tStrings.push( tBitset.to_hex() );
                 tMapA[  mMesh->sidesets()( s )->id() ] = tBitset.to_hex()  ;
             }
@@ -463,8 +448,7 @@ namespace belfem
             {
                 SideSet * tSideSet = mMesh->sidesets()( s );
 
-                // a sideset is an interface sideset when one of its facets
-                // is duplicated at; every other sideset is left alone
+                // an interface sideset has at least one facet requiring duplication
                 bool tInterface = false ;
                 for ( Facet * tFacet : tSideSet->facets() )
                 {
@@ -481,7 +465,6 @@ namespace belfem
 
                 for ( Facet * tFacet : tSideSet->facets() )
                 {
-                    // boundary facets take no part
                     if ( ! tFacet->has_slave() ) continue;
 
                     DomainType tMaster = mMesh->block( tFacet->master()->block_id() )->domain_type() ;
@@ -590,9 +573,7 @@ namespace belfem
                     Node * C = tDuplicates( A->id() );
                     Node * B = A->periodic();
 
-                    // the partner's duplicate, in this set or in a sibling set
-                    // of the same treatment and class; a sibling that holds
-                    // one but is excluded is remembered for the refusal
+                    // partner's duplicate in this or a sibling set; an excluded holder feeds the refusal
                     Node * D = nullptr ;
                     InterfaceSet * tOtherType = nullptr ;
                     InterfaceSet * tOtherTreatment = nullptr ;
@@ -635,8 +616,6 @@ namespace belfem
                         this->refuse_unpaired_periodic_copy( tSet, A, B, tOtherType, tOtherTreatment );
                     }
 
-                    // already tied, within a set or by this pass from the
-                    // partner's side
                     if ( C->is_periodic() )
                     {
                         BELFEM_ERROR( C->periodic() == D,
@@ -666,9 +645,7 @@ namespace belfem
                 tSet->relink_elements();
             }
 
-            // every element of a conductor block takes the shared copy, also in
-            // blocks that touch an interface node without owning an interface
-            // facet
+            // every element of a conductor block takes the shared copy
             if ( mSharedDuplicates.empty() ) return;
 
             for ( Block * tBlock : mMesh->blocks() )
@@ -692,8 +669,7 @@ namespace belfem
         void
         InterfaceProcessor::add_duplicate_nodes_to_mesh()
         {
-            // count duplicates: the shared copies once, plus the private
-            // copies of every other set
+            // shared copies once, plus the private copies
             index_t tCount = mSharedDuplicates.size() ;
             for ( InterfaceSet * tSet : mSets )
             {
@@ -711,7 +687,6 @@ namespace belfem
                 tDuplicates( tCount++ ) = tPair.second ;
             }
 
-            // temporaty map with originals
             Map< id_t, Node * > tOriginalMap ;
             for ( InterfaceSet * tSet : mSets )
             {
@@ -723,8 +698,7 @@ namespace belfem
                 ( long unsigned int ) tCount,
                 ( long unsigned int ) tDuplicates.size() );
 
-            // the maps were walked in hash order; the mesh takes the copies
-            // in ascending id, which is their allocation order
+            // ascending id = allocation order
             auto tByID = []( const Node * aA, const Node * aB ) { return aA->id() < aB->id(); };
             sort( tDuplicates, tByID );
 
@@ -878,8 +852,7 @@ namespace belfem
         bool
         InterfaceProcessor::pair_within( InterfaceSet * aSet, InterfaceSet * aOther ) const
         {
-            // a decoupled copy pairs with a decoupled copy only, a tie-weight
-            // copy with a copy of a set with the same master type
+            // decoupled pairs with decoupled, tie-weight with the same master type
             return aSet->treatment() == aOther->treatment()
                 && ( aSet->treatment() == InterfaceTreatment::Decouple
                      || aSet->master_type() == aOther->master_type() );

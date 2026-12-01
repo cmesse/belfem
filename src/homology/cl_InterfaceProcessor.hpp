@@ -80,11 +80,7 @@ namespace belfem
             void
             collect_nodes_and_elements();
 
-            /**
-             * takes the copy of each collected node from aSharedDuplicates,
-             * keyed by the node's own id, and allocates and registers it there
-             * on a miss. The map does not own the copies
-             */
+            /** takes or allocates each node's copy in aSharedDuplicates ( keyed by id, non-owning ) */
             void
             duplicate_nodes( id_t & aMaxNodeID, Map< id_t, Node * > & aSharedDuplicates );
 
@@ -94,11 +90,7 @@ namespace belfem
             index_t
             number_of_nodes() const ;
 
-            /**
-             * a set with private copies appends them to aDuplicates; a
-             * tie-weight set registers the original of each copy in
-             * aOriginalMap
-             */
+            /** private copies go to aDuplicates; tie-weight sets register originals in aOriginalMap */
             void
             add_duplicates( index_t & aCount, Cell< Node * > & aDuplicates, Map< id_t, Node * > & aOriginalMap );
 
@@ -126,21 +118,11 @@ namespace belfem
             Map< id_t, index_t > mBlockIndices ;
             Cell< InterfaceSet * > mSets ;
 
-            // link sidesetr IDs to set
             Map< id_t, InterfaceSet * > mSetsMap ;
 
-            // one conductor-side copy per node, shared by every tie-weight
-            // set with conductor masters and keyed by the id of the node it
-            // duplicates; the mesh owns the copies
-            //
-            // Copy numbering: copies are allocated set by set, in the sets'
-            // order ( the sorted hex strings of the block-index bitsets, a
-            // fixed function of the mesh's block order ), and within a set
-            // in ascending id of the original; a shared copy is allocated by
-            // the first set that reaches the original. They are appended to
-            // the mesh in ascending copy id, which is the allocation order.
-            // Both follow from the block order, the set order and the
-            // original ids alone, never from the iteration order of a Map
+            // one conductor-side copy per node, shared by the tie-weight sets with
+            // conductor masters; owned by the mesh. Copy ids follow block order, set
+            // order and original ids only, never Map iteration order
             Map< id_t, Node * > mSharedDuplicates ;
 
 //-----------------------------------------------------------------------------
@@ -163,16 +145,11 @@ namespace belfem
             void
             create_interface_sets();
 
-            // whether the interface at aFacet is one this processor
-            // duplicates: a slave exists, the two sides are not both air,
-            // and one side is air or ferro
+            // slave exists, not both sides air, one side air or ferro
             bool
             duplicates_at( Facet * aFacet ) const ;
 
-            // every sideset with a facet this processor duplicates at must
-            // have masters of one domain type on all its facets that have a
-            // slave; runs before any sideset is admitted and before any copy
-            // is allocated
+            // refuses mixed master domain types; before any copy is allocated
             void
             refuse_mixed_master_types() const ;
 
@@ -200,9 +177,7 @@ namespace belfem
             bool
             pair_within( InterfaceSet * aSet, InterfaceSet * aOther ) const ;
 
-            // aSet holds a copy of aNode but no admitted set holds a copy of
-            // its periodic partner aPartner; aOtherType and aOtherTreatment
-            // are the excluded sets that hold one, or nullptr. Always refuses
+            // aSet holds a copy of aNode, but no admitted set holds one of aPartner; always refuses
             void
             refuse_unpaired_periodic_copy( InterfaceSet * aSet,
                                            Node * aNode,

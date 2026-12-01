@@ -472,15 +472,8 @@ namespace belfem
 
                 // SWIP flux weight (Ern, Stephansen & Zunino 2009, Eq. 15; the
                 // weighted average is their Eq. 7, the bilinear form Eq. 8):
-                //   omega_m = rho_s / ( rho_m + rho_s ),  omega_s = rho_m / ( rho_m + rho_s ),
-                //   omega_m rho_m = omega_s rho_s = rho_m rho_s / ( rho_m + rho_s ) = rho_w .
-                // The consistency operator is the weighted average of the two
-                // through-thickness slopes, each taken from the layer's local
-                // bottom row to its top row over its thickness ( the stack
-                // direction, not a global axis ):
-                //   rho_w ( dn h_m + dn h_s ) = omega_m rho_m dn h_m + omega_s rho_s dn h_s ,
-                // which reproduces the single-valued interface flux for a field with
-                // continuous flux. The guard returns 0 when both layers are superconducting.
+                //   rho_w = rho_m rho_s / ( rho_m + rho_s ), 0 if rho_m + rho_s vanishes;
+                // the slopes run along each layer's stack direction, not a global axis
                 real rho_w = rho_m + rho_s < BELFEM_EPSILON ? 0.0 : rho_m * rho_s / ( rho_m + rho_s ) ;
 
 

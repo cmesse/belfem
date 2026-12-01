@@ -10,21 +10,9 @@
  */
 
 /*
- * The convenience overload carries BOTH end slopes to the spline.
- *
- * Material::create_spline( property, dYdX0, dYdX1 ) turns each finite slope
- * into a Tangent end condition and forwards the value through the virtual
- * SplineLookupTable::create_spline into the Spline constructor, whose own
- * arguments default to zero. A dropped forward would therefore not fail to
- * build; it would clamp an end to zero silently. Production passes the START
- * slope ( YBCO and Metal hand L0 / rho_0 to lambda, YBCO 0 to E, nu and cp )
- * but no caller passes the END slope, so these cases are the only exercise of
- * that argument.
- *
- * The discriminator is uniqueness: a clamped cubic spline that interpolates a
- * cubic with the cubic's own end slopes reproduces it identically, because
- * the cubic satisfies every equation of the system. Any other end value
- * perturbs the slopes, and the control below shows it does.
+ * Material::create_spline( property, dYdX0, dYdX1 ) forwards both end slopes; no production
+ * caller passes the end slope. A clamped spline through a cubic with the cubic's own end
+ * slopes reproduces it exactly; any other end value perturbs it ( control below ).
  */
 
 #include <algorithm>
@@ -67,9 +55,7 @@ namespace
         return 6.0 * tD * aT + 2.0 * tC;
     }
 
-    // a lookup table whose raw cp law is that cubic. The end slope is a
-    // constructor argument: the default NaN selects a Parabolic end, which is
-    // the control
+    // raw cp law is the cubic; the default NaN end slope selects a Parabolic end ( the control )
     class CubicLaw : public belfem::material::SplineLookupTable
     {
     public:
@@ -113,7 +99,6 @@ TEST( SplineLookupTable, ConvenienceOverloadForwardsBothEndSlopes )
                 << "T = " << tT;
     }
 
-    // both ends are clamped, so the interpolant is the cubic there too
     EXPECT_NEAR( tMaterial.dcpdT( 0.0 ), tB, 1e-9 * std::abs( tB ) );
     EXPECT_NEAR( tMaterial.dcpdT( tTmax ), dcubic( tTmax ), 1e-9 * std::abs( dcubic( tTmax ) ) );
 }
@@ -122,34 +107,24 @@ TEST( SplineLookupTable, ParabolicEndIsNotTheCubic )
 {
     const CubicLaw tMaterial;
 
-    // the end slope is the only thing that changed, so a forwarded default of
-    // zero - or a forward that never happens - could not be told from the
-    // true slope if this case were green
+    // must differ, or a dropped forward could not be told from the true slope
     EXPECT_GT( std::abs( tMaterial.dcpdT( tTmax ) - dcubic( tTmax ) ) / std::abs( dcubic( tTmax ) ),
                1e-4 );
 
     EXPECT_GT( std::abs( tMaterial.cp( 38.4 ) - cubic( 38.4 ) ) / std::abs( cubic( 38.4 ) ),
                1e-6 );
 
-    // the start is still clamped, and the perturbation decays away from the
-    // end it was introduced at
+    // the start stays clamped
     EXPECT_NEAR( tMaterial.dcpdT( 0.0 ), tB, 1e-9 * std::abs( tB ) );
 }
 
 /*
- * set_spline takes ownership of the spline it is handed and points the
- * property's dispatch at it. Called again with the default nullptr it keeps
- * the stored spline and only refreshes the dispatch; called with a different
- * spline it deletes the stored one and keeps the new one.
- *
- * Not observable here: that the replaced spline is freed, and that setting
- * the SAME pointer again keeps it alive rather than deleting and re-storing
- * it. Both need a memory checker.
+ * set_spline takes ownership; the default nullptr only refreshes the dispatch, a different
+ * spline deletes the stored one. Freeing is not observable here ( needs a memory checker ).
  */
 namespace
 {
-    // a natural cubic spline through aFunction on [ 1, 10 ], 20 points; the
-    // caller owns it
+    // natural cubic spline on [ 1, 10 ], 20 points; the caller owns it
     template< typename F >
     belfem::Spline *
     make_spline( F && aFunction )
@@ -196,8 +171,7 @@ TEST( SplineLookupTable, NullRefreshKeepsTheSpline )
 
     tTable.set_spline( belfem::MaterialProperty::cp );
 
-    // checked before any evaluation: a refresh that dropped the spline would
-    // leave a null pointer behind the dispatch
+    // checked before any evaluation: a dropped spline would leave a null pointer behind the dispatch
     ASSERT_EQ( tTable.spline( belfem::MaterialProperty::cp ), tSplineA );
     EXPECT_TRUE( tTable.have( belfem::MaterialProperty::cp ) );
     EXPECT_EQ( tTable.cp( gProbeT ), tBefore );
@@ -214,7 +188,6 @@ TEST( SplineLookupTable, ReplacementTakesOwnership )
     belfem::Spline * tSplineB = make_spline( []( const belfem::real aX ) { return 3.0 * aX + 1.0 ; } );
     const belfem::real tNew = tSplineB->eval( gProbeT );
 
-    // the two laws differ at the probe, so the value below tells them apart
     ASSERT_GT( std::abs( tNew - tOld ), 1.0 );
 
     // tSplineA is deleted by this call and must not be touched again

@@ -88,8 +88,7 @@ namespace belfem
             //! this flag will be reset once solve() is called
             bool mJacobianIsUpToDate = false ;
 
-            //! ID-to-element cache for the postprocessors, filled once by
-            //! set_equation() through create_element_map()
+            //! ID-to-element cache, filled by set_equation()
             Map< id_t, Element * > mElementMap ;
 
             Cell< string > mPostprocessorSourceFields ;
@@ -100,8 +99,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Borrows aParent, which owns this manager. aIndex is this manager's
-             * index in the kernel.
+             * Borrows aParent, which owns this manager; aIndex is its index in the kernel.
              */
             DofManager(
                           Kernel         * aParent,
@@ -163,10 +161,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * The non-hanging dofs, free and fixed ( hanging dofs live in
-             * DofData::hanging_dofs() ). Owned by DofData; the container is a view
-             * and every accessor of this class hands out borrowed pointers that
-             * a reset of the dof data invalidates.
+             * The non-hanging dofs, owned by DofData; pointers are borrowed and invalidated
+             * by a reset of the dof data.
              */
             Cell< Dof * > &
             dofs();
@@ -233,10 +229,8 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-            /** Collective: every rank assembles and the matrices are collected
-             *  across ranks. The first call initializes the system, and the stored
-             *  eigenvalues become void. The three compute_* below share this
-             *  contract. */
+            /** Collective; the first call initializes the system and voids the stored
+             *  eigenvalues. The three compute_* below share this contract. */
             void
             compute_jacobian( const bool aReset=true );
 
@@ -258,9 +252,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
              /**
-              * Collective: every rank constructs the solver ( whose constructor
-              * synchronizes the solver settings from rank 0 ), then performs a
-              * barrier.
+              * Collective: constructs the solver ( settings synced from rank 0 ), then a barrier.
               */
             void
             set_solver( const SolverParameters & aParams );
@@ -279,9 +271,8 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-            /** Collective. It requires an up-to-date Jacobian: compute_jacobian() must
-             *  have run since the last solve ( BELFEM_ERROR otherwise ), and this
-             *  call consumes it. */
+            /** Collective; consumes the Jacobian: compute_jacobian() must have run since the
+             *  last solve ( BELFEM_ERROR otherwise ). */
             void
             solve();
 
@@ -301,9 +292,8 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-            /** Collective ( a barrier and four broadcasts ): the convergence measure
-             *  of iteration aIteration, identical on every rank afterwards;
-             *  absolute_residual() is the unnormalized norm of the same step. */
+            /** Collective: the convergence measure of iteration aIteration, identical on every
+             *  rank; absolute_residual() is the unnormalized norm. */
             real
             residual( const uint aIteration );
 
@@ -346,8 +336,7 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
             /**
-             * Collective, a gather to the master rank: the workers send their
-             * packed node data, the master receives ( a barrier inside ).
+             * Collective gather to the master ( a barrier inside ).
              */
             void
             collect_fields( const Cell< string > & aFieldLabels ) override ;
@@ -363,8 +352,7 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
             /**
-             * Collective and asymmetric, the inverse of collect_fields(): the
-             * master sends, the workers receive; not a broadcast.
+             * Collective inverse of collect_fields(): the master sends, the workers receive.
              */
             void
             distribute_fields( const Cell< string > & aFieldLabels ) override ;
@@ -379,8 +367,7 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-            /** Collective: every rank assembles its loads and they are collected
-             *  here; a single right-hand side only ( asserted ). */
+            /** Collective: loads are assembled and collected; one right-hand side only. */
             void
             compute_volume_loads( const Vector< id_t > & aBlockIDs );
 
@@ -389,11 +376,8 @@ namespace belfem
              * Block form of the assembled system, x = free dofs, y = fixed dofs:
              *   [ J  -D ] [ x ]   [ f ]
              *   [ E   I ] [ y ] = [ g ]
-             * D is stored with its sign flipped ( D = -K_fd ), so the reduced system
-             * J x = f + D y solves for the unknowns; E x + I y = g
-             * gives the reactions at the fixed dofs. The four accessors below hand
-             * out the blocks, borrowed from the solver data and invalidated by the
-             * next initialize().
+             * D = -K_fd, so J x = f + D y gives the unknowns and E x + I y = g the reactions.
+             * The accessors below borrow the blocks; the next initialize() invalidates them.
              */
 
             SpMatrix *
@@ -432,8 +416,7 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-            /** The assembled right-hand side as the solver data holds it: rank-local
-             *  entries on the workers, the collected global vector on the master. */
+            /** Rank-local entries on the workers, the collected global vector on the master. */
             Vector< real >  &
             rhs_vector();
 
@@ -521,8 +504,7 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
             /**
-             * Collective: distributes the source fields, runs every projector with
-             * a barrier each, so the projector list must be identical on all ranks.
+             * Collective; the projector list must be identical on all ranks.
              */
             void
             postprocess();

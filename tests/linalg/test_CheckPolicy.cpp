@@ -4,9 +4,8 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any required
  * approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * The check policy of the linalg wrapper: the backends' bounds and size-conformance checks
- * follow BELFEM_ASSERTIONS_ACTIVE on Armadillo and Blaze alike, Blaze's shape exceptions stay
- * on in every build, and the dispatch headers assert the contracts the backends stop checking.
+ * Linalg check policy: backend bounds and conformance checks follow
+ * BELFEM_ASSERTIONS_ACTIVE, Blaze's shape exceptions stay on in every build.
  * See src/linalg/doc/linalg_usage_guide.md, pitfall 5.
  */
 
@@ -57,8 +56,8 @@ TEST( CheckPolicy, ShapeMismatchOnBlazeThrowsInEveryBuild )
 
 TEST( CheckPolicy, EigenOfNonFiniteMatrixIsAnErrorInEveryBuild )
 {
-    // Armadillo's eig_gen reports failure and empties its result; Blaze's eigen computes
-    // zero eigenvalues without complaint. The wrapper checks finiteness before either
+    // Armadillo's eig_gen fails and empties its result, Blaze's eigen returns zeros;
+    // the wrapper checks finiteness before either
     belfem::Matrix< belfem::real > tA = {
         { std::numeric_limits< belfem::real >::quiet_NaN(), 0.0 },
         { 0.0, 1.0 } };
@@ -81,8 +80,8 @@ TEST( CheckPolicy, CrossOfBackendOperandAndVector )
     // the mixed overloads forward the backend operand unchanged
     const belfem::Vector< belfem::real > tA = { 1.0, 0.0, 0.0 };   // const: the mixed overloads bind it
     const belfem::Vector< belfem::real > tB = { 0.0, 1.0, 0.0 };
-    // assignment, not copy-initialization: the Armadillo Vector has no constructor from a
-    // Glue expression yet ( round C of the hardening plan ), operator= takes any expression
+    // assignment, not copy-initialization: the Armadillo Vector has no constructor
+    // from a Glue expression
     belfem::Vector< belfem::real > tC( 3 );
     belfem::Vector< belfem::real > tD( 3 );
     tC = belfem::cross( tA.vector_data(), tB );

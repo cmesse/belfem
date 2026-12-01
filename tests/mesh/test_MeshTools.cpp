@@ -31,11 +31,9 @@ namespace
 {
     const real tEpsilon = 1.0e-12 ;
 
-    //! an element whose nodes sit at the parametric node coordinates of its
-    //! Lagrange interpolant, so the through-thickness coordinate of every
-    //! node is known: eta in 2-D, zeta in 3-D, both in [ -1, 1 ]. Owns the
-    //! element and the nodes; releases both on every exit, including a
-    //! throw out of the test body
+    //! an element with nodes at its Lagrange parametric coordinates, so the
+    //! thickness coordinate ( eta in 2-D, zeta in 3-D ) of every node is known.
+    //! Owns the element and the nodes; releases both on every exit
     class ParametricElement
     {
         public:
@@ -53,9 +51,8 @@ namespace
 
                 mDimension = mesh::dimension( aType );
 
-                // the coordinate table is column-per-node, rows xi/eta[/zeta];
-                // the interpolant is read before anything is owned, so a
-                // throwing factory leaks nothing
+                // coordinate table is column-per-node, rows xi/eta[/zeta]; read before
+                // anything is owned, so a throwing factory leaks nothing
                 Matrix< real > tXi ;
                 {
                     std::unique_ptr< fem::InterpolationFunction > tFunction(
@@ -152,15 +149,12 @@ namespace
 
 //------------------------------------------------------------------------------
 
-    //! one test case per element type, so a throw out of one type cannot
-    //! hide the verdict on the others
+    //! one test case per type, so a throw in one cannot hide the others
     class MeshToolsBottomTop : public ::testing::TestWithParam< ElementType >
     {
     };
 
-    // to_string() folds several thin-shell variants onto their base type and
-    // has no name for others, so the enum value is appended to keep the
-    // parameter names unique
+    // to_string() is not unique across thin-shell variants, so the enum value is appended
     std::string
     type_name( const ::testing::TestParamInfo< ElementType > & aInfo )
     {
@@ -171,11 +165,9 @@ namespace
 
 //------------------------------------------------------------------------------
 
-// the two helpers return the bottom and top face of a stacked element as
-// positionally paired lists: top( k ) sits straight above bottom( k ). The
-// top list comes from the element's facet table, the bottom list is
-// hard-coded per type, so every case label of get_bottom_nodes is checked
-// against the geometry of a parametric element
+// the bottom and top faces are positionally paired: top( k ) sits above
+// bottom( k ). The bottom list is hard-coded per type, so every case label of
+// get_bottom_nodes is checked against a parametric element
 TEST_P( MeshToolsBottomTop, PositionalPairing )
 {
     ParametricElement tCase( GetParam() );
@@ -246,8 +238,8 @@ INSTANTIATE_TEST_SUITE_P(
 
 //------------------------------------------------------------------------------
 
-// element types without a bottom/top face, and types the bottom helper does
-// not carry, are refused by both helpers, not silently mapped
+// types without a bottom/top face, or missing from the bottom helper, are
+// refused by both helpers
 TEST( MeshTools, BottomTopNodesRejectUnsupported )
 {
     for ( const ElementType tType : { ElementType::TRI3,

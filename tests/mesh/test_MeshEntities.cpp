@@ -112,8 +112,7 @@ TEST( ElementCatalog, FactoryUnknownTypeThrows )
         std::runtime_error );
 }
 
-// the thin-shell hexahedra share the HEX8 node table, so their unity
-// reference element carries the HEX8 corner coordinates slot for slot
+// thin-shell hexahedra share the HEX8 node table and reference coordinates
 TEST( ElementCatalog, ThinShellHexUnityNodesMatchHex8 )
 {
     belfem::mesh::ElementFactory tFactory;
@@ -197,7 +196,7 @@ TEST( NodeEntity, NodeCoordsVector )
 
 TEST( NodeEntity, NodeSetCoordsVector )
 {
-    // Codex finding: the Vector<real> overload of set_coords was untested
+    // the Vector<real> overload of set_coords
     belfem::mesh::Node tNode( 1 );
     belfem::Vector< belfem::real > tC = { 10.0, 20.0, 30.0 };
     tNode.set_coords( tC );
@@ -467,8 +466,7 @@ TEST( ElementBaseGuard, BaseElementTypeThrows )
 
 // =============================================================================
 // §4  Basis / Vertex Counter Widths  [semantic]
-// The narrow counters must refuse one past their width with a BELFEM_ERROR
-// and leave the count untouched; the width below must be accepted in full.
+// the narrow counters refuse one past their width and keep the count
 // =============================================================================
 
 #include "cl_Edge.hpp"
@@ -481,9 +479,8 @@ namespace
     const belfem::uint tMaxU16 = 65535 ;
     const belfem::uint tMaxU8  = 255 ;
 
-    // Owns heap entities for the duration of a scope: Cell< T * > itself is
-    // non-owning, so a fatal assertion or an unexpected throw would otherwise
-    // skip the deletes. Empty slots stay nullptr and are safe to delete.
+    // owns heap entities for a scope ( Cell< T * > is non-owning ); empty slots
+    // stay nullptr
     template< typename T >
     struct ScopeOwner
     {
@@ -520,8 +517,7 @@ namespace
         }
     };
 
-    // runs aCall, requires a std::runtime_error whose what() carries the
-    // literal part of the BELFEM_ERROR text
+    // requires a std::runtime_error whose what() contains the literal BELFEM_ERROR text
     template< typename F >
     void
     expect_refusal( F && aCall, const char * aSubstring )
@@ -756,8 +752,7 @@ TEST( MeshEntities, SourcesIncrementalPathCounterWidth )
     }
 }
 
-// only a leak checker sees this case go red: a count-keyed destructor skips
-// both arrays when nothing has been appended
+// only a leak checker sees this case fail
 TEST( MeshEntities, SourcesAllocatedContainerIsFreedUnfilled )
 {
     belfem::mesh::Node tNode( 1 );
@@ -797,8 +792,8 @@ TEST( MeshEntities, DofCounterRefusesAtWidth )
             tNode.increment_dof_counter();
         }
 
-        // fatal on purpose: a wrapped counter would make the allocate below
-        // a no-op and the first insert a write through a null pointer
+        // fatal: a wrapped counter would make the allocate a no-op and the first
+        // insert write through a null pointer
         ASSERT_EQ( tNode.number_of_dofs(), tMaxU8 );
 
         expect_refusal( [ & ]() { tNode.increment_dof_counter(); },
@@ -825,9 +820,7 @@ TEST( MeshEntities, DofCounterRefusesAtWidth )
 
 TEST( MeshEntities, DofContainerResetWhileUnfilled )
 {
-    // No-throw smoke case: the reset is keyed on the pointer, but allocate
-    // has already zeroed the count and ~Basis frees the block anyway, so the
-    // free itself has no observable oracle here, as in the reallocate case.
+    // smoke case only: the free has no observable oracle; run under a leak checker
     belfem::mesh::Node tNode( 1 );
 
     tNode.increment_dof_counter();
@@ -844,9 +837,7 @@ TEST( MeshEntities, DofContainerResetWhileUnfilled )
 
 TEST( MeshEntities, DofContainerReallocateAfterFreshCount )
 {
-    // A second allocate while the first block is still owned must free it
-    // before it mallocs again. That free has no observable oracle here; this
-    // case is smoke only, its value is a clean run under a leak checker.
+    // a second allocate must free the first block; smoke only, run under a leak checker
     ScopeOwner< belfem::graph::Vertex > tDofs( 2 );
     tDofs( 0 ) = new belfem::graph::Vertex ;
     tDofs( 1 ) = new belfem::graph::Vertex ;
@@ -859,9 +850,7 @@ TEST( MeshEntities, DofContainerReallocateAfterFreshCount )
         tNode.allocate_dof_container();
         ASSERT_EQ( tNode.number_of_dofs(), 0u );
 
-        // fatal on purpose: a count that is not reset would carry the first
-        // two into the second allocate, and the inserts below would write
-        // past a two-slot block
+        // fatal: an unreset count would make the inserts below overrun a two-slot block
         tNode.increment_dof_counter();
         tNode.increment_dof_counter();
         ASSERT_EQ( tNode.number_of_dofs(), 2u );
@@ -877,15 +866,9 @@ TEST( MeshEntities, DofContainerReallocateAfterFreshCount )
 }
 
 // --- §4.6 adjacency containers: capacity width ---
-// The "already allocated" precondition is an assert, so every refusal and
-// every acceptance runs on its own fresh node. Three checks lock the
-// acceptance side. The memory() delta across the allocate equals the stored
-// capacity times the pointer size ( array_memory() charges the capacity
-// fields, not the fill counts ), so a dropped capacity store goes red in
-// release, where add_*() is assert-guarded and number_of_*() is only the
-// counter. The fill to capacity through add_*() locks the malloc. The count
-// read back locks the counter. After a refusal, memory() and the counter are
-// re-read as untouched.
+// The "already allocated" precondition is an assert, so each case uses a fresh node.
+// The memory() delta checks capacity; filling and reading the count check the
+// allocation and counter. Refusal must leave memory() and the counter unchanged.
 
 TEST( MeshEntities, NodeContainerCapacityWidth )
 {
@@ -958,8 +941,7 @@ TEST( MeshEntities, FaceContainerCapacityWidth )
         EXPECT_EQ( tNode.number_of_faces(), 0u );
     }
     {
-        // a Face copies its parent's nodes, so it needs a concrete element;
-        // all faces share one TRI3 parent, which they do not own
+        // a Face copies its parent's nodes; all faces share one unowned TRI3 parent
         belfem::mesh::ElementFactory tFactory;
         belfem::mesh::Node tN0( 2 ), tN1( 3 ), tN2( 4 );
         ScopeOwner< belfem::mesh::Element > tParentOwner( 1 );

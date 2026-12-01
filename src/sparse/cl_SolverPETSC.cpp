@@ -109,8 +109,6 @@ namespace belfem
             this->set_krylovmethod( mKrylovMethod );
             this->set_matrix_ordering( mParams->reordering_method() );
 
-            // use an initial guess only when the parameters request it and a
-            // left-hand side was provided
             if( mParams->use_initial_guess() && tHaveLHS )
             {
                 this->set_initial_guess_flag( true );

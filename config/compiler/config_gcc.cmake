@@ -11,13 +11,9 @@ endif()
 # Compiler Optimization flags
 #-------------------------------------------------------------------------------
 
-# -fallow-argument-mismatch (both configurations) is deliberate. The Fortran solver
-# wrappers call F77-era entry points -- PARDISO today; MUMPS and ARPACK are the same
-# vintage -- through implicit interfaces, passing a scalar dummy where a phase needs no
-# array, which is the vendor-documented idiom. gfortran >= 10 rejects that rank mismatch
-# as an error; this flag demotes it to the "Rank mismatch between actual argument"
-# warning seen for src/sparse/pardisotools.f90. Do not remove it, and do not try to
-# silence the warning: it is the flag doing its job.
+# -fallow-argument-mismatch is deliberate: the F77-era solver wrappers ( PARDISO, MUMPS,
+# ARPACK ) pass scalars to array dummies, which gfortran >= 10 rejects. The resulting
+# "Rank mismatch" warning is expected; do not remove the flag.
 
 # test if debug flags are used
 if( USE_DEBUG )
@@ -73,9 +69,7 @@ if( USE_WARNINGS )
     # -Wno-long-long       Do not issue a warning if a long long variable type is used.
     # -Wno-error=maybe-uninitialized
     #                      Do not issue an error if a maybe-uninitialized warning is thrown
-    # -Wfloat-conversion   Warn where a floating-point value is silently narrowed to an
-    #                      integer, e.g. a double passed to the C int abs(). Warning only
-    #                      (-Wno-error=float-conversion) so existing sites do not break the build.
+    # -Wfloat-conversion   Warn on silent floating-point narrowing ( warning only ).
     # -fno-strict-aliasing Do not enforce strict aliasing.
     #                      Strict aliasing means that pointer arguments in a function are assumed to not alias.
     #                      For example, the following code would not compile: foo * a; bar * b; b = (foo *) a;

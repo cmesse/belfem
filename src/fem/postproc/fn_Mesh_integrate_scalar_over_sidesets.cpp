@@ -42,7 +42,6 @@ namespace belfem
             // reset the value
             real tValue = 0.0;
 
-            // the integral is computed on the master only; the broadcast below hands it out
             if ( comm_rank() == aMasterRank )
             {
 

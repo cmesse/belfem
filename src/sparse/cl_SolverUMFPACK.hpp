@@ -39,9 +39,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Local; it does not use MPI. There is no soft-fail path: a backend
-             *  failure aborts ( BELFEM_ERROR ) regardless of the flag. Both
-             *  overloads share this contract. */
+            /** Local, no MPI. Both overloads abort on failure; no soft-fail path. */
             void
             solve(
                     SpMatrix & aMatrix,

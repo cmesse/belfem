@@ -895,7 +895,7 @@ TEST( DynamicBitset, ToHexRoundTrip )
 
 TEST( DynamicBitset, ToHexEmptyBitset )
 {
-    // Codex finding: tests the zero-size branch in to_hex()
+    // zero-size branch of to_hex()
     belfem::DynamicBitset tBs( 0 );
     belfem::string tHex = tBs.to_hex();
     EXPECT_TRUE( tHex.empty() );
@@ -1119,9 +1119,7 @@ TEST( DynamicBitset, IndexSurvivesMove )
     EXPECT_EQ( tBs.index(), belfem::gNoIndex );
 }
 
-// copy assignment carries the same metadata the copy constructor carries.
-// The arms sit on the two branches of operator=: a differing memory size
-// reallocates, an equal one keeps the buffer.
+// copy assignment copies the metadata on both branches of operator=
 TEST( DynamicBitset, IndexSurvivesCopyAssignment )
 {
     // reallocating branch: one data word to two
@@ -1152,8 +1150,7 @@ TEST( DynamicBitset, IndexSurvivesCopyAssignment )
     EXPECT_EQ( tC.index(), 42u );
     EXPECT_FALSE( tC.is_locked() );
 
-    // a locked target takes the source's unlocked state, it does not keep
-    // its own lock
+    // a locked target takes the source's unlocked state
     belfem::DynamicBitset tE( 64 );
     tE.set( 3 );
     tE.set_index( 7 );
@@ -1166,15 +1163,13 @@ TEST( DynamicBitset, IndexSurvivesCopyAssignment )
     EXPECT_FALSE( tE.is_locked() );
     EXPECT_EQ( tE.index(), 55u );
 
-    // the equal-memory arm copies the buffer too: the target's own bit is
-    // gone and the source's bit is present
+    // the buffer is copied too
     EXPECT_FALSE( tE.test( 3 ) );
     tF.set( 9 );
     tE = tF;
     EXPECT_TRUE( tE.test( 9 ) );
 
-    // assignment copies the index, it does not merge it: a source left at
-    // the default overwrites a target that carries one
+    // the index is overwritten, not merged
     belfem::DynamicBitset tG( 64 );
     tG.set_index( 7 );
     belfem::DynamicBitset tH( 64 );

@@ -10,9 +10,8 @@
  */
 
 /*
- * A linear solver section read from a deck goes through the same setters a
- * C++ caller uses, so a value the setter refuses is refused from a deck too.
- * The sparse suite has no input parser, which is why these cases live here.
+ * A deck's linear solver section goes through the C++ setters, so a refused
+ * value is refused from a deck too ( the sparse suite has no input parser ).
  */
 
 #include <cstdio>
@@ -28,9 +27,7 @@
 
 namespace
 {
-    //! a deck with one linear solver section in the test temp directory.
-    //! The path is absolute, because a relative one is resolved against a
-    //! directory ctest may have changed; the file is removed again on scope exit
+    //! absolute path ( ctest may change the directory ); removed on scope exit
     struct LinearDeck
     {
         std::string mPath ;
@@ -48,7 +45,6 @@ namespace
         }
     };
 
-    //! builds the parameters of the deck's linear section
     belfem::SolverParameters
     read_linear_section( const LinearDeck & aDeck )
     {
@@ -59,8 +55,6 @@ namespace
 
 TEST( SolverParametersDeck, RelativeToleranceIsValidatedFromADeck )
 {
-    // Mutation: let the deck arm write the member directly again, bypassing
-    // the setter, and the refusals below go red
     for ( const char * tValue : { "0", "-1e-6" } )
     {
         const LinearDeck tDeck( "linear_rtol_bad.conf",

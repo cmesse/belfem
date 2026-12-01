@@ -700,10 +700,7 @@ namespace belfem
                     tRho( mSlave->index() )  = aRho ;
                 }
 
-                /**
-                 * same field, one value per layer: master ( lower prism )
-                 * and slave ( upper prism ) resistivities set separately
-                 */
+                /** one resistivity per layer: master ( lower prism ), slave ( upper prism ) */
                 void
                 set_rho( const real aRhoM, const real aRhoS )
                 {

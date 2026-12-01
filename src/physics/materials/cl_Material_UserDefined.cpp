@@ -35,9 +35,8 @@ namespace belfem
             BELFEM_ERROR( mHandle != nullptr, "Could not load library %s ( error: %s )",
                 aLibraryPath.c_str(), dlerror() );
 
-            // the destructor is the only dlclose site and does not run when the
-            // constructor throws, so everything past the successful dlopen
-            // closes the handle before the error leaves this frame
+            // the destructor, the only dlclose site, does not run on a constructor throw, so past
+            // a successful dlopen the handle is closed before the error leaves
             try
             {
                 string tFunctionName = sprint( "%s_init", aLabel.c_str() );
@@ -112,9 +111,8 @@ namespace belfem
                 case MaterialProperty::jc:
                 case MaterialProperty::n:
                 {
-                    // the installed function is always called as
-                    // f( material, normB, angleNxB ), so any other declared
-                    // pair would transpose the author's arguments silently
+                    // the function is always called as f( material, normB, angleNxB ); any other pair
+                    // would be misread silently
                     BELFEM_ERROR( Dependency1 == MaterialDependency::normB,
                        "first parameter of function %s for %s must be magnetic field in T" ,
                        to_string( Property ).c_str(), this->label().c_str() );
@@ -123,9 +121,7 @@ namespace belfem
                         "second parameter of function %s for %s must be an angle in rad" ,
                         to_string( Property ).c_str(), this->label().c_str() );
 
-                    // refused before the allocation and before any flag is
-                    // raised, so a rejected registration leaves the material
-                    // as it was
+                    // reject duplicate registration before allocation or flag changes
                     if ( Property == MaterialProperty::jc )
                     {
                         BELFEM_ERROR( mJcFunction == nullptr,

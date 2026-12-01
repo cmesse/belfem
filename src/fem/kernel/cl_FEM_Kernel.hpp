@@ -41,13 +41,8 @@ namespace belfem
         class Controller ;
 
         /**
-         * @brief Top-level orchestrator. Owns the equations, dof managers,
-         * materials and boundary conditions it creates or is handed. The mesh
-         * of the parameters is borrowed unless the factory that created it
-         * called claim_mesh_ownership(), as MaxwellFactory does; on the worker
-         * ranks the kernel owns the submesh it receives when it distributes
-         * the mesh itself, and borrows it from the parent kernel when chained
-         * onto one.
+         * @brief Top-level orchestrator. Owns its equations, dof managers, materials
+         * and boundary conditions; for the mesh see mesh().
          *
          * @ingroup grp_fem_kernel
          * @see @ref fem_kernel_index
@@ -101,22 +96,14 @@ namespace belfem
         public:
 //------------------------------------------------------------------------------
 
-            /** Collective: all ranks construct the kernel. It partitions the mesh
-             *  on the master, distributes the submeshes, and barriers twice. */
+            /** Collective: partitions the mesh on the master and distributes the submeshes. */
             Kernel( KernelParameters * aKernelParameters );
 
 //------------------------------------------------------------------------------
 
             ~Kernel();
 
-            // NON-COPYABLE, NON-MOVABLE. The destructor deletes the dof
-            // managers, IWGs, materials, boundary conditions and, under their
-            // mOwn* flags, the comm tables, mesh, submesh and parameters. An
-            // implicit copy would copy those flags too, and both objects would
-            // free the same resources. Copy assignment is already deleted by
-            // the const members, and the user-declared destructor suppresses
-            // the implicit moves, so a move request would bind to the copy
-            // constructor -- the same hazard under another name
+            // non-copyable, non-movable: the destructor frees what the mOwn* flags claim
             Kernel( const Kernel & ) = delete ;
             Kernel( Kernel && ) = delete ;
             Kernel & operator=( const Kernel & ) = delete ;
@@ -125,8 +112,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * The parameters are borrowed unless claim_parameter_ownership() was
-             * called.
+             * Borrowed unless claim_parameter_ownership() was called.
              */
              const  KernelParameters *
              params();
@@ -134,8 +120,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * The dof manager at aIndex; owned by the kernel, never deleted by
-             * the caller.
+             * Owned by the kernel.
              */
             DofManager *
             dofmgr( const uint aIndex=0 );
@@ -188,8 +173,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Computes the boundary conditions and updates the dofs at aTime.
-             * aTime is the absolute simulation time [s].
+             * aTime: absolute simulation time [s].
              */
             void
             compute_boundary_conditions( real aTime );
@@ -197,8 +181,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
 
-             /** Borrowed: the kernel deletes the comm tables only when it built them
-              *  itself, so the caller never deletes one. */
+             /** Never deleted by the caller. */
              const mesh::CommTable *
              comm_table( const uint aProc ) const ;
 
@@ -221,19 +204,15 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * The mesh on the master, the submesh on every other rank. Never
-             * deleted by the caller: the master's mesh belongs to this kernel
-             * once its factory handed it over ( claim_mesh_ownership ) and to
-             * its creator otherwise, a worker's submesh to this kernel or to the
-             * parent kernel it is chained onto ( see the class brief ).
+             * The mesh on the master, the submesh elsewhere; never deleted by the
+             * caller ( owned by this kernel, its parent or the mesh's creator ).
              */
             Mesh *
             mesh();
 
 //------------------------------------------------------------------------------
 
-            /** The kernel owns and destroys the returned equation; the caller only
-             *  borrows it. */
+            /** Owned by the kernel. */
             IWG *
             create_equation( const IwgType aEquationType,
                 const        ModelDimensionality aModelDimensionality = ModelDimensionality::UNDEFINED,
@@ -252,10 +231,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Collective; it performs a barrier. The kernel owns and destroys the
-             *  returned dof manager. aEquation is linked, not adopted: pass it
-             *  to the kernel through create_equation() or add_equation(), or it
-             *  leaks. */
+            /** Collective. The kernel owns the returned dof manager; aEquation is only
+             *  linked: pass it through create_equation() or add_equation(), or it leaks. */
             DofManager *
             create_field( IWG * aEquation );
 
@@ -272,18 +249,13 @@ namespace belfem
              void
              claim_parameter_ownership( const bool aFlag = true );
 
-            /**
-             * Hands the mesh the parameters point at over to this kernel, which
-             * then deletes it in its destructor. Only the factory that created
-             * that mesh calls this; a kernel chained onto a parent borrows the
-             * parent's mesh and must not.
-             */
+            /** Hands the mesh to this kernel; only the factory that created it calls this. */
              void
              claim_mesh_ownership( const bool aFlag = true );
 
 //------------------------------------------------------------------------------
 
-            /** Borrowed and never deleted: the controller must outlive the kernel. */
+            /** Borrowed; must outlive the kernel. */
             void
             set_controller( Controller * aController );
 
@@ -304,9 +276,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Collective: every rank must enter it. Measures every owned element
-             *  into the hidden mesh field "_Volumes", exchanges the thin-shell
-             *  areas, and aborts on the master if any volume is negative. */
+            /** Collective. Fills the hidden field "_Volumes"; aborts on a negative volume. */
             void
             compute_element_volumes();
 
@@ -320,9 +290,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Collective in parallel ( a serial run returns at once ): the
-             * workers receive their submesh here, or borrow the parent kernel's
-             * when chained.
+             * Collective in parallel: workers receive or borrow their submesh.
              */
             void
             distribute_mesh();

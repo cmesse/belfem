@@ -43,9 +43,7 @@
 #include "constants.hpp"
 #include "fn_norm.hpp"
 
-// ElectricalCircuit owns its nodes, components and the two matrices and frees
-// them in its destructor, so it must be neither copied nor moved. The fem
-// suite pins the same contract for Kernel, Solver and ElementMapper.
+// owns its nodes, components and matrices: neither copyable nor movable
 static_assert( ! std::is_copy_constructible_v< belfem::electronics::ElectricalCircuit >
             && ! std::is_copy_assignable_v< belfem::electronics::ElectricalCircuit >
             && ! std::is_move_constructible_v< belfem::electronics::ElectricalCircuit >

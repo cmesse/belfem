@@ -294,11 +294,7 @@ namespace belfem
         void
         error_abort()
         {
-            // comm_abort() ( declared in cl_Communicator.hpp, defined in
-            // commtools.cpp ) owns the MPI lifecycle contract. It uses
-            // MPI_COMM_WORLD rather than gComm.world(), checks MPI
-            // initialization and finalization, and falls through to
-            // std::abort(). Vendor calls use this wrapper.
+            // comm_abort() owns the MPI lifecycle contract ( see cl_Communicator.hpp )
             comm_abort( 1 );
         }
 

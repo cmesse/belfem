@@ -8,26 +8,15 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The 'critical temperature' material key. It overrides T_crit on a
- * user-defined superconductor and is refused everywhere else:
+ * The 'critical temperature' material key overrides T_crit on a user-defined
+ * superconductor and is refused on a builtin material ( its T_crit is consumed
+ * in the constructor ), on a user material without jc, and for a value that is
+ * not finite and positive. The no-jc refusal is unreachable here: every label
+ * of the plugin fixture registers jc or n, and n-only labels are refused by
+ * their own registration guard.
  *
- *  - on a builtin material, because a builtin's T_crit is part of a
- *    calibration already consumed in its constructor ( YBCO samples its
- *    lambda spline there ), so moving it afterwards would desynchronize the
- *    resistivity gate from the thermal conductivity
- *  - on a user-defined material that registers no jc ( untested, below )
- *  - with a value that is not finite and positive
- *
- * The superconductor cases load the plugin fixture built by
- * tests/physics/CMakeLists.txt, whose TwoArgHts label registers jc and n.
- * The no-jc refusal is not reachable here: every label of that fixture
- * registers jc or n, and the n-only ones are refused by their own
- * registration guard before the factory reads the key.
- *
- * Every factory here is built with tables off. On a refused deck whatever
- * was built before the throw leaks ( the factory does not own its
- * materials, and a throwing constructor runs no destructor ); one material
- * per refused deck bounds that to a single case.
+ * Factories are built with tables off. A refused deck leaks whatever was built
+ * before the throw, so each refused deck holds one material.
  */
 
 #include <cmath>
@@ -50,9 +39,7 @@ using belfem::MaterialProperty ;
 
 namespace
 {
-    // a 'materials' deck in the test temp directory under an absolute path,
-    // so the case does not depend on the working directory; removed on
-    // scope exit
+    // a 'materials' deck under an absolute temp path, removed on scope exit
     class Deck
     {
         const std::string mPath ;
@@ -92,9 +79,8 @@ namespace
         }
     }
 
-    // build the factory on a deck and hand back what its constructor threw;
-    // an empty string means the deck was accepted. Only std::runtime_error
-    // is caught, so any other exception fails the test
+    // the message the factory constructor threw, empty if the deck was accepted;
+    // only std::runtime_error is caught
     std::string
     refusal( const std::string & aName, const std::string & aBody )
     {
@@ -174,8 +160,7 @@ TEST( CriticalTemperature, NonFiniteOrNonPositiveIsRefused )
 
 //------------------------------------------------------------------------------
 
-// the shipped-deck shape ( examples/tape_quench_usermat ): keeps the cases
-// above from degenerating into "the key is always refused"
+// the shipped-deck shape ( examples/tape_quench_usermat ): the key is accepted
 TEST( CriticalTemperature, UsermatOverrideIsAccepted )
 {
     Deck tDeck( "usermat_accepted", usermat_hts( "        critical temperature : 90.0 K ;\n" ) );

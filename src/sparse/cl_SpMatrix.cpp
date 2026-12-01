@@ -44,8 +44,7 @@ namespace belfem
         if ( aSortGraph ) graph::sort( aGraph );
 
 #ifdef DEBUG
-        // Guarded by DEBUG, not BELFEM_DEBUG; BELFEM_DEBUG is undefined.
-        // This check runs only in debug builds. It is O( V log V ) per
+        // DEBUG, not BELFEM_DEBUG ( which is undefined ). It is O( V log V ) per
         // construction — a debug-build
         // cost only — and it has never been exercised on production graphs,
         // so a first firing is a finding to investigate, not automatically

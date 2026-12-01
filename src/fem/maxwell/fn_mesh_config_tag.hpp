@@ -376,8 +376,7 @@ namespace belfem
 
             // -- the ONE solver-section setting that changes the discretization:
             //    whether layer interfaces get duplicate dofs and ghost facets.
-            //    A cache without this setting misses and is rebuilt. Otherwise,
-            //    it could silently retain the other layout.
+            //    A cache without it misses and is rebuilt.
             tLines.push( string( "thinshell.ghost = " )
                          + ( fem::ghost_facets_requested( aInputFile ) ? "on" : "off" ) );
 

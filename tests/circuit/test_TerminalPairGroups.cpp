@@ -10,16 +10,9 @@
  */
 
 /*
- * A terminal pair creates ONE lumped component, and the controller pairs
- * boundary conditions with components by position, so its input curves must
- * form exactly one bracket group. Two groups, written as two brackets or as
- * an unbracketed list ( where every id is its own group ), are refused by
- * name when the factory reads the deck, before any mesh is touched. The
- * one-group spelling is the control; the same deck with "[1,2]" builds in
- * HybridFactory.TerminalPairByNodeName.
- *
- * The hybrid path folds labels to lower case, so the deck's Z1 is named z1
- * in the refusal. All scratch files use absolute paths.
+ * A terminal pair takes exactly one bracket group of input curves; two groups
+ * ( two brackets or an unbracketed list ) are refused by name at deck read.
+ * The hybrid path lowercases labels, so Z1 is named z1.
  */
 
 #include <cstdio>
@@ -86,8 +79,7 @@ namespace
         }
     };
 
-    // requires the factory to refuse the deck with the terminal-pair group
-    // guard, naming the lowercased label and the group count
+    // requires the group refusal, naming the lowercased label and group count
     void
     expect_group_refusal( const std::string & aInputCurves )
     {

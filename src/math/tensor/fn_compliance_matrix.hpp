@@ -15,18 +15,9 @@
 namespace belfem
 {
     /**
-     * orthotropic compliance matrix in Voigt order 11, 22, 33, 23, 31, 12.
-     *
-     * Poisson convention: nu_ij = -eps_j / eps_i under uniaxial stress along
-     * i, with the reciprocity nu_ij / E_i = nu_ji / E_j. The three ratios are
-     * the cyclic set nu23, nu31, nu12, matching G23, G31, G12:
-     *
-     *   S(1,0) = -nu12 / E1,  S(2,0) = -nu31 / E3,  S(2,1) = -nu23 / E2
-     *
-     * Trap: the cyclic set mixes major and minor ratios. For a fibre along
-     * axis 1, nu12 is the major ratio ( ~0.2-0.3 for carbon ) but nu31 is the
-     * minor one, equal to nu21 = nu12 * E2 / E1 under transverse isotropy. A
-     * datasheet's nu13 = nu12 must be converted to nu31 = nu13 * E3 / E1.
+     * orthotropic compliance matrix, Voigt order 11, 22, 33, 23, 31, 12;
+     * nu_ij = -eps_j / eps_i, cyclic set nu23, nu31, nu12 matching G23, G31, G12.
+     * Trap: for a fibre along axis 1, nu31 is a minor ratio; convert a datasheet's nu13 as nu31 = nu13 * E3 / E1.
      */
     template< typename T >
     inline void

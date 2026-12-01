@@ -6,18 +6,10 @@ include( ${BELFEM_CONFIG_DIR}/globals.cmake )
 # add compiler flags
 set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${BELFEM_CXXFLAGS}" )
 
-# Third-party include directories go in as system headers, so a warning raised inside a
-# vendor header is suppressed and cannot trip -Werror. This is preventative: Ubuntu's GCC
-# driver injects -Wformat-security, which under -Wall -Werror broke the 0.9.0 build in two
-# BELFEM headers (fixed in 0.9.1); the same mechanism would turn the next vendor-header
-# warning into a build failure. Only directories in this list are covered -- mpi.h, for one,
-# comes through the compiler wrapper. BELFEM's own directories never pass through this list:
-# they are added with include_directories() in config/scripts/Add_*.cmake and stay ordinary
-# -I, so their diagnostics are unaffected.
-# A directory the compiler already searches by default keeps -I (which it then ignores):
-# -isystem on such a directory would move it ahead of the standard library headers.
-# normalize first (several TPL configs append the same SCLS dir, some with a trailing
-# slash), so the deduplicated list is what both the C++ and the Fortran loop see
+# Third-party include directories go in as -isystem, so a vendor-header warning cannot trip
+# -Werror; BELFEM's own directories stay ordinary -I. A directory the compiler already
+# searches by default keeps -I: -isystem would move it ahead of the standard library headers.
+# normalize first: several TPL configs append the same SCLS dir, some with a trailing slash
 set( _BELFEM_INCS )
 foreach( ITEM ${BELFEM_INCLUDES} )
     string( REGEX REPLACE "/+$" "" ITEM "${ITEM}" )
@@ -85,7 +77,6 @@ endforeach()
 
 if( BELFEM_RPATH )
     list( REMOVE_DUPLICATES BELFEM_RPATH )
-    # whoever appended a system libdir, it does not go on the rpath
     belfem_prune_system_libdirs( BELFEM_RPATH )
 endif()
 

@@ -544,9 +544,8 @@ namespace belfem
                 {
                     case ( GeometryType::LINE ) :
                     {
-                        // N Lobatto points are exact to degree 2N-3; the smallest N is
-                        // ceil( ( aOrder + 3 ) / 2 ), written in integers so it cannot
-                        // wrap and is >= 2, which the endpoint formula requires
+                        // N Lobatto points are exact to degree 2N-3; this is ceil( ( aOrder + 3 ) / 2 ) in
+                        // integers, and >= 2 as the endpoint formula requires
                         const uint tN = aOrder / 2 + 2 ;
                         BELFEM_ERROR( tN <= static_cast< uint >( std::numeric_limits< int >::max() ),
                                       "Lobatto integration order %u is too large", aOrder );

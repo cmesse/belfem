@@ -125,10 +125,8 @@ namespace belfem
             return DomainType::Air;
         }
         // NOTE: "cut" is deliberately NOT accepted as an input section type.
-        // No parser path reads a topology { cut { } } section, and the
-        // cohomology's cut_<n> sidesets keep DomainType::Default on purpose so
-        // the Maxwell solver does not select them; accepting the string here
-        // only produced a section that parsed and then did nothing.
+        // the cut_<n> sidesets keep DomainType::Default so the Maxwell solver skips them,
+        // and no parser reads a topology { cut { } } section
         else if ( tString == "background field" )
         {
             return DomainType::BackgroundField;

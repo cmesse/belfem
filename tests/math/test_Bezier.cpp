@@ -4,10 +4,8 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any required
  * approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * Unit tests for the cubic Bezier class in src/numerics/bezier, pinning the
- * derivative chain dy/dx, d2y/dx2 and d3y/dx3 and its mirror in x. The group
- * is named BezierCurve because test_MathTools.cpp already owns the name
- * Bezier for the free function in fn_cubic_bezier.hpp.
+ * The cubic Bezier class in src/numerics/bezier: dy/dx, d2y/dx2, d3y/dx3 and the
+ * mirror in x. Named BezierCurve because test_MathTools.cpp owns Bezier.
  */
 
 #include <gtest/gtest.h>
@@ -23,8 +21,7 @@ namespace
 {
     using belfem::real;
 
-    // the third derivative is constant wherever x is affine in xi, so the
-    // bisection in xi_by_x cannot contribute error here
+    // d3y/dx3 is constant where x is affine in xi, so the bisection adds no error
     const real tExactTol = 1e-9;
 }
 
@@ -34,10 +31,8 @@ namespace
 
 TEST( BezierCurve, ThirdDerivativeIsConstantForAffineX )
 {
-    // equally spaced x control points give x( xi ) = 1.5 ( xi + 1 ), hence
-    // d3y/dx3 = 6 ( P3 - 3 P2 + 3 P1 - P0 ) / L^3 = 6 * 8 / 27 = 16 / 9
-    // everywhere. This is what pins the [-1,1] normalization of the basis:
-    // a Bernstein third derivative written for [0,1] is eight times too large.
+    // x( xi ) = 1.5 ( xi + 1 ), so d3y/dx3 = 6 ( P3 - 3 P2 + 3 P1 - P0 ) / L^3 = 16 / 9.
+    // Pins the [-1,1] basis normalization: a [0,1] form is eight times too large.
     const belfem::Vector< real > tX = {  0.0, 1.0,  2.0, 3.0 };
     const belfem::Vector< real > tY = {  0.0, 1.0, -1.0, 2.0 };
 
@@ -56,9 +51,8 @@ TEST( BezierCurve, ThirdDerivativeIsConstantForAffineX )
 
 TEST( BezierCurve, ThirdDerivativeMatchesHermiteForTheHorizontalConstructor )
 {
-    // compute_basis_xwise places the x control points at equal spacing, so
-    // y( x ) is the cubic Hermite interpolant on L = x1 - x0 and its third
-    // derivative is 12 ( y0 - y1 ) / L^3 + 6 ( s0 + s1 ) / L^2
+    // equal x spacing makes y( x ) the cubic Hermite interpolant on L = x1 - x0,
+    // d3y/dx3 = 12 ( y0 - y1 ) / L^3 + 6 ( s0 + s1 ) / L^2
     const real tX0 = 1.0;
     const real tY0 = 0.2;
     const real tS0 = 0.3;
@@ -76,8 +70,7 @@ TEST( BezierCurve, ThirdDerivativeMatchesHermiteForTheHorizontalConstructor )
     EXPECT_NEAR( tCurve.d3ydx3( 1.7 ), tExpect, tExactTol );
     EXPECT_NEAR( tCurve.d3ydx3( 3.2 ), tExpect, tExactTol );
 
-    // the end slopes are the interpolation data; xi_by_x saturates there, so
-    // both are reproduced without a bisection step
+    // xi_by_x saturates at the ends, so the end slopes need no bisection step
     EXPECT_NEAR( tCurve.dydx( tX0 ), tS0, tExactTol );
     EXPECT_NEAR( tCurve.dydx( tX1 ), tS1, tExactTol );
 }
@@ -88,19 +81,15 @@ TEST( BezierCurve, ThirdDerivativeMatchesHermiteForTheHorizontalConstructor )
 
 TEST( BezierCurve, DerivativeChainOnANonAffineCurve )
 {
-    // the production shape: the metals assign basis_x() directly with unequal
-    // spacings, so x( xi ) is not affine and the x'', x''' terms of the chain
-    // rule carry weight. dx/dxi runs from 0.75 at the ends to 1.875 in the
-    // middle and never changes sign, so the curve is a graph over x.
+    // unequal spacings as the metals use, so the x'', x''' chain-rule terms count;
+    // dx/dxi stays in [ 0.75, 1.875 ], so the curve is a graph over x
     const belfem::Vector< real > tX = { 0.0, 0.5,  2.5, 3.0 };
     const belfem::Vector< real > tY = { 0.0, 1.0, -1.0, 2.0 };
 
     const belfem::Bezier tCurve( tX, tY, belfem::BezierType::Horizontal );
 
-    // one step for all three orders. The measured error of the central
-    // difference is 1.6e-8 for dy/dx, 6.7e-8 for d2y/dx2 and 4.4e-7 for
-    // d3y/dx3 at these points; below h = 1e-4 the 1e-12 bisection tolerance
-    // of xi_by_x starts to dominate, above it the h^2 truncation does.
+    // central-difference error measured 1.6e-8 / 6.7e-8 / 4.4e-7; below h = 1e-4
+    // the 1e-12 bisection tolerance dominates, above it the h^2 truncation
     const real tStep  = 1e-4;
     const real tTolD1 = 1e-6;
     const real tTolD2 = 1e-5;
@@ -132,10 +121,8 @@ TEST( BezierCurve, DerivativeChainOnANonAffineCurve )
 
 TEST( BezierCurve, MirrorThirdDerivativeForVertical )
 {
-    // ThirdDerivativeIsConstantForAffineX with the axes swapped: y is now the
-    // affine coordinate and d3x/dy3 is the constant. The BezierType argument
-    // of the Vector constructor is not read -- swapping the two control-point
-    // vectors is what makes this the mirror.
+    // the affine-x case with axes swapped; swapping the control-point vectors makes
+    // the mirror, the BezierType argument is not read
     const belfem::Vector< real > tX = { 0.0, 1.0, -1.0, 2.0 };
     const belfem::Vector< real > tY = { 0.0, 1.0,  2.0, 3.0 };
 
@@ -154,25 +141,19 @@ TEST( BezierCurve, MirrorThirdDerivativeForVertical )
 
 namespace
 {
-    // The bisection in xi_by_x stops at an ABSOLUTE residual of 1e-12 in x, so
-    // the round-trip error in xi is bounded by 1e-12 / min | dx/dxi |. On the
-    // Silver net below the smallest slope is at the right end,
-    // 1.5 * 0.0385 = 0.058, and on the random nets it is 1.5 * 0.05 = 0.075;
-    // 2e-11 covers both.
+    // xi_by_x stops at an absolute x residual of 1e-12, so the xi error is at most
+    // 1e-12 / min | dx/dxi | ( 0.058 on the Silver net, 0.075 on the random nets )
     const real tInverseTol = 2e-11;
 
-    // the Q half of the control net of Silver::create_cp
-    // ( src/physics/materials/cl_Material_Silver.cpp:151-152 ). The math test
-    // suite does not link the materials module, so the net is reproduced here.
-    // Qx is monotone and Qy is NOT, which is why only the x half of the round
-    // trip is pinned on this net.
+    // the Q half of the Silver::create_cp control net, reproduced since this suite
+    // does not link materials. Qy is not monotone, so only x is round-tripped
     const belfem::Vector< real > tSilverQx =
             { 4.41755060119, 5.18492206955, 7.07069952285, 7.10918477700 };
     const belfem::Vector< real > tSilverQy =
             { 5.15013111673, 5.58938782216, 5.41551370364, 5.77804911703 };
 
-    //! strictly increasing control coordinates with a minimum span are what
-    //! make the cubic monotone, hence its inverse single valued
+    //! strictly increasing control coordinates with a minimum span make the inverse
+    //! single valued
     bool
     spans_are_wide_enough( const real * aP, const real aMinSpan )
     {
@@ -215,8 +196,6 @@ namespace
 
 TEST( BezierCurve, XiByXRoundTripsOnTheSilverQNet )
 {
-    // Mutation: the midpoint in the bisection written as
-    // 0.5 * ( tXi1 - tXi0 ) instead of 0.5 * ( tXi0 + tXi1 ) turns this red.
     const belfem::Bezier tCurve( tSilverQx, tSilverQy );
 
     for( belfem::uint k = 0; k <= 200; ++k )
@@ -230,10 +209,7 @@ TEST( BezierCurve, XiByXRoundTripsOnTheSilverQNet )
 
 TEST( BezierCurve, RoundTripsOnRandomMonotoneNets )
 {
-    // a fixed seed keeps the fixture reproducible on one standard library.
-    // The engine is specified by the standard but the distribution is not, so
-    // another library may draw other nets; the round trip holds on any net
-    // this loop accepts
+    // the engine is standardized, the distribution is not; any accepted net works
     std::mt19937 tGen( 20260922 );
     std::uniform_real_distribution< real > tDraw( 0.0, 10.0 );
 
@@ -264,11 +240,8 @@ TEST( BezierCurve, RoundTripsOnRandomMonotoneNets )
 
 TEST( BezierCurve, InverseSaturatesOutsideTheRange )
 {
-    // outside [ P0, P3 ] the cubic can fold back on itself, so the inverse
-    // saturates at the ends of the curve rather than searching there. The
-    // comparisons are <= and >=, so the ends themselves take the same branch
-    // and return exactly.
-    // Mutation: swap the two return values and this goes red.
+    // outside [ P0, P3 ] the cubic can fold back, so the inverse saturates; the
+    // ends themselves take that branch and return exactly
     const belfem::Bezier tCurve( tSilverQx, tSilverQy );
 
     EXPECT_EQ( tCurve.xi_by_x( tSilverQx( 0 ) - 1.0 ), -1.0 );
@@ -276,8 +249,7 @@ TEST( BezierCurve, InverseSaturatesOutsideTheRange )
     EXPECT_EQ( tCurve.xi_by_x( tSilverQx( 0 ) ),       -1.0 );
     EXPECT_EQ( tCurve.xi_by_x( tSilverQx( 3 ) ),        1.0 );
 
-    // the y half needs a net whose y control coordinates are monotone, which
-    // the Silver net is not
+    // the y half needs monotone y control coordinates, unlike the Silver net
     const belfem::Vector< real > tMonoX = { 0.0, 1.0, 2.0, 3.0 };
     const belfem::Vector< real > tMonoY = { 1.0, 2.5, 3.0, 4.25 };
 

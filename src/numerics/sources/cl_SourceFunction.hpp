@@ -90,8 +90,7 @@ namespace belfem
 
         UserFunc *mUserFunction = nullptr ;
 
-        //! unit factor on the plugin's value ( set_user_scale ); rank-local,
-        //! not part of mValues, so synch() does not carry it
+        //! unit factor on the plugin's value ( set_user_scale ); rank-local, synch() skips it
         real mUserScale = 1.0 ;
 
         //! dlopen handle of the user plugin, null for the builtin waveforms.
@@ -172,9 +171,8 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
         /**
-         * multiply the user-defined function's value by aScale, e.g. the SI
-         * factor of the unit the plugin returns. Rank-local: every rank that
-         * evaluates this function must call it, since synch() does not.
+         * scale the user function's value by aScale ( e.g. the unit's SI factor ); rank-local,
+         * so every evaluating rank must call it
          */
         void
         set_user_scale( const real aScale ) ;

@@ -1138,10 +1138,8 @@ namespace belfem
         aResult( 2 ) = 0.125*(xi+1)*(xi+1.);
     }
 
-    // uniform cubic B-spline basis on one element, xi in [ -1, 1 ], ordered
-    // left to right like bspline_quad: the Cox-de Boor recursion
-    // ( Zienkiewicz et al. 2013, Eq. 17.4 ) evaluated for uniform knots,
-    // in the span parameter t = ( xi + 1 ) / 2
+    // uniform cubic B-spline basis on one element, xi in [ -1, 1 ], ordered like bspline_quad:
+    // Cox-de Boor ( Zienkiewicz et al. 2013, Eq. 17.4 ), uniform knots, t = ( xi + 1 ) / 2
     void
     TensorMeshFactory::bspline_cub( const real xi, Vector< real > & aResult )
     {

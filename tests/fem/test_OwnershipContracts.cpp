@@ -10,16 +10,10 @@
  */
 
 /*
- * Ownership contracts that are checked by the compiler.
- *
- * Each class below owns raw resources and frees them in its destructor, so
- * a copy would free them twice. All four special members must stay deleted.
- * The move traits matter as much as the copy traits: a class with a
- * user-declared destructor has no implicit move, so a move request binds to
- * the copy constructor, and a later "= default" move would copy the owning
- * flags and pointers just the same. The gate is the build: a regression
- * turns this file into a compile error. ElectricalCircuit carries the same
- * four assertions in the circuit suite, which has its include paths.
+ * Ownership contracts checked by the compiler: each class below frees raw
+ * resources in its destructor, so all four copy and move members must stay
+ * deleted. A regression is a compile error. ElectricalCircuit is checked in
+ * the circuit suite.
  */
 
 #include <gtest/gtest.h>
@@ -55,8 +49,7 @@ static_assert( is_pinned_in_place< belfem::Solver >(),
 static_assert( is_pinned_in_place< belfem::fem::ElementMapper >(),
                "ElementMapper owns its interpolation functions; it must not be copied or moved" );
 
-// the clock accessors return references, not copies; which member each one
-// refers to is not something a type check can see
+// the clock accessors return references, not copies
 static_assert( std::is_same_v< decltype( std::declval< const belfem::fem::Controller & >().time() ),
                                const belfem::real & >,
                "Controller::time() must return a reference" );
@@ -65,9 +58,8 @@ static_assert( std::is_same_v< decltype( std::declval< const belfem::fem::Contro
                                const belfem::real & >,
                "Controller::time_thermal() must return a reference" );
 
-// the calculator keeps a const reference to the timestep: to the IWG's
-// delta_time() for a group of a kernel, to the mesh's time_stamp() for a
-// standalone one. Both must return a reference, or the member dangles
+// the calculator keeps a const reference to the timestep: both sources
+// must return a reference, or the member dangles
 static_assert( std::is_same_v< decltype( std::declval< belfem::fem::IWG & >().delta_time() ),
                                belfem::real & >,
                "IWG::delta_time() must return a reference" );
@@ -78,8 +70,7 @@ static_assert( std::is_same_v< decltype( std::declval< belfem::Mesh & >().time_s
 
 TEST( Ownership, ContractsHoldAtCompileTime )
 {
-    // the assertions above are the test; this case records in the suite's
-    // output that the file was compiled into it
+    // the static_asserts above are the test
     EXPECT_TRUE( is_pinned_in_place< belfem::fem::Kernel >() );
     EXPECT_TRUE( is_pinned_in_place< belfem::Solver >() );
     EXPECT_TRUE( is_pinned_in_place< belfem::fem::ElementMapper >() );

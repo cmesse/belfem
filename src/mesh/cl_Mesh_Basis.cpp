@@ -29,14 +29,11 @@ namespace belfem
 
         Basis::~Basis()
         {
-            // frees the pointer array and the weights, keyed on the pointers:
-            // a container allocated but never filled has a zero count.
-            // The sources are not freed
+            // free the arrays even if unfilled; the sources are borrowed
             free( mSources );
             free( mWeights );
 
-            // frees the pointer array ( null until a dof manager connected );
-            // the dofs are not freed
+            // null until a dof manager connected; the dofs are not freed
             free( mDofs );
         }
 

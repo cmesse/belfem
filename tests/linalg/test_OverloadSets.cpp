@@ -4,10 +4,9 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any required
  * approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * Values and shapes of the expression overloads of Matrix and Vector: compound assignment
- * and construction from backend expressions, the row-operand orientation contract, aliasing,
- * complex operands. Operands are initialized independently and the expected result is
- * computed before anything is mutated. See todo/linalg_wrapper_hardening_plan.md, gap #33.
+ * Values and shapes of the Matrix and Vector expression overloads: compound assignment,
+ * construction from backend expressions, row-operand orientation, aliasing, complex
+ * operands. Expected results are computed before anything is mutated.
  */
 
 #include <gtest/gtest.h>
@@ -214,7 +213,7 @@ TEST( OverloadSets, VectorConstructionFromTransposeAndRowViewIsAColumn )
 
 TEST( OverloadSets, ScalarOperandsOfAnotherTypeReachTheScalarOverloads )
 {
-    // an int scalar must not be taken for an expression ( regression: Armadillo Proxy< int > )
+    // an int scalar must not be taken for an expression ( Armadillo Proxy< int > )
     Vector< real > tY( 3, 1.0 );
     tY += 1 ;
     tY -= 2 ;
@@ -254,9 +253,8 @@ TEST( OverloadSets, ComplexRowOperandIsNotConjugated )
 #ifdef BELFEM_BLAZE
 TEST( OverloadSets, BlazeRowMajorMatrixScalarProductAddsItsFirstColumn )
 {
-    // the DMatScalarMultExpr< ET, T, rowMajor > overload adds column 0 of a row-major
-    // matrix-scalar product; with BELFEM's column-major storage such an expression arises
-    // from a transposed matrix, so column 0 of trans( A ) * s is s * A.row( 0 )
+    // the rowMajor DMatScalarMultExpr overload adds column 0; with column-major storage
+    // that arises from trans( A ) * s, whose column 0 is s * A.row( 0 )
     const uint n = 4 ;
     Matrix< real > tA( n, n ); Vector< real > tY( n, 0.0 );
     fill( tA, a );

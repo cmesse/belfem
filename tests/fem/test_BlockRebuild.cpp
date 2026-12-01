@@ -4,9 +4,8 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any required
  * approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * A block must free the last generation of its enrichment tables when it
- * dies. A parentless block enriches TRI and TET geometry unconditionally,
- * so it builds those tables without a kernel.
+ * A block must free its last generation of enrichment tables when it dies.
+ * A parentless block enriches TRI/TET unconditionally, so no kernel is needed.
  */
 
 #include <gtest/gtest.h>
@@ -17,8 +16,7 @@
 
 using namespace belfem;
 
-// No leak assertion of its own: the test exists to be run under Valgrind,
-// where the tables of the last generation must not appear in a loss record
+// run under Valgrind; no leak assertion of its own
 TEST( BlockRebuild, EnrichmentTablesAreFreed )
 {
     if ( comm_size() != 1 )

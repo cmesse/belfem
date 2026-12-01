@@ -8,11 +8,8 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The inverse element map. The oracle of every round trip is the mapper's
- * own forward map: weights( xi ) gives the shape values, x = sum N_i X_i,
- * and evaluate( x ) must return xi. The elements are standalone mesh
- * elements over the reference element's nodes, moved by an affine or a
- * curved transform; no kernel is built.
+ * The inverse element map; the oracle is the mapper's own forward map
+ * ( x = sum N_i X_i, evaluate( x ) must return xi ). No kernel is built.
  */
 
 #include <gtest/gtest.h>
@@ -39,8 +36,7 @@ namespace
     using Transform = std::function< void( const real aRef[ 3 ], real aX[ 3 ] ) > ;
 
     /**
-     * a mesh element whose nodes are the reference element's nodes moved by
-     * aTransform. Owns the element and the nodes.
+     * reference-element nodes moved by aTransform; owns element and nodes
      */
     class MappedElement
     {
@@ -88,7 +84,6 @@ namespace
         mesh::Element *
         element() { return mElement ; }
 
-        //! the forward map through the mapper's own shape functions
         void
         forward( fem::ElementMapper & aMapper, const Vector< real > & aXi, Vector< real > & aX )
         {
@@ -132,8 +127,7 @@ namespace
         aX[ 2 ] =  0.2 * aRef[ 0 ] - 0.1 * aRef[ 1 ] + 0.9 * aRef[ 2 ] + 0.5 ;
     }
 
-    // a bilinear, non-affine quadrilateral: the right edge is tilted, so
-    // the xi*eta coefficients do not vanish
+    // bilinear non-affine quad: tilted right edge, so xi*eta terms do not vanish
     void
     trapezoid( const real aRef[ 3 ], real aX[ 3 ] )
     {
@@ -160,8 +154,7 @@ namespace
     }
 
     /**
-     * forward map, inverse map, compare. The tolerance is absolute in the
-     * natural coordinates, which are O(1)
+     * round-trip tolerance is absolute in O(1) natural coordinates
      */
     void
     expect_round_trip(
@@ -326,8 +319,7 @@ TEST( ElementMapper, OutsidePointsAreRejected )
 
 TEST( ElementMapper, Tri3JacobianSignIsIndependentOfNodeOrder )
 {
-    // the same triangle and its mirror image: one counterclockwise, one
-    // clockwise. Mirrored points must map to the same natural coordinates
+    // a triangle and its mirror image ( CCW / CW ) map to the same natural coordinates
     auto tMirror = []( const real aRef[ 3 ], real aX[ 3 ] )
     {
         affine_2d( aRef, aX );
@@ -366,13 +358,9 @@ TEST( ElementMapper, Tri3JacobianSignIsIndependentOfNodeOrder )
 
 TEST( ElementMapperDebug, NonConvergentNewtonThrows )
 {
-    // a valid QUAD9 whose center node is lifted by c = 0.4, so that
-    // y( xi, eta ) = eta + c ( 1 - xi^2 )( 1 - eta^2 ); dy/deta > 0 on the
-    // element. On the line x = 0, y is bounded above by c + 1 / ( 4 c ),
-    // so the point ( 0, 3 ) has no preimage anywhere and the Newton
-    // iterate wanders without converging. This pins today's behavior, an
-    // abort at the iteration cap, so that the day it becomes a status
-    // return is a visible change; what it must never do is return a point
+    // QUAD9 with center node lifted by c = 0.4: y = eta + c ( 1 - xi^2 )( 1 - eta^2 ).
+    // On x = 0, y <= c + 1 / ( 4 c ), so ( 0, 3 ) has no preimage; the current
+    // behavior is an abort at the iteration cap. It must never return a point
     auto tLifted = []( const real aRef[ 3 ], real aX[ 3 ] )
     {
         const real c = 0.4 ;
@@ -385,8 +373,7 @@ TEST( ElementMapperDebug, NonConvergentNewtonThrows )
     fem::ElementMapper tMapper ;
     tMapper.link( tElement.element() );
 
-    // the refusal must be the iteration cap, not some other guard on the
-    // way ( a singular Jacobian or a dimension check )
+    // must be the iteration cap, not a singular-Jacobian or dimension guard
     Vector< real > tXi( 2 );
     bool tThrown = false ;
     try

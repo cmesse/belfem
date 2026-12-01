@@ -184,8 +184,7 @@ namespace belfem
             size_t tSplit = size_t( rand() * real( tNumBits ) );
 
             // random bit to mutate
-            // rand() < 1, but rand() * tNumBits can still round up to
-            // tNumBits for a draw just below 1, one past the last bit
+            // rand() * tNumBits can round up to tNumBits for a draw just below 1
             size_t tMutate = std::min( size_t( rand() * real( tNumBits ) ), tNumBits - 1 );
 
             // start with a clean slate

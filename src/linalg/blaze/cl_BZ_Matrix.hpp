@@ -143,8 +143,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
 
-        /** Returns a borrowed raw buffer under the layout contract stated
-         *  in cl_Matrix.hpp; may be nullptr when empty. */
+        /** borrowed raw buffer, layout per cl_Matrix.hpp; may be nullptr when empty */
         inline T *
         data()
         {
@@ -228,9 +227,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** The allocated element count, which may exceed spacing() * n_cols()
-         *  after a resize shrinks the matrix. Not a transfer length: that is
-         *  spacing() * n_cols(), see cl_Matrix.hpp. */
+        /** allocated element count, may exceed spacing() * n_cols(); not a transfer length */
         inline size_t
         capacity() const
         {
@@ -659,10 +656,7 @@ namespace belfem
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-        /**
-         * in-place product with a matrix expression: as Blaze's own operator,
-         * the product is formed in a temporary and moved in
-         */
+        /** in-place product with a matrix expression, via a temporary as Blaze does */
         template < typename MT, bool SO >
         Matrix< T > &
         operator*=( const blaze::Matrix< MT, SO > & aExpression )

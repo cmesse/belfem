@@ -505,11 +505,8 @@ TEST( ParallelND, PetscSolvesWithPtscotchOrdering )
 // §5  SolverParameters reach every rank
 // =============================================================================
 
-// rank 0 states every member that has a setter away from its default ( the
-// METIS NodeNDP flag has none and stays at its default ), the other ranks keep
-// the defaults, and synchronize() must leave every rank with rank 0's record,
-// have-flags included. The payload is positional, so a member dropped or
-// shifted in pack or unpack desyncs the members behind it
+// rank 0 moves every member with a setter off its default; synchronize() must give every rank
+// rank 0's record, have-flags included. The payload is positional: one dropped member desyncs the rest
 TEST( ParallelND, SolverParametersSynchronizeAcrossRanks )
 {
     belfem::SolverParameters tParams( belfem::SolverType::PETSc );
@@ -558,11 +555,8 @@ TEST( ParallelND, SolverParametersSynchronizeAcrossRanks )
 
 namespace
 {
-    // unpreconditioned GMRES on the n x n 1-D Laplacian ( condition number
-    // ~ 4 n^2 / pi^2 ) cannot reach the exit test within STRUMPACK's 50
-    // iterations from a zero start, so the answer depends on whether the
-    // guess reached the solver. Returns the max-norm error on rank 0, 0
-    // elsewhere
+    // unpreconditioned GMRES on the 1-D Laplacian cannot converge in STRUMPACK's 50 iterations
+    // from zero, so the result shows whether the guess arrived. Max-norm error on rank 0, 0 elsewhere
     belfem::real
     strumpack_error_from_guess( const bool aUseGuess )
     {
@@ -588,7 +582,6 @@ namespace
             tA = new belfem::SpMatrix( tK, belfem::SpMatrixType::CSR );
             tB = tK * tXknown;
 
-            // the guess IS the solution
             tX = tXknown;
         }
         else
@@ -607,9 +600,7 @@ namespace
         belfem::real tError = 0.0;
         if( tRoot )
         {
-            // written so that a NaN entry makes the error NaN: std::max
-            // would drop it, and an undistributed guess is uninitialized
-            // memory that can hold one
+            // NaN-propagating on purpose: an undistributed guess is uninitialized memory
             for( belfem::index_t k = 0; k < tN; ++k )
             {
                 const belfem::real tDiff = std::abs( tX( k ) - tXknown( k ) );
@@ -636,8 +627,7 @@ TEST( ParallelND, StrumpackHonorsTheDistributedInitialIterate )
 
         EXPECT_LT( tWithGuess, 1e-10 );
 
-        // the control: without the guess the same solve lands far off, so
-        // the first expectation is a statement about the guess
+        // control: without the guess the same solve lands far off
         EXPECT_GT( tWithoutGuess, 1e-3 );
     }
 }

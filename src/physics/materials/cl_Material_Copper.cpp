@@ -59,9 +59,8 @@ namespace belfem
 
             this->create_kohler() ;  // Magnetoresistance curves
 
-            // quasi-harmonic K and G on the thermal strain ( Metal::create_mech ): isothermal anchor and softening
-            // constants fitted 0-300 K to Ledbetter 1981, 10.1002/pssa.2210660209, Table 2 ( polycrystal,
-            // 5-295 K ), adiabatic -> isothermal with this class's alpha, cp, rho
+            // quasi-harmonic K and G ( Metal::create_mech ), fitted 0-300 K to Ledbetter 1981,
+            // 10.1002/pssa.2210660209, Table 2 ( polycrystal, 5-295 K ), converted to isothermal
             this->create_mech( 127.45, 0.3433, 295., 6.47, 8.60 );
 
             if ( ! std::isnan( RRR ) )
@@ -81,9 +80,8 @@ namespace belfem
         void
         Copper::set_constants()
         {
-            // validity ceiling, not the melting point ( 1358 K ): above this temperature the quasi-harmonic
-            // E( T ) departs by more than 5 % in shape from the dynamic modulus curve of Blanke 1989
-            // ( Thermophysikalische Stoffgroessen, an uncited compilation used only for this ceiling ).
+            // validity ceiling, not the melting point ( 1358 K ): above it the quasi-harmonic E( T ) departs by
+            // more than 5 % in shape from the dynamic modulus curve of Blanke 1989 ( Thermophysikalische Stoffgroessen )
             this->set_constant( MaterialProperty::T_max, 1000. );
 
             // reference density at room temperature

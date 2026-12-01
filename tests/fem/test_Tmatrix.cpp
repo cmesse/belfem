@@ -1,11 +1,8 @@
 /*
  * BELFEM -- The Berkeley Lab Finite Element Framework
  * CSR storage and projections of the transformation matrix.
- *
- * Tmatrix keeps only the entries of a dense T with |T_ij| > BELFEM_EPSILON.
- * The dense copy it hands back, the vector projection T^T x and the matrix
- * projection T^T A T are checked against the same explicit dense oracle,
- * which carries 0.0 where the class must have dropped an entry.
+ * Tmatrix keeps only entries with |T_ij| > BELFEM_EPSILON; T, T^T x and
+ * T^T A T are checked against a dense oracle with 0.0 at dropped entries.
  */
 
 #include <gtest/gtest.h>
@@ -38,8 +35,7 @@ namespace
         aT( 3, 2 ) =  0.0 ;
     }
 
-    // what the class must store: the input with the entries at and below
-    // BELFEM_EPSILON replaced by 0.0
+    // the input with entries at and below BELFEM_EPSILON replaced by 0.0
     void
     fill_expected( belfem::Matrix< belfem::real > & aT )
     {
@@ -50,7 +46,6 @@ namespace
         aT( 3, 1 ) =  2.0 * belfem::BELFEM_EPSILON ;
     }
 
-    // a symmetric 4 x 4 operand for the matrix projection
     void
     fill_symmetric( belfem::Matrix< belfem::real > & aA )
     {

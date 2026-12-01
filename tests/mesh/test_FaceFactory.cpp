@@ -4,21 +4,14 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any
  * required approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * Unit tests for mesh::FaceFactory::create_faces() on a hand-built pair of
- * tetrahedra that share one face: the face key is built from the sorted
- * corner triple alone, so at order 2 no midside node can merge two facets of
- * one element; exactly the coincident facets are paired, the lower element id
- * is the master whichever element the factory visits first, and after the
- * connectivity pass every face carries its three edges and each neighbour
- * once. A HEX8 with one sideset facet pins that the face at a sideset facet
- * takes the facet's id, and a sideset facet on an unselected block is
- * refused by an error naming the facet ( the mesh main forces the throwing
- * reaction, so the refusal is a std::runtime_error in both builds ).
+ * Unit tests for mesh::FaceFactory::create_faces() on two tetrahedra that
+ * share one face, and on HEX8 meshes with a sideset facet. The face key is
+ * built from the sorted corner triple only. The mesh main forces the throwing
+ * reaction, so a refusal is a std::runtime_error in both builds.
  *
- * Premises this file relies on: node indices are push positions ( the key is
- * O( N^3 ) in a 128-bit integer, far from overflow for 14 nodes ), and the
- * mesh is built with connectivity computation on, which is what makes
- * finalize_faces() run the face-edge and face-face passes once edges exist.
+ * Premises: node indices are push positions, and the mesh is built with
+ * connectivity computation on, so finalize_faces() runs the face-edge and
+ * face-face passes once edges exist.
  */
 
 #include <gtest/gtest.h>
@@ -48,22 +41,11 @@ namespace
 {
     const real tTiny = 1e-12 ;
 
-    // Two tetrahedra on one block. A = ( P0, P1, P2, P3 ), id 1, and
-    // B = ( P1, P2, P3, P4 ), id 2, both positively oriented; they share
-    // the triangle P1 P2 P3, which is facet 1 of A and facet 3 of B.
-    //
-    // Node push order is the index order the face key sees. Corners and
-    // midsides are interleaved so that the two lowest corner indices of A's
-    // facets 0 and 3 ( P0, P1 ) and the midside between them are the three
-    // lowest indices of both facets: a key taken from the full facet node
-    // set would merge the two facets and pair A with itself, a key taken
-    // from the corners alone keeps them apart.
-    //
-    // At order 2 every midside is set from the element's own edge table, so
-    // node k of an element is the midpoint of the edge the table names.
-    //
-    // aReverse pushes B before A ( ids kept ), so the factory meets the
-    // higher id first and must displace it when A arrives.
+    // Two tetrahedra on one block: A = ( P0, P1, P2, P3 ), id 1, and
+    // B = ( P1, P2, P3, P4 ), id 2, sharing P1 P2 P3 ( facet 1 of A, facet 3 of B ).
+    // Corners and midsides are interleaved so that a key over the full facet node
+    // set would merge A's facets 0 and 3; a corner-only key keeps them apart.
+    // aReverse pushes B before A ( ids kept ).
     struct TetPair
     {
         Mesh    * mMesh ;
@@ -185,8 +167,7 @@ namespace
         TetPair( TetPair && ) = delete ;
         TetPair & operator=( TetPair && ) = delete ;
 
-        // edges must exist before the faces, or the face connectivity
-        // passes are skipped
+        // edges must exist before the faces, or the face connectivity passes are skipped
         void
         build_faces()
         {
@@ -205,9 +186,8 @@ namespace
 
 //------------------------------------------------------------------------------
 
-    // the seven faces are the seven geometric faces: one two-owner face at
-    // ( A, 1 ) / ( B, 3 ), six one-owner faces, every ( element, f ) slot
-    // linked back to exactly the face that names it
+    // seven faces: one two-owner face at ( A, 1 ) / ( B, 3 ), six one-owner faces,
+    // every ( element, f ) slot linked back to the face that names it
     void
     expect_two_tets_share_one_face( TetPair & aPair )
     {
@@ -317,8 +297,7 @@ namespace
 
         EXPECT_EQ( tNumShared, 1u );
 
-        // back-links: every facet slot of both elements holds a mesh face
-        // that names this element at this facet index
+        // back-links: every facet slot holds a face naming this element and facet
         Element * tElements[ 2 ] = { tA, tB };
 
         for ( Element * tElement : tElements )
@@ -349,10 +328,9 @@ namespace
 
 //------------------------------------------------------------------------------
 
-    // after the connectivity pass: three edges per face in the master's
-    // facet order, an edge of the shared triangle meets three faces and
-    // every other edge two, the shared face has six neighbours and each
-    // outer face four, lists symmetric and without self or duplicates
+    // after the connectivity pass: three edges per face in the master's facet
+    // order; shared-triangle edges meet three faces, others two; the shared face
+    // has six neighbours, outer faces four; lists symmetric, no self or duplicates
     void
     expect_face_connectivity( TetPair & aPair )
     {
@@ -467,8 +445,8 @@ TEST( FaceFactory, TwoTet4sShareExactlyOneFace )
 
 //------------------------------------------------------------------------------
 
-// one HEX8 with a QUAD4 sideset facet on its bottom: the face at that
-// facet carries the facet's id, the other five get fresh distinct ids
+// one HEX8 with a QUAD4 sideset facet on its bottom: that face takes the
+// facet's id, the other five get fresh distinct ids
 TEST( FaceFactory, SidesetFacetIdIsCarriedByTheFace )
 {
     const id_t tFacetID = 500 ;
@@ -557,14 +535,12 @@ TEST( FaceFactory, SidesetFacetIdIsCarriedByTheFace )
 
 //------------------------------------------------------------------------------
 
-// a sideset facet whose element lies in no selected block has no volume
-// facet to become a face of, so create_faces refuses it by id
+// a sideset facet on an unselected block is refused by id
 TEST( FaceFactory, SidesetFacetOutsideTheSelectedBlocks )
 {
     const id_t tFacetID = 500 ;
 
-    // owner: the mesh is deleted on the way out of the throw, together
-    // with any face created before the refusal
+    // owner: deletes the mesh and any face created before the refusal
     std::unique_ptr< Mesh > tOwner( new Mesh( 3, 0, true ) );
     Mesh * tMesh = tOwner.get();
 

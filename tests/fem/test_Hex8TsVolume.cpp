@@ -8,15 +8,9 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The HEX8TS quadrature volume: sum_w() is the reference measure of
- * [-1,1]^3 ( 8 ), abs_det_J() is 0.5 |dX/dxi x dX/deta| times the layer
- * thickness, and the thickness comes from the block, not from the node
- * coordinates. The HEX8TS twin of InterfaceOrientation.Penta6TsVolumeIdentity.
- *
- * Evaluated at the element center: for a planar bilinear quad
- * det J( xi, eta ) = a0 + a1 xi + a2 eta, and its integral over [-1,1]^2
- * is 4 a0 = A, so the center value is exactly A / 4 even for the fixture's
- * non-parallelogram default quad.
+ * HEX8TS quadrature volume: sum_w() = 8, abs_det_J() = 0.5 |dX/dxi x dX/deta|
+ * times the block's layer thickness. Evaluated at the center, where a planar
+ * bilinear quad gives exactly A / 4.
  */
 
 #include <gtest/gtest.h>
@@ -34,8 +28,7 @@ namespace
 {
     const real gEpsilon = 1.0e-12 ;
 
-    // shoelace area of the four mid-surface facet nodes ( z = 0 plane,
-    // counterclockwise from +z )
+    // shoelace area of the mid-surface facet nodes (z = 0, counterclockwise from +z)
     real
     facet_area( const fem::Element * aElement )
     {
@@ -50,8 +43,7 @@ namespace
         return 0.5 * tTwiceArea ;
     }
 
-    // abs_det_J() at the element center; E() is what refreshes the
-    // per-point Jacobian
+    // abs_det_J() at the element center; E() refreshes the per-point Jacobian
     real
     center_abs_det_j( fem::EF_HEX8TS & aEF, fem::Element * aElement )
     {
@@ -89,8 +81,7 @@ TEST( Hex8TsVolume, VolumeIdentityAtTwoThicknesses )
 
 //------------------------------------------------------------------------------
 
-// one thickness cannot tell a thickness factor from a constant: four times
-// the thickness must give four times the Jacobian on the same facet
+// four times the thickness must give four times the Jacobian
 TEST( Hex8TsVolume, DetJScalesWithTheBlockThickness )
 {
     if ( comm_size() != 1 )

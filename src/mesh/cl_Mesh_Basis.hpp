@@ -39,12 +39,8 @@ namespace belfem
             Basis ** mSources           = nullptr ;
             real  *  mWeights      = nullptr ;
 
-            //! dof container: mNumberOfDofs counts up while the dof manager
-            //! connects, is zeroed by allocate_dof_container() and counts up
-            //! again on insert; liveness of the array is the pointer, never the
-            //! count. The connecting manager resets the basis before it counts,
-            //! so the counter never exceeds the array while an array exists.
-            //! Shared by every dof manager on this mesh.
+            //! dof count, zeroed by allocate_dof_container() and counted up on insert; the array's
+            //! liveness is the pointer, never the count. Shared by every dof manager on this mesh.
             uint8_t    mNumberOfDofs = 0 ;
             graph::Vertex ** mDofs = nullptr ;
 
@@ -172,10 +168,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Stores borrowed pointers to the sources and copies the weights. The
-             *  sources and the dofs stay owned by whoever created them. The basis
-             *  owns its pointer arrays and its copy of the weights. Every
-             *  set_sources() and insert_dof() overload shares this contract. */
+            /** borrows the source pointers and copies the weights; the basis owns only its arrays
+             *  and the weight copy. Same for every set_sources() and insert_dof() overload. */
             void
             set_sources( Cell< Basis * > & aSources, const Vector< real > & aCoefficients );
 
@@ -246,8 +240,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            //! true if the container holds aDof. Pointers are compared, never
-            //! dereferenced; false when no container is allocated
+            //! true if the container holds aDof ( pointer compare ); false when none is allocated
             bool
             holds_dof( const graph::Vertex * aDof ) const ;
 
@@ -299,8 +292,7 @@ namespace belfem
         {
             if( mNumberOfDofs > 0 )
             {
-                // a second dof manager connecting to the same mesh replaces
-                // the container the first one left; free it, do not leak it
+                // a second dof manager replaces the first one's container; free it
                 free( mDofs );
                 mDofs = ( graph::Vertex ** ) malloc( mNumberOfDofs * sizeof ( graph::Vertex * ) );
                 BELFEM_ERROR( mDofs != nullptr, "Failed to allocate the dof container of basis %lu",
@@ -315,8 +307,7 @@ namespace belfem
         inline void
         Basis::reset_dof_container()
         {
-            // keyed on the pointer: a container allocated but not yet filled
-            // has a zero count and must still go
+            // an allocated but unfilled container must still be freed
             free( mDofs );
             mDofs = nullptr ;
             mNumberOfDofs = 0 ;

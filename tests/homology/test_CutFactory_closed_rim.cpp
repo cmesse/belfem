@@ -8,22 +8,14 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * Unit tests for CutFactory::refuse_closed_side_curve_sharing_nodes() on two
- * hand-built Protoshells. The mesh holds two disjoint HEX8 cubes; the side
- * curve of shell A is the closed rim of the top face of the first cube, built
- * by CurveFactory::thin_shell_side_curves() without domain boundaries. Shell
- * B gets, per test, the closed rim of the second cube, a hand-built side
- * curve, or nothing; terminal curves are hand-built node lists, which is all
- * the helper reads. As in the cut factory, the side curves are pushed onto
- * the mesh before the check, behind a curve the mesh already owns. A closed
- * rim that shares a node with a terminal curve of either shell, or with a
- * side curve of the other shell, is refused: the mesh is back to its one
- * earlier curve, the side curves of both shells are gone and the node flags
- * are clear. Isolated closed rims pass, stay intact, sit in the mesh exactly
- * once, and the node flags are clear.
+ * CutFactory::refuse_closed_side_curve_sharing_nodes() on two hand-built
+ * Protoshells over two disjoint HEX8 cubes. A closed rim sharing a node with a
+ * terminal curve of either shell, or a side curve of the other, is refused and
+ * leaves the mesh with its one earlier curve, no side curves and clear flags;
+ * isolated closed rims pass and sit in the mesh exactly once.
  *
- * The homology main forces the throwing reaction, so the BELFEM_ERROR of the
- * refusal is observable as a std::runtime_error in both builds.
+ * The homology main forces the throwing reaction, so the refusal is a
+ * std::runtime_error in both builds.
  */
 
 #include <gtest/gtest.h>
@@ -50,14 +42,11 @@ using namespace belfem::mesh ;
 
 namespace
 {
-    // two unit cubes as HEX8s in block 1, the first at the origin and the
-    // second shifted by 3 in x, with their top faces as sidesets 1 and 2.
-    // Corners 0-7 belong to the first cube, 8-15 to the second, each bottom
-    // 0-3 and top 4-7 in HEX8 order. Shell A ( "rimtape" ) lies on sideset
-    // 1 and has its closed rim 5-8-7-6-5 as side curve; shell B
-    // ( "othertape" ) lies on sideset 2 and starts without curves. The mesh
-    // owns nodes, elements, the open curve 1-4 ( id 99 ) and every side
-    // curve pushed into it; the fixture owns the terminal curves
+    // two unit HEX8 cubes in block 1, the second shifted by 3 in x, top faces as
+    // sidesets 1 and 2; corners 0-7 and 8-15 in HEX8 order. Shell A ( "rimtape" )
+    // has its closed rim 5-8-7-6-5 as side curve; shell B ( "othertape" ) none.
+    // The mesh owns nodes, elements, curve 1-4 ( id 99 ) and all pushed side
+    // curves; the fixture owns the terminal curves
     struct Rims
     {
         std::unique_ptr< Mesh > mMesh ;
@@ -143,7 +132,6 @@ namespace
             aShell.side_curves() = mCurveFactory->thin_shell_side_curves( aShell.sidesets(), tBoundaries );
         }
 
-        // a hand-built open curve through the corners aCorners
         Curve *
         curve( const id_t aID, const Cell< index_t > & aCorners )
         {
@@ -170,8 +158,7 @@ namespace
             aShell.side_curves().push( this->curve( aID, aCorners ) );
         }
 
-        // the message of the refusal, empty when the helper returned. The
-        // side curves are pushed onto the mesh first, as in the cut factory
+        // the refusal message, empty when the helper returned
         std::string
         refusal()
         {
@@ -282,8 +269,7 @@ TEST( CutFactoryClosedRim, TerminalOnTheRimIsRefused )
 
 //------------------------------------------------------------------------------
 
-// the terminal 1-5 of shell A rises from the bottom and touches the rim at
-// corner 5 only
+// the terminal 1-5 of shell A touches the rim at corner 5 only
 TEST( CutFactoryClosedRim, TerminalTouchingOneCornerIsRefused )
 {
     Rims tRims ;
@@ -312,8 +298,8 @@ TEST( CutFactoryClosedRim, TerminalOffTheRimPasses )
 
 //------------------------------------------------------------------------------
 
-// a terminal of the other shell, 6-7, lies on the rim of shell A, which
-// walks 5-8-7-6, so node 7 is the first shared one
+// a terminal 6-7 of the other shell on the rim 5-8-7-6 of shell A: node 7
+// is the first shared one
 TEST( CutFactoryClosedRim, OtherShellsTerminalOnTheRimIsRefused )
 {
     Rims tRims ;
@@ -328,8 +314,7 @@ TEST( CutFactoryClosedRim, OtherShellsTerminalOnTheRimIsRefused )
 
 //------------------------------------------------------------------------------
 
-// an open side curve of the other shell, 8-9, ends on corner 8 of the rim
-// of shell A
+// an open side curve 8-9 of the other shell ends on rim corner 8 of shell A
 TEST( CutFactoryClosedRim, OtherShellsSideCurveOnTheRimIsRefused )
 {
     Rims tRims ;
@@ -342,8 +327,7 @@ TEST( CutFactoryClosedRim, OtherShellsSideCurveOnTheRimIsRefused )
 
 //------------------------------------------------------------------------------
 
-// two closed rims that share no node with each other or with a terminal
-// curve both pass and stay in the mesh
+// two closed rims sharing no node with each other or a terminal both pass
 TEST( CutFactoryClosedRim, DisjointClosedRimsPass )
 {
     Rims tRims ;

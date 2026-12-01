@@ -8,29 +8,18 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The orientation of a 3-D thin-shell sideset between two conductor blocks,
- * from MaxwellFactory::fix_facet_masters() through the cut and the thin-shell
- * factory. Each case is a hand-written Gmsh 2.2 mesh of a box in unit cells,
- * two cells deep in z, every cell split into the six Kuhn tetrahedra, with
- * air around a conductor column that runs through the box along z. The shell
- * is sideset 10 in the plane y = 2. Every conductor|air face and every outer
- * face of the box is in a sideset: the cut through the air must end on
- * sidesets, or it is pruned to nothing.
+ * Orientation of a 3-D thin-shell sideset between two conductor blocks
+ * ( MaxwellFactory::fix_facet_masters() through the cut and the thin-shell
+ * factory ). Each case is a Gmsh 2.2 box of Kuhn-split unit cells, two deep
+ * in z, with the shell as sideset 10 in the plane y = 2. Every conductor|air
+ * face and outer face is a sideset, or the cut is pruned to nothing.
  *
- * Conductor|conductor shell facets have no domain-type order, so the
- * same-type walk orients them from the conductor|air walls that meet the
- * shell at a T-junction, x = const. A wall above the shell and a wall below
- * it give the shell opposite windings, and the walk takes the one it pops
- * first, which follows the sideset order. The wall sidesets are numbered so
- * that the walk reaches the shell from the wall above at one end and from
- * the wall below at the other ( mixed ), or from the walls above at both
- * ends ( uniform ).
+ * Conductor|conductor facets are oriented by the walk from the conductor|air
+ * walls at x = const; a wall above and a wall below give opposite windings,
+ * and the wall sideset numbering picks which one the walk pops first.
  *
- * Every case runs create_magnetic_kernel() in its own fresh directory, which
- * is also the working directory for the run, so that the rho database of the
- * conductor material does not land in the build tree. A refused case returns
- * the message; an accepted case returns the log and the block ids on both
- * sides of every shell facet after the kernel was built.
+ * Each case runs in its own fresh working directory, so the rho database
+ * does not land in the build tree.
  */
 
 #include <gtest/gtest.h>
@@ -55,8 +44,7 @@ using namespace belfem;
 
 namespace
 {
-    // a fresh directory under the test temp directory, unique to this
-    // process and case, removed with everything in it on scope exit
+    // unique to this process and case, removed recursively on scope exit
     class ScratchDir
     {
         std::string mPath ;
@@ -90,7 +78,6 @@ namespace
             return mPath ;
         }
 
-        // writes aBody to aName in this directory and returns its path
         std::string
         write( const std::string & aName, const std::string & aBody ) const
         {
@@ -105,7 +92,6 @@ namespace
         }
     };
 
-    // the working directory for one scope, restored on exit
     class WorkingDir
     {
         std::filesystem::path mPrevious ;
@@ -133,13 +119,11 @@ namespace
     const id_t gAir   = 1 ;
     const id_t gShell = 10 ;
 
-    // the number of cells along z: two, so that the air has a node off
-    // every sideset for the gauge pin
+    // two cells along z, so the air has a node off every sideset for the gauge pin
     const uint gNz = 2 ;
 
-    // the faces of the cells in the plane aAxis = aPlane whose cell indices
-    // along the other two axes, in increasing axis order, lie in
-    // [ aLo0, aHi0 ) x [ aLo1, aHi1 ); all of them form sideset aTag
+    // the faces in the plane aAxis = aPlane with the other two cell indices
+    // in [ aLo0, aHi0 ) x [ aLo1, aHi1 ), forming sideset aTag
     struct Face
     {
         id_t  mTag ;
@@ -151,8 +135,7 @@ namespace
         uint  mHi1 ;
     };
 
-    // one .msh 2.2 element line; both tags are the group id, the reader
-    // keys blocks and sidesets by the second ( geometry ) tag
+    // both tags are the group id; the reader keys by the second ( geometry ) tag
     std::string
     element_line( id_t & aID, const uint aGmshType, const id_t aTag,
                   const Cell< id_t > & aNodes )
@@ -167,10 +150,8 @@ namespace
         return tLine + "\n" ;
     }
 
-    // the box [ 0, aNx ] x [ 0, aNy ] x [ 0, gNz ] in unit cells; cell
-    // ( i, j, k ) belongs to block aBlock( i, j ). The faces z = 0 and z = gNz
-    // are the boundary sidesets 21 and 22, the four lateral faces sideset
-    // 23, all written after aFaces
+    // cell ( i, j, k ) is in block aBlock( i, j ); z = 0 and z = gNz are
+    // sidesets 21 and 22, the lateral faces 23, all written after aFaces
     std::string
     grid_mesh( const uint aNx, const uint aNy,
                const std::function< id_t( uint, uint ) > & aBlock,
@@ -199,8 +180,7 @@ namespace
             }
         }
 
-        // the six Kuhn tetrahedra of the unit cube as corner bit sets
-        // v = x + 2 y + 4 z, each with positive volume
+        // corner bit sets v = x + 2 y + 4 z, each with positive volume
         Cell< Cell< uint > > tKuhn ;
         {
             const uint tPermutations[ 6 ][ 3 ] = {
@@ -258,7 +238,6 @@ namespace
             }
         }
 
-        // the triangles of the cells next to the plane that lie in it
         auto tFaceTriangles = [ & ]( const Face & aFace )
         {
             const uint tB = aFace.mAxis == 0 ? 1 : 0 ;
@@ -316,8 +295,7 @@ namespace
              + "$EndElements\n" ;
     }
 
-    // one thin shell on sideset 10, air in block 1, and copper in the
-    // conductor blocks aConductors
+    // shell on sideset 10, air in block 1, copper in aConductors
     std::string
     deck( const std::string & aMeshPath, const std::string & aConductors )
     {
@@ -337,14 +315,11 @@ namespace
 
     struct Outcome
     {
-        // what create_magnetic_kernel() threw, empty if it returned
+        // empty if create_magnetic_kernel() returned
         std::string mMessage ;
 
-        // what the run wrote to stdout
         std::string mLog ;
 
-        // the block ids on the master and on the slave side of every shell
-        // facet
         Cell< id_t > mMasterBlocks ;
         Cell< id_t > mSlaveBlocks ;
     };
@@ -352,8 +327,7 @@ namespace
     Outcome
     run( const std::string & aName, const std::string & aMesh, const std::string & aConductors )
     {
-        // a fresh directory also holds no processed mesh ( .bfm ) the
-        // factory could reuse instead of reading the .msh
+        // a fresh directory holds no processed mesh ( .bfm ) to reuse
         ScratchDir tDir( aName );
         const std::string tMesh = tDir.write( aName + ".msh", aMesh );
         const std::string tDeck = tDir.write( aName + ".conf", deck( tMesh, aConductors ) );
@@ -375,9 +349,7 @@ namespace
         }
         tOutcome.mLog = ::testing::internal::GetCapturedStdout();
 
-        // the thin-shell factory moves the facets of the shell sidesets, in
-        // their order, into one geometry-only sideset per shell; a refused
-        // run stops before that and leaves them in the shell sideset
+        // a refused run leaves the facets in the shell sideset
         for ( mesh::SideSet * tSideSet : tFactory.mesh()->sidesets() )
         {
             if ( tSideSet->id() != gShell && tSideSet->domain_type() != DomainType::GeometryOnly ) continue ;
@@ -398,8 +370,7 @@ namespace
         return aText.find( aPart ) != std::string::npos ;
     }
 
-    // the shell facets of aBlockA | aBlockB at positions [ aFirst, aEnd )
-    // all have the same master block, which is one of the two
+    // the facets [ aFirst, aEnd ) share one master block, one of the two
     id_t
     common_master( const Outcome & aOutcome, const index_t aFirst, const index_t aEnd,
                    const id_t aBlockA, const id_t aBlockB )
@@ -417,10 +388,8 @@ namespace
         return tMaster ;
     }
 
-    // conductor A ( block 2 ) above the shell, B ( block 3 ) below it, both
-    // spanning x in [ 1, 3 ); the walls at x = 1 and x = 3 are numbered so
-    // that the walk reaches the left end of the shell first from the wall
-    // above it when aAboveLeft is true, and the right end when aAboveRight is
+    // conductor A ( block 2 ) above the shell, B ( block 3 ) below, x in
+    // [ 1, 3 ); the flags choose which wall the walk reaches each end from
     std::string
     one_patch_mesh( const bool aAboveLeft, const bool aAboveRight )
     {
@@ -448,10 +417,8 @@ namespace
             { 16, 1, 1, 1, 3, 0, gNz } } );
     }
 
-    // two shell pieces in the plane y = 2, for x in [ 1, 2 ) and [ 3, 4 ),
-    // which share no edge; the conductor column spans x in [ 1, 4 ). The
-    // walk reaches the left piece from the wall above it and the right piece
-    // from the wall below it, so the pieces come out anti-parallel
+    // two disjoint pieces at x in [ 1, 2 ) and [ 3, 4 ), reached from the wall
+    // above and below respectively, so they come out anti-parallel
     std::string
     two_patch_mesh( const std::function< id_t( uint, uint ) > & aBlock )
     {
@@ -469,9 +436,7 @@ namespace
 
 //------------------------------------------------------------------------------
 
-// the walk gives the left and the right half of the shell opposite
-// windings; the alignment flips one half, and the run completes with one
-// master block on the whole sideset
+// opposite windings on the two halves are aligned to one master block
 TEST( ThinShellAlignment, MixedWindingIsAligned )
 {
     const Outcome tOutcome = run( "tsa_mixed", one_patch_mesh( true, false ), "2, 3" );
@@ -512,8 +477,7 @@ TEST( ThinShellAlignment, OneBlockOnBothSidesIsRefused )
 
 //------------------------------------------------------------------------------
 
-// the control for MixedWindingIsAligned: the walk reaches both halves from
-// the walls above, so nothing is aligned
+// control: both halves reached from the walls above, nothing is aligned
 TEST( ThinShellAlignment, UniformWindingIsLeftAlone )
 {
     const Outcome tOutcome = run( "tsa_uniform", one_patch_mesh( true, true ), "2, 3" );
@@ -528,8 +492,7 @@ TEST( ThinShellAlignment, UniformWindingIsLeftAlone )
 
 //------------------------------------------------------------------------------
 
-// two pieces with the same two blocks on their sides, anti-parallel
-// after the walk, get the same master block
+// anti-parallel pieces with the same block pair get the same master block
 TEST( ThinShellAlignment, PatchesWithOneBlockPairAreAligned )
 {
     auto tBlock = []( const uint aI, const uint aJ ) -> id_t
@@ -555,8 +518,7 @@ TEST( ThinShellAlignment, PatchesWithOneBlockPairAreAligned )
 
 //------------------------------------------------------------------------------
 
-// two pieces with different block pairs keep the winding the walk gave
-// them, anti-parallel, and are reported as unrelated
+// pieces with different block pairs stay anti-parallel, reported unrelated
 TEST( ThinShellAlignment, PatchesWithDistinctBlockPairsAreUnrelated )
 {
     auto tBlock = []( const uint aI, const uint aJ ) -> id_t
@@ -580,19 +542,16 @@ TEST( ThinShellAlignment, PatchesWithDistinctBlockPairsAreUnrelated )
 
     ASSERT_EQ( tOutcome.mMasterBlocks.size(), ( index_t ) 8 );
 
-    // the left piece is the first four facets, the right piece the last four
     const id_t tLeft = common_master( tOutcome, 0, 4, 2, 3 );
     const id_t tRight = common_master( tOutcome, 4, 8, 4, 5 );
 
-    // anti-parallel: the master is above the shell on one piece and below
-    // it on the other
+    // anti-parallel: the master is above on one piece and below on the other
     EXPECT_NE( tLeft == 2, tRight == 4 );
 }
 
 //------------------------------------------------------------------------------
 
-// a shell on the domain boundary has no element on its outer side, and the
-// cut cannot open it
+// a boundary shell has no outer element, and the cut cannot open it
 TEST( ThinShellAlignment, ShellOnTheDomainBoundaryIsRefused )
 {
     auto tBlock = []( const uint aI, const uint aJ ) -> id_t
@@ -615,11 +574,8 @@ TEST( ThinShellAlignment, ShellOnTheDomainBoundaryIsRefused )
 
 //------------------------------------------------------------------------------
 
-// one connected shell, x in [ 1, 3 ), between a conductor above it on the
-// left half and a different conductor below it on the right half, with air
-// on the other side of each half. Its cross-type facets disagree on the
-// side of the conductor, the vote keeps one winding, and air ends up on
-// both sides of the sideset, which the block-set check refuses
+// conductors on opposite sides of the two halves, air opposite each: the
+// vote puts air on both sides, which the block-set check refuses
 TEST( ThinShellAlignment, SplitVoteIsRefusedByTheBlockSets )
 {
     auto tBlock = []( const uint aI, const uint aJ ) -> id_t
@@ -649,11 +605,8 @@ TEST( ThinShellAlignment, SplitVoteIsRefusedByTheBlockSets )
 
 //------------------------------------------------------------------------------
 
-// one connected shell between conductor 2 above it and conductors 3 and 4
-// below it, wound uniformly by the walk from the walls above: its facets do
-// not share one block pair, which is valid. Nothing is aligned, a single
-// patch prints no patch line, and the master and slave block sets stay
-// disjoint
+// conductor 2 above, conductors 3 and 4 below, uniform winding: a mixed-pair
+// patch is valid, nothing is aligned, the block sets stay disjoint
 TEST( ThinShellAlignment, MixedPairPatchIsAccepted )
 {
     auto tBlock = []( const uint aI, const uint aJ ) -> id_t
@@ -681,7 +634,7 @@ TEST( ThinShellAlignment, MixedPairPatchIsAccepted )
 
     ASSERT_EQ( tOutcome.mMasterBlocks.size(), ( index_t ) 8 );
 
-    // block 2 is on the same side of every facet: all masters or all slaves
+    // block 2 is on the same side of every facet
     const bool tAboveIsMaster = tOutcome.mMasterBlocks( 0 ) == 2 ;
     for ( index_t f = 0; f < 8; ++f )
     {
@@ -694,11 +647,8 @@ TEST( ThinShellAlignment, MixedPairPatchIsAccepted )
 
 //------------------------------------------------------------------------------
 
-// two shell pieces in the plane y = 2, for x in [ 1, 3 ) and [ 4, 5 ), with
-// conductor 2 above both. Below the left piece lie conductors 4 and 3, below
-// the right piece conductor 3, so the left piece is a mixed-pair patch and
-// the right piece the only patch with the pair 2|3. The walk reaches both
-// from the walls above; the multi-patch line counts one patch of each kind
+// left piece x in [ 1, 3 ) over conductors 4 and 3 ( mixed pair ), right
+// piece [ 4, 5 ) over conductor 3; one patch of each kind is counted
 TEST( ThinShellAlignment, MixedPairPieceIsCountedSeparately )
 {
     auto tBlock = []( const uint aI, const uint aJ ) -> id_t
@@ -730,7 +680,6 @@ TEST( ThinShellAlignment, MixedPairPieceIsCountedSeparately )
 
     ASSERT_EQ( tOutcome.mMasterBlocks.size(), ( index_t ) 12 );
 
-    // block 2 is on the same side of every facet of both pieces
     const bool tAboveIsMaster = tOutcome.mMasterBlocks( 0 ) == 2 ;
     for ( index_t f = 0; f < 12; ++f )
     {

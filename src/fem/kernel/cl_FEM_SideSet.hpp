@@ -37,17 +37,9 @@ namespace belfem
          * both sites apply ONE shape test. If the dof is condensed
          * onto a single source with unit weight, the SOURCE is fixed to
          * aValue / weight and the function returns true ( incrementing
-         * aNumFirstFlips when the source was still free ); a dof that is not
-         * hanging returns false and the CALLER fixes it directly.
-         * BELFEM_ERRORs on a hanging dof with more than one source ( the
-         * reconstruction would overwrite a fix on the alias after every
-         * solve ), a non-unit single-source weight, a broken source, or a
-         * first free-to-fixed flip after aParent->is_initialized().
-         * Call only for non-duplicate nodes: a cut duplicate hangs on its
-         * original plus the cut currents at unit weight, and its caller
-         * fixes the alias deliberately, where the fix is inert: enforcing
-         * the value would constrain the sum of those currents, to zero
-         * when the original is held at the same value.
+         * aNumFirstFlips when the source was still free ); a non-hanging dof
+         * returns false and the CALLER fixes it. Refuses any other condensation.
+         * Call only for non-duplicate nodes.
          */
         bool
         pin_dirichlet_dof(
@@ -205,20 +197,11 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * builds the master, slave and enrichment tables for
-             * aIntegrationOrder ( 0 selects the automatic order ) and ends
-             * the tables of any earlier call. Callers: the mesh-backed
-             * constructor, Calculator::set_integration_order() and
-             * maxwell::TMatrix. The calculator borrows from these tables:
-             * link( Element * ) and link( Facet * ) cache raw pointers,
-             * allocate_memory() and link( Group * ) precompute the edge
-             * functions from their points. A rebuild leaves the cached
-             * table pointers dangling until the next element or facet
-             * link. Calculator::set_integration_order() rebuilds before it
-             * precomputes and replaces the edge functions, which dangle
-             * until the next element link; any other rebuild leaves the
-             * edge functions stale until link( Group * ) runs again. Every
-             * rebuild in the tree happens during setup
+             * builds the master, slave and enrichment tables ( order 0 = automatic ).
+             * Setup only: a rebuild leaves the calculator's cached table pointers dangling until
+             * the next element or facet link, its edge functions stale until link( Group * ).
+             * Calculator::set_integration_order() replaces the edge functions; they dangle
+             * until the next element link.
              */
             void
             initialize_lookup_tables( const uint aIntegrationOrder ) override;
@@ -240,10 +223,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /**
-             * deletes the IntegrationData objects this sideset owns through
-             * the three table cells and clears the cells
-             */
+            /** deletes the IntegrationData owned by the three tables */
             void
             delete_lookup_tables();
 

@@ -29,31 +29,19 @@ namespace belfem
     {
         /**
          * Inverse of the Gram matrix of a patch-recovery fit whose basis is one
-         * in slot 0 at the node ( postprocessor_recovery_theory.md §3.2 ).
-         *
-         * The constant is eliminated exactly through the Schur complement of
-         * G( 0, 0 ), the patch weight; only the gradient block
-         * S = Grr - gr0 g0r / G00 is inverted by a truncated SVD, dropping
-         * singular values at or below sigma_max / aMaxCondition and at or below the
-         * round-off of the subtraction that forms S, a multiple of machine
-         * epsilon times the largest diagonal entry of Grr. A constant field is
-         * therefore always reproduced. The result is the block inverse
-         *
-         *     [ 1/G00 + a' S+ a   -( S+ a )' ]
-         *     [     -S+ a             S+     ]      a = g0r / G00
+         * in slot 0 at the node ( postprocessor_recovery_theory.md §3.2 ). The
+         * constant is eliminated through the Schur complement S of G( 0, 0 ); S is
+         * inverted by a truncated SVD, so a constant field is always reproduced.
          *
          * @param[in]  aGram          m x m Gram matrix, m >= 2, G( 0, 0 ) > 0
-         * @param[in]  aMaxCondition  truncation limit for the gradient block
+         * @param[in]  aMaxCondition  truncation limit for S
          * @param[out] aInverse       m x m, sized by the caller
-         * @param[out] aCondition     sigma_max / sigma_min of the computed gradient
-         *                            block ( BELFEM_REAL_MAX if sigma_min is zero );
-         *                            a block of pure round-off reads as well
-         *                            conditioned, the return value is the test
+         * @param[out] aCondition     sigma_max / sigma_min of S ( BELFEM_REAL_MAX if
+         *                            sigma_min is zero ); test the return value instead
          * @param      aSchur, aCoupling, aSchurCoupling, aSvdU, aSvdVT, aSvdS,
-         *             aSvdWork       caller-owned scratch; aSchur is ( m-1 ) x ( m-1 ),
-         *                            the vectors have length m-1, the SVD
-         *                            containers are sized by gesvd
-         * @return true if a direction of the gradient block was dropped
+         *             aSvdWork       caller-owned scratch; aSchur ( m-1 ) x ( m-1 ),
+         *                            vectors of length m-1
+         * @return true if a direction of S was dropped
          */
         inline bool
         recovery_block_inverse(
@@ -94,12 +82,10 @@ namespace belfem
                 }
             }
 
-            // the SVD of a symmetric positive semidefinite block is its eigen
-            // decomposition
+            // S is symmetric positive semidefinite: its SVD is its eigendecomposition
             gesvd( aSchur, aSvdS, aSvdU, aSvdVT, aSvdWork );
 
-            // an exactly singular S leaves round-off of the size of the
-            // subtracted terms, which a cut relative to S alone would invert
+            // cut relative to the subtracted terms, not to S alone
             real tScale = 0.0 ;
             for ( uint r=0; r<tNumGradients; ++r )
             {

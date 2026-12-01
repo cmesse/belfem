@@ -247,8 +247,7 @@ TEST( MeshMaps, BlockMapConsistent )
 
 // =============================================================================
 // §6  Connectivity on Tensor Mesh  [semantic]
-// The tensor mesh constructor sets Connectivity::Compute before its finalize(),
-// so node-to-element links exist as soon as the mesh is built.
+// the tensor mesh constructor enables connectivity, which its finalize() computes
 // =============================================================================
 
 TEST( MeshConnectivity, CornerNodeConnectivity )
@@ -287,9 +286,8 @@ TEST( MeshConnectivity, EdgeNodeConnectivity )
 
 TEST( MeshConnectivity, HigherOrderWithoutConnectivitiesIsRefused )
 {
-    // the B-spline weights need the node-to-element links; a cubic tensor mesh
-    // built without them would silently get no weights. The flag is the sixth
-    // argument ( proc_t is an int, a bool in the fifth position is the rank )
+    // the B-spline weights need node-to-element links; the flag is the sixth
+    // argument ( a bool in the fifth position is the rank )
     EXPECT_THROW( belfem::Mesh( 3,
         belfem::Vector< belfem::index_t >( { 4, 4 } ),
         belfem::Vector< belfem::real >( { 1.0, 1.0 } ),
@@ -299,7 +297,7 @@ TEST( MeshConnectivity, HigherOrderWithoutConnectivitiesIsRefused )
 
 TEST( MeshConnectivity, EdgesDoNotExistAfterConnectivity )
 {
-    // Edges are lazy — the constructor's finalize() with connectivity does NOT create them
+    // edges are lazy: the constructor's finalize() does not create them
     belfem::Mesh tMesh( 1,
         belfem::Vector< belfem::index_t >( { 4, 4 } ),
         belfem::Vector< belfem::real >( { 1.0, 1.0 } ) );

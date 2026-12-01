@@ -5,15 +5,10 @@
  * required approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
  * Unit tests for Mesh::update_facet_nodes(): after a cut duplicate replaces a
- * node on the master element of a facet and the mesh is re-finalized, a facet
- * in a ThinShell or GeometryOnly sideset keeps the node list it was built
- * with, while a facet in a non-empty sideset of any other type whose first
- * facet has a master is re-derived from that master.
- *
- * In production the tape facet's node list is the extrusion geometry the
- * cut factory restores; re-deriving it would hand the layer elements a
- * duplicate that belongs to the volume side of the terminus. This fixture
- * runs no cut factory and reads no prism: it pins only the skip.
+ * node on a facet's master and the mesh is re-finalized, a ThinShell or
+ * GeometryOnly facet keeps its node list, any other facet is re-derived from
+ * its master if its sideset's first facet has one. No cut factory runs here;
+ * only the skip is tested.
  */
 
 #include <gtest/gtest.h>
@@ -36,24 +31,16 @@ namespace
 {
 //------------------------------------------------------------------------------
 
-    // tape terminus geometry: two TET4 sharing the z = 0 triangle, a PENTA6TS
-    // layer above it, the TRI3 tape facet in sideset 10 ( master tet A face 3,
-    // slave tet B face 3 ) and one plain TRI3 facet in sideset 20 on tet A
-    // face 0. Connectivities are off, so the facets and their masters are the
-    // ones set here and finalize() reaches update_facet_nodes() without the
-    // connectivity calculator.
+    // two TET4 sharing the z = 0 triangle, a PENTA6TS layer above, the TRI3 tape
+    // facet in sideset 10 ( master tet A face 3, slave tet B face 3 ) and a plain
+    // TRI3 facet in sideset 20 on tet A face 0. Connectivities are off.
     //
-    // Tet A carries the nodes in the order ( n0, n2, n1, n3 ), so with
-    // ElementTemplate< 4, 4, 6, 4, 4 >::get_nodes_of_facet
-    //   face 3 = ( mNodes[ 0 ], mNodes[ 2 ], mNodes[ 1 ] ) = ( n0, n1, n2 ),
-    //            ids ( 1, 2, 3 ) -- the tape facet
-    //   face 0 = ( mNodes[ 0 ], mNodes[ 1 ], mNodes[ 3 ] ) = ( n0, n2, n3 ),
-    //            ids ( 1, 3, 4 ) -- the plain facet
-    // Both hang on n0, the node the terminus duplicates.
+    // Tet A is ( n0, n2, n1, n3 ), so face 3 = ( n0, n1, n2 ) is the tape facet
+    // and face 0 = ( n0, n2, n3 ) the plain facet; both hang on n0, the node the
+    // terminus duplicates.
     //
-    // Ownership: blocks delete the volume elements, sidesets delete the
-    // facets, a facet deletes its wrapper, the mesh deletes the nodes. The
-    // wrappers therefore never enter a block.
+    // Ownership: blocks delete the volume elements, sidesets the facets, a facet
+    // its wrapper, the mesh the nodes; the wrappers never enter a block.
     struct TapeMesh
     {
         Mesh    * mMesh ;
@@ -141,9 +128,7 @@ namespace
             tBlockL->insert_element( mPrism );
             mMesh->blocks().push( tBlockL );
 
-            // tape facet: set_master links its nodes to face 3 of tet A, the
-            // slave orientation is taken from the shared nodes before the
-            // terminus is cut, so the second finalize() finds it already set
+            // slave orientation is set before the cut, so the second finalize() keeps it
             Element * tTapeSurf = tFactory.create_element( ElementType::TRI3, 100 );
             for ( uint k = 0; k < 3; ++k )
             {
@@ -185,8 +170,7 @@ namespace
         TapeMesh( TapeMesh && ) = delete ;
         TapeMesh & operator=( TapeMesh && ) = delete ;
 
-        // a cut terminating on the tape: a duplicate of n0 takes its place on
-        // the master element of both facets, then the mesh is re-finalized
+        // a duplicate of n0 replaces it on the master of both facets, then re-finalize
         void
         cut_terminus()
         {
@@ -204,9 +188,8 @@ namespace
 
 //------------------------------------------------------------------------------
 
-    // the tape facet still carries the triangle it was built with, and none of
-    // its nodes is the duplicate; the relink on the master is checked too, so
-    // the expectation cannot be met by a relink that did not happen
+    // the tape facet keeps its triangle, without the duplicate; the relink on
+    // the master is checked too, so the test cannot pass vacuously
     void
     expect_tape_facet_kept( TapeMesh & aTape )
     {

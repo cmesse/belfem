@@ -10,22 +10,11 @@
  */
 
 //------------------------------------------------------------------------------
-// Fixture for the two-dependency jc and n registration guards.
-//
-// Each label below is one registration a plugin author could write. The
-// accepted one declares ( normB, angleNxB ); the others declare a pair the
-// host must refuse, so their _init raises out of the UserDefinedMaterial
-// constructor. The build places this at
-//
-//     <build>/tests/physics/plugindata/material/libtest_material_plugin.so
-//
-// and the test passes that absolute path to the constructor, so no data-path
-// search is involved.
-//
-// It links nothing: every call below is the virtual set_user_defined_function
-// on the material the executable hands in, so the plugin needs no BELFEM
-// symbol of its own and the executable's -rdynamic link is not what this
-// fixture exercises.
+// Fixture for the two-dependency jc and n registration guards: the accepted
+// label declares ( normB, angleNxB ), the others declare a pair the host must
+// refuse, so their _init raises out of the UserDefinedMaterial constructor.
+// Built at <build>/tests/physics/plugindata/material/libtest_material_plugin.so.
+// It links nothing: every call is the virtual set_user_defined_function.
 //------------------------------------------------------------------------------
 
 #include "cl_Material.hpp"
@@ -37,8 +26,7 @@ using belfem::real ;
 
 namespace
 {
-    //! The two sentinel scales differ by three decades, so a transposed
-    //! delivery is a different number rather than a sign:
+    //! sentinel scales three decades apart, so a transposed delivery differs:
     //! jc( 2.5, 0.75 ) = 2500750000 against jc( 0.75, 2.5 ) = 752500000
     real
     two_arg_jc( [[maybe_unused]] const Material * aMaterial,

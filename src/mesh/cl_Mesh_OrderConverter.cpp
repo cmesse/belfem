@@ -97,8 +97,7 @@ namespace belfem
         {
             mesh::Element * tElement = tBlocks( b )->element( 0 );
 
-            // the linear types upgrade_type() maps, which is also the check that
-            // the block is linear; refused here, before any facet work, so the
+            // the linear types upgrade_type() maps; refused before any facet work so the
             // error can name the type
             switch( tElement->type() )
             {

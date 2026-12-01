@@ -543,9 +543,7 @@ namespace belfem
     HDF5::number_of_open_datatypes()
     {
 #ifdef BELFEM_HDF5
-        // H5Inmembers refuses the library-defined identifier types; the
-        // object count with H5F_OBJ_ALL as the file is the supported census,
-        // and the only one that includes the transient datatypes
+        // H5Inmembers refuses library types; only this count includes transient datatypes
         const ssize_t tCount = H5Fget_obj_count( ( hid_t ) H5F_OBJ_ALL, H5F_OBJ_DATATYPE );
 
         BELFEM_ERROR( tCount >= 0,

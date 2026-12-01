@@ -309,8 +309,8 @@ TEST( GraphVertexElement, ResetElementContainerThrows )
 
 namespace
 {
-    // Owns heap vertices for the duration of a scope: Cell< T * > itself is
-    // non-owning, so a fatal assertion would otherwise skip the deletes.
+    // owns heap vertices for a scope; Cell< T * > does not, and a fatal
+    // assertion would otherwise skip the deletes
     struct VertexScopeOwner
     {
         belfem::Cell< belfem::graph::Vertex * > mItems ;
@@ -355,8 +355,7 @@ TEST( GraphVertexCounter, CountWiderThanSixteenBits )
             tHub.increment_vertex_counter();
         }
 
-        // fatal on purpose: a narrowed counter would size the container short
-        // and the inserts below would write past it
+    // fatal: a narrowed counter would size the container short
         ASSERT_EQ( tHub.number_of_vertices(), tCount );
 
         tHub.init_vertex_container();

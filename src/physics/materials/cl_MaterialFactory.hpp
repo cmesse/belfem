@@ -88,10 +88,8 @@ namespace belfem
         /**
          * @brief Build every material a 'materials' deck section defines
          *
-         * @param aSection     the 'materials' section of the input file
-         * @param aBuildTables build the rho database on construction; off
-         *                     writes no database to the cwd, the temperature
-         *                     splines are built either way
+         * @param aBuildTables build the rho database on construction; off writes no database
+         *                     to the cwd, the temperature splines are built either way
          */
         MaterialFactory( const input::Section * aSection,
                          const bool aBuildTables = true );
@@ -145,24 +143,19 @@ namespace belfem
         };
 
         /**
-         * @brief Classify a builtin name the way create_material() resolves it
+         * @brief Classify a builtin name the way create_material() resolves it ( case-insensitive )
          *
-         * Case-insensitive; builds no material.
-         * An alloy formula counts as known only if its to_pair() labels are
-         * at least one pure-metal alias and nothing but pure-metal aliases and
-         * the rrr token, so a nameplate such as aisi305 is Unknown even though
-         * create_material() would hand it to the Alloy constructor.
+         * An alloy formula is known only if its labels are pure-metal aliases ( at least one ) and
+         * the rrr token, so aisi305 is Unknown though create_material() hands it to Alloy.
          */
         static BuiltinKind
         builtin_kind( const string & aName );
 
         /**
-         * @brief Whether a 'builtin' value may stand beside a b-h curve
+         * @brief Whether a 'builtin' value may stand beside a b-h curve ( case-insensitive )
          *
-         * Case-insensitive; builds no material. The valueless marker
-         * ( stored as "true" ), an iron alias, or a name the factory does not
-         * know pass; a known non-iron builtin or a formula of known pure
-         * metals is refused, since the curve always builds an iron.
+         * Passes the valueless marker, an iron alias or an unknown name; refuses a known
+         * non-iron builtin or pure-metal formula, since the curve always builds an iron.
          */
         static bool
         curve_tolerates_builtin( const string & aValue );
@@ -170,8 +163,8 @@ namespace belfem
         /**
          * @brief Whether a name is an alias of a builtin pure metal
          *
-         * Case-insensitive; builds no material. An alloy formula is not a
-         * pure metal, even though create_material() types it PureMetal.
+         * Case-insensitive. An alloy formula is not a pure metal, though create_material()
+         * types it PureMetal.
          */
         static bool
         is_pure_metal_label( const string & aLabel );

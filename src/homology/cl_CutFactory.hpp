@@ -56,9 +56,7 @@ namespace belfem
 
             Cell< SideSet * > mThinShellBoundaries ;
 
-            // owned: each holds the original facets of a thin-shell sideset
-            // between duplicate_and_relink_facets() and the restore, and
-            // deletes them with itself. A restored slot is nullptr
+            // owned: original facets of a thin-shell sideset until the restore ( then nullptr )
             Cell< SideSet * > mTemporaryThinShellSidesets ;
 
             //Cell<Cell< id_t >> mCurrentTerminals ;
@@ -174,17 +172,10 @@ namespace belfem
                 Vector< real > & aN );
 
             /**
-             * Gives every 2-D terminal curve the counter-clockwise sense about
-             * +z around its tape. Runs after the slave side is relinked to
-             * duplicate nodes and the loops are closed. The sense is read off
-             * the master element of the sideset_a facet that carries the first
-             * segment: with counter-clockwise elements the master lies to the
-             * left of its edge direction and owns the original nodes, so the
-             * loop is counter-clockwise exactly when that pass runs against
-             * the edge direction. Checked with BELFEM_ERROR: the first segment
-             * lies on sideset_a and the master carries its nodes.
-             * Homology::reorient_generators applies a global -1 calibrated to
-             * this sense.
+             * Gives every 2-D terminal curve the counter-clockwise sense about +z,
+             * read off the master of the sideset_a facet of its first segment. Runs
+             * after the relink and loop closing. Homology::reorient_generators
+             * applies a global -1 calibrated to this sense.
              */
             void
             orient_terminal_curves_2D();
@@ -192,20 +183,10 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
             /**
-             * Refuses a geometrically closed side curve of any shell in
-             * aShells that shares a node with a terminal curve of any shell,
-             * or with a side curve of another shell. A closed rim is
-             * accepted only when it is isolated: its nodes stay
-             * single-valued, while the nodes of a terminal curve are
-             * duplicated, and a rim that touches another shell's side curve
-             * is treated as open and duplicated, which tears it. Called once
-             * the side curves of every shell exist and have been pushed, in
-             * shell order, onto aMesh->curves(), which held aNumMeshCurves
-             * curves before the first push. Before the throw, shrinks
-             * aMesh->curves() back to aNumMeshCurves, then deletes the side
-             * curves of every shell and empties each side_curves(). Uses node
-             * flag slot 0, which is clear on return and before the throw.
-             * Rank 0, before the shell nodes are duplicated.
+             * Refuses a closed side curve that shares a node with a terminal curve
+             * or with another shell's side curve. Before throwing, shrinks
+             * aMesh->curves() back to aNumMeshCurves and deletes the side curves.
+             * Uses node flag slot 0, clear on return. Rank 0, before duplication.
              */
             static void
             refuse_closed_side_curve_sharing_nodes(
@@ -216,21 +197,11 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
             /**
-             * Closes one terminal curve into a loop. Every segment is
-             * duplicated in reverse, its nodes replaced by
-             * aDuplicates( index ) where the node carries an index ( a node
-             * at gNoIndex is kept ), the arclength vector is extended by the
-             * return pass, the node list is rebuilt and the closed flag set.
-             * aMaxID is advanced by one per new segment element. LINE2 and
-             * LINE3 only: corners swap and a LINE3 midside stays node 2 of
-             * the reversed segment, as in Curve::reverse. The arclength of
-             * the return pass follows the reversed segment order.
-             * Preconditions, checked with BELFEM_ERROR before anything is
-             * allocated: every indexed node has a non-null entry in
-             * aDuplicates, and aCurve->arclength() holds one sample per node
-             * of the open curve ( n+1 for LINE2, 2n+1 for LINE3 ), as
-             * CurveFactory::compute_coordinates writes it. A curve without
-             * segments is left untouched.
+             * Closes one terminal curve into a loop: each segment is duplicated in
+             * reverse onto aDuplicates( index ) ( gNoIndex nodes kept ), extending
+             * the arclength; aMaxID advances per new element. LINE2 and LINE3 only.
+             * Checked before any allocation: non-null duplicates, one arclength
+             * sample per node of the open curve ( n+1 LINE2, 2n+1 LINE3 ).
              */
             static void
             close_terminal_loop(

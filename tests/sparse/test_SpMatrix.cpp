@@ -684,8 +684,7 @@ TEST( SpMatrixTranspose, TransposePreservesValues )
 
 TEST( SpMatrixTranspose, TransposeNonSymmetricRectangular )
 {
-    // Codex finding: previous transpose tests used symmetric fixture.
-    // Use non-symmetric rectangular matrix to truly verify transpose.
+    // non-symmetric rectangular fixture, so a no-op transpose cannot pass
     belfem::Matrix< belfem::real > tDense = make_rect35();  // 3×5
     belfem::SpMatrix tM( tDense, belfem::SpMatrixType::CSR );
     tM.set_indexing_base( belfem::SpMatrixIndexingBase::Cpp );
@@ -1839,8 +1838,7 @@ TEST( SpMatrix, CscMultiplyMatchesReferenceAcrossThreadCounts )
 #ifdef DEBUG
 namespace
 {
-    // a graph of isolated vertices carrying the given indices; the caller
-    // owns the vertices and releases them with delete_graph
+    // isolated vertices with the given indices; the caller frees them with delete_graph
     belfem::Graph
     make_isolated_graph( const belfem::Cell< belfem::index_t > & aIndices )
     {
@@ -1867,8 +1865,7 @@ namespace
 }
 #endif
 
-// check_graph runs from the Graph constructor under DEBUG only, which is a
-// narrower gate than BELFEM_ASSERTIONS_ACTIVE
+// check_graph runs under DEBUG only, a narrower gate than BELFEM_ASSERTIONS_ACTIVE
 TEST( SpMatrixGraph, DuplicateVertexIndexThrows )
 {
 #ifdef DEBUG
@@ -1886,8 +1883,7 @@ TEST( SpMatrixGraph, DuplicateVertexIndexThrows )
 
 namespace
 {
-    // y := A x into a y whose every entry holds aFill before the call. The
-    // tridiagonal is symmetric, so op( A ) x is A x for either flag
+    // y is prefilled with aFill; the tridiagonal is symmetric, so op( A ) x = A x
     void
     expect_product_overwrites(
             const belfem::real aFill,
@@ -1920,8 +1916,7 @@ namespace
     }
 }
 
-// beta = 0 means y is not read: y := alpha op( A ) x must not inherit a NaN
-// or Inf that y held before the call
+// beta = 0: y is not read, so a NaN or Inf held in y must not survive
 TEST( SpMatrixMultiply, AlphaBetaOverwritesANanPrefilledY )
 {
     for( const belfem::SpMatrixType tType : { belfem::SpMatrixType::CSR, belfem::SpMatrixType::CSC } )

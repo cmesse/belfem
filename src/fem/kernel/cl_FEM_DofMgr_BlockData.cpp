@@ -131,10 +131,8 @@ namespace belfem
 
                 mEmptyBlock = new Block( mParent ) ;
 
-                // the connector loop's refusal must also see a selection that
-                // holds a coating block and no layer block. The linker is
-                // collective, so the test reads the IWG's block-type map, which
-                // every rank holds alike
+                // the refusal must also see a coating block without a layer block; the test reads
+                // the IWG's block-type map, identical on every rank ( the linker is collective )
                 bool tHaveConnectorBlocks = false ;
                 for ( id_t tID : tBlockIDs )
                 {
@@ -475,8 +473,7 @@ namespace belfem
 
                     for ( mesh::Block * tMeshBlock : tShell->blocks() )
                     {
-                        // a shell whose blocks the IWG did not select has no
-                        // fem block; the parallel linker applies the same rule
+                        // a shell whose blocks the IWG did not select has no fem block
                         if ( ! mBlockMap.key_exists( tMeshBlock->id() ) ) continue ;
 
                         Block * tBlock = mBlockMap( tMeshBlock->id() ) ;
@@ -491,9 +488,7 @@ namespace belfem
                     // we don't have the connectors in the thermal problem
                     if ( mParent->iwg()->type() != IwgType::Maxwell ) continue ;
 
-                    // the connector block and its master's layer block are tested
-                    // independently: a programmatic selection may hold one without
-                    // the other, the factory always selects both
+                    // connector and layer block are tested independently: a selection may hold one
                     for ( mesh::Block * tMeshBlock : tShell->side_connector_blocks() )
                     {
                         if ( ! mBlockMap.key_exists( tMeshBlock->id() ) ) continue ;
@@ -516,8 +511,7 @@ namespace belfem
                             // the kernel reads element()->facet() and facet()->index_on_master()
                             tWall->set_facet( tFacet );
 
-                            // the facet's master is the layer block element the wall spans;
-                            // an unset reference would be dereferenced by the calculator
+                            // the master is the layer-block element the wall spans; the calculator dereferences it
                             mesh::Element * tMaster = tFacet->master() ;
 
                             BELFEM_ERROR( mBlockMap.key_exists( tMaster->block_id() ),
@@ -685,10 +679,8 @@ namespace belfem
 
                     mesh::Element * tMaster = tFacet->master() ;
 
-                    // an unselected layer block is refused as in the serial linker.
-                    // The test reads the IWG's selection, which every rank holds
-                    // alike; the block map holds only the blocks with elements on
-                    // this rank
+                    // an unselected layer block is refused, as in the serial linker; the test reads the
+                    // IWG's selection ( rank-identical ), not the rank-local block map
                     bool tMasterIsSelected = false ;
                     for ( id_t tID : mParent->iwg()->selected_blocks() )
                     {
@@ -705,9 +697,7 @@ namespace belfem
                         ( long unsigned int ) tMaster->block_id(),
                         ( long unsigned int ) tFacet->id() );
 
-                    // a selected master that is not present on this rank is
-                    // skipped, as before; an aura copy of the wall is the
-                    // expected reason
+                    // a selected master absent on this rank ( e.g. an aura copy of the wall ) is skipped
                     if ( ! mBlockMap.key_exists( tMaster->block_id() ) ) continue ;
                     if ( ! mBlockMap( tMaster->block_id() )->element_exists( tMaster->id() ) ) continue ;
 

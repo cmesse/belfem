@@ -13,11 +13,9 @@
 #define BELFEM_CL_VECTOR_HPP
 
 /*
- * The contract of belfem::Vector with either backend: storage is contiguous
- * with unit stride, so data() may be handed directly to BLAS, LAPACK, MPI
- * and Fortran with length() elements. data() for an empty Vector is
- * well-defined and may be nullptr, so test length(), never the pointer.
- * Vector is for linear algebra; lists of ids or entities go into Cell.
+ * Contract with either backend: contiguous unit-stride storage; data() goes to BLAS, LAPACK,
+ * MPI and Fortran with length() elements and may be nullptr when empty, so test length().
+ * Vector is for linear algebra; ids go into Cell.
  */
 
 // include implementation

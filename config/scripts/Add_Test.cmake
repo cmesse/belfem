@@ -82,35 +82,15 @@ set( BELFEM_TEST_ENV "BELFEM_DATA=${CMAKE_SOURCE_DIR}/share" )
 # -----------------------------------------------------------------------------
 if( USE_MPI AND TESTRANKS )
 
-    # The launcher is resolved once per configure and cached; -DBELFEM_MPIEXEC
-    # wins over everything below. find_mpi.cmake has already identified the
-    # implementation by preprocessing mpi.h ( BELFEM_MPI_FLAVOR ) — a stronger
-    # check than a launcher's name or its --version banner — so that verdict
-    # is reused here instead of probed again.
-    #
-    # The launcher should belong to the installation the binaries are linked
-    # against, and a --version banner cannot tell two Open MPIs apart. The
-    # anchor is the compiler wrapper make will invoke: detect_*.cmake sets
-    # CMAKE_CXX_COMPILER to the bare wrapper name, which make resolves through
-    # PATH, so it is resolved here through PATH alone ( the same answer as
-    # BELFEM_MPICXX ). CMake's default find_program search visits its own
-    # install prefix and any CMAKE_PREFIX_PATH before PATH and can name a
-    # different wrapper — measured, not assumed. Search order for the
-    # launcher, each directory alone before the next:
-    #   1. MPI_HOME/bin — the user named the installation and find_mpi.cmake
-    #      put its library directory on the rpath. Not a proof of what was
-    #      linked ( the wrapper adds its own -L, and SCLS adds another ), so a
-    #      launcher there that is not beside the wrapper is reported
-    #   2. the wrapper's directory, then the directory of its symlink target:
-    #      a symlink farm ( a Spack view, /usr/local/bin ) usually links the
-    #      launcher too, an alternatives-style link does not
-    #   3. CMake's default search, PATH included — the pre-existing behavior,
-    #      kept as the fallback for an installation that keeps its launcher
-    #      elsewhere; a launcher found this way is not known to match and is
-    #      reported
-    # A mismatch is not a silent green: the launcher sentinel and the
-    # MAX-reduced verdict in tests/common/tier2_launcher_sentinel.hpp fail a
-    # singleton launch, and a job that never forms hits TESTTIMEOUT.
+    # The launcher is resolved once per configure and cached; -DBELFEM_MPIEXEC wins. The
+    # MPI flavor is reused from find_mpi.cmake ( BELFEM_MPI_FLAVOR ), not probed again.
+    # The launcher should match the compiler wrapper make invokes, resolved through PATH
+    # alone ( CMake's default search can name a different wrapper ). Search order:
+    #   1. MPI_HOME/bin ( reported if not beside the wrapper )
+    #   2. the wrapper's directory, then that of its symlink target
+    #   3. CMake's default search, PATH included ( reported: not known to match )
+    # A mismatch that launches singletons fails the launcher sentinel
+    # ( tests/common/tier2_launcher_sentinel.hpp ); one that never forms a job hits TESTTIMEOUT.
     if( NOT BELFEM_MPIEXEC )
         set( _BELFEM_MPI_WRAPPER_DIRS )
         if( IS_ABSOLUTE "${CMAKE_CXX_COMPILER}" )
@@ -177,8 +157,7 @@ if( USE_MPI AND TESTRANKS )
         endif()
     endif()
 
-    # reported once per configure; summary.cmake runs before the test tree
-    # and would only show a previous configure's cache
+    # reported here once per configure: summary.cmake runs before the test tree
     get_property( _BELFEM_MPIEXEC_REPORTED GLOBAL PROPERTY BELFEM_MPIEXEC_REPORTED )
     if( BELFEM_MPIEXEC AND NOT _BELFEM_MPIEXEC_REPORTED )
         message( STATUS "Tier 2 launcher: ${BELFEM_MPIEXEC}" )

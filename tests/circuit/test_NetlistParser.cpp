@@ -502,8 +502,7 @@ TEST( NetlistParser, ErrorMessagesCarrySourceAndLine )
 
 TEST( NetlistParser, FileConstructorSmoke )
 {
-    // one on-disk round trip through the Ascii path, under an absolute path
-    // so the case does not depend on the working directory
+    // on-disk round trip through the Ascii path
     const string tPath = ::testing::TempDir() + "netlist_parser_smoke.cir";
     {
         std::ofstream tFile( tPath );

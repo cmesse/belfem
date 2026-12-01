@@ -8,18 +8,11 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The unit rules of the three penalty slots, as far as they are reachable
- * without a Controller. The slots follow different rules on purpose:
- *
+ * Unit rules of the penalty slots, io-layer half ( the k_reg > 0 and chi >= 0
+ * refusals sit in Controller::set_params ):
  *   eta    dimensionless, zero is the off state ( test_GhostSwitch.cpp )
  *   chi    dimensionless, zero is the off state
- *   k_reg  must carry a resistance unit, and zero is refused
- *
- * chi and k_reg are read only inside Controller::set_params, through
- * Section::get_value( key, "-" ) and get_value( key, "Ohm" ). What is pinned
- * here is the io-layer half of those reads: the unit check in both
- * directions, and that a zero passes it. The k_reg > 0 refusal and the
- * chi >= 0 refusal sit in the controller and are not reachable from here.
+ *   k_reg  must carry a resistance unit ( get_value( key, "Ohm" ) )
  */
 
 #include <gtest/gtest.h>
@@ -32,9 +25,7 @@
 
 namespace
 {
-    // the solver block of a deck with one penalty section, in the test temp
-    // directory under an absolute path, so the case does not depend on the
-    // working directory; removed on scope exit
+    // a solver block with one penalty section, absolute path; removed on scope exit
     class Deck
     {
         const std::string mPath ;
@@ -80,9 +71,7 @@ namespace
 
 //------------------------------------------------------------------------------
 
-// a bare number is not a resistance: the opposite direction of the eta and
-// chi rule, and the one a reader of "dimensioned values are refused" gets
-// backwards
+// a bare number is not a resistance
 TEST( PenaltyUnits, BareKRegIsRefusedByTheUnitCheck )
 {
     Deck tGuard( "penalty_kreg_bare.conf", "nitsche ghost penalty",
@@ -109,9 +98,7 @@ TEST( PenaltyUnits, DimensionedKRegIsReadInSi )
 
 //------------------------------------------------------------------------------
 
-// zero passes the unit layer; refusing it is the controller's job
-// ( k_reg > 0, because the regularized harmonic mean of two zero layer
-// stiffnesses is 0/0 )
+// zero passes the unit layer; the controller refuses k_reg = 0 ( 0/0 harmonic mean )
 TEST( PenaltyUnits, ZeroKRegPassesTheUnitLayer )
 {
     Deck tGuard( "penalty_kreg_zero.conf", "nitsche ghost penalty",
@@ -138,7 +125,6 @@ TEST( PenaltyUnits, DimensionedChiIsRefused )
 
 //------------------------------------------------------------------------------
 
-// zero is the off state of chi, as it is of eta
 TEST( PenaltyUnits, ZeroChiIsAccepted )
 {
     Deck tGuard( "penalty_chi_zero.conf", "coulomb gauge penalty",

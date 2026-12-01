@@ -10,9 +10,8 @@
  */
 
 /*
- * Where Ascii looks for a relative path: in the process working directory,
- * regardless of the value of $PWD. Every reader that derives from Ascii ( InputFile,
- * CsvFile, GmshReader ) inherits this. Two files of the same name, one in
+ * Ascii resolves a relative path in the process working directory, not $PWD;
+ * InputFile, CsvFile and GmshReader inherit this. Two same-named files, one in
  * the working directory and one elsewhere, tell the two apart.
  */
 
@@ -123,8 +122,7 @@ TEST( Ascii, RelativePathFollowsTheWorkingDirectory )
         GTEST_SKIP() << "the scratch directory is the working directory" ;
     }
 
-    // PWD names another directory that holds a file of the same name.
-    // Mutation: resolve against getenv( "PWD" ) again and this reads "pwd"
+    // PWD names another directory holding a file of the same name
     const std::string tName = sentinel_name() ;
     const ScopedFile tHere( tName, "cwd" );
     const ScopedFile tThere( other_directory() + "/" + tName, "pwd" );

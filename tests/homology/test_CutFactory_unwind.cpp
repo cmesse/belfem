@@ -8,12 +8,10 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * A CutFactory that dies after CutFactory::duplicate_and_relink_facets()
- * and before the thin-shell sidesets are restored, as on an exception
- * between the two, must free every facet exactly once: the original facets
- * through its temporary sideset, the duplicates through the mesh sideset.
- * The test asserts the state it builds; a double free is what Valgrind or
- * the allocator reports when the factory and then the mesh are destroyed.
+ * A CutFactory that dies between duplicate_and_relink_facets() and the
+ * restore of the thin-shell sidesets must free every facet exactly once:
+ * originals through its temporary sideset, duplicates through the mesh
+ * sideset. A double free shows up under Valgrind or the allocator.
  */
 
 #include <gtest/gtest.h>
@@ -38,10 +36,8 @@ using namespace belfem::mesh ;
 
 namespace
 {
-    // two TET4 conductors, 1 = ( 1, 2, 3, 4 ) in block 1 and
-    // 2 = ( 1, 2, 3, 5 ) in block 2, share the face 1-2-3, which is the one
-    // facet of the thin-shell sideset 11 with element 1 as master and
-    // element 2 as slave
+    // TET4 1 = ( 1, 2, 3, 4 ) in block 1 and 2 = ( 1, 2, 3, 5 ) in block 2 share
+    // face 1-2-3, the one facet of thin-shell sideset 11 ( master 1, slave 2 )
     struct Shell
     {
         std::unique_ptr< Mesh > mMesh ;
@@ -146,8 +142,7 @@ TEST( CutFactoryUnwind, DestroyedBeforeThinShellRestore )
 
         tFactory.duplicate_and_relink_facets();
 
-        // the mesh sideset holds the master- and slave-side duplicates, the
-        // factory's temporary sideset holds the original facet
+        // mesh sideset: both duplicates; factory's temporary sideset: the original
         SideSet * tSideSet = tShell.mMesh->sideset( 11 );
         ASSERT_EQ( tSideSet->facets().size(), ( index_t ) 2 );
         EXPECT_NE( tSideSet->facets()( 0 ), tOriginal );

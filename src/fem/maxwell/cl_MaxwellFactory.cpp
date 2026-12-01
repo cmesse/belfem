@@ -300,8 +300,7 @@ namespace belfem
             delete mMagneticEquation;
         }
 
-        // the mesh belongs to the kernel once one was created; without a
-        // kernel it is still ours
+        // the kernel owns the mesh once it exists
         if ( mOwnMesh && mMesh != nullptr )
         {
             delete mMesh;
@@ -430,9 +429,7 @@ namespace belfem
                 // ( ProtoMesh::reconstruct_edge_connectivity ), and the
                 // duplicate interface edges of a DG stack share their node
                 // pairs with the originals -- they come back as orphans and
-                // the stack silently degrades to shared edges. A fresh build with
-                // ghost facets has duplicate edge dofs, but a reload has none.
-                // Rebuild until the reload preserves twin edges
+                // the stack silently degrades to shared edges; rebuild
                 if ( tFileTag == tConfigTag && fem::ghost_facets_requested( *mInputFile ) )
                 {
                     message( InfoLevel::Default,
@@ -773,9 +770,7 @@ namespace belfem
         mMagneticKernel->claim_parameter_ownership( true );
         mOwnKernelParameters = false ;
 
-        // the mesh goes with the kernel: it dies when the last handle to the
-        // kernel does, which is after every borrower ( the thermal kernel, this
-        // factory's own reads ) in the drivers
+        // the mesh dies with the last kernel handle, after every borrower
         mMagneticKernel->claim_mesh_ownership( true );
         mOwnMesh = false ;
 
@@ -910,10 +905,8 @@ namespace belfem
             }
             else if ( tBC->type() == BoundaryConditionType::Gauge )
             {
-                // a gauge is a bearing with a time-dependent value: fixed
-                // here, before the free/fixed split, and updated by impose_bc
-                // every timestep. It does not disable the automatic pins;
-                // impose_autopins() takes its point as a contact
+                // a gauge is a bearing with a time-dependent value, fixed before the
+                // free/fixed split; it does not disable the automatic pins
                 for ( id_t tID : tBC->domains() )
                 {
                     mMagneticKernel->dofmgr()->bearing( tID )->impose_dirichlet( 0.0 );
@@ -1100,8 +1093,7 @@ namespace belfem
         bool
         MaxwellFactory::mu_is_mu0( const real aMu )
         {
-            // a rounding allowance, not a physics budget: inside the band the
-            // shell recovery's mu = mu0 assumption errs by at most this much
+            // a rounding allowance, not a physics budget
             constexpr real tMu0RelativeTolerance = 1e-6 ;
 
             return std::abs( aMu / constant::mu0 - 1.0 ) < tMu0RelativeTolerance ;
@@ -1517,10 +1509,7 @@ namespace belfem
             // both sides that were never reached by the queue are still flagged
             mMesh->unflag_all_facets();
 
-            // the walk orients a thin shell through any surface that shares
-            // an edge with it, including faces meeting it at a T-junction,
-            // so one sideset can be reached from two sides with opposite
-            // windings
+            // a sideset may be reached from two sides with opposite windings
             if ( tPropagate )
             {
                 this->align_thin_shell_facets();
@@ -1544,8 +1533,7 @@ namespace belfem
         {
             BELFEM_ASSERT( mCommRank == 0, "This function should only be called on rank 0" );
 
-            // facet flag slots: 1 = member not yet visited, 2 = winding
-            // opposite to the patch seed, 3 = member of the current sideset
+            // facet flags: 1 = unvisited member, 2 = opposite winding, 3 = current sideset
             mMesh->unflag_all_facets( 1 );
             mMesh->unflag_all_facets( 2 );
             mMesh->unflag_all_facets( 3 );
@@ -1553,19 +1541,16 @@ namespace belfem
             Queue< mesh::Facet * > tQueue ;
             Cell< mesh::Facet * > tPatch ;
 
-            // per patch of the current sideset: its facets, whether its vote
-            // had cross-type voters, its smallest facet id, and the block
-            // indices on its two sides ( gNoIndex when the facets of the
-            // patch do not share one pair )
+            // per patch: facets, cross-type vote, smallest facet id, and the block
+            // indices of its two sides ( gNoIndex if the facets disagree )
             Cell< Cell< mesh::Facet * > > tPatches ;
             Cell< uint > tAnchored ;
             Cell< id_t > tSmallestID ;
             Cell< index_t > tMasterBlock ;
             Cell< index_t > tSlaveBlock ;
 
-            // per patch its group of patches with the same unordered block
-            // pair; per group its reference patch and its size; per pair
-            // ( min, max ), keyed min * number_of_blocks + max, its group
+            // patch -> group of same unordered block pair; group -> reference patch
+            // and size; pair key min * number_of_blocks + max -> group
             Cell< index_t > tGroup ;
             Cell< index_t > tGroupReference ;
             Cell< index_t > tGroupSize ;
@@ -1644,9 +1629,7 @@ namespace belfem
                             }
                         }
 
-                        // cross-type facets carry the deterministic domain-type
-                        // orientation, so they decide the patch when present;
-                        // a tie keeps the seed's winding
+                        // cross-type facets decide the patch when present; a tie keeps the seed's winding
                         index_t tVotes[ 2 ][ 2 ] = { { 0, 0 }, { 0, 0 } };
                         for ( mesh::Facet * tFacet : tPatch )
                         {
@@ -1723,13 +1706,8 @@ namespace belfem
                             ( long unsigned int ) tNumConflicts / 2 );
                     }
 
-                    // patches with the same two blocks on their sides form a
-                    // group and are aligned to the master block of its
-                    // reference patch: the first one whose vote had
-                    // cross-type voters, else the one holding the smallest
-                    // facet id. A patch alone in its group keeps its voted
-                    // winding, whether no other patch shares its pair or its
-                    // facets do not share one pair
+                    // patches with the same two blocks form a group aligned to the master block
+                    // of its reference patch ( first with cross-type voters, else smallest facet id )
                     index_t tNumAligned = 0 ;
                     index_t tNumPatchesFlipped = 0 ;
                     index_t tNumUniquePair = 0 ;
@@ -1879,8 +1857,7 @@ namespace belfem
 
                     for ( mesh::Facet * tFacet : mMesh->sideset( tSideSetIDs( s ) )->facets() )
                     {
-                        // the cut opens the shell by relinking the elements
-                        // of its slave blocks, which needs both sides
+                        // relinking the slave blocks needs both sides
                         BELFEM_ERROR( tFacet->has_master() && tFacet->has_slave(),
                             "thin shell %s: facet %lu of sideset %lu needs an element on both sides",
                             tShell->label().c_str(),
@@ -3234,19 +3211,8 @@ namespace belfem
             }
 
             // A thin shell next to an h-conductor recovers its normal field
-            // from the conductor's own Nedelec trace ( compute_h_trace ).
-            // That recovery gathers one edge dof per edge of the conductor
-            // element into a vector sized for all of its Nedelec dofs, so a
-            // higher-order neighbor ( face and second edge dofs ) leaves the
-            // tail stale, and it equates the trace with the shell's normal
-            // field, which holds only where [ n . B ] = 0 reduces to n . H
-            // continuity, i.e. for mu = mu0 ( MaxwellData's constant-mu0 branch
-            // asks the same with exact equality; this refusal admits the
-            // relative rounding allowance of mu_is_mu0 ). Setup code, rank 0, once per shell and
-            // conductor block, always active. The material comes from the
-            // factory's own map: the dof manager's blocks on this rank are
-            // only the ones it owns or borders, and its empty block carries
-            // no material. The thin-shell records live on the master mesh
+            // from the conductor's Nedelec trace ( compute_h_trace ), which needs a
+            // linear conductor with mu = mu0 ( mu_is_mu0 ). Rank 0, setup only.
             if ( mCommRank == 0 )
             {
                 Set< id_t > tChecked ;
@@ -3283,9 +3249,6 @@ namespace belfem
                                 tShell->label().c_str(),
                                 to_string( tVolume->type() ).c_str() );
 
-                            // the message names which of the three ways a
-                            // material fails the mu = mu0 test, so the abort
-                            // can be diagnosed from the log alone
                             const bool tHasConstantMu = tMat != nullptr && tMat->is_constant( MaterialProperty::mu ) ;
 
                             const bool tIsNonmagnetic = tHasConstantMu
@@ -3513,8 +3476,7 @@ namespace belfem
                 // see the note on the counting loop above
                 if ( domain_type( tSection->type() ) == DomainType::ThinShell )
                 {
-                    // owned here until mProtoshells takes it, so that a
-                    // refusal below does not leak it
+                    // owned here until mProtoshells takes it
                     std::unique_ptr< Protoshell > tOwner( new Protoshell( ++tID ) );
                     Protoshell *tShell = tOwner.get();
                     tShell->label() = tSection->label();
@@ -3842,10 +3804,8 @@ namespace belfem
 
             sort( tGraph , opVertexID );
 
-            // snapshot the ownerships and levels: the partition search below
-            // mutates them and they are restored afterwards. Two-arg ctor: the
-            // one-arg Cell ctor only RESERVES ( size stays 0 and the indexed
-            // writes below would be out of range )
+            // snapshot, restored after the partition search; the one-arg Cell ctor
+            // only reserves
             Cell< proc_t >  tOwners( tGraph.size(), 0 );
             Cell< index_t > tLevels( tGraph.size(), 0 );
             index_t tCount = 0 ;
@@ -3928,9 +3888,7 @@ namespace belfem
         {
             Cell< mesh::Node * > & tPins = mMesh->autopins() ;
 
-            // the pins live on the master mesh only ( the distributor ships
-            // none ); the dirichlet synchronization of the dof manager carries
-            // the fix to the workers
+            // pins live on the master mesh; the dof manager syncs the fix to the workers
             if ( tPins.size() == 0 )
             {
                 return ;
@@ -3939,9 +3897,8 @@ namespace belfem
             BELFEM_ERROR( mCommRank == 0,
                 "automatic gauge pins exist only on the master mesh" );
 
-            // scratch: element flag 0 marks the phi blocks, node flag 1 the
-            // nodes whose phi is already fixed, node flag 0 the visited nodes
-            // of one search. All three are cleared before and after
+            // element flag 0: phi blocks; node flag 1: phi fixed; node flag 0: visited.
+            // All cleared before and after
             mMesh->unflag_all_elements();
             mMesh->unflag_all_nodes( 0 );
             mMesh->unflag_all_nodes( 1 );
@@ -3959,13 +3916,8 @@ namespace belfem
                 }
             }
 
-            // every contact that fixes phi before the pins are imposed: the
-            // symmetry planes, read from the master mesh by domain type ( the
-            // dof-manager groups hold only the facets this rank owns ), the
-            // dirichlet sidesets of the deck, and the gauge points, fixed by
-            // the loop in create_magnetic_kernel(). A sideset fixes the dof
-            // of each of its non-duplicate nodes ( the alias fix of a
-            // duplicate is inert, see SideSet::impose_dirichlet )
+            // contacts that fix phi before the pins: symmetry planes ( master mesh ),
+            // dirichlet sidesets ( non-duplicate nodes ) and gauge points
             Cell< mesh::SideSet * > tContacts ;
             Cell< mesh::Node * >    tGaugeNodes ;
             Cell< id_t >            tGaugePoints ;
@@ -4005,8 +3957,7 @@ namespace belfem
                 {
                     for ( id_t tID : tBC->domains() )
                     {
-                        // the pre-fix loop of create_magnetic_kernel() has
-                        // already refused a point that is not on the mesh
+                        // create_magnetic_kernel() already refused an off-mesh point
                         mesh::Node * tNode = mMagneticKernel->dofmgr()->bearing( tID )->node();
 
                         BELFEM_ASSERT( tNode != nullptr,
@@ -4122,9 +4073,7 @@ namespace belfem
                 }
                 else if ( ! tDof->is_fixed() )
                 {
-                    // the regular case: an interior, free phi dof.
-                    // ( an already-fixed dof keeps its value — e.g. a
-                    // Dirichlet sideset got there first )
+                    // an already-fixed dof keeps its value
                     tDof->fix( 0.0 ) ;
                 }
             }
@@ -4147,10 +4096,7 @@ namespace belfem
             tStart->flag( 0 );
             aVisited.push( tStart );
 
-            // breadth first over the phi component, with the adjacency of
-            // find_autopins: the flagged elements of the node, of its
-            // duplicates, of its periodic partner and of the partner's
-            // duplicates. The queue is the visited list
+            // breadth first with the adjacency of find_autopins; the queue is the visited list
             index_t k = 0 ;
             while ( k < aVisited.size() )
             {

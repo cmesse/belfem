@@ -109,8 +109,7 @@ namespace belfem
         }
         if ( aInput->key_exists( "max iterations" ) )
         {
-            // one validation path: the setter checks > 0 on the int,
-            // before the uint store where a negative value would wrap
+            // the setter checks > 0 on the int, before a negative value could wrap
             this->set_max_iterations( aInput->get_int( "max iterations" ) );
         }
     }

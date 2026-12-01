@@ -47,13 +47,8 @@ namespace belfem
         VectorType mVector;
 
         /**
-         * the orientation contract of a column vector: a row view, an
-         * element-wise expression or a transpose whose evaluated shape is
-         * 1 x n ( n > 1 ) is transposed into the column. Only operands whose
-         * Proxy is lazy are inspected ( eOp, eGlue, mtOp, mtGlue, the two
-         * transpose Ops ); a product, a Mat, an arma::Row or any other view
-         * is handed to the backend as it is, and in a debug build an
-         * assignment that leaves a row behind is asserted.
+         * a lazy 1 x n expression ( eOp, eGlue, mtOp, mtGlue, transpose Ops ) is transposed into
+         * the column; anything else goes to the backend as is, and a row left behind asserts in debug
          */
         template < typename ET >
         struct IsTransposeOp { static constexpr bool value = false; };
@@ -218,10 +213,7 @@ namespace belfem
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-        /**
-         * constructor from any Armadillo expression; a 1 x n result is a row
-         * and is transposed into the column, as the row-view constructor does
-         */
+        /** constructor from any Armadillo expression; a lazy 1 x n expression is transposed into the column */
         template< typename ET >
         Vector( const arma::Base< T, ET > & aExpression )
         {
@@ -255,8 +247,7 @@ namespace belfem
 // MEMORY
 //------------------------------------------------------------------------------
 
-        /** Returns a borrowed raw buffer under the layout contract stated
-         *  in cl_Vector.hpp; may be nullptr when empty. */
+        /** borrowed raw buffer, layout per cl_Vector.hpp; may be nullptr when empty */
         T *
         data()
         {
@@ -504,10 +495,7 @@ namespace belfem
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-        /**
-         * a row view is transposed into the column; strans, so complex
-         * entries are not conjugated ( the same orientation Blaze gives )
-         */
+        /** a row view is transposed into the column ( strans: complex entries not conjugated ) */
         Vector< T > &
         operator+=( const arma::subview_row< T > & aRow )
         {

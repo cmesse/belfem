@@ -696,8 +696,7 @@ namespace belfem
                 }
             }
 
-            // the cut sets allocate their copy ids walking this list;
-            // collect_duplicates sorts the copies by that id
+            // copy ids follow this order
             sort( mNodes.begin(), mNodes.end(), []( Node * a, Node * b ) { return a->id() < b->id(); } ) ;
 
             tCount = 0 ;
@@ -1228,9 +1227,7 @@ namespace belfem
                 tPair.second->duplicate_map().clear() ;
             }
 
-            // each set's duplicate map was walked in hash order; the mesh
-            // takes the copies in ascending id, which is their allocation
-            // order, after the abstract nodes
+            // ascending id = allocation order, after the abstract nodes
             auto tByID = []( const Node * aA, const Node * aB ) { return aA->id() < aB->id(); };
             std::sort( tNodes.begin() + mAbstractNodes.size(), tNodes.end(), tByID );
 

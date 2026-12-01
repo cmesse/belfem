@@ -51,10 +51,8 @@ namespace belfem
         real * mN = nullptr ;
         uint  mNumNodesPerElement = 0 ;
 
-        //! 3-D only: the tensor indices ( per axis, 0 ... order ) of each
-        //! local node, read off the element's own shape functions, so the
-        //! mixed derivatives and the face bounds follow the node numbering
-        //! of eval_hex* without restating it
+        //! 3-D only: per-axis tensor indices of each local node, read off the shape functions,
+        //! so they follow the node numbering of eval_hex*
         Cell< uint > mTensorIndexX ;
         Cell< uint > mTensorIndexY ;
         Cell< uint > mTensorIndexZ ;
@@ -101,10 +99,8 @@ namespace belfem
         real
         evaluate_derivyz( const real aX, const real aY, const real aZ ) const ;
 
-        //! certified upper bound of df/dy over the face y = min( 1 ): the
-        //! largest Bernstein coefficient of the face polynomial over all
-        //! elements. Non-positive means df/dy <= 0 everywhere on that face,
-        //! not only at its nodes ( 3-D )
+        //! certified upper bound of df/dy on the face y = min ( 3-D ): the largest Bernstein
+        //! coefficient over all elements; non-positive means df/dy <= 0 on the whole face
         real
         upper_bound_derivy_on_lower_y_face() const ;
 
@@ -144,16 +140,14 @@ namespace belfem
         void
         build_tensor_map();
 
-        //! 1-D Lagrange basis a of order aOrder on the equispaced nodes of
-        //! [ -1, 1 ], and its derivative
+        //! 1-D Lagrange basis a of order aOrder on the equispaced nodes of [ -1, 1 ], and its derivative
         static real
         lagrange_1d( const uint aOrder, const uint a, const real t ) ;
 
         static real
         dlagrange_1d( const uint aOrder, const uint a, const real t ) ;
 
-        //! the local element index and the three parameter coordinates of a
-        //! point, as the evaluate functions compute them
+        //! local element index and parameter coordinates of a point, as the evaluate functions compute them
         index_t
         locate( const real aX, const real aY, const real aZ,
                 real & aXi, real & aEta, real & aZeta ) const ;

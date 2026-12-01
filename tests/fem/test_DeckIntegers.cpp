@@ -8,11 +8,8 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * Section::get_int, the io-layer half of every integer deck key: it rounds
- * half away from zero and refuses a value an int cannot hold, and it is
- * deliberately permissive about the sign. The sign and budget rules of the
- * iteration keys ( "max iterations", "stall window", ... ) belong to the
- * controller, which validates each value before its uint cast.
+ * Section::get_int rounds half away from zero, refuses values outside int, and
+ * is permissive about the sign ( the controller checks sign and budget ).
  */
 
 #include <gtest/gtest.h>
@@ -27,9 +24,7 @@
 
 namespace
 {
-    // a one-section deck in the test temp directory, under an absolute path
-    // so the case does not depend on the working directory. The file is
-    // removed on scope exit
+    // a one-section deck under an absolute temp path, removed on scope exit
     class Deck
     {
         const std::string mPath ;

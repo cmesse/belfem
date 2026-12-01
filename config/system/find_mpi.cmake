@@ -101,16 +101,9 @@ if( USE_MPI )
     # -------------------------------------------------------------------------
     # can the wrapper link an MPI program?
     #
-    # CMake's own compiler test ran at project() with the plain C++ compiler; the
-    # swap to mpicxx happens afterwards, so nothing so far has linked against
-    # libmpi. A wrapper that cannot link these two calls cannot link belfem, and
-    # without this probe the failure surfaces at the first executable, after the
-    # whole library has compiled, as a wall of undefined references out of
-    # libmpi.so. The probe carries the rpath entries collected so far ( the
-    # toolchain prefix; the third-party directories come later ), so ld resolves
-    # libmpi's own dependencies from the prefix first, as the real link does.
-    # MPI_Init must be called: under --as-needed an empty main drops -lmpi and
-    # the probe proves nothing. The binary is never executed.
+    # Fails at configure instead of after the whole library has compiled. The probe
+    # carries the rpath collected so far, as the real link does. MPI_Init must be
+    # called: under --as-needed an empty main drops -lmpi. Never executed.
     # -------------------------------------------------------------------------
     set( _BELFEM_MPI_LINK_PROBE_SRC "${CMAKE_BINARY_DIR}/CMakeFiles/belfem_mpi_link_probe.cpp" )
     set( _BELFEM_MPI_LINK_PROBE_BIN "${CMAKE_BINARY_DIR}/CMakeFiles/belfem_mpi_link_probe" )
@@ -124,9 +117,8 @@ if( USE_MPI )
             "    return 0;\n"
             "}\n" )
 
-    # same rpath the targets get: finalize_compiler.cmake prunes the list the
-    # same way, but runs after this file. One -rpath per directory: GNU ld also
-    # takes a colon-separated list, Apple's ld64 does not
+    # same rpath the targets get, pruned as in finalize_compiler.cmake; one -rpath per
+    # directory, since Apple's ld64 takes no colon-separated list
     set( _BELFEM_MPI_LINK_PROBE_RPATH ${BELFEM_RPATH} )
     belfem_prune_system_libdirs( _BELFEM_MPI_LINK_PROBE_RPATH )
     set( _BELFEM_MPI_LINK_PROBE_FLAGS )
@@ -145,9 +137,7 @@ if( USE_MPI )
         set( _BELFEM_MPI_LINK_PROBE_TEXT "${_BELFEM_MPI_LINK_PROBE_OUT}${_BELFEM_MPI_LINK_PROBE_ERR}" )
         set( _BELFEM_MPI_LINK_PROBE_HINT "" )
 
-        # Open MPI 5 needs the PMIx it was built against; an older or absent
-        # libpmix.so.2 leaves its PMIx_* imports unresolved. Only Open MPI has
-        # this dependency, so the hint is not offered for another flavor
+        # Open MPI 5 needs the PMIx it was built against ( Open MPI only )
         if( BELFEM_MPI_FLAVOR STREQUAL "Open MPI"
             AND ( _BELFEM_MPI_LINK_PROBE_TEXT MATCHES "PMIx_"
                   OR _BELFEM_MPI_LINK_PROBE_TEXT MATCHES "libpmix\\.so\\.2[^\n]*not found"
@@ -159,8 +149,7 @@ if( USE_MPI )
                 set( _BELFEM_MPI_PMIX_SENTENCE "  Install the PMIx this Open MPI was built against.\n" )
             endif()
 
-            # the wrapper knows where libmpi lives; the hint names the first
-            # directory that holds it, and no hint is better than a wrong one
+            # the hint names the first directory holding libmpi; no hint beats a wrong one
             set( _BELFEM_MPI_LDD_HINT "" )
             execute_process(
                     COMMAND ${CMAKE_CXX_COMPILER} --showme:libdirs
@@ -196,11 +185,8 @@ if( USE_MPI )
     # -------------------------------------------------------------------------
     # which PMIx does the loader pick?
     #
-    # The link above resolved libpmix.so.2 through -rpath, where the toolchain
-    # prefix comes first. The loader reads LD_LIBRARY_PATH before RUNPATH, so an
-    # environment that carries another PMIx runs the program against that one.
-    # Only meaningful when the prefix ships a PMIx at all; ldd is Linux-only, and
-    # a failure here is never an error - the link already succeeded.
+    # LD_LIBRARY_PATH precedes RUNPATH at run time and can override the prefix PMIx
+    # the link resolved. Linux only; never an error.
     # -------------------------------------------------------------------------
     if( CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DEFINED ENV{SCLS}
         AND SCLSLIBDIR AND EXISTS "${SCLSLIBDIR}/libpmix.so.2" )

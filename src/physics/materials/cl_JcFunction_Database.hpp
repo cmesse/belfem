@@ -41,10 +41,8 @@ namespace belfem
          * - Values: log10(Jc) or log10(n)
          *
          * The database clamps out-of-range T and high-field inputs to the valid
-         * domain and handles periodic angle wrapping (angle ± π). Below Bmin,
-         * n and a jc table with a measured self-field curve continue the table
-         * C1 and non-increasing in |B| ( see the low-field notes below ); a jc
-         * table without that curve keeps the clamp.
+         * domain and wraps angles periodically (angle ± π). Below Bmin, n and a jc table with a
+         * measured self-field curve continue C1 and non-increasing in |B|; otherwise the clamp holds.
          *
          * Dependencies: normB, angleNxB, T
          *
@@ -72,10 +70,8 @@ namespace belfem
             const real mAngleMax ;   //!< Maximum angle [rad]
             const real mInvLn10 = 1.0/std::log( 10. );  //!< 1/ln(10) for log conversion
 
-            //! Measured self-field level of a jc table, read from the table's
-            //! embedded /source rows at B = 0 and angle-averaged, projected to
-            //! be non-increasing in T. Empty when the file carries no usable
-            //! /source rows; such a jc table keeps the clamp below mBmin.
+            //! measured self-field level of a jc table ( /source rows at B = 0, angle-averaged,
+            //! non-increasing in T ); empty without usable rows, then the clamp holds below mBmin
             Vector< real > mSelfFieldT ;      //!< temperatures [K], ascending
             Vector< real > mSelfFieldValue ;  //!< angle-free value at B = 0
             Vector< real > mSelfFieldSlope ;  //!< its dT at the knots ( Fritsch & Butland 1984, Eq. 5 )
@@ -84,13 +80,11 @@ namespace belfem
             //! any label but "jc" is an n table
             bool mIsN = false ;
 
-            //! width of the smooth maximum that forms the jc anchor, relative
-            //! to the requirement b
+            //! width of the smooth maximum forming the jc anchor, relative to b
             static constexpr real mSmoothWidth = 1e-3 ;
 
-            //! the table and its derivatives on the face log10 B = log10 Bmin,
-            //! at the clamped temperature and the wrapped angle. d/dT terms are
-            //! zero outside [ Tmin, Tmax ], where the value is held
+            //! the table and its derivatives on the face B = Bmin ( clamped T, wrapped angle );
+            //! d/dT terms are zero outside [ Tmin, Tmax ]
             struct Edge
             {
                 real V   = 0.0 ;   //!< value at Bmin
@@ -108,9 +102,8 @@ namespace belfem
              * @brief Constructor - loads database from file
              * @param aPath Path to HDF5 database file
              * @param aLabel Group name inside the HDF5 file — "jc" or "n" for the
-             *        shipped tables. Only "jc" reads the measured self-field curve
-             *        ( icw column, Icw/t_eff calibration ); anything else is an n
-             *        table, continued below Bmin from the table alone.
+             *        shipped tables; only "jc" reads the measured self-field curve
+             *        ( icw column, Icw/t_eff calibration ).
              *
              * Loads a database-driven Jc or n function from file.
              * The constructor reads the database dimensions and extracts
@@ -147,8 +140,7 @@ namespace belfem
 
                 mIsN = aLabel != "jc" ;
 
-                // n continues from the table alone; jc anchors on the measured
-                // self-field curve where the file carries one
+                // jc anchors on the measured self-field curve where present; n uses the table alone
                 if ( ! mIsN )
                 {
                     this->load_self_field( aPath, aLabel );
@@ -162,10 +154,8 @@ namespace belfem
             /**
              * @brief Open the table and refuse one the reader cannot serve
              *
-             * Runs before any member reads the database, and owns it until every
-             * check has passed, so a refusal does not leak it. Every rank holds
-             * the same values ( Database broadcasts them ), so every rank refuses
-             * together.
+             * Owns the database until every check has passed. Every rank holds the same
+             * values, so every rank refuses together.
              */
             static Database *
             open_checked( const string & aPath, const string & aLabel )
@@ -176,10 +166,8 @@ namespace belfem
                     "database %s in %s has %u axes; a jc or n table needs T, log10 B and theta",
                     aLabel.c_str(), aPath.c_str(), ( unsigned int ) tDatabase->dimension() );
 
-                // the caller delivers the UNFOLDED angle theta in [ 0, pi ]; a
-                // folded export covering less than that range would silently
-                // wrap or extrapolate. Coverage test, not a width test:
-                // [ -pi/2, pi/2 ] has width pi and is still wrong
+                // the caller passes the UNFOLDED angle in [ 0, pi ]; the table must cover that range,
+                // not merely span pi ( [ -pi/2, pi/2 ] is wrong )
                 BELFEM_ERROR(    tDatabase->min( 2 ) <= 1e-6
                               && tDatabase->max( 2 ) >= constant::pi - 1e-6,
                     "angular range of database %s spans [ %g, %g ] rad, but the unfolded\n"
@@ -187,10 +175,8 @@ namespace belfem
                     "would silently mis-sample theta > pi/2",
                     aLabel.c_str(), ( double ) tDatabase->min( 2 ), ( double ) tDatabase->max( 2 ) );
 
-                // the continuation below Bmin is monotone only if the table does
-                // not rise with |B| on its lowest-field face. Certified over the
-                // whole face ( Bernstein bound ), not sampled; the tolerance
-                // accepts the rounding residue of a zero slope
+                // a monotone continuation needs df/d|B| <= 0 on the lowest-field face, certified by a
+                // Bernstein bound; the tolerance accepts the rounding residue of a zero slope
                 const real tSlopeBound = tDatabase->upper_bound_derivy_on_lower_y_face() ;
                 BELFEM_ERROR( tSlopeBound <= 1e-10,
                     "database %s in %s cannot be certified not to rise with |B| at its "
@@ -200,8 +186,7 @@ namespace belfem
 
                 if ( aLabel != "jc" )
                 {
-                    // n below Bmin is at least its value at Bmin, which must
-                    // keep the power law a power law
+                    // n below Bmin is at least its value at Bmin, which must keep the power law a power law
                     const real tFloor = tDatabase->lower_bound_on_lower_y_face() ;
                     BELFEM_ERROR( tFloor >= std::log10( 1.01 ),
                         "database %s in %s reaches n = %g at its lowest field; n must be at least 1.01",
@@ -518,42 +503,20 @@ namespace belfem
             // below Bmin
             //--------------------------------------------------------------
             //
-            // The table's field axis is log10 B and ends at Bmin; B = 0 is out
-            // of its reach. Below Bmin the value is continued in LINEAR B from
-            // the table's own value V and slope S = dV/dB at Bmin, so the join
-            // is C1 and nothing at or above Bmin changes. The table does not
-            // rise with |B| on that face ( certified at load ), so S <= 0.
+            // The field axis is log10 B and ends at Bmin. Below Bmin the value continues in LINEAR B
+            // from the table's value V and slope S = dV/dB at Bmin: a C1 join, S <= 0 ( certified at load ).
             //
-            // n: the parabola with value V and slope S at Bmin and slope 0 at
-            // B = 0, n = V + S ( B^2 - Bmin^2 ) / ( 2 Bmin ). n depends on |B|,
-            // so a zero slope at the origin is the smooth choice.
+            // n: the parabola with slope 0 at B = 0, n = V + S ( B^2 - Bmin^2 ) / ( 2 Bmin ).
             //
-            // jc: a cubic Hermite from an anchor J at B = 0 to ( V, S ). The
-            // anchor is the MEASURED angle-free self-field level a( T ) of the
-            // table's /source rows. In the Kim family used throughout the HTS
-            // literature, jc = jc0 / ( 1 + |B_eff| / B0 )^alpha ( Riva et al.
-            // 2023 Eq. 2, Denis et al. 2026 Eq. 11; Messe et al. 2023 §2.6 names
-            // Kim 1962 ), the slope at B = 0 is finite and non-zero, and the
-            // anisotropy vanishes with the field. A monotone C1 join needs
-            // J >= b = V - S Bmin / 3. The measured level sits within a few
-            // percent of b over most of the range and below it at some angles,
-            // and outside the measured temperatures its linear continuation
-            // can fall well short ( at low T and near Tc ), so the anchor is
-            // J = smax( a, b ): the measured level where it clears b, lifted
-            // smoothly to b elsewhere, and angle-dependent only where lifted.
-            // With Delta = ( V - J ) / Bmin < 0 and beta = S / Delta in
-            // [ 0, 3 ), the slope at B = 0 is s0 = 2 Delta - S for beta <= 2
-            // ( the exact quadratic, a finite Kim slope ) and 0 for beta > 2,
-            // which is common wherever the anchor is lifted. Either way
-            // ( alpha, beta ) = ( s0 / Delta, beta ) lies in the square
-            // 0 <= alpha, beta <= 3, which suffices for a monotone cubic
-            // ( Fritsch & Carlson 1980, §4 ), so the join does not rise with
-            // |B| at any point. At beta = 2 the value is continuous but its T
-            // and angle tangents are not. A jc table without a measured curve
-            // keeps the clamp below Bmin.
+            // jc: a cubic Hermite from an anchor J at B = 0 to ( V, S ), J = smax( a, b ), with a the
+            // MEASURED self-field level of the /source rows and b = V - S Bmin / 3 the monotone bound.
+            // Kim family: Riva et al. 2023 Eq. 2, Denis et al. 2026 Eq. 11; Messe et al. 2023 §2.6 names
+            // Kim 1962. With Delta = ( V - J ) / Bmin and beta = S / Delta, the slope at B = 0 is
+            // s0 = 2 Delta - S for beta <= 2, else 0, so ( s0 / Delta, beta ) lies in [ 0, 3 ]^2, a
+            // monotone cubic ( Fritsch & Carlson 1980, §4 ). At beta = 2 the T and angle tangents jump.
+            // A jc table without a measured curve keeps the clamp below Bmin.
 
-            //! linear interpolation on the raw curve, clamped at both ends;
-            //! used only to calibrate the curve at 77.5 K
+            //! clamped linear interpolation on the raw curve; only calibrates it at 77.5 K
             static real
             interp_curve( const Vector< real > & aT,
                           const Vector< real > & aValue,
@@ -582,10 +545,8 @@ namespace belfem
                      + dJ0dT * ( T - aT( k - 1 ) ) ;
             }
 
-            //! isotonic projection ( the running maximum from high to low T )
-            //! of the measured curve, and its knot slopes ( Fritsch & Butland
-            //! 1984, Eq. 5; one-sided secants at the ends ), which keep every segment
-            //! monotone ( Fritsch & Carlson 1980, §4 )
+            //! isotonic projection ( running maximum from high to low T ) of the measured curve and its
+            //! knot slopes ( Fritsch & Butland 1984, Eq. 5 ), monotone per segment ( Fritsch & Carlson 1980, §4 )
             void
             finalize_self_field()
             {
@@ -702,8 +663,7 @@ namespace belfem
             {
                 const real b   = V - S * mBmin / 3. ;
                 const real b_q = aV_q - aS_q * mBmin / 3. ;
-                // the width scales with b, which is at least V > 0: a width
-                // built on |a| would kink where the continued curve crosses 0
+                // the width scales with b >= V > 0; one built on |a| would kink where a crosses 0
                 const real e   = mSmoothWidth * b ;
                 const real e_q = mSmoothWidth * b_q ;
                 const real w   = std::sqrt( ( a - b ) * ( a - b ) + e * e ) ;
@@ -810,10 +770,7 @@ namespace belfem
              * @param T Temperature [K]
              * @return Jc [A/m²] or n [-]
              *
-             * T is clamped to [ Tmin, Tmax ] and B above Bmax to Bmax; the
-             * angle is wrapped into the table window. Below Bmin the value is
-             * the continuation described above ( a jc table without a measured
-             * self-field curve keeps the clamp ).
+             * T is clamped to [ Tmin, Tmax ], B to Bmax, the angle wrapped; below Bmin the continuation above applies.
              */
             real
             eval( const real normB, const real angle, const real T ) const override
@@ -834,11 +791,8 @@ namespace belfem
             /**
              * @brief d(value)/d|B|, the exact derivative of eval
              *
-             * The table stores f = log10( value ) over u = log10 B, so
-             * d(value)/dB = value · (∂f/∂u) / B — ln10 cancels. Zero where
-             * eval clamps B ( above Bmax, and below Bmin for a jc table
-             * without a measured self-field curve ); at Bmin itself the
-             * continuation and the table share the slope.
+             * f = log10( value ) over u = log10 B, so d(value)/dB = value · (∂f/∂u) / B. Zero where
+             * eval clamps B; at Bmin the continuation and the table share the slope.
              */
             real
             deval_dB( const real normB, const real angle, const real T ) const override
@@ -864,9 +818,7 @@ namespace belfem
             /**
              * @brief d(value)/dθ, the exact derivative of eval
              *
-             * θ is stored linearly, so d(value)/dθ = value · ln10 · ∂f/∂θ; the
-             * ±π wrap is a shift ( dθ_wrapped/dθ = 1 ), and the snap onto a
-             * window end holds the value ( zero ).
+             * d(value)/dθ = value · ln10 · ∂f/∂θ; the ±π wrap is a shift, a window-end snap gives zero.
              */
             real
             deval_dbeta( const real normB, const real angle, const real T ) const override
@@ -891,8 +843,7 @@ namespace belfem
             /**
              * @brief d(value)/dT, the exact derivative of eval
              *
-             * T is stored linearly: d(value)/dT = value · ln10 · ∂f/∂T. Outside
-             * the temperature window the value is held, so the tangent is zero.
+             * d(value)/dT = value · ln10 · ∂f/∂T; zero outside the temperature window.
              */
             real
             deval_dT( const real normB, const real angle, const real T ) const override

@@ -94,11 +94,8 @@ namespace belfem
         //    aggregation assumes a symmetric elliptic system; that describes
         //    the PICARD thermal operator ( M/dt + K, SPD ) but not the NEWTON
         //    tangent, which carries the non-symmetric mixed-operator term
-        //    ( B'*grad T ) (x) ( dlambda/dT * N ) from mt_thermal_h. On a
-        //    coupled tape stack GAMG needed about nine times more Krylov
-        //    iterations on the Newton iterates than on the Picard iterates
-        //    of the same step -- a penalty that appears exactly when the
-        //    algorithm flips. ASM is slightly
+        //    ( B'*grad T ) (x) ( dlambda/dT * N ) from mt_thermal_h; GAMG needed ~9x
+        //    more Krylov iterations on Newton than on Picard iterates. ASM is slightly
         //    worse on the Picard operator ( ~107 ) and does not degrade on the
         //    Newton one, which is the trade this default takes.
         //
@@ -121,15 +118,14 @@ namespace belfem
         KrylovMethod      mKrylovMethod       = KrylovMethod::AUTO ;
 
         // Relative tolerance: PETSc KSP rtol AND STRUMPACK outer-GMRES
-        // rel_tol, always applied ( an unstated deck would otherwise
-        // inherit the library's 1e-6, and that loose exit test becomes the
-        // printed nonlinear residual — see strumpacktools ).
+        // rel_tol, always applied ( otherwise the library's 1e-6 would become
+        // the printed nonlinear residual ).
         //
         // 1e-10 rather than 1e-8 because a transient solved for an ABSOLUTE
         // field accepts an absolute error of ~rtol * |field| per step. A
         // thermal run in kelvin therefore drifts by ~rtol * T every step, and
         // in an adiabatic or weakly forced problem nothing pulls it back:
-        // measured on a thermal run from a uniform 77 K start: a drift of
+        // measured from a uniform 77 K start: a drift of
         // 8.6e-5 K in 23 steps at rtol 1e-8, and 2.6e-7 K
         // at rtol 1e-10. The failure is silent -- no residual, no message --
         // so the default carries the safety margin rather than the deck.
@@ -143,10 +139,8 @@ namespace belfem
         real mRelativeTolerance = 1e-10;
 
         // Set when the deck or set_relative_tolerance() stated a value.
-        // This flag does not control application of mRelativeTolerance:
-        // STRUMPACK always applies it, as PETSc does. Do not add a
-        // have_relative_tolerance() guard in strumpacktools. PREC_GMRES,
-        // maxit 50, and abs_tol prevent stalls. The flag remains in
+        // It does not gate mRelativeTolerance ( STRUMPACK always applies it );
+        // do not add a guard in strumpacktools. The flag remains in
         // synchronize() so the positional payload keeps its slot ( current
         // width 13, see the history note in synchronize() ).
         bool mHaveRelativeTolerance = false ;
@@ -259,8 +253,7 @@ namespace belfem
         uint
         max_iterations() const ;
 
-        //! validates > 0 — the single check for the deck key as well. Takes
-        //! int so that a negative value is refused rather than wrapped
+        //! validates > 0; takes int so a negative value is refused, not wrapped
         void
         set_max_iterations( const int aMaxIterations );
 

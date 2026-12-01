@@ -106,8 +106,7 @@ namespace belfem
         mNumberOfDimensions( aNumNodes.length() ),
         mTensorConfig( new TensorMeshConfig( aOrder, aNumNodes, aStep, aOrigin ) )
     {
-        // the B-spline weights are assembled from the node-to-element links,
-        // which Mesh::finalize() builds only under this flag
+        // B-spline weights need the node-to-element links, built only under this flag
         BELFEM_ERROR( aOrder <= 1 || aComputeConnectivities,
             "a tensor mesh of order %u needs its connectivities for the B-spline weights",
             ( unsigned int ) aOrder );
@@ -124,9 +123,8 @@ namespace belfem
         {
             tFactory.create_bsplines( this );
 
-            // the control points exist only now; the finalize() inside
-            // populate_tensor_mesh ran its control-point passes on empty
-            // containers. Non-master ranks hold an empty mesh and skip this
+            // the control points exist only now ( finalize() in populate_tensor_mesh saw empty
+            // containers ); non-master ranks hold an empty mesh
             if ( this->number_of_elements() > 0 )
             {
                 mesh::ConnectivityCalculator tCalc( this );
@@ -274,8 +272,7 @@ namespace belfem
             delete tVertex;
         }
 
-        // the line elements of a 3D Gmsh mesh live only here ( in 2D the
-        // facets own the line elements and this list stays empty )
+        // 3D Gmsh line elements live only here; in 2D the facets own them
         for( auto tEdge : mBoundaryEdges )
         {
             delete tEdge;
@@ -2763,8 +2760,7 @@ namespace belfem
             aMem += tVertex->memory();
         }
 
-        // Boundary edges: owned line elements of a 3D Gmsh mesh, not part of
-        // any block, so their payload is counted here like the vertices'
+        // owned 3D Gmsh line elements, outside any block, counted here
         aMem += mBoundaryEdges.size() * sizeof( mesh::Element * );
         for ( mesh::Element * tEdge : mBoundaryEdges )
         {
@@ -2907,7 +2903,7 @@ namespace belfem
 
         BELFEM_ERROR( tChecksum == this->checksum(), "Memdump checksum mismatch" );
 
-        // Older dumps without counts are accepted based on the checksum alone.
+        // dumps without counts are accepted on the checksum alone
         if (    hdf5::dataset_exists( aFile, "num_edges" )
              && hdf5::dataset_exists( aFile, "num_faces" ) )
         {

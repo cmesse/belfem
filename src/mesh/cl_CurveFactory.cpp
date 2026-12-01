@@ -108,8 +108,7 @@ namespace belfem
                 mMesh->update_node_indices() ;
             };
 
-            // a side curve is a chain or one closed loop, never a branch;
-            // refused before any curve object exists
+            // a branch is refused before any curve object exists
             for ( Node * tNode : tNodes )
             {
                 if ( tNode->number_of_vertices() > 2 )
@@ -122,16 +121,13 @@ namespace belfem
                 }
             }
 
-            // a component with at least as many edges as nodes is a closed
-            // rim, and create_protocurves() builds it as one closed curve.
-            // Whether a closed rim may meet a terminal curve is decided by
-            // CutFactory, which knows the terminals
+            // a component with as many edges as nodes is a closed rim, built as one closed curve;
+            // CutFactory decides whether it may meet a terminal curve
             Cell< ProtoCurve * > tProtoCurves ;
             this->create_protocurves( tNodes, tEdges, tProtoCurves );
 
-            // the midpoints of every quadratic side curve, read from the one
-            // facet that carries each edge; gathered before any curve exists,
-            // so that a refusal has only the scratch state to undo
+            // the quadratic midpoints, gathered before any curve exists so that a refusal
+            // has only the scratch state to undo
             Cell< ElementType > tTypes( tProtoCurves.size(), ElementType::EMPTY );
             Cell< Cell< Node * > > tMidNodes( tProtoCurves.size(), Cell< Node * >() );
             {
@@ -514,8 +510,7 @@ namespace belfem
                     {
                         Edge * tEdge = reinterpret_cast< Edge * >( tNode->vertex( e ) ) ;
 
-                        // assigned unconditionally: in a closed loop, the last edge joins two
-                        // nodes that are already in the chain and would otherwise keep no group
+                        // unconditional: a loop's last edge joins two nodes already in the chain
                         tEdge->set_index( aGroup );
 
                         if ( tEdge->node( 0 )->index() == gNoIndex )
@@ -617,8 +612,7 @@ namespace belfem
             // let's reset them to maintain a clean dataset
             tCurve->sideset_a()->unflag_all_nodes() ;
 
-            // Step 3: one pair per edge that a facet of A and a facet of B
-            // share, and for a quadratic curve its midpoint
+            // Step 3: one pair per edge shared by a facet of A and of B, plus its midpoint
             Cell< std::pair< Node *, Node * > > tPairs ;
             Cell< Node * > tMidNodes ;
             this->create_pairs_from_facets( tCurve->sideset_a()->facets(), tEndNodes,
@@ -672,8 +666,7 @@ namespace belfem
             index_t tCount = 0 ;
             for ( id_t tID : aSideSets )
             {
-                // an empty sideset would make the type check below depend
-                // on the order of the sidesets
+                // an empty sideset would make the type check depend on the sideset order
                 BELFEM_ERROR( mMesh->sideset( tID )->number_of_facets() > 0,
                     "Curve %lu: sideset %lu has no facets",
                     ( long unsigned int ) aID,
@@ -682,8 +675,7 @@ namespace belfem
                 tCount+=mMesh->sideset( tID )->number_of_facets() ;
             }
 
-            // SideSet::element_type() reads the first facet only, so every
-            // facet is checked against it
+            // element_type() reads the first facet only, so every facet is checked
             const ElementType tType = mMesh->sideset( aSideSets( 0 ) )->element_type() ;
 
             tFacets.set_size( tCount, nullptr );
@@ -822,8 +814,7 @@ namespace belfem
 
             Cell< Node * > tNodes ;
 
-            // refuses two edges that join the same end nodes through
-            // different midpoints
+            // refuses two edges with the same end nodes but different midpoints
             auto tCheckMidNode = [ & ]( const Node * aStored, const Node * aMidNode )
             {
                 if ( aQuadratic && aStored != aMidNode )
@@ -1018,8 +1009,7 @@ namespace belfem
             tCount = 0 ;
             if ( aCurve->element_type() == ElementType::LINE3 )
             {
-                // a segment has no node container of its own; the midpoint
-                // goes into the wrapped line element
+                // a segment has no node container; the midpoint goes into its line element
                 for ( Segment * tSegment : tSegments )
                 {
                     tSegment->element()->insert_node( aMidNodes( tCount++ ), 2 );
@@ -1084,8 +1074,7 @@ namespace belfem
             tNumSegments.fill( 0 );
 
             // create the adjacency, filled with gNoIndex: next() tests the
-            // slots against gNoIndex. Both the constructor and set_size fill
-            // with a value typed T, so a 64-bit gNoIndex survives the fill
+            // slots against gNoIndex; the fill is typed T, so a 64-bit gNoIndex survives
             Matrix< index_t > tAdjacency ;
             tAdjacency.set_size( aEndNodes.size(), 2, gNoIndex );
 
@@ -1144,10 +1133,8 @@ namespace belfem
             tNewIndices( tEnd->index() ) = tNumCornerNodes-1 ;
             tNewIndices( tStart->index() ) = 0 ;
 
-            // a node the walk never reached still carries gNoIndex, which the
-            // permutation below would use as a row index into the adjacency.
-            // The check belongs after the two forced writes: on an open chain
-            // the end node is assigned only by the force, the start by the reset
+            // an unreached node keeps gNoIndex, which the permutation would use as a row index;
+            // checked after the forced writes, which assign the ends of an open chain
             index_t tUnassigned = 0 ;
             for ( index_t tIndex : tNewIndices )
             {
@@ -1207,16 +1194,14 @@ namespace belfem
                 const index_t tI = tSegment->node( 0 )->index() ;
                 const index_t tJ = tSegment->node( 1 )->index() ;
 
-                // an open chain of two nodes also has a segment { 0, tLast },
-                // so the closing segment is told apart by the closed flag
+                // a two-node open chain also has segment { 0, tLast }; the closed flag tells them apart
                 const bool tClosing = aClosed && ( ( tI == 0 && tJ == tLast ) || ( tI == tLast && tJ == 0 ) );
 
                 if ( tClosing ? tI == 0 : tI > tJ )
                 {
                     Node * tSwap = tSegment->node( 0 ) ;
 
-                    // only corners 0 and 1 swap: a LINE3 midpoint stays node 2.
-                    // The segment has no insert function of its own
+                    // only corners 0 and 1 swap; a LINE3 midpoint stays node 2
                     tSegment->element()->insert_node(  tSegment->node( 1 ), 0 ) ;
                     tSegment->element()->insert_node(  tSwap, 1 ) ;
                 }

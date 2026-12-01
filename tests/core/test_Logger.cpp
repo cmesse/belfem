@@ -4,8 +4,7 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any required
  * approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * Unit tests for the file mode of belfem::Logger: what reaches the log file
- * byte for byte, and which messages never reach it at all.
+ * File-mode tests of belfem::Logger.
  */
 
 #include <gtest/gtest.h>
@@ -21,10 +20,8 @@
 
 namespace
 {
-    //! owns a scratch log file and removes it again. The path is absolute and
-    //! rooted in the gtest temporary directory, so the test does not depend on
-    //! the working directory the suite is started from; the pid keeps two
-    //! concurrent runs of the suite apart.
+    //! owns an absolute scratch log file under the gtest temp directory; the
+    //! pid keeps concurrent runs apart.
     class ScopedLogFile
     {
         const std::string mPath ;
@@ -49,10 +46,8 @@ namespace
         }
     };
 
-    //! reads the file back in full. The Logger closes the stream in its
-    //! destructor, so it must have gone out of scope before this is called.
-    //! A file that cannot be opened returns a marker no case expects, so a
-    //! missing file is never mistaken for an empty one.
+    //! reads the file back; the Logger must already be destroyed. An unopenable
+    //! file returns a marker no case expects.
     std::string
     read_log( const std::string & aPath )
     {
@@ -73,12 +68,8 @@ namespace
 
 TEST( Logger, PercentSequencesSurviveTheStringRoute )
 {
-    // Logger::message is a printf-style API, so the only route that carries
-    // arbitrary text through unchanged is passing it as an argument to "%s".
-    // The message is then written with fprintf( stream, "%s", text ), never
-    // with the formatted text as the format itself.
-    // Mutation: write the formatted text as the format and this case goes red,
-    // because the "%s" and the "%d" below are re-interpreted.
+    // arbitrary text passes unchanged only as a "%s" argument, and the logger
+    // must never use the formatted text as a format.
     const ScopedLogFile tFile( "percent" );
 
     {
@@ -91,8 +82,7 @@ TEST( Logger, PercentSequencesSurviveTheStringRoute )
 
 TEST( Logger, FormatRouteExpandsArguments )
 {
-    // the complementary contract: given a format and arguments, the logger
-    // expands them, and "%%" is the way to a literal percent sign
+    // a format with arguments is expanded; "%%" yields a literal percent sign
     const ScopedLogFile tFile( "format" );
 
     {
@@ -109,9 +99,7 @@ TEST( Logger, FormatRouteExpandsArguments )
 
 TEST( Logger, LevelFilterWritesNothing )
 {
-    // a message whose level is above the logger's own level is dropped before
-    // it is formatted, so the file stays empty rather than merely unflushed.
-    // Mutation: drop the comparison in Logger::message and this goes red.
+    // a message above the logger's level is dropped before formatting
     const ScopedLogFile tFile( "level" );
 
     {
@@ -124,8 +112,7 @@ TEST( Logger, LevelFilterWritesNothing )
 
 TEST( Logger, MessageAtTheLoggersOwnLevelIsWritten )
 {
-    // the filter is inclusive: a message at exactly the logger's level passes.
-    // Mutation: make the comparison strict and this goes red.
+    // the filter is inclusive
     const ScopedLogFile tFile( "equal" );
 
     {

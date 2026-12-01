@@ -47,9 +47,8 @@ namespace
     // one ring of elements between radii aR0 < aR1, counterclockwise.
     // node ids: 1..aN inner ring, aN+1..2*aN outer ring, both starting at
     // polar angle zero. aQuads selects one QUAD4 per sector or two TRI3.
-    // aWithConductor fills the hole with block 2: node 2*aN+1 at the origin
-    // and one counterclockwise TRI3 ( centre, inner k, inner k+1 ) per
-    // sector, a bulk conductor for the suggested homology to bound.
+    // aWithConductor fills the hole with block 2: a centre node 2*aN+1 and one
+    // counterclockwise TRI3 per sector, a bulk conductor for the homology to bound.
     // The caller owns the mesh.
     Mesh *
     create_annulus( const uint aN, const bool aQuads,
@@ -121,8 +120,8 @@ namespace
 
         tMesh->blocks().push( tBlock );
 
-        // the fan must be in place before finalize() and create_edges():
-        // element indices and edge directions are assigned there
+        // the fan must exist before finalize() and create_edges() assign
+        // element indices and edge directions
         if ( aWithConductor )
         {
             Node * tCentre = new Node( 2 * aN + 1, 0.0, 0.0 );
@@ -209,25 +208,19 @@ namespace
         return tPairing ;
     }
 
-    // the sense of the suggested 2-D generator on the inner ring: +1 is
-    // counterclockwise ( node ids ascending ). This pins what the tree
-    // produces, not the physical convention: the core's own comment names the
-    // clockwise sense for +z, and which of the two holds is the homology
-    // owner's call. A different value is a convention change that the owner
-    // has to confirm, not a test to flip.
+    // sense of the suggested 2-D generator on the inner ring: +1 is counterclockwise.
+    // This pins what the tree produces, not the physical convention ( the core's
+    // comment names clockwise for +z ); a change needs the homology owner's sign-off.
     constexpr int gInnerRingSense = 1 ;
 
-    // +1 if the stored inner-ring edge aA -> aB runs counterclockwise
-    // ( ring position a -> a+1 mod aN ), -1 otherwise. Read from node ids so
-    // the oracle is independent of edge_direction.
+    // +1 for counterclockwise, -1 otherwise; node ids keep the oracle independent of edge_direction
     int
     inner_ring_sign( const id_t aA, const id_t aB, const uint aN )
     {
         return ( aB % aN ) == ( aA % aN + 1 ) % aN ? 1 : -1 ;
     }
 
-    // premise of the sense tests: every fan element has positive signed
-    // area, so its boundary is the counterclockwise ring
+    // premise of the sense tests: every fan element has positive signed area
     bool
     fan_is_counterclockwise( Mesh * aMesh, const uint aN )
     {
@@ -250,11 +243,9 @@ namespace
         return true ;
     }
 
-    // the production prelude of CutFactory::compute_cohomologies on the
-    // conductor fixture: index refresh, the suggesting Homology on the
-    // { in, out } terminal pair a 2-D bulk condition sends for block 2, then
-    // the reorientation. Must run BEFORE flag_region: suggest_Homology
-    // unflags everything on entry and on exit. The caller owns the result.
+    // the production prelude of CutFactory::compute_cohomologies on the conductor
+    // fixture. Must run BEFORE flag_region: suggest_Homology unflags everything.
+    // The caller owns the result.
     Homology *
     suggest_conductor_loop( Mesh * aMesh )
     {
@@ -463,10 +454,8 @@ TEST( Cohomology, AnnulusPellikkaGeneralizedQuad )
     check_annulus( Algorithm::PellikkaGeneralized, true );
 }
 
-// the SIGNED sense of the suggested 2-D generator: gamma is the inner ring
-// with coefficient gInnerRingSense * ( +1 on a stored edge that runs
-// counterclockwise, -1 otherwise ), and nothing else survives — the radial
-// fan edges cancel between neighbours.
+// the suggested 2-D generator is the inner ring with coefficient gInnerRingSense
+// times the edge orientation; the radial fan edges cancel.
 TEST( Cohomology, SuggestedGeneratorIsTheCcwInnerRing )
 {
     const uint tN = 8 ;
@@ -478,7 +467,6 @@ TEST( Cohomology, SuggestedGeneratorIsTheCcwInnerRing )
     ASSERT_EQ( tSuggested->get_Generators()( 1 ).size(), 1u );
     Chain * tGamma = tSuggested->get_Generators()( 1 )( 0 );
 
-    // support is exactly the inner ring: one entry per ring edge
     ASSERT_EQ( tGamma->get_simplices_map().size(), tN );
 
     uint tRingEdges = 0 ;
@@ -496,10 +484,8 @@ TEST( Cohomology, SuggestedGeneratorIsTheCcwInnerRing )
     EXPECT_EQ( tRingEdges, tN );
 }
 
-// the production handoff driven with the SUGGESTED chain: after
-// updatekGeneratorsFromHomology + clean the cut cochain pairs with the
-// counterclockwise ring to gInnerRingSense, and, independently of that
-// convention, with gamma itself to +1 ( Pellikka et al. 2013, Eq. 5.3 ).
+// after updatekGeneratorsFromHomology + clean the cut cochain pairs with the
+// ccw ring to gInnerRingSense and with gamma to +1 ( Pellikka et al. 2013, Eq. 5.3 ).
 TEST( Cohomology, SuggestedGeneratorPairsWithTheCleanedCochain )
 {
     const uint tN = 8 ;
@@ -511,8 +497,7 @@ TEST( Cohomology, SuggestedGeneratorPairsWithTheCleanedCochain )
     ASSERT_EQ( tSuggested->get_Generators()( 1 ).size(), 1u );
     Chain * tGamma = tSuggested->get_Generators()( 1 )( 0 );
 
-    // the phi region is the annulus alone; the edge list is untouched, so
-    // the second index refresh inside leaves gamma's edge indices valid
+    // the phi region is the annulus alone; gamma's edge indices stay valid
     flag_region( tMesh.get() );
 
     std::unique_ptr< SimplicialComplex > tComplex(
@@ -523,8 +508,7 @@ TEST( Cohomology, SuggestedGeneratorPairsWithTheCleanedCochain )
         new Cohomology( tComplex.get(), tMesh.get() ) );
     ASSERT_EQ( tCohomology->get_Generators()( 1 ).size(), 1u );
 
-    // unit coupling: the update multiplies by F^T, which inverts F only
-    // when its single invariant factor is 1
+    // unit coupling: F^T inverts F only when its invariant factor is 1
     const int tCoupling =
         ( *tCohomology->get_Generators()( 1 )( 0 ) )( tGamma );
     ASSERT_TRUE( tCoupling == 1 || tCoupling == -1 )

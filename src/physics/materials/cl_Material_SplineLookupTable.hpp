@@ -35,9 +35,8 @@ namespace belfem
             ~SplineLookupTable() override ;
 
             /**
-             * Takes ownership of aSpline; the table deletes it. With the
-             * default nullptr the stored spline is kept and only the
-             * dispatch is refreshed.
+             * Takes ownership of aSpline; the default nullptr keeps the stored spline and
+             * refreshes only the dispatch.
              */
             void
             set_spline( const MaterialProperty aProperty, Spline * aSpline=nullptr ) ;

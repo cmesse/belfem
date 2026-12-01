@@ -8,36 +8,16 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * Unit tests for the interface duplicates of InterfaceProcessor on a
- * hand-built TET4 mesh. Two conductor tets C1 and C2 share the face
- * ( n, m, q ); the edge n-m lies in the plane z = 1, where an air tet sits on
- * the top face of each conductor tet. The nodes n and m are on the line where
- * both conductor blocks meet the air: they must get exactly one conductor-side
- * copy, referenced by every conductor block that touches them, while the air
- * keeps the original and the copy hangs on it with weight 1. The face shared
- * by C1 and C2 must then reference identical nodes from both sides.
+ * InterfaceProcessor duplicates on a hand-built TET4 mesh. Conductor tets C1
+ * and C2 share the face ( n, m, q ), with an air tet on top of each. n and m,
+ * where both conductor blocks meet the air, must get exactly one conductor
+ * copy held by every conductor block, the air keeping the original and the
+ * copy hanging on it with weight 1. Variants cover ferro, buffer and coil
+ * blocks, periodic pairs, and refused mixed-master sidesets.
  *
- * Layouts: one air sideset per conductor block; one air sideset over both
- * blocks; a third conductor block that touches n only through the edge n-q of
- * the shared face and owns no air facet; a ferro block in place of C2, whose
- * copy must differ from the conductor copy; a periodic variant whose node
- * pairs n-m and a1-a2 lie in one set and across two sets; two ferro blocks,
- * whose shared face keeps its split; a buffer block in place of C1, which
- * keeps private copies; a coil block in place of C2, whose air set is
- * decoupled; a ferro block in place of C2 under ONE sideset, which mixes
- * master domain types and is refused; and that sideset with an air|air
- * facet first or last, refused in either order; and a sideset of an air|air
- * and a conductor|conductor facet, which this processor never duplicates at
- * and therefore leaves alone. The periodic variant on the
- * buffer and the coil layout puts the pair a1-a2 across sets of different
- * master domain type or treatment, which the processor refuses by name. The
- * nodes can be pushed into the mesh in reverse order, which must not move a
- * copy's id or position.
- *
- * The facets carry the conductor ( or, against the air, the ferro ) element
- * as master and the other side as slave, as fix_facet_masters would leave
- * them. The homology main forces the throwing reaction, so the refusals are
- * observable as std::runtime_error in both builds.
+ * Facets carry the conductor ( or, against the air, the ferro ) element as
+ * master, as fix_facet_masters would leave them. The homology main forces the
+ * throwing reaction, so refusals are std::runtime_error in both builds.
  */
 
 #include <gtest/gtest.h>
@@ -82,11 +62,9 @@ namespace
 
     // node slots: n = 0, m = 1, a1 = 2, a2 = 3, q = 4, t = 5, b1 = 6, b2 = 7.
     // C1 = ( n, m, a1, q ), C2 = ( n, m, a2, q ), A1 = ( n, m, a1, t ),
-    // A2 = ( n, m, a2, t ), C3 = ( n, q, b1, b2 ). Blocks: C1 -> 1
-    // ( conductor, or ferro, or buffer ), C2 -> 2 ( conductor, ferro or coil ),
-    // A1 and A2 -> 3 ( air ), C3 -> 4 ( conductor ).
-    // The periodic variant moves a1 into y = 0 and a2 into y = 1, the planes
-    // of n and m
+    // A2 = ( n, m, a2, t ), C3 = ( n, q, b1, b2 ). Blocks: C1 -> 1 ( conductor,
+    // ferro or buffer ), C2 -> 2 ( conductor, ferro or coil ), A1, A2 -> 3 ( air ),
+    // C3 -> 4 ( conductor ). Periodic: a1 at y = 0, a2 at y = 1
     struct Junction
     {
         std::unique_ptr< Mesh > mMesh ;
@@ -336,8 +314,7 @@ namespace
             EXPECT_EQ( aCopy->weight( 0 ), 1.0 );
         }
 
-        // the triple-line node aSlot: one conductor copy held by all
-        // conductor elements, the air on the original
+        // the triple-line node aSlot: one conductor copy, the air on the original
         void
         expect_one_conductor_copy( const index_t aSlot, const Cell< Element * > & aConductors )
         {
@@ -372,10 +349,8 @@ namespace
         }
     };
 
-    // the Hesse forms of a hand-wired Periodicity, which only the
-    // PeriodicityFactory may set otherwise. Access to the protected accessor
-    // is checked where the pointer to member is formed, inside this derived
-    // class, so calling it through a Periodicity & is well-formed
+    // exposes the protected Hesse forms of a hand-wired Periodicity; access is
+    // checked where the pointer to member is formed, inside this derived class
     struct PeriodicityPlanes : public Periodicity
     {
         static void
@@ -388,8 +363,8 @@ namespace
         }
     };
 
-    // periodic planes y = 0 ( master ) and y = 1 ( slave ); aLinks are
-    // ( from, to ) slot pairs, applied as Node::set_periodic( from -> to )
+    // periodic planes y = 0 ( master ) and y = 1 ( slave ); aLinks are slot
+    // pairs applied as Node::set_periodic( from -> to )
     Periodicity *
     wire_periodicity( Junction & aJunction, const Cell< std::pair< index_t, index_t > > & aLinks )
     {
@@ -527,8 +502,8 @@ TEST( InterfaceProcessor, ConductorAndFerroCopiesStayDistinct )
 
 //------------------------------------------------------------------------------
 
-// n-m is a pair inside both sets, a1-a2 a pair across the two sets: each pair
-// of copies is tied once and backed up once
+// n-m pairs inside both sets, a1-a2 across them: each copy pair is tied and
+// backed up once
 TEST( InterfaceProcessor, PeriodicPairsAreTiedOnce )
 {
     Junction tJunction( Layout::SideSetPerBlock, true );
@@ -562,9 +537,7 @@ TEST( InterfaceProcessor, PeriodicPairsAreTiedOnce )
 
 //------------------------------------------------------------------------------
 
-// n and a2 are partners; a1 names a2 as its partner too. The copy of a2 is
-// tied to the copy of n inside the second set, so pairing the copy of a1 with
-// it is a conflict
+// a1 and n both name a2 as partner; the copy of a2 is already tied to n's copy
 TEST( InterfaceProcessor, PeriodicPartnerTiedElsewhereIsRefused )
 {
     Junction tJunction( Layout::SideSetPerBlock, true );
@@ -576,9 +549,8 @@ TEST( InterfaceProcessor, PeriodicPartnerTiedElsewhereIsRefused )
 
 //------------------------------------------------------------------------------
 
-// a1 lies on the buffer|air set only and a2 on the conductor|air set only:
-// the pair crosses a change of master domain type and is refused by name,
-// with both node ids and both types
+// a1 only on buffer|air, a2 only on conductor|air: refused by name with both
+// node ids and both master domain types
 TEST( InterfaceProcessor, PeriodicPairAcrossDomainTypesIsRefused )
 {
     Junction tJunction( Layout::Buffer, true );
@@ -593,9 +565,8 @@ TEST( InterfaceProcessor, PeriodicPairAcrossDomainTypesIsRefused )
 
 //------------------------------------------------------------------------------
 
-// a1 lies on the tie-weight conductor|air set only and a2 on the decoupled
-// coil|air set only: the pair crosses a change of treatment and is refused
-// by name, with the label of each side
+// a1 only on the tie-weight conductor|air set, a2 only on the decoupled coil|air
+// set: refused by name with each side's label
 TEST( InterfaceProcessor, PeriodicPairAcrossTreatmentsIsRefused )
 {
     Junction tJunction( Layout::Coil, true );
@@ -611,8 +582,7 @@ TEST( InterfaceProcessor, PeriodicPairAcrossTreatmentsIsRefused )
 
 //------------------------------------------------------------------------------
 
-// a1 names q as its partner, and q lies on no interface set at all: this is
-// the one case that keeps the plain "not duplicated" refusal
+// q, a1's partner, lies on no interface set: "not duplicated" refusal
 TEST( InterfaceProcessor, PeriodicPartnerOutsideEveryInterfaceSetIsRefused )
 {
     Junction tJunction( Layout::SideSetPerBlock, true );
@@ -624,9 +594,8 @@ TEST( InterfaceProcessor, PeriodicPartnerOutsideEveryInterfaceSetIsRefused )
 
 //------------------------------------------------------------------------------
 
-// two ferro blocks under the air: both ferro|air sets have the same master
-// type and private copies, so a1-a2 is tied across the sets; n-m is tied
-// inside each of the three sets, the ferro|ferro one included
+// two ferro blocks: same master type, private copies; a1-a2 tied across sets,
+// n-m inside each of the three sets
 TEST( InterfaceProcessor, PeriodicPairsAcrossFerroSetsAreTied )
 {
     Junction tJunction( Layout::FerroFerro, true );
@@ -651,8 +620,7 @@ TEST( InterfaceProcessor, PeriodicPairsAcrossFerroSetsAreTied )
 
 //------------------------------------------------------------------------------
 
-// two ferro blocks under the air, with a ferro|ferro sideset between them: the
-// ferro copies stay private to their sets, so the face keeps its split
+// two ferro blocks with a ferro|ferro sideset: private copies keep the face split
 TEST( InterfaceProcessor, FerroFerroFaceKeepsItsSplit )
 {
     Junction tJunction( Layout::FerroFerro );
@@ -675,8 +643,7 @@ TEST( InterfaceProcessor, FerroFerroFaceKeepsItsSplit )
 
 //------------------------------------------------------------------------------
 
-// a buffer block beside a conductor block under the air: the buffer|air set
-// is processed without a refusal and keeps private copies
+// a buffer|air set beside a conductor: processed, with private copies
 TEST( InterfaceProcessor, BufferMasterKeepsPrivateCopies )
 {
     Junction tJunction( Layout::Buffer );
@@ -704,10 +671,8 @@ TEST( InterfaceProcessor, BufferMasterKeepsPrivateCopies )
 
 //------------------------------------------------------------------------------
 
-// one sideset over a conductor|air and a ferro|air facet: refused by name,
-// before any copy is appended. The accepted multi-block case is
-// OneSideSetRelinksEveryMasterBlock above, one sideset over two conductor
-// blocks
+// one sideset over a conductor|air and a ferro|air facet: refused by name
+// before any copy is appended
 TEST( InterfaceProcessor, MixedMasterSideSetIsRefused )
 {
     Junction tJunction( Layout::MixedSideSet );
@@ -722,9 +687,8 @@ TEST( InterfaceProcessor, MixedMasterSideSetIsRefused )
 
 //------------------------------------------------------------------------------
 
-// an air|air facet beside the conductor|air facet in one sideset: refused
-// whether the air facet comes first ( the sideset would otherwise be dropped
-// by its first facet ) or last
+// an air|air beside a conductor|air facet in one sideset: refused whether the
+// air facet comes first or last
 TEST( InterfaceProcessor, MixedSideSetWithAirFacetIsRefusedInEitherOrder )
 {
     for ( Layout tLayout : { Layout::MixedAirFirst, Layout::MixedAirLast } )
@@ -741,17 +705,11 @@ TEST( InterfaceProcessor, MixedSideSetWithAirFacetIsRefusedInEitherOrder )
 
 //------------------------------------------------------------------------------
 
-// copies are numbered set by set and in ascending id of the original, and
-// appended in that order: the ids and the mesh positions must not move when
-// the mesh holds the nodes in another order, and on the forward build they
-// are the ones the rule predicts. SideSetPerBlock: sets "5" ( sideset 11:
-// n, m, a1 ) then "6" ( sideset 12: a2 ). Ferro: sets "3" ( sideset 13:
-// n, m, q, shared conductor copies ), "5" ( sideset 11: a1 ), "6" ( sideset
-// 12: private ferro copies of n, m, a2 ). The periodic layout also backs up
-// its pairs in that order
+// copies are numbered set by set, ascending by original id, and appended in that
+// order, independent of the mesh's node order. SideSetPerBlock: "5" ( n, m, a1 )
+// then "6" ( a2 ). Ferro: "3" ( n, m, q ), "5" ( a1 ), "6" ( ferro n, m, a2 )
 TEST( InterfaceProcessor, CopyNumberingIsIndependentOfNodeOrder )
 {
-    // SideSetPerBlock
     for ( bool tReverse : { false, true } )
     {
         Junction tJunction( Layout::SideSetPerBlock, false, tReverse );
@@ -797,10 +755,8 @@ TEST( InterfaceProcessor, CopyNumberingIsIndependentOfNodeOrder )
         }
     }
 
-    // periodic: the backup lists the pairs in the same order on both builds,
-    // and on the forward build it is the rule's order — the n-m copies tied
-    // inside set "5" ( n on the master plane y = 0 ), then the a1-a2 copies
-    // across sets "5" and "6"
+    // periodic: same backup order on both builds; forward: n-m inside set "5",
+    // then a1-a2 across "5" and "6"
     Cell< id_t > tForward ;
     for ( bool tReverse : { false, true } )
     {
@@ -832,9 +788,7 @@ TEST( InterfaceProcessor, CopyNumberingIsIndependentOfNodeOrder )
 
 //------------------------------------------------------------------------------
 
-// a sideset of an air|air and a conductor|conductor facet mixes master types
-// but is no interface sideset: this processor duplicates at neither facet,
-// so the sideset is left alone and the junction is processed as usual
+// an air|air plus a conductor|conductor facet is no interface sideset: left alone
 TEST( InterfaceProcessor, SideSetWithoutInterfaceFacetIsLeftAlone )
 {
     Junction tJunction( Layout::InactiveSideSet );

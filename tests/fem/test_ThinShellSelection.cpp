@@ -54,17 +54,11 @@ using namespace belfem;
 
 namespace
 {
-    //! two thin-shell stacks side by side, each the TS_TestGhostStack
-    //! construction: nine nodes, two PENTA6TS layer elements in two layer
-    //! blocks, a ghost facet between them, a tape ( mid-surface ) facet,
-    //! and a ThinShell record. Stack s uses blocks 2s+1, 2s+2, ghost sideset
-    //! 10(s+1), tape sideset 10(s+1)+1, ghost facet id 100(s+1), tape facet
-    //! id 100(s+1)+1; node, element and edge ids continue across the stacks.
-    //! Optionally the first stack carries a one-element side connector: a
-    //! HEX8TB wall in coating block 5 across the lower layer ( block 1 ),
-    //! with its recovery facet at wall id + 1 in the hidden sideset 12.
-    //! Serial only: the fixture never enters Kernel::partition_mesh, so the
-    //! parallel linker is not exercised here
+    //! two TS_TestGhostStack constructions side by side; stack s uses blocks
+    //! 2s+1, 2s+2, ghost sideset 10(s+1), tape sideset 10(s+1)+1, ghost facet
+    //! 100(s+1), tape facet 100(s+1)+1. Optionally the first stack carries a
+    //! HEX8TB wall in block 5 with its recovery facet at wall id + 1 in sideset
+    //! 12. Serial only: Kernel::partition_mesh is never entered
     class TwoShellStacks
     {
         //! h_ghost falls back to the nodal "T" field when gTbulk is NaN
@@ -88,14 +82,12 @@ namespace
             mesh::Facet   * mTapeFacet[ 2 ] = { nullptr, nullptr };
             mesh::Element * mLayer[ 2 ][ 2 ] = { { nullptr, nullptr }, { nullptr, nullptr } };
 
-            //! the side connector of the first stack, if built
             mesh::Element * mWall          = nullptr ;
             mesh::Facet   * mRecoveryFacet = nullptr ;
 
             static constexpr id_t sCoatingBlockID     = 5 ;
             static constexpr id_t sRecoverySideSetID  = 12 ;
 
-            //! the blocks the IWG selects
             enum class Selection
             {
                 SecondShell,              //!< blocks 3-4
@@ -119,8 +111,7 @@ namespace
 
                 const real tThickness = 0.1 ;
 
-                // third argument false: the MeshChecker below must run
-                // before edges exist
+                // false: the MeshChecker below must run before edges exist
                 mMesh = new Mesh( 3, 0, false );
 
                 mesh::ElementFactory tFactory ;
@@ -174,8 +165,7 @@ namespace
                         mLayer[ s ][ l ] = tPrism ;
                     }
 
-                    // ghost facet on the middle node row, master = lower
-                    // prism's top face, slave = upper prism's bottom face
+                    // ghost facet: master = lower prism's top, slave = upper prism's bottom
                     mesh::Element * tSurf = tFactory.create_element( ElementType::TRI3, tGhostFacetID );
                     for ( uint k = 0; k < 3; ++k )
                     {
@@ -191,8 +181,7 @@ namespace
                     tGhostSet->insert_facet( tGhost );
                     mMesh->sidesets().push( tGhostSet );
 
-                    // tape ( mid-surface ) facet: what link_thin_shell_facets
-                    // hangs on every layer element of this shell
+                    // tape facet: what link_thin_shell_facets hangs on every layer element
                     mesh::Element * tMidSurf = tFactory.create_element( ElementType::TRI3, tTapeFacetID );
                     for ( uint k = 0; k < 3; ++k )
                     {
@@ -223,13 +212,12 @@ namespace
 
                 mMesh->finalize();
 
-                // reorientation check runs BEFORE edges exist; it sets the
-                // mesh checker flag so the Kernel ctor skips its own run
+                // before edges exist; sets the checker flag so the Kernel ctor skips its run
                 {
                     MeshChecker tCheck( mMesh );
                 }
 
-                // per-element edge objects in canonical get_nodes_of_edge() order
+                // edge objects in canonical get_nodes_of_edge() order
                 {
                     id_t tEdgeID = 1 ;
                     Cell< mesh::Node * > tEdgeNodes ;
@@ -258,9 +246,7 @@ namespace
                         }
                     }
 
-                    // the recovery facet carries the wall's two inner
-                    // longitudinal edges, bottom first; slots 2 and 3 stay
-                    // empty as in the ThinShellFactory
+                    // the wall's two inner longitudinal edges, bottom first; slots 2, 3 empty
                     if ( mWall != nullptr )
                     {
                         mesh::Element * tFace = mRecoveryFacet->element() ;
@@ -334,8 +320,7 @@ namespace
 
 //------------------------------------------------------------------------------
 
-            //! the step under test: create_field runs BlockData::create_blocks,
-            //! which collects the thin-shell facet ids and links them
+            //! create_field runs BlockData::create_blocks, which links the shell facets
             void
             create_field()
             {
@@ -350,9 +335,7 @@ namespace
 
             ~TwoShellStacks()
             {
-                // kernel owns the dof manager and the equation; the mesh
-                // owns nodes, blocks, elements, sidesets, facets, edges and
-                // the thin-shell records
+                // the kernel owns dof manager and equation; the mesh owns the rest
                 delete mKernel ;
                 delete mParams ;
                 delete mMesh ;
@@ -377,14 +360,10 @@ namespace
 //------------------------------------------------------------------------------
 
             /**
-             * the wall spans the tape edge A -> B of the first stack's lower
-             * layer. HEX8TB numbering: nodes 0-3 at the bottom, 4-7 at the
-             * top; edges 0 ( 0, 1 ) and 2 ( 4, 5 ) are the inner longitudinal
-             * edges on face 0 ( 0, 1, 5, 4 ), edges 1 ( 3, 2 ) and 3 ( 7, 6 )
-             * the outer ones. With xi along B -> A, eta outward and zeta up
-             * the element is right-handed, so the MeshChecker leaves it alone.
-             * The inner nodes are the prism's own nodes, where the factory
-             * would place sourced duplicates
+             * the wall spans tape edge A -> B of the first stack's lower layer.
+             * HEX8TB: edges 0 ( 0, 1 ) and 2 ( 4, 5 ) inner, 1 ( 3, 2 ) and 3 ( 7, 6 )
+             * outer; xi along B -> A, eta outward, zeta up is right-handed, so the
+             * MeshChecker leaves it alone
              */
             void
             create_side_connector(
@@ -396,7 +375,6 @@ namespace
             {
                 const real tWidth = 0.05 ;
 
-                // unit outward normal of the tape edge A -> B in the footprint
                 const real tDx = aX[ 1 ] - aX[ 0 ];
                 const real tDy = aY[ 1 ] - aY[ 0 ];
                 const real tLength = std::sqrt( tDx * tDx + tDy * tDy );
@@ -405,8 +383,7 @@ namespace
 
                 Cell< mesh::Node * > & tNodes = mMesh->nodes();
 
-                // lower prism of the first stack: 0 = A, 1 = B at z = 0,
-                // 3 = A, 4 = B at z = h
+                // lower prism: 0 = A, 1 = B at z = 0, 3 = A, 4 = B at z = h
                 mesh::Element * tPrism = mLayer[ 0 ][ 0 ];
 
                 auto tOuter = [ & ]( mesh::Node * aInner )
@@ -454,8 +431,7 @@ namespace
                 tRecovery->hide();
                 tRecovery->insert_facet( mRecoveryFacet );
 
-                // Mesh::facet() reads the facet map, which finalize() fills
-                // from the mesh sidesets only
+                // finalize() fills the facet map from the mesh sidesets only
                 mMesh->sidesets().push( tRecovery );
 
                 mesh::ThinShell * tShell = mMesh->thin_shells()( 0 );
@@ -464,8 +440,7 @@ namespace
             }
     };
 
-    // runs aCall, requires a std::runtime_error whose what() carries the
-    // literal part of the BELFEM_ERROR text
+    // requires a std::runtime_error carrying the literal BELFEM_ERROR text
     template< typename F >
     void
     expect_refusal( F && aCall, const char * aSubstring )
@@ -487,9 +462,8 @@ namespace
 
 //------------------------------------------------------------------------------
 
-// the collector seam, called without a kernel: only the shells that own a
-// selected block contribute their facet ids, in shell order; the count and
-// the fill must follow one predicate, or the vector is overrun
+// without a kernel: only shells owning a selected block contribute, in
+// shell order; count and fill must follow one predicate
 TEST( ThinShellSelection, CollectorReturnsSelectedShellsOnly )
 {
     TwoShellStacks tStacks( TwoShellStacks::Selection::SecondShell );
@@ -518,7 +492,6 @@ TEST( ThinShellSelection, CollectorReturnsSelectedShellsOnly )
     fem::dofmgr::BlockData::selected_thin_shell_facet_ids( tStacks.mMesh, tNone, tIDs );
     EXPECT_EQ( tIDs.length(), 0u );
 
-    // one selected block is enough to select its shell
     Map< id_t, index_t > tOneBlockOfSecond ;
     tOneBlockOfSecond[ 3 ] = 0 ;
 
@@ -529,10 +502,8 @@ TEST( ThinShellSelection, CollectorReturnsSelectedShellsOnly )
 
 //------------------------------------------------------------------------------
 
-// an IWG that selects the layer blocks of the second shell only: the first
-// shell must be skipped by the facet-id collector and by the serial linker,
-// and the second shell's elements must be linked to the second shell's tape
-// facet
+// only the second shell is selected: the first is skipped by collector and
+// linker, the second linked to its own tape facet
 TEST( ThinShellSelection, UnselectedShellIsSkipped )
 {
     TwoShellStacks tStacks( TwoShellStacks::Selection::SecondShell );
@@ -550,8 +521,7 @@ TEST( ThinShellSelection, UnselectedShellIsSkipped )
 
 //------------------------------------------------------------------------------
 
-// control: with both shells selected every layer element is linked to its
-// own shell's tape facet
+// control: every layer element is linked to its own shell's tape facet
 TEST( ThinShellSelection, AllShellsSelectedLinkOwnFacet )
 {
     TwoShellStacks tStacks( TwoShellStacks::Selection::AllShells );
@@ -566,8 +536,7 @@ TEST( ThinShellSelection, AllShellsSelectedLinkOwnFacet )
 
 //------------------------------------------------------------------------------
 
-// a side connector whose shell the IWG did not select has no fem block: the
-// serial linker skips it, as it skips the shell's layer blocks
+// an unselected shell's connector has no fem block and is skipped
 TEST( ThinShellSelection, ConnectorOfUnselectedShellIsSkipped )
 {
     if ( comm_size() != 1 )
@@ -591,8 +560,7 @@ TEST( ThinShellSelection, ConnectorOfUnselectedShellIsSkipped )
 
 //------------------------------------------------------------------------------
 
-// a selected connector with its layer blocks: the wall carries its recovery
-// facet, and its reference is the layer element the facet's master names
+// the wall's reference is the layer element its facet's master names
 TEST( ThinShellSelection, SelectedConnectorLinksFacetAndReference )
 {
     if ( comm_size() != 1 )
@@ -621,8 +589,7 @@ TEST( ThinShellSelection, SelectedConnectorLinksFacetAndReference )
 
 //------------------------------------------------------------------------------
 
-// a selected connector whose layer block is not selected would leave the
-// wall without a reference element: setup refuses it
+// without its layer block the wall has no reference element: refused
 TEST( ThinShellSelection, ConnectorWithoutItsLayerBlockIsRefused )
 {
     if ( comm_size() != 1 )
@@ -635,15 +602,13 @@ TEST( ThinShellSelection, ConnectorWithoutItsLayerBlockIsRefused )
     expect_refusal( [ & ]() { tStacks.create_field(); },
                     "is selected but the layer block" );
 
-    // the equation outlives the refused field; reconfiguring it must not
-    // walk the freed dof manager ( valgrind is the observer )
+    // reconfiguring must not walk the freed dof manager ( valgrind observes )
     tStacks.mIWG->set_timestepping_method( EulerMethod::BackwardDifference1 );
 }
 
 //------------------------------------------------------------------------------
 
-// with no layer block selected the linker used to be skipped entirely and
-// the wall kept a null reference: the connector alone is refused as well
+// a connector without any selected layer block is refused as well
 TEST( ThinShellSelection, ConnectorOnlyIsRefused )
 {
     if ( comm_size() != 1 )
@@ -660,23 +625,20 @@ TEST( ThinShellSelection, ConnectorOnlyIsRefused )
 }
 
 //------------------------------------------------------------------------------
-// the buffer layer: a thin-shell layer whose material has no resistivity is
-// retagged DomainType::Buffer and takes the scalar-phi role of air. The
-// cases below assert that role on a linked group, not a universal rule
+// a thin-shell layer without resistivity is retagged DomainType::Buffer
+// and takes the scalar-phi role of air on a linked group
 //------------------------------------------------------------------------------
 
 namespace
 {
-    //! the element matrices the magnetic IWG assembles for tri B
-    //! ( block 2 ) when block 2 carries aTypeB
+    //! the element matrices of tri B ( block 2 ) when block 2 carries aTypeB
     void
     tri_b_matrices( const DomainType aTypeB,
                     Matrix< real > & aK, Matrix< real > & aM, Vector< real > & aF )
     {
         fem::test::TS_TestConductorShell2D tShell( DomainType::Air, aTypeB );
 
-        // the Maxwell factory copies the mesh block's domain type onto the
-        // fem group after the field is built; this fixture has no factory
+        // no Maxwell factory here to copy the domain type onto the fem group
         fem::Block * tBlock = tShell.field()->block( 2 );
         tBlock->set_domain_type( tShell.mesh()->block( 2 )->domain_type() );
         ASSERT_EQ( tBlock->domain_type(), aTypeB );
@@ -708,7 +670,6 @@ TEST( BufferDomain, BufferBlocksTakeThePhiDispatch )
     tri_b_matrices( DomainType::Air,    tKair, tMair, tFair );
     tri_b_matrices( DomainType::Buffer, tKbuf, tMbuf, tFbuf );
 
-    // the same kernel on the same element: bitwise the same operator
     ASSERT_EQ( tKbuf.n_rows(), tKair.n_rows() );
     ASSERT_EQ( tKbuf.n_cols(), tKair.n_cols() );
     ASSERT_GT( tKair.n_rows(), 0u );
@@ -770,8 +731,7 @@ TEST( BufferDomain, BufferSymmetryLinksAntiSymmetryIsRefused )
 
     fem::test::TS_TestConductorShell2D tShell( DomainType::Air, DomainType::Buffer );
 
-    // the tape sideset is a LINE2 group; retag it to exercise the
-    // magnetic IWG's dispatch for boundary sidesets of a buffer
+    // retag the LINE2 tape sideset to reach the buffer boundary dispatch
     fem::SideSet * tSideSet = tShell.field()->sideset( 10 );
     ASSERT_NE( tSideSet, nullptr );
     const DomainType tSaved = tSideSet->domain_type() ;
@@ -779,9 +739,7 @@ TEST( BufferDomain, BufferSymmetryLinksAntiSymmetryIsRefused )
     tSideSet->set_domain_type( DomainType::BufferSymmetry );
     EXPECT_NO_THROW( tShell.iwg()->link_to_group( tSideSet ) );
 
-    // antisymmetry must be disabled for the phi side, as for air: the
-    // refusal must be the deliberate one, not the catch-all for an unknown
-    // domain type
+    // antisymmetry is refused for the phi side, deliberately, as for air
     for ( const DomainType tType : { DomainType::BufferAntiSymmetry, DomainType::AirAntiSymmetry } )
     {
         tSideSet->set_domain_type( tType );
@@ -803,14 +761,12 @@ TEST( BufferDomain, BufferSymmetryLinksAntiSymmetryIsRefused )
 }
 
 //------------------------------------------------------------------------------
-// the thin-shell factory retags a layer block as DomainType::Buffer if and
-// only if the layer's material declares no resistivity, and gives each edge
-// of that block one source per edge node
+// Buffer if and only if the material declares no resistivity; one source
+// per edge node of that block
 //------------------------------------------------------------------------------
 
 namespace
 {
-    //! a material that declares rho or not, and nothing else
     class FlagMaterial : public Material
     {
         public:
@@ -822,10 +778,8 @@ namespace
     };
 
     /**
-     * two TRI3 on either side of a straight tape LINE2 along y = 0, the
-     * tape facet in sideset 10. No cut duplicates: every tape node is its
-     * own slave. The layer stack is built by ThinShellFactory::create()
-     * from aMaterials, one layer per material
+     * two TRI3 around a tape LINE2 on y = 0 ( sideset 10 ), no cut duplicates;
+     * one layer per material
      *
      *        4
      *       / \      B = ( 1, 2, 4 ) above, A = ( 2, 1, 3 ) below

@@ -4,10 +4,9 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any required
  * approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * Unit tests for the tensor-grid lookup table in src/physics/database. The
- * fixtures give each axis its own node step, so a derivative scaled by the
- * wrong axis is visible, and drive the field with a polynomial the element
- * space reproduces exactly, so value and partials have a closed-form oracle.
+ * Unit tests for the tensor-grid lookup table in src/physics/database. Each axis
+ * has its own node step, so a derivative scaled by the wrong axis shows, and the
+ * fields lie in the element space, so value and partials have a closed form.
  */
 
 #include <gtest/gtest.h>
@@ -85,8 +84,7 @@ TEST( Database, Hex8DerivativesUseEachAxisStep )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // node steps 0.5, 2.0 and 0.125: a derivative scaled by axis 0 instead of
-    // its own is off by a factor of 4 in y and 1/4 in z
+    // node steps 0.5, 2.0, 0.125: a wrong-axis scaling is off by 4 in y, 1/4 in z
     belfem::Mesh tMesh( 1,
         belfem::Vector< index_t >( { 4, 3, 5 } ),
         belfem::Vector< real >( { 0.5, 2.0, 0.125 } ),
@@ -105,8 +103,8 @@ TEST( Database, Hex8DerivativesUseEachAxisStep )
 
     belfem::Database tDatabase( &tMesh, "f", false );
 
-    // interior points, all coordinates non-zero, none on an element boundary,
-    // and no two parametric coordinates of a point equal
+    // interior points, coordinates non-zero, off element boundaries, no two
+    // parametric coordinates equal
     const real tX[ 3 ] = { -0.85, 0.375,     -0.175   };
     const real tY[ 3 ] = {  3.6,  4.75,       2.3     };
     const real tZ[ 3 ] = {  0.325, 0.734375,  0.53125 };
@@ -181,10 +179,8 @@ TEST( Database, Hex27ReproducesATriquadraticExactly )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // a separable triquadratic lies in the space HEX27 spans, so value and all
-    // three partials are exact. Every one of the 27 nodal weights is non-zero
-    // at a generic point, so a wrong entry in any of the four tables -- the
-    // value table or one of the three derivative tables -- shows up here.
+    // a separable triquadratic lies in the HEX27 space: value and partials exact;
+    // all 27 nodal weights are non-zero at a generic point, so every table is hit
     belfem::Mesh tMesh( 2,
         belfem::Vector< index_t >( { 5, 7, 3 } ),
         belfem::Vector< real >( { 0.5, 0.25, 2.0 } ),
@@ -270,8 +266,8 @@ TEST( Database, Quad9ReproducesABiquadraticExactly )
 
 namespace
 {
-    // one axis polynomial of degree aOrder, so the product lies in the
-    // element space of that order; a*x*y*z adds a non-separable part
+    // one axis polynomial of degree aOrder, so the product lies in the element
+    // space; a*x*y*z adds a non-separable part
     real
     axis_poly( const belfem::uint aOrder, const real a, const real b, const real c, const real t )
     {
@@ -305,8 +301,8 @@ TEST( Database, MixedDerivativesAtEveryOrder )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // distinct node steps, so a mixed derivative scaled by the wrong pair of
-    // axes is off by a factor of 2 to 16
+    // distinct node steps: a mixed derivative with the wrong axis scaling is off
+    // by 2 to 16
     const real tStep[ 3 ]   = { 0.5, 0.25, 2.0 };
     const real tOrigin[ 3 ] = { 1.0, -2.0, 0.0 };
 
@@ -359,9 +355,8 @@ TEST( Database, MixedDerivativesAtEveryOrder )
 
 namespace
 {
-    // one HEX27 element in x ( nodes at x = 0, 1, 2, so xi = x - 1 ), three
-    // y nodes from y0 = -2 with step 0.5, three z nodes; the field is
-    // aBase( xi ) + ( y - y0 ) aSlope( xi ), independent of z
+    // one HEX27 element in x ( xi = x - 1 ), three y nodes from y0 = -2, step 0.5,
+    // three z nodes; f = aBase( xi ) + ( y - y0 ) aSlope( xi )
     template< typename F, typename G >
     std::unique_ptr< belfem::Database >
     face_table( F aBase, G aSlope )
@@ -393,11 +388,9 @@ TEST( Database, FaceSlopeBoundSeesAnInteriorMaximum )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // df/dy = 0.1 - ( xi - 0.5 )^2 on the face: -2.15, -0.15, -0.15 at the
-    // three nodes, +0.1 at xi = 0.5. A nodal check passes it. The Bernstein
-    // coefficients of that quadratic are -2.15, 0.85, -0.15, so the certified
-    // bound is 0.85, not the nodal -0.15.
-    // Mutation: bound by the nodal slopes instead and this goes red
+    // df/dy = 0.1 - ( xi - 0.5 )^2: nodal -2.15, -0.15, -0.15, but +0.1 at
+    // xi = 0.5. Bernstein coefficients -2.15, 0.85, -0.15, so the certified bound
+    // is 0.85, not the nodal -0.15
     const std::unique_ptr< belfem::Database > tDatabase = face_table(
         []( const real ) { return 3.0 ; },
         []( const real xi ) { return 0.1 - ( xi - 0.5 ) * ( xi - 0.5 ); } );
@@ -412,10 +405,8 @@ TEST( Database, FaceSlopeBoundOfAFallingTable )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // the control: a slope of -0.5 + 0.2 xi, linear, so its Bernstein
-    // coefficients are its nodal values -0.7, -0.5, -0.3 and the bound is
-    // exact. The element is 1 wide in y, so a bound left in reference units
-    // would read -0.15
+    // control: linear slope -0.5 + 0.2 xi, bound exact at -0.3; a bound left in
+    // reference units would read -0.15
     const std::unique_ptr< belfem::Database > tDatabase = face_table(
         []( const real ) { return 3.0 ; },
         []( const real xi ) { return -0.5 + 0.2 * xi ; } );
@@ -430,8 +421,7 @@ TEST( Database, FaceBoundsOfANonFiniteTableAreNaN )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // a NaN on the face must not be skipped by the min / max reductions;
-    // NaN fails every comparison a caller makes with the bound
+    // a NaN on the face must reach the bound, not be skipped
     const std::unique_ptr< belfem::Database > tDatabase = face_table(
         []( const real xi ) { return xi == 0.0 ? std::nan( "" ) : 1.0 ; },
         []( const real ) { return -0.5 ; } );
@@ -447,9 +437,8 @@ TEST( Database, FaceValueBoundSeesAnInteriorMinimum )
         GTEST_SKIP() << "serial-only fixture";
     }
 
-    // f = 0.2 + ( xi - 0.5 )^2 on the face: 2.45, 0.45, 0.45 at the nodes,
-    // 0.2 at xi = 0.5. Bernstein coefficients 2.45, -0.55, 0.45, so the
-    // certified lower bound is -0.55
+    // f = 0.2 + ( xi - 0.5 )^2: nodal 2.45, 0.45, 0.45; Bernstein coefficients
+    // 2.45, -0.55, 0.45, so the certified lower bound is -0.55
     const std::unique_ptr< belfem::Database > tDatabase = face_table(
         []( const real xi ) { return 0.2 + ( xi - 0.5 ) * ( xi - 0.5 ); },
         []( const real ) { return 1.0 ; } );

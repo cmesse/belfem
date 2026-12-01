@@ -278,8 +278,7 @@ namespace belfem
                 mNzeta( 8, k ) = 4. - xi4 - eta4 - zeta4 - zeta4 ;
                 mNzeta( 9, k ) = -eta4 ;
 
-                // The EXODUS node order places zeta at node 1 and eta at node 2.
-                // The tables are generated symbolically, not transcribed by hand.
+                // EXODUS node order: zeta at node 1, eta at node 2
                 mG(  0, k ) = xi4*(xi2-1.);
                 mG(  1, k ) = xi2*(zeta4-1.);
                 mG(  2, k ) = zeta4*(zeta2-1.);

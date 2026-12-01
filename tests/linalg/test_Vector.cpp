@@ -50,8 +50,7 @@ namespace
 // =============================================================================
 
 
-// Vector is a value type, not a base class: final, no vtable, no size overhead over the backend object
-// it wraps. All three are compile-time contracts.
+// Vector is a final value type with no vtable and no size overhead over its backend
 static_assert( std::is_final< belfem::Vector< belfem::real > >::value,
                "belfem::Vector must be final" );
 static_assert( ! std::is_polymorphic< belfem::Vector< belfem::real > >::value,
@@ -314,9 +313,7 @@ TEST( Vector, SetSizeWithValue )
     }
 }
 
-// the three fill paths take the value as T, not as real. 2^53+1 is the
-// smallest odd integer a double cannot represent: a real round trip returns
-// 2^53, which is even.
+// the fill paths take the value as T: 2^53+1 would round to 2^53 through real
 TEST( Vector, IntegerFillIsExact )
 {
     const uint64_t tOdd = ( uint64_t( 1 ) << 53 ) + 1;
@@ -803,7 +800,7 @@ TEST( Vector, Combine4Vectors )
 }
 
 // =============================================================================
-// Missing test rows (Codex finding #4)
+// scalar-vector operators, linspace, linear combination, norms
 // =============================================================================
 
 TEST( Vector, ScalarPlusVector )
@@ -860,8 +857,7 @@ TEST( Vector, LinearCombination )
     EXPECT_NEAR( tResult( 1 ), 2.0, tEps );
 }
 
-// the residual of a complex power iteration: norm of a vector expression goes to the backend
-// through argument-dependent lookup and comes back as a scalar 2-norm, never as a Vector
+// norm of a complex vector expression resolves by ADL to the backend's scalar 2-norm
 TEST( Vector, ComplexExpressionNormIsTheTwoNorm )
 {
     belfem::Vector< belfem::cplx > tY = { belfem::cplx( 1.0, 2.0 ), belfem::cplx( -3.0, 0.5 ), belfem::cplx( 0.0, -1.0 ) };

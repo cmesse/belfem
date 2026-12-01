@@ -46,10 +46,8 @@ namespace belfem
     public :
 //------------------------------------------------------------------------------
 
-        /** Collective: the constructor synchronizes the solver settings ( not
-         *  the solver type ) from rank 0 to every rank, so all ranks must
-         *  construct the Solver together. Both constructors share this
-         *  contract. */
+        /** Collective: syncs the solver settings ( not the type ) from rank 0;
+         *  all ranks construct together. Applies to both constructors. */
         Solver( const SolverType aSolverType = gDefaultSolver ) ;
 
         Solver( const SolverParameters aParams ) ;
@@ -104,13 +102,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Solves A x = b. It is collective for the MPI backends ( MUMPS,
-         * STRUMPACK, PETSc ) and local for the others. The first call
-         * initializes the wrapper. It does not return a failure status: when
-         * the wrapper's soft-fail contract is armed on a backend that has one
-         * ( MUMPS, STRUMPACK, PETSc ), a failed factorization or solve is
-         * reported by wrapper()->failed(); every other failure aborts
-         * ( BELFEM_ERROR ).
+         * Solves A x = b; collective for MUMPS, STRUMPACK, PETSc, local otherwise.
+         * No failure status: with soft-fail armed, a failed factorization or solve
+         * is reported by wrapper()->failed(); every other failure aborts.
          */
         void
         solve(  SpMatrix       & aMatrix,
@@ -120,10 +114,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Same contract as the vector overload, with one right-hand side per
-         * column of aRHS; the backend resizes aLHS to that shape. The first
-         * solve initializes the wrapper with aRHS's column count. PETSc and
-         * STRUMPACK have no matrix overload and abort here.
+         * One right-hand side per column of aRHS; aLHS is resized to match. The first
+         * solve fixes the column count. PETSc and STRUMPACK abort here.
          */
         void
         solve(  SpMatrix       & aMatrix,
@@ -148,8 +140,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Silently ignored unless the solver is MUMPS. The three setters below
-         * share this contract.
+         * Ignored unless the solver is MUMPS; same for the three setters below.
          */
         void
         set_mumps_reordering(
@@ -171,8 +162,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Releases the factorization ( the destructor does it too ); the next
-         * solve() re-initializes from scratch, including the RHS column count.
+         * Releases the factorization; the next solve() re-initializes from scratch.
          */
          void
          free() ;
@@ -180,8 +170,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Borrowed: the Solver owns and deletes the wrapper; do not keep it past
-         * the Solver's lifetime.
+         * Borrowed: owned and deleted by the Solver.
          */
         solver::Wrapper *
         wrapper() ;

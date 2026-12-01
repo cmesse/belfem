@@ -314,8 +314,7 @@ TEST( Crossmat, Crossmat3DWithScale )
                                            { 0.0, 1.0, 0.0 },
                                            { 0.0, 0.0, 0.0 } };
 
-    // pre-fill with non-zero to verify accumulation (Codex finding:
-    // the scaled overload is additive, so result = existing + scale*(n×A))
+    // pre-filled: the scaled overload accumulates, result = existing + scale*(n×A)
     belfem::Matrix< belfem::real > tResult( 3, 3, 1.0 );
     belfem::crossmat( tN, tA, 3.0, tResult );
 
@@ -504,15 +503,9 @@ TEST( Polynomial, PolyfitReproducesData )
 
 TEST( Polynomial, PolyfitDegreeEightRecoversCoefficients )
 {
-    // Both backends scale x by ( n - 1 ) / ( x_n - x_0 ), which maps [ 2, 5 ]
-    // to unit spacing on [ 39.3, 98.3 ], and solve the Vandermonde system by
-    // QR least squares: Blaze through gels, Armadillo inside arma::polyfit.
-    // The coefficient error is dominated by the low powers. The worst
-    // coefficient measured on this fixture is 1.2e-5 ( Armadillo, MKL ),
-    // 5.9e-6 ( Blaze, MKL ), 6.8e-6 ( reference LAPACK ) and 3.6e-6
-    // ( OpenBLAS ); the bound sits a factor of eight above the worst of them.
-    // A normal-equations solve fails every coefficient of the same fixture,
-    // the worst by 8e+2, and the off-grid value too.
+    // both backends solve the scaled Vandermonde system by QR least squares. Worst
+    // measured coefficient error 1.2e-5 ( Armadillo, MKL ); the bound is 8x above.
+    // Normal equations miss by up to 8e+2.
     const belfem::real tCoeffTol = 1e-4;
 
     const belfem::Vector< belfem::real > tExact =
@@ -530,7 +523,6 @@ TEST( Polynomial, PolyfitDegreeEightRecoversCoefficients )
         return tValue;
     };
 
-    // 60 samples on [ 2, 5 ]
     const size_t tNumSamples = 60;
     belfem::Vector< belfem::real > tX( tNumSamples );
     belfem::Vector< belfem::real > tY( tNumSamples );
@@ -539,8 +531,7 @@ TEST( Polynomial, PolyfitDegreeEightRecoversCoefficients )
     {
         tX( k ) = 2.0 + 3.0 * ( belfem::real ) k / 59.0;
 
-        // the samples come from Horner, not from polyval, so the fixture does
-        // not depend on the function the neighboring cases pin
+        // Horner samples keep the fixture independent of polyval
         tY( k ) = tHorner( tExact, tX( k ) );
     }
 
@@ -558,8 +549,7 @@ TEST( Polynomial, PolyfitDegreeEightRecoversCoefficients )
     const belfem::real tProbe = 3.37;
     const belfem::real tRef = tHorner( tExact, tProbe );
 
-    // the fitted value is far better conditioned than the coefficients that
-    // produce it; measured at 4e-16 or better
+    // the fitted value is far better conditioned than the coefficients ( measured 4e-16 )
     EXPECT_LT( std::abs( tHorner( tCoeffs, tProbe ) - tRef ) / std::abs( tRef ), 1e-12 );
 }
 
@@ -805,14 +795,11 @@ TEST( EigenSym, EigenSymAgreesWithEigenOnASymmetricMatrix )
 }
 
 // -----------------------------------------------------------------------------
-// eigen_sym: the spectrum is known in advance, only the upper triangle is read,
-// and the input is not written
-//
-// S = Q diag( 1, 2, 3, 7 ) Q^T with the rational orthogonal
+// eigen_sym: known spectrum, only the upper triangle read, input not written.
+// S = Q diag( 1, 2, 3, 7 ) Q^T with
 //     Q = 1/2 * { { 1, 1, 1, 1 }, { 1, 1, -1, -1 },
 //                 { 1, -1, 1, -1 }, { 1, -1, -1, 1 } } .
-// Every entry of S is a multiple of 1/4, so the construction below is exact
-// in floating point.
+// Every entry of S is a multiple of 1/4, so the construction is exact.
 // -----------------------------------------------------------------------------
 
 namespace
@@ -841,7 +828,7 @@ namespace
             }
     }
 
-    // the six strictly-lower entries, none of them the mirror of its upper twin
+    // the six strictly-lower entries, none the mirror of its upper twin
     void
     scribble_lower_triangle( belfem::Matrix< belfem::real > & aA )
     {
@@ -871,12 +858,8 @@ TEST( EigenSym, EigenSymRecoversAConstructedSpectrum )
 
 TEST( EigenSym, EigenSymReadsOnlyTheUpperTriangle )
 {
-    // the whole lower triangle is garbage, the spectrum must not move.
-    // Armadillo prints one
-    //     warning: eig_sym(): given matrix is not symmetric
-    // line for this call in any build -- its conformance checks are on
-    // regardless of NDEBUG and sample two of the entries scribbled here. It
-    // is a warning, not a failure, and Blaze has no such check.
+    // garbage lower triangle must not move the spectrum. Armadillo prints an
+    // eig_sym() "not symmetric" warning in any build; Blaze has no such check.
     belfem::Matrix< belfem::real > tA;
     build_spectral_matrix( tA );
     scribble_lower_triangle( tA );
@@ -893,12 +876,8 @@ TEST( EigenSym, EigenSymReadsOnlyTheUpperTriangle )
 
 TEST( EigenSym, EigenSymLeavesTheInputIntact )
 {
-    // nothing may write the caller's matrix: the Blaze wrapper works on a copy
-    // because syev overwrites its argument, Armadillo copies inside eig_sym.
-    // Entries are compared through the accessor with an exact equality --
-    // data() is not the same layout under both backends, and a decomposition
-    // that touched the matrix at all is a defect. The scribbled lower
-    // triangle draws the same Armadillo warning as the previous test.
+    // nothing may write the caller's matrix ( syev overwrites, so Blaze copies ).
+    // Exact accessor comparison: data() layout differs by backend.
     belfem::Matrix< belfem::real > tA;
     build_spectral_matrix( tA );
     scribble_lower_triangle( tA );

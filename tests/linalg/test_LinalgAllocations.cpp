@@ -4,13 +4,10 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any required
  * approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * Executed allocation parity of the linalg wrapper: for every expression shape the wrapper
- * must allocate exactly as often as the backend expression it forwards to. Both backends
- * allocate their buffers through posix_memalign ( armadillo_bits/memory.hpp, blaze/util/Memory.h );
- * this translation unit defines that symbol, forwards to the real one, and counts the events on
- * the calling thread. Armadillo on macOS allocates through std::malloc instead; the positive
- * control detects a platform the hook cannot see and skips the suite there.
- * See todo/linalg_wrapper_hardening_plan.md, gap #18.
+ * Allocation parity of the linalg wrapper: every expression shape allocates exactly as
+ * often as the backend expression it forwards to. Both backends allocate through
+ * posix_memalign, which this unit hooks and counts per thread. Armadillo on macOS uses
+ * std::malloc instead; the positive control detects that and skips the suite.
  */
 
 #include <gtest/gtest.h>
@@ -36,7 +33,7 @@ posix_memalign( void ** aPtr, size_t aAlignment, size_t aSize )
     static Fn tReal = reinterpret_cast< Fn >( dlsym( RTLD_NEXT, "posix_memalign" ) );
     if ( tReal == nullptr )
     {
-        // an allocator that cannot forward must not return; no allocation is possible here
+        // an allocator that cannot forward must not return
         static const char tMessage[] = "test_LinalgAllocations: dlsym( RTLD_NEXT, posix_memalign ) failed\n" ;
         ( void ) ! write( 2, tMessage, sizeof( tMessage ) - 1 );
         std::abort();
@@ -62,8 +59,8 @@ namespace
             void
             SetUp() override
             {
-                // positive control: a 48x48 backend temporary must be seen, or the hook does not
-                // reach this backend's allocator on this platform
+                // positive control: a 48x48 temporary must be seen, or the hook misses
+                // this backend's allocator
                 Matrix< real > tP( 48, 48, 1.0 );
                 const std::size_t tSeen = BELFEM_COUNT_ALLOCATIONS(
                     Matrix< real >::MatrixType tQ( tP.matrix_data() * 2.0 ); ( void ) tQ );
@@ -75,10 +72,9 @@ namespace
             }
     };
 
-    // above Armadillo's 16-element local storage, and below Blaze's shared-memory thresholds:
-    // a 64x64 product ( 4096 target elements ) exceeds BLAZE_SMP_DMATDMATMULT_THRESHOLD ( 3025 ) and
-    // runs OpenMP-parallel under USE_OPENMP, where the runtime allocates on the calling thread
-    // nondeterministically ( observed: counts of 1, 3 and 5 for the same statement ). 48x48 is 2304.
+    // above Armadillo's 16-element local storage, below Blaze's SMP thresholds: 64x64
+    // ( 4096 ) exceeds BLAZE_SMP_DMATDMATMULT_THRESHOLD ( 3025 ) and OpenMP then
+    // allocates nondeterministically. 48x48 is 2304.
     const uint gMatrixSizes[ 2 ] = { 8, 48 };
     const uint gVectorSizes[ 2 ] = { 32, 256 };
 }
@@ -145,8 +141,7 @@ TEST_F( AllocationParity, VectorCompoundAssignmentFromExpression )
 
 TEST_F( AllocationParity, VectorRowOperandIsTransposedWithoutExtraAllocation )
 {
-    // the row operand is a contract the two backends implement differently, so the oracle is the
-    // explicit backend form that transposes
+    // the backends implement the row operand differently; the oracle transposes explicitly
     for ( uint n : gVectorSizes )
     {
         Vector< real > tY( n, 1.0 );

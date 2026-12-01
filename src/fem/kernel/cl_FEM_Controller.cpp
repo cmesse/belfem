@@ -652,10 +652,8 @@ namespace belfem
             int  tExponent = ( int ) std::floor( std::log10( aKappa ) );
             real tMantissa = aKappa / std::pow( 10.0, ( real ) tExponent );
 
-            // The printf precision depends on the exponent digit count. The
-            // rounding threshold also depends on that precision: 9.96 under
-            // %.1f prints "10.0" and breaks the six-character cell. A carry
-            // can move the exponent to the next digit class, so use two passes.
+            // two passes: the rounding depends on the exponent digit count and can carry into
+            // the next digit class ( 9.96 under %.1f prints "10.0" )
             uint tPrecision = 0 ;
             for ( uint tPass = 0; tPass < 2; ++tPass )
             {
@@ -817,13 +815,8 @@ namespace belfem
                 return false ;
             }
 
-            // A rising relaxation factor means the line search is recovering
-            // from a backtrack, not stalling. That recovery can outlast the
-            // watchdog window, so do not cut the timestep while omega is still
-            // climbing. A genuine stall has omega pinned or shrinking and still
-            // fires. A NaN previous omega ( cold start ) is not a recovery.
-            // Unlike the classical watchdog, which relaxes a line search, this
-            // guard spares a timestep cut.
+            // a rising omega is a line search recovering from a backtrack, not a stall: spare
+            // the cut. A NaN previous omega ( cold start ) is not a recovery.
             if ( ! std::isnan( tOmegaPrev ) && aOmega > tOmegaPrev )
             {
                 return false ;
@@ -929,11 +922,7 @@ namespace belfem
                         // Picard stalled. Try the Newton tangent once before declaring the
                         // timestep too large ( see try_escalate_to_newton ); only if Newton
                         // is unavailable or already spent does the caller cut the timestep.
-                        // At the Delta t floor a cut cannot change the timestep and this
-                        // verdict is what kept every earlier attempt from reaching the
-                        // raised iteration budget, so while the floor retry it caused is in
-                        // force the escalation keeps its chance and the cut is withheld;
-                        // the raised budget and watchdog window bound the attempt
+                        // At the Delta t floor, withhold the cut during a stall-triggered retry so escalation can proceed.
                         if ( mStallSuspended )
                         {
                             this->try_escalate_to_newton() ;
@@ -1019,10 +1008,7 @@ namespace belfem
                     // this attempt: the first full step after a promotion
                     // routinely overshoots from a nearly-converged iterate ( the
                     // reproducible it-3 kick, ts34 trace ), while re-damping on
-                    // every re-promotion would halve omega. Omega recovers through
-                    // the growth rule once the tangent proves contractive. The
-                    // escalation path is unchanged: try_escalate_to_newton()
-                    // sets the algorithm directly and never passes through this flip.
+                    // every re-promotion would halve omega.
                     real tDamp = mFirstFlip ? 0.5 : 1.0 ;
                     mOmegaNewton = std::clamp( tDamp * mOmegaPicard, mOmegaMin, mOmegaMax );
                     mFirstFlip = false ;
@@ -1370,9 +1356,7 @@ namespace belfem
                     // flat-pair bookkeeping for the moved-baseline detector:
                     // count consecutive rejects whose residual matches the
                     // previous trial within 0.05 decade and whose omega
-                    // decreased. Omega must decrease because at the mOmegaMin
-                    // floor the halving is a no-op, and identical trials would
-                    // otherwise count as flat without physical meaning.
+                    // decreased ( at the mOmegaMin floor the halving is a no-op ).
                     tFlatRejects = ( tBacktracks > 1
                         && tOmega < 0.6 * tOmegaTrialPrev
                         && std::abs( tLogEpsilon - tLogEpsilonPrev ) < 0.05 ) ?
@@ -1606,8 +1590,7 @@ namespace belfem
 
                 // ---------- THERMAL HEAD ----------
                 // Gauss-Seidel position preserved: assembled at the CURRENT
-                // state after any magnetic body this trip. Never reuse it
-                // from before that body.
+                // state after any magnetic body this trip.
                 mKernel2->dofmgr()->compute_jacobian_and_rhs();
 
                 this->dump_system_if_requested( mKernel2->dofmgr(), "thermal",
@@ -1903,11 +1886,8 @@ namespace belfem
             // relic of the pre-iteration-count timestep controller )
             if ( tSolveM && mIteration > 1 )
             {
-                // Evaluate the streak after every accepted iterate, not only
-                // improving ones. If the reset stayed in the improvement branch,
-                // a qualifying iterate, then an accepted wobble, then another
-                // qualifying iterate would count as consecutive. The streak
-                // excludes this one-step improvement.
+                // evaluate the streak after every accepted iterate, not only improving ones, so an
+                // accepted wobble breaks it
                 if ( tRanNewton
                      && tBacktracks == 0
                      && mEpsilon < 0.5 * mEpsilon0 )
@@ -2636,9 +2616,7 @@ namespace belfem
             mIteration = 0 ;
             mIteration2 = 0 ;
 
-            // Re-arm the first-promotion latches so the retry damps its first
-            // Newton entry again. The drivers' initializers also do this, but
-            // reset_timestep() must be self-contained.
+            // re-arm the first-promotion latches: reset_timestep() must be self-contained
             mFirstFlip  = true ;
             mFirstFlip2 = true ;
 
@@ -2726,13 +2704,8 @@ namespace belfem
                     mWatchdogWindow    = mWatchdogWindowDeck    * tFactor ;
                     mWatchdogWindow2   = mWatchdogWindow2Deck   * tFactor ;
 
-                    // a cut demanded by the stall guard cannot be answered with
-                    // iterations alone: the guard fires as soon as its window is
-                    // full and flat ( one iterate past the window on the
-                    // quench-front shape ), long before a raised ceiling is
-                    // consulted, and with omega restored by the next attempt's
-                    // initializer the retry would replay the one it is retrying.
-                    // Identical member math on every rank
+                    // a stall-guard cut cannot be answered with iterations alone: the guard fires as soon
+                    // as its window is full, before a raised ceiling is consulted. Identical on every rank
                     if ( aReason == ResetReason::Stall )
                     {
                         mStallSuspended = true ;
@@ -2778,11 +2751,8 @@ namespace belfem
                 mDeltaTime *= 0.5 ;
             }
 
-            // A rejection is an important diagnostic event. Without this
-            // message, it appears only as the same step number with a smaller
-            // Δt in the next header. Print it after the Δt update so it shows
-            // the value used for the retry. The cut is not always a halving;
-            // the floor branch can clamp it instead.
+            // report the rejection after the Δt update, so it shows the retry value ( a halving
+            // or a floor clamp )
             if( mCommRank == 0 && gLog.info_level() > 0 )
             {
                 // +1: reset_timestep decremented mRunningTimeStep at entry,
@@ -3056,8 +3026,7 @@ namespace belfem
                 mPostprocesingTime = tTimer.stop();
             }
 
-            // the terminal currents first, so the row written below reports
-            // this step's FEM current rather than the previous step's
+            // terminal currents first, so the row below reports this step's FEM current
             if ( mCircuit != nullptr && mCommRank == 0)
             {
                 this->compute_circuit_current() ;
@@ -3187,14 +3156,8 @@ namespace belfem
             // hands DMUMPS_SOL_LCOND an identity weight vector, under its own
             // comment "Notice that D is always the identity"
             // ( MUMPS 5.9.1 dsol_driver.F:6101-6111 ), so no scaling enters
-            // the estimate. Slot 0 returns |lambda_max| / |lambda_min|, a
-            // spectral property of the matrix alone -- and that ratio is
-            // kappa_2 only for a NORMAL matrix. It is therefore kappa_2 for
-            // the symmetric thermal Jacobian and merely a spectral ratio for
-            // the nonsymmetric h-phi one, which is why the footer prints the
-            // common name |lambda|max/|lambda|min for both fields. The two
-            // numbers answer different questions and can differ by orders
-            // of magnitude.
+            // the estimate. Slot 0 is |lambda_max| / |lambda_min|: kappa_2 only for a normal
+            // ( the symmetric thermal ) matrix, a spectral ratio for the h-phi one.
             if ( mComputeConditioning )
             {
                 mTimer->reset() ;
@@ -3304,10 +3267,7 @@ namespace belfem
         // Diagnostic-configuration warnings, one function per field.
         // Split by field rather than composed into one message because the
         // two fields are validated at DIFFERENT TIMES: the magnetic kernel
-        // exists when set_params runs, the thermal one usually does not. A
-        // single message composed at parse time would have its thermal
-        // branch guarded on a kernel that is null there, so it would never
-        // fire on any coupled deck.
+        // exists when set_params runs, the thermal one usually does not.
         // ----------------------------------------------------------------
 
         void
@@ -3404,11 +3364,7 @@ namespace belfem
             if ( ! mMumpsErrorAnalysis2 || mKernel2 == nullptr ) return ;
 
             // NOTHING but MUMPS arming lives here. The thermal eigen driver is
-            // selected in setup_thermal_eigen(), called once per attachment. A
-            // set_symmetric() call in this function would sit between the flag
-            // guard and the MUMPS guard. It would silently send the thermal
-            // field through the nonsymmetric driver on every deck that does
-            // not request MUMPS error analysis.
+            // selected in setup_thermal_eigen(), once per attachment; do not set it here.
             if ( mKernel2->dofmgr()->solver() == nullptr
                  || mKernel2->dofmgr()->solver()->type() != SolverType::MUMPS ) return ;
 
@@ -3470,17 +3426,8 @@ namespace belfem
             Solver * tSolver = aDofMgr->solver() ;
             if ( tSolver == nullptr ) return ;
 
-            // Only PETSc is gated here. The direct libraries are exempt, but
-            // not because a factorization's accuracy is independent of the
-            // stated tolerance: STRUMPACK's outer GMRES stops at its
-            // tolerances, and a loose relative pairing has made the Picard
-            // residual report the linear exit test instead of the physics and
-            // collapsed the timestep. The exemption survives because the
-            // working pairing is itself lin > nonlin. With the class default
-            // 1e-10 applied against a 1e-11 nonlinear target, the
-            // factorization-preconditioned GMRES overshoots its exit test by
-            // decades, so the lin <= nonlin predicate this gate applies to
-            // PETSc would refuse a configuration that works. A deck whose
+            // Only PETSc is gated: the direct libraries' working pairing is itself lin > nonlin
+            // ( class default 1e-10 against a 1e-11 target ), which this gate would refuse. A deck whose
             // STRUMPACK residual crawls instead of dives states a tighter
             // 'relative tolerance' — the expert override, not this gate.
             if ( tSolver->type() != SolverType::PETSc ) return ;
@@ -3900,9 +3847,7 @@ namespace belfem
             }
 
             // Each row is gated on ITS OWN diagnostic, and the closing tail
-            // is unconditional. An outer if/else keyed on the EIGEN flags
-            // would prevent a deck that requests only the MUMPS numbers from
-            // printing any rows. It would also duplicate the tail.
+            // is unconditional.
             // The kappa glyph would be TWO BYTES in utf-8, so a %-Ns field
             // would pad by bytes and skew the frame: the label text is
             // written literally and only the fixed-width value is substituted.
@@ -4382,10 +4327,7 @@ namespace belfem
             }
             else
             {
-                // With no block, gauging is off. Gauging is opt-in because a
-                // default of 1e-4 was invisible to the conditioning estimate,
-                // so kappa tracked the timestep. Always write the value: the
-                // IWG constructor default is 1e-4 and would otherwise remain.
+                // no block: gauging is off ( opt-in ); always write it, the IWG default is 1e-4
                 mEquation->set_penalty( 0.0, 2 );
             }
 
@@ -5102,11 +5044,8 @@ namespace belfem
                                        tOrder > 0 ? tOrder - 1 : 0 );
             if ( tRequired == 0 ) return ;
 
-            // Pass only the levels verified below. A deeper, never-filled
-            // level would fault because FieldData::distribute has no empty
-            // guard and EDGE/FACE history vectors remain empty until sized.
-            // A parallel restart during the ramp would reproduce the crash
-            // this function prevents. A serial run does not expose it.
+            // pass only the levels verified below: FieldData::distribute has no empty guard,
+            // so a never-filled history level would fault on a parallel restart
             Cell< string > tParents ;
             Cell< string > tHistory ;
             aEquation->history_field_labels( tParents, tHistory, tRequired );
@@ -5178,10 +5117,8 @@ namespace belfem
                 herr_t tStatus = 0 ;
                 hdf5::save_scalar_to_file( tGroup, "delta_time", mDeltaTime, tStatus );
 
-                // BDF integrator state lets a warm start resume at full order
-                // instead of restarting the ramp at BDF1. bdf_last_dt is the
-                // IWG's own delta: the last completed step h_n. The delta_time
-                // above is the next step and is a different quantity.
+                // BDF state lets a warm start resume at full order. bdf_last_dt is the last completed
+                // step h_n, not the delta_time above ( the next step ).
                 {
                     Vector< real > tH ;
                     uint tStepCount ;

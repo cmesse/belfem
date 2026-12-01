@@ -288,13 +288,10 @@ TEST( FacetIntegrationPoints, QUAD9 ) { test_facet_integration_points( ElementTy
 // ---------------------------------------------------------------------------
 //  2-D slave side, through IntegrationData as the calculators use it.
 //
-//  The neighbor B is the point reflection of the reference element A through
-//  the midpoint of edge f: B is a valid, counterclockwise element whose edge
-//  f covers the same segment as A's, traversed the other way. The master
-//  points of A on f and the slave points of B on f must then coincide one by
-//  one, with equal weights. Volume TRI and QUAD reverse the columns ( one
-//  implicit orientation ); QUAD*TS carries two explicit orientations, and
-//  exactly one of them must coincide while the other runs backwards.
+//  B is the point reflection of A through the midpoint of edge f, so A's master
+//  points and B's slave points on f coincide one by one with equal weights.
+//  Volume TRI/QUAD reverse the columns; QUAD*TS has two orientations, exactly
+//  one coincides and the other runs backwards.
 // ---------------------------------------------------------------------------
 
 namespace
@@ -335,8 +332,7 @@ namespace
                     ( aA( 0, k ) - aB( 0, j ) ) * ( aA( 0, k ) - aB( 0, j ) )
                   + ( aA( 1, k ) - aB( 1, j ) ) * ( aA( 1, k ) - aB( 1, j ) ) );
 
-            // written so that a NaN distance makes the result NaN, which
-            // no tolerance accepts; std::max would drop it
+            // a NaN distance must make the result NaN; std::max would drop it
             if ( ! ( tDistance <= tMax ) ) tMax = tDistance ;
         }
         return tMax ;
@@ -434,9 +430,8 @@ TEST( FacetSlavePoints, QUAD9 ) { test_slave_points_2d( ElementType::QUAD9 ); }
 TEST( FacetSlavePoints, QUAD4TS_Orientations ) { test_slave_points_2d( ElementType::QUAD4TS ); }
 TEST( FacetSlavePoints, QUAD9TS_Orientations ) { test_slave_points_2d( ElementType::QUAD9TS ); }
 
-// the pairing the thin-shell factory writes for a ghost facet: the lower
-// layer's top facet is the master, the upper layer's bottom facet the slave
-// with orientation 1. The layers are stacked, not reflected
+// thin-shell ghost pairing: the lower top facet is master, the upper bottom
+// facet slave with orientation 1; stacked, not reflected
 TEST( FacetSlavePoints, QUAD4TS_GhostPairing )
 {
     const ElementType tType = ElementType::QUAD4TS ;

@@ -8,10 +8,8 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * Column bound of IWG::collect_node_coords: the output carries exactly the
- * problem dimension the IWG constructor set, never the element's own
- * dimension and never one column more. Free of Maxwell headers on purpose:
- * this translation unit is compiled unconditionally.
+ * IWG::collect_node_coords writes exactly the problem dimension's columns,
+ * not the element's. No Maxwell headers: always compiled.
  */
 
 #include <gtest/gtest.h>
@@ -32,11 +30,8 @@ using namespace belfem;
 
 namespace
 {
-    /**
-     * collect_node_coords is protected. The transient heat conduction
-     * constructor is the cheapest seam that sets mNumberOfSpatialDimensions:
-     * it needs no kernel, no mesh and no field.
-     */
+    //! collect_node_coords is protected; this constructor sets the dimension
+    //! without kernel, mesh or field
     struct CoordProbe : public fem::IWG_TransientHeatConduction
     {
         explicit CoordProbe( const ModelDimensionality aDimensionality ) :
@@ -47,12 +42,8 @@ namespace
         using fem::IWG::collect_node_coords ;
     };
 
-    /**
-     * the element under test together with the nodes it owns. The fem
-     * element is built through the test constructor, whose destructor frees
-     * only its own buffers -- the mesh element and the nodes are this
-     * fixture's to delete.
-     */
+    //! the fem element frees only its own buffers; the mesh element and the
+    //! nodes are this fixture's to delete
     struct ProbeElement
     {
         mesh::Element        * mElement = nullptr ;
@@ -95,16 +86,14 @@ namespace
         }
     };
 
-    // integer coordinates so the copy is bit exact, all distinct and
-    // asymmetric so a transposed or shifted copy cannot match by accident
+    // distinct integer coordinates make the copy exact and expose shifts
     const real tTet4Coords[ 4 ][ 3 ] = {
             {  1.0,  2.0,  3.0 },
             {  4.0,  5.0,  6.0 },
             {  7.0,  9.0, 11.0 },
             { 13.0, 17.0, 19.0 } };
 
-    // the z values are nonzero on purpose: a third column written on a 2-D
-    // problem would carry them
+    // nonzero z: a third column written on a 2-D problem would carry them
     const real tTri3Coords[ 3 ][ 3 ] = {
             {  1.0,  2.0,  7.0 },
             {  4.0,  5.0,  8.0 },
@@ -164,8 +153,7 @@ TEST( IwgNodeCoords, TwoDElementFillsTwoColumnsAndResizesAnOversizedOutput )
         }
     }
 
-    // an output that is already larger is sized down, not filled in place.
-    // set_size does not preserve, so only the written entries are asserted.
+    // a larger output is resized, not filled in place; only written entries are asserted
     Matrix< real > tBig( 5, 3, BELFEM_QUIET_NAN );
     tIwg.collect_node_coords( tProbe.mFemElement, tBig );
 
@@ -190,8 +178,7 @@ TEST( IwgNodeCoords, ColumnCountIsTheProblemDimensionNotTheElementDimension )
         GTEST_SKIP() << "serial-only fixture" ;
     }
 
-    // a surface element in a three-dimensional problem: the column count
-    // follows mNumberOfSpatialDimensions, not mesh::dimension( TRI3 )
+    // the column count follows mNumberOfSpatialDimensions, not mesh::dimension( TRI3 )
     ProbeElement tProbe( ElementType::TRI3, 3, tTri3Coords );
     CoordProbe tIwg( ModelDimensionality::ThreeD );
 

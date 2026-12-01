@@ -272,8 +272,7 @@ namespace belfem
 
             this->set_constant( MaterialProperty::rho_0, x );
 
-            // lambda exists only for a metal with conductivity coefficients;
-            // the flag is raised here, where the routing spline is built
+            // lambda exists only with conductivity coefficients; flagged where the routing spline is built
             if ( mLambdaCoefficients.length() > 0 )
             {
                 this->set_have( MaterialProperty::lambda );
@@ -642,8 +641,7 @@ namespace belfem
         Metal::set_lambda_coefficients( const Vector< real > & aCoeffs )
         {
             BELFEM_ERROR( this->type() == MaterialType::PureMetal, "lambda coefficients can only be used in conjuction with pure metals" );
-            // have( lambda ) waits for set_RRR(), which builds the spline
-            // that lambda() routes through; a metal without RRR has no lambda
+            // have( lambda ) waits for set_RRR(), which builds the spline lambda() routes through
             mLambdaCoefficients = aCoeffs ;
 
         }
@@ -898,10 +896,8 @@ namespace belfem
                 this->label().c_str(),
                 ( uint ) this->constant_property( MaterialProperty::RRR ) );
 
-            // A cached database is loaded only if it carries the current content
-            // revision ( fn_rho_database_is_current.hpp ); anything else is rebuilt.
-            // The decision must be identical on every rank ( all ranks run this
-            // branch ), so the master probes and broadcasts.
+            // a cached database is loaded only at the current content revision
+            // ( fn_rho_database_is_current.hpp ); collective, so the master probes and broadcasts
             bool tUsable = file_exists( tFile );
 
             if ( tUsable && comm_rank() == 0 )
@@ -1137,8 +1133,7 @@ namespace belfem
                 "Need maximum temperature for %s", this->label().c_str() );
 
             // the strain integral must start on the cryogenic alpha branch ( alpha = C cp ),
-            // otherwise eps( T ) at low T inherits a fitted Bezier slope and dE/dT( 0 ),
-            // dnu/dT( 0 ) are no longer zero
+            // so that dE/dT( 0 ) and dnu/dT( 0 ) are zero
             BELFEM_ERROR( this->alpha_switch_temperature() > 0.0,
                 "%s: create_mech() needs the cryogenic alpha branch, but the split temperature is %g K",
                 this->label().c_str(), ( double ) this->alpha_switch_temperature() );
@@ -1180,12 +1175,8 @@ namespace belfem
                 "%s: elastic constants at 0 K read K0 = %g Pa, G0 = %g Pa",
                 this->label().c_str(), ( double ) mK0, ( double ) mG0 );
 
-            // the report constant: the Grueneisen parameter as a DIAGNOSTIC, gamma = alpha_V K_S / ( rho cp ),
-            // evaluated at the reference temperature of the printed density ( or at the anchor if the
-            // material does not reach it ), with the adiabatic bulk modulus recovered exactly from the
-            // isothermal one, K_S = K_T / ( 1 - alpha_V^2 T K_T / ( rho cp ) ). It is not prescribed
-            // anywhere: it is what the served K, alpha, cp and rho imply, so an inconsistent set shows
-            // up here as a value outside the O( 2 ) the metals share
+            // diagnostic Grueneisen parameter gamma = alpha_V K_S / ( rho cp ) at the density's reference
+            // temperature ( else the anchor T2 ), K_S = K_T / ( 1 - alpha_V^2 T K_T / ( rho cp ) ); a value far from O( 2 ) flags an inconsistent set
             {
                 const real Tg     = BELFEM_TREF <= Tmax ? BELFEM_TREF : T2 ;
                 const real Kg     = mK0 * std::exp( -mDeltaK * this->eps( Tg ) );
@@ -1202,19 +1193,14 @@ namespace belfem
                 this->set_constant( MaterialProperty::grueneisen, alphaV * Ks / ( rho * cp ) );
             }
 
-            // the served splines sample E_custom and nu_custom on the 4 K grid; both slopes
-            // at 0 K are exactly zero because alpha( 0 ) = 0
+            // the served splines sample E and nu on the 4 K grid; zero slopes at 0 K since alpha( 0 ) = 0
             this->set_have( MaterialProperty::E );
             this->set_have( MaterialProperty::nu );
             this->create_spline( MaterialProperty::E, 0.0 );
             this->create_spline( MaterialProperty::nu, 0.0 );
 
-            // sampled guards over the whole served range: alpha >= 0, nu inside ( -1, 1/2 ), and nu
-            // non-decreasing within data accuracy. The analytic curve is checked at the spline knots,
-            // the served spline half-way between them ( a cubic reproduces its knots, so only the
-            // midpoints can reveal an overshoot ). With pure exponentials a drop of 1e-3 is a sign
-            // error in the constants; the 1e-4 drift of a metal whose isothermal Poisson ratio is
-            // flat ( iron ) passes
+            // sampled guards: alpha >= 0, nu in ( -1, 1/2 ), nu non-decreasing within 1e-3; the analytic
+            // curve at the knots and the served spline at the midpoints to detect overshoot
             const real   dT  = 4.0 ;
             const real   tol = 1e-3 ;
             const size_t n   = static_cast< size_t >( std::ceil( Tmax / dT ) ) + 1 ;

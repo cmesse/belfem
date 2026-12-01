@@ -8,18 +8,12 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The node-to-control-point weights of the cubic tensor meshes ( QUAD16,
- * HEX64 ), built end to end through Mesh. Each node is a weighted sum of the
- * uniform cubic B-splines of its elements, the Cox-de Boor recursion
- * ( Zienkiewicz et al. 2013, Eq. 17.4 ) evaluated for uniform knots. The
- * control values that make the spline equal x,
- * x^2 and x^3 are the polar forms of those monomials over the knots g-h, g,
- * g+h: g, g^2 - h^2/3 and g^3 - g h^2, where g = x0 + ( a - 1 ) h is the
- * Greville abscissa of control point a ( a = 0 ... ne+2 per direction ) and
- * h the element size. With them the weights must reproduce the monomials
- * exactly at every node. The test checks the weights only; it computes g
- * from the lattice index and does not read the stored ControlPoint
- * coordinates.
+ * Node-to-control-point weights of the cubic tensor meshes ( QUAD16, HEX64 ),
+ * built through Mesh: uniform cubic B-splines via the Cox-de Boor recursion
+ * ( Zienkiewicz et al. 2013, Eq. 17.4 ). The control values reproducing x, x^2,
+ * x^3 are the polar forms g, g^2 - h^2/3, g^3 - g h^2 with the Greville abscissa
+ * g = x0 + ( a - 1 ) h, a = 0 ... ne+2, h the element size; the weights must
+ * reproduce the monomials exactly at every node.
  */
 
 #include <gtest/gtest.h>
@@ -49,8 +43,8 @@ namespace
         }
     }
 
-    // checks partition of unity, control-point coverage, and exact
-    // reproduction of x^p, p = 1..3, along every direction
+    // partition of unity, control-point coverage, exact reproduction of x^p,
+    // p = 1..3, along every direction
     void
     check_cubic_mesh( Mesh & aMesh,
                       const Vector< index_t > & aNumNodes,

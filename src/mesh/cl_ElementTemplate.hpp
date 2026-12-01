@@ -141,8 +141,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Stores the pointer without taking ownership: the mesh owns the
-             * nodes, edges and faces, the element owns only its pointer arrays.
+             * Stores the pointer without ownership: the mesh owns nodes, edges and faces.
              */
             void
             insert_edge( Edge * aEdge, const uint aIndex ) override;

@@ -358,8 +358,7 @@ namespace belfem
         {
             bool tHavePhys = false;
 
-            // count the facets over the sidesets, because mMesh->facets() also contains
-            // thin shell facets.
+            // counted over the sidesets: mMesh->facets() also holds thin-shell facets
 
             index_t tNumFacets = 0 ;
             for ( SideSet * tSideSet : mMesh->sidesets() )

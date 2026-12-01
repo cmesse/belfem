@@ -8,15 +8,10 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The facet and edge tables of every Lagrange element type, checked against
- * the geometry of the reference element rather than against a copy of the
- * table. The nodes are placed at their parameter coordinates, so the nodes
- * of facet f are exactly the element nodes inside the convex hull of the
- * facet's corner nodes, and the nodes of edge e exactly those on the
- * segment between its first two. A table that lists the right nodes in a
- * different order passes; a table that lists a wrong node, a node twice or
- * a null fails and names the type, the facet and both sets. Types the two
- * factories refuse are skipped and counted.
+ * Facet and edge tables of every Lagrange element type, checked against the
+ * reference-element geometry: the nodes of facet f are the element nodes in the
+ * convex hull of its corners. Node order is not checked. Types the factories
+ * refuse are skipped and counted.
  */
 
 #include <gtest/gtest.h>
@@ -102,8 +97,7 @@ namespace
         return tS0 >= tTol && tS1 >= tTol && tS2 >= tTol ;
     }
 
-    // the convex hull of two, three or four corner points ( a facet of a
-    // reference element is a segment, a triangle or a planar quad )
+    // convex hull of two, three or four corners ( segment, triangle, planar quad )
     bool
     in_hull( const Point & aP, const std::vector< Point > & aCorners )
     {
@@ -131,8 +125,7 @@ namespace
         return to_string( aType ) + " ( " + std::to_string( static_cast< uint >( aType ) ) + " )" ;
     }
 
-    // an element of aType with node k at its parameter coordinates and
-    // id k + 1; the fixture owns nodes and element
+    // node k at its parameter coordinates, id k + 1; the fixture owns nodes and element
     struct ReferenceElement
     {
         Element * mElement = nullptr ;
@@ -200,8 +193,7 @@ namespace
         }
     };
 
-    // true when aTable holds exactly aExpected, each node once, no null;
-    // aWhat names the table for the failure text
+    // expects aTable to hold exactly aExpected, each node once, no null
     void
     expect_table( const std::string & aWhat,
                   const Cell< Node * > & aTable,
@@ -225,8 +217,7 @@ namespace
                                         << " but the hull holds " << set_to_string( aExpected );
     }
 
-    // returns false when a factory refuses the type ( the type has no
-    // Lagrange function or no element ), so a family test can count skips
+    // false when a factory refuses the type, so a family test can count skips
     bool
     check_type( const ElementType aType )
     {
@@ -250,9 +241,8 @@ namespace
                               tTable, tRef.expected( tCorners ) );
             }
 
-            // an edge table lists its two end nodes first; a type without
-            // edge tables throws on the first index and is done, a throw on
-            // a later index is a broken table
+            // an edge table lists its end nodes first; a type without edge tables throws
+            // on the first index, a throw on a later index is a broken table
             for ( uint e = 0; e < tElement->number_of_edges(); ++e )
             {
                 try
@@ -281,8 +271,8 @@ namespace
         }
     }
 
-    // every type of a family must have both a Lagrange function and an
-    // element; aSkipsAllowed types may be refused
+    // every type of a family needs a Lagrange function and an element;
+    // aSkipsAllowed types may be refused
     void
     check_family( const std::vector< ElementType > & aTypes, const uint aSkipsAllowed = 0 )
     {

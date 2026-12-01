@@ -99,9 +99,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
                 /**
-                 * facet ids of the thin shells that own at least one block of
-                 * aBlockIndexMap, in shell order; a shell with no selected block
-                 * contributes nothing. Rank-local: no communication
+                 * facet ids of the thin shells owning a block of aBlockIndexMap, in shell order; rank-local
                  */
                 static void
                 selected_thin_shell_facet_ids(

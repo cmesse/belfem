@@ -221,8 +221,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** Looks up a key. A missing key aborts ( BELFEM_ERROR,
-         *  release too ). Both overloads share this contract. */
+        /** A missing key aborts ( BELFEM_ERROR, release too ). */
         Value &
         operator()( const Key & aKey )
         {

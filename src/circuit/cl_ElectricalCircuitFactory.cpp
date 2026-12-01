@@ -299,10 +299,7 @@ namespace belfem
                                     "required unit for the user-defined source in the circuit is: %s",
                                     tUnits.c_str() );
 
-                            // the plugin returns values in tUnitDef; a circuit
-                            // source has no boundary condition whose scale could
-                            // convert them, so the source function applies the
-                            // SI factor itself
+                            // the plugin returns values in tUnitDef; the source function applies the SI factor itself
                             tFunction->read_user_defined(tComponentSection->get_string( "file" ), tComponentSection->get_string( "label" )) ;
                             tFunction->set_user_scale( tValue.first ) ;
                         }
@@ -747,7 +744,7 @@ namespace belfem
                                   tComponentSection->key().c_str(),
                                   tPath.c_str() );
 
-                    // hybrid mode is case-insensitive throughout ( one fold policy ): the label folds like the netlist
+                    // the label folds like the netlist
                     // instance names, so the currents lookup cannot miss
                     string tLabel = "" ;
                     if(tComponentSection->key_exists("label"))

@@ -4,24 +4,10 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any
  * required approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * Unit tests for mesh::CurveFactory::sort_end_nodes() on hand-built
- * polylines: a corner-node set whose degrees pass the branch guard but that
- * is not one connected chain or one closed loop is refused by an error naming
- * the curve ( a branch or an isolated node still dies at the older degree
- * guard ), a single open chain sorts to the walk order from its smaller-id tip
- * whatever order it was handed in, and a single closed loop is accepted and
- * walked. On a 2-D mesh, from_2d_sidesets() builds one segment per sideset
- * facet, also where the sideset turns a corner inside one element, and gives
- * every quadratic segment the midpoint of that facet. On 3-D meshes,
- * intersect() pairs only the edges that a facet of each sideset shares and
- * refuses midpoints that disagree, a closed curve comes out as one head-to-
- * tail loop in 2-D and 3-D, thin-shell side curves take their midpoints from
- * their own facet and build a closed rim as one closed loop, and mixed-order,
- * non-line and empty 2-D sidesets are refused.
- *
- * The mesh main forces the throwing reaction, so every BELFEM_ERROR on the
- * refusal paths is observable as a std::runtime_error in both builds. A
- * polyline is never sorted twice after a refusal: the sorter leaves node
+ * Unit tests for mesh::CurveFactory: sort_end_nodes(), from_2d_sidesets() and
+ * intersect(). The mesh main forces the throwing reaction, so every
+ * BELFEM_ERROR is observable as a std::runtime_error in both builds.
+ * A polyline is never sorted twice after a refusal: the sorter leaves node
  * flags dirty when it throws.
  */
 
@@ -51,8 +37,7 @@ using namespace belfem::mesh ;
 
 namespace
 {
-    // runs aCall, requires a std::runtime_error whose what() carries every
-    // literal part of the BELFEM_ERROR text that is listed
+    // requires a std::runtime_error whose what() contains every listed literal
     template< typename F >
     void
     expect_refusal( F && aCall, const Cell< std::string > & aSubstrings )
@@ -74,12 +59,9 @@ namespace
         EXPECT_TRUE( tThrown ) << "expected a refusal from sort_end_nodes" ;
     }
 
-    // hand-built polyline: an empty mesh for the factory, a curve of LINE2
-    // segments and the test's own nodes, none of which are inserted into the
-    // mesh. mNodes is the presentation order and stays fixed; sort_end_nodes
-    // permutes the working copy mEndNodes. A Segment owns its element and the
-    // Curve owns its segments, so the destructor deletes the nodes and the
-    // curve. Scope-bound, so a failing expectation cannot skip the deletes
+    // hand-built polyline of LINE2 segments; the nodes are not in the mesh.
+    // mNodes is the fixed presentation order, sort_end_nodes permutes mEndNodes.
+    // The destructor deletes the nodes and the curve (which owns its segments)
     struct Polyline
     {
         Mesh         * mMesh ;
@@ -105,8 +87,7 @@ namespace
             index_t tCount = 0 ;
             for ( id_t tID : aNodeIDs )
             {
-                // the sorter reads no coordinate; the zig-zag only keeps the
-                // node objects distinguishable under a debugger
+                // the sorter reads no coordinate
                 mNodes( tCount ) = new Node( tID,
                     ( real ) tCount,
                     ( tCount % 2 == 0 ) ? 0.0 : 1.0,
@@ -165,10 +146,8 @@ namespace
             return nullptr ;
         }
 
-        // restores the sorter's preconditions: the working cell is the
-        // presentation order again, every node carries its slot of that cell
-        // as index() and is unflagged, and every segment carries its slot of
-        // the segment cell
+        // restores the sorter's preconditions: presentation order, index() = slot,
+        // nodes unflagged, segment index() = slot in the segment cell
         void
         present()
         {
@@ -220,9 +199,8 @@ namespace
     // the chain 40-10-50-20-60-30 walked from its smaller-id tip
     const Cell< id_t > tChain = { 30, 60, 20, 50, 10, 40 } ;
 
-    // row k of the returned adjacency holds the positions ( in the segment
-    // cell ) of the segments incident to the node now at index k, gNoIndex
-    // in the second slot of a tip; the next sorter reads these rows
+    // row k: segment-cell positions of the segments incident to the node at
+    // index k; a tip has gNoIndex in the second slot
     void
     check_adjacency( Polyline & aLine )
     {
@@ -287,8 +265,7 @@ namespace
 
 TEST( CurveFactory, TwoChainsAreRefusedNamingTheCurve )
 {
-    // 1-5-3 and 2-6-4: four tips and two interior nodes pass the degree
-    // guard, but the walk only covers the component of the smaller-id tip
+    // 1-5-3 and 2-6-4 pass the degree guard but are two components
     Polyline tLine( 7,
         { 1, 5, 3, 2, 6, 4 },
         { { 1, 5 }, { 5, 3 }, { 2, 6 }, { 6, 4 } } );
@@ -327,8 +304,7 @@ TEST( CurveFactory, TwoLoopsAreRefused )
 
 TEST( CurveFactory, SingleChainIsMonotone )
 {
-    // the smallest id sits in the interior, so the expected order cannot be
-    // mistaken for a sort by node id
+    // the smallest id is interior, so the order is not a sort by id
     Polyline tLine( 3,
         { 20, 60, 40, 30, 10, 50 },
         { { 40, 10 }, { 10, 50 }, { 50, 20 }, { 20, 60 }, { 60, 30 } } );
@@ -342,9 +318,8 @@ TEST( CurveFactory, SingleChainIsMonotone )
 
 TEST( CurveFactory, ReversalGivesTheIdenticalChain )
 {
-    // the same chain with the node cell, the segment cell and every segment's
-    // node pair reversed: the start is the smaller-id tip, not an input slot,
-    // so the result is the chain itself and not its reverse
+    // node cell, segment cell and node pairs reversed: the walk starts at the
+    // smaller-id tip, so the result is the chain itself
     Polyline tLine( 3,
         { 50, 10, 30, 40, 60, 20 },
         { { 30, 60 }, { 60, 20 }, { 20, 50 }, { 50, 10 }, { 10, 40 } } );
@@ -366,9 +341,7 @@ TEST( CurveFactory, SingleLoopIsAccepted )
 
     EXPECT_TRUE( tLine.mCurve->is_closed() );
 
-    // the walk starts at the smallest id and takes the larger-id neighbour
-    // first, so the loop reads 11-14-13-12 and consecutive nodes share a
-    // segment, the last one closing back to the first
+    // starts at the smallest id, larger-id neighbour first: 11-14-13-12
     const Cell< id_t > tLoop = { 11, 14, 13, 12 } ;
 
     ASSERT_EQ( tLine.mEndNodes.size(), tLoop.size() );
@@ -387,8 +360,7 @@ TEST( CurveFactory, SingleLoopIsAccepted )
 
 //------------------------------------------------------------------------------
 
-// a 2-D curve carries no second sideset; its order follows the one it has,
-// and the 3-D rule ( both sidesets quadratic ) is unchanged
+// a 2-D curve takes its order from its single sideset
 TEST( CurveFactory, TwoDCurveOrderFollowsItsOnlySideset )
 {
     ElementFactory tFactory ;
@@ -416,12 +388,8 @@ TEST( CurveFactory, TwoDCurveOrderFollowsItsOnlySideset )
 
 //------------------------------------------------------------------------------
 
-// two QUAD8 side by side with a LINE3 sideset on their bottom edges. The
-// factory orders its pairs by a key over the end nodes' slots in the cell
-// that unique() sorts by address, so the facets are inserted in descending
-// key order: a midpoint gathered in facet order would land on the wrong
-// segment, and a midpoint written into the Segment instead of its line
-// element is never seen by node( 2 )
+// two QUAD8 with a LINE3 sideset, facets in descending key order: each
+// midpoint must follow its own facet into the segment's line element
 TEST( CurveFactory, TwoDQuadraticSegmentsTakeTheirFacetsMidpoints )
 {
     // owner: a fatal assert leaves the body without reaching the delete
@@ -551,10 +519,8 @@ TEST( CurveFactory, TwoDQuadraticSegmentsTakeTheirFacetsMidpoints )
 
 namespace
 {
-    // one QUAD4 or QUAD8 with a sideset on its edges 0 and 1, so the single
-    // element holds all three end nodes of the curve. Builds the curve and
-    // checks that it has one segment per facet, each joining that facet's
-    // corners and, if quadratic, carrying its midside
+    // one QUAD4/QUAD8 with a sideset on edges 0 and 1: one segment per facet,
+    // joining its corners and, if quadratic, carrying its midside
     void
     check_corner_curve( const bool aQuadratic )
     {
@@ -656,9 +622,8 @@ namespace
     }
 }
 
-// a sideset that turns a corner inside one element: the element holds three
-// end nodes, and the curve must not gain the pair of nodes 0 and 2, which
-// share the element but no facet
+// a sideset turning a corner inside one element: nodes 0 and 2 share the
+// element but no facet and must not be paired
 TEST( CurveFactory, TwoDCornerInOneLinearElementGivesOneSegmentPerFacet )
 {
     check_corner_curve( false );
@@ -673,9 +638,8 @@ TEST( CurveFactory, TwoDCornerInOneQuadraticElementGivesOneSegmentPerFacet )
 
 namespace
 {
-    // a hand-built mesh: nodes numbered 1, 2, ... in push order, all elements
-    // in block 1, and sidesets of facets linked to their master elements.
-    // The mesh deletes everything pushed into it
+    // hand-built mesh: node ids 1, 2, ... in push order, all elements in block 1;
+    // the mesh deletes everything pushed into it
     struct Fixture
     {
         std::unique_ptr< Mesh > mOwner ;
@@ -746,9 +710,8 @@ namespace
             return this->element( ElementType::HEX20, tNodes );
         }
 
-        // a sideset of facet elements of type aType, facet k on facet
-        // aFacets( k ).second of element aFacets( k ).first. Before
-        // finalize() only
+        // sideset of aType facets, facet k on facet aFacets( k ).second of element
+        // aFacets( k ).first; before finalize() only
         void
         sideset( const id_t aID, const ElementType aType,
                  const Cell< std::pair< Element *, uint > > & aFacets )
@@ -790,9 +753,8 @@ namespace
             aFixture.node( 1.0, 1.0, 1.0 ), aFixture.node( 0.0, 1.0, 1.0 ) };
     }
 
-    // aCurve runs through aNodes in this order ( corner, midpoint, corner,
-    // ... for LINE3; the start repeated at the end of a closed curve ), its
-    // segments run head to tail along it, and every edge has unit length
+    // aCurve runs through aNodes in order ( closed: start repeated at the end ),
+    // segments head to tail, every edge of unit length
     void
     check_curve( const Curve * aCurve, const Cell< Node * > & aNodes, const bool aClosed )
     {
@@ -832,8 +794,8 @@ namespace
         }
     }
 
-    // one HEX8 or HEX20: A is the top face, B the faces aFacesB. Builds
-    // the intersection curve and returns it, owned by the mesh
+    // one HEX8 or HEX20, A = top face, B = aFacesB; returns the intersection
+    // curve, owned by the mesh
     Curve *
     hex_curve( Fixture & aFixture, Element * aHex, const bool aQuadratic, const Cell< uint > & aFacesB )
     {
@@ -856,9 +818,8 @@ namespace
         return tCurve ;
     }
 
-    // the top face meets the front and the left face: the curve turns the
-    // corner at node 4, and the top face diagonal 5-7, whose nodes share
-    // the element but no facet edge of A and B, is not a pair
+    // top meets front and left: the curve turns at node 4; diagonal 5-7 shares
+    // the element but no facet edge and is not a pair
     void
     check_hex_corner( const bool aQuadratic )
     {
@@ -881,8 +842,7 @@ namespace
         }
     }
 
-    // the top face meets all four side faces: one closed loop around the
-    // rim, walked from the smallest id toward its larger-id neighbour
+    // top meets all four sides: one closed loop, walked from the smallest id
     void
     check_hex_rim( const bool aQuadratic )
     {
@@ -904,8 +864,7 @@ namespace
         }
     }
 
-    // one QUAD4 or QUAD8 on the unit square with a sideset on all four
-    // edges: one closed loop
+    // one QUAD4 or QUAD8 with a sideset on all four edges: one closed loop
     void
     check_square_loop( const bool aQuadratic )
     {
@@ -1007,10 +966,8 @@ TEST( CurveFactory, ThreeDTopRimOfOneQuadraticHexIsOneClosedLoop )
 
 //------------------------------------------------------------------------------
 
-// two HEX20 side by side that share the corners of a face but not its edge
-// midpoints. B holds that face from both sides, so its two facets join
-// nodes 4 and 5 through different midpoints: refused whichever facet of B
-// comes first, including the order in which the last one agrees with A
+// two HEX20 sharing face corners but not edge midpoints: B joins nodes 4 and
+// 5 through different midpoints, refused in either facet order
 TEST( CurveFactory, ThreeDSharedEdgeMidpointsMustAgreeInEitherOrder )
 {
     Fixture tFixture( 3, true );
@@ -1092,8 +1049,7 @@ namespace
             mFixture.finalize();
         }
 
-        // registers a sideset of one facet of type aType carrying aNodes,
-        // with no master element
+        // a one-facet sideset of aType on aNodes, no master element
         void
         add_sideset( const id_t aID, const ElementType aType, const Cell< Node * > & aNodes )
         {
@@ -1127,8 +1083,7 @@ namespace
     };
 }
 
-// a LINE2 sideset before a LINE3 one would make a linear curve and drop the
-// midpoint; the reverse order is refused as well
+// mixed LINE2/LINE3 sidesets are refused in either order
 TEST( CurveFactory, TwoDMixedOrderSidesetsAreRefused )
 {
     QuadEight tQuad ;
@@ -1164,9 +1119,8 @@ TEST( CurveFactory, TwoDEmptyCurvesAreRefused )
 
 //------------------------------------------------------------------------------
 
-// a mesh without node-to-element links: the midpoints must come from the
-// facets. The right face is a domain boundary, so its edge 5-6 is not part
-// of the side curve, which runs 5-4-7-6
+// no node-to-element links: midpoints come from the facets. Edge 5-6 lies on
+// a domain boundary, so the side curve is 5-4-7-6
 TEST( CurveFactory, ThinShellQuadraticSideCurveTakesItsFacetsMidpoints )
 {
     Fixture tFixture( 3, false );
@@ -1200,9 +1154,8 @@ TEST( CurveFactory, ThinShellQuadraticSideCurveTakesItsFacetsMidpoints )
 
 //------------------------------------------------------------------------------
 
-// no domain boundary: the side curve is the whole closed rim, built as one
-// closed loop walked head to tail, and the mesh nodes get their indices back
-// and no vertex containers
+// no domain boundary: the side curve is the closed rim as one loop; mesh
+// nodes get their indices back and no vertex containers
 TEST( CurveFactory, ThinShellClosedSideCurveIsBuilt )
 {
     Fixture tFixture( 3, true );
@@ -1242,10 +1195,8 @@ TEST( CurveFactory, ThinShellClosedSideCurveIsBuilt )
 
 //------------------------------------------------------------------------------
 
-// two cubes share the vertical edge 3-7; their top faces form one shell that
-// touches itself at node 7 only, so four rim edges meet there. The branch is
-// refused before any curve exists, and the mesh nodes get their indices back
-// and no vertex containers
+// two cubes share edge 3-7, so four rim edges meet at node 7: refused before
+// any curve exists; mesh nodes get their indices back and no vertex containers
 TEST( CurveFactory, ThinShellBranchedSideCurveIsRefused )
 {
     Fixture tFixture( 3, true );

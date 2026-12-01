@@ -25,10 +25,7 @@ namespace belfem
         MaxwellBoundaryConditionFactory::MaxwellBoundaryConditionFactory( const input::Section * aSection, const uint aNumberOfDimensions ) :
             mNumDimensions( aNumberOfDimensions )
         {
-            // a constructor that throws runs no destructor, so the conditions
-            // already built would be stranded; each condition deletes its own
-            // source function, which is null until it is stored. Reached in
-            // throw mode only: a release build aborts inside BELFEM_ERROR
+            // a throwing constructor runs no destructor: free the built conditions here
             try
             {
                 this->create_conditions( aSection ) ;
@@ -335,10 +332,6 @@ namespace belfem
                             // applies once ( mValue = compute( t ) * mScale ).
                             //
                             // The token is matched by NAME rather than by dimension.
-                            // A dimension test would also be sound: unit_to_si codes
-                            // the Tesla family with its own exponents ( stringtools.cpp,
-                            // the "magnetic density" block ), so check_unit( x, "T" )
-                            // distinguishes a tesla from a volt.
                             //
                             // The whitelist is KEPT because it is what was audited,
                             // not because it is still required. Switching to
@@ -427,7 +420,6 @@ namespace belfem
                                 "fuzzyness = 1/(1+expk) for expk > 0, which CHANGES the waveform." ) ;
 
                             // a condition without a type has no source function
-                            // and would be evaluated at the first timestep
                             BELFEM_ERROR( tSection->key_exists( "type" ),
                                 "boundary condition '%s': 'type' is required ( ramp, sigmoid, sine, square, triangle, sawtooth, constant, userdefined )",
                                 ( tSection->label().size() > 0 ? tSection->label() : tSection->type() ).c_str() );

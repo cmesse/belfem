@@ -34,7 +34,6 @@ TEST( SideSetRebuild, EdgeFunctionsFollowTheNewOrder )
     fem::Element * tGhost = tStack.ghost_element();
     const uint tMasterIndex = tGhost->facet()->index_on_master();
 
-    // the fixture built the group's tables at the automatic order
     const uint tPointsBefore =
         tCalc->group()->master_integration( tMasterIndex )->weights().length();
 
@@ -46,11 +45,9 @@ TEST( SideSetRebuild, EdgeFunctionsFollowTheNewOrder )
     ASSERT_GT( tPointsAfter, tPointsBefore )
         << "the test needs an order that enlarges the facet rule" ;
 
-    // the element link pairs the edge function with the rebuilt table
     tCalc->link( tGhost );
 
-    // the last point of the new rule exists in the edge function's
-    // precomputed factors only if they were computed after the rebuild
+    // the last point exists only if the precompute ran after the rebuild
     EXPECT_NO_THROW( tCalc->Em( tPointsAfter - 1 ) )
         << "master edge function precomputed from the tables of the old order" ;
     EXPECT_NO_THROW( tCalc->Es( tPointsAfter - 1 ) )
@@ -59,10 +56,8 @@ TEST( SideSetRebuild, EdgeFunctionsFollowTheNewOrder )
 
 //------------------------------------------------------------------------------
 
-// the calculator's workspace vectors survive an order change: the map
-// hands out the same object, so a reference bound to it stays valid. This
-// checks the map on a sideset calculator; it does not exercise the
-// MaxwellData references, which exist on block calculators only
+// the workspace map hands out the same object across an order change
+// ( sideset calculator; MaxwellData references exist on block calculators only )
 TEST( SideSetRebuild, VectorsSurviveAnOrderChange )
 {
     if ( comm_size() != 1 )

@@ -181,8 +181,7 @@ namespace belfem
         // save executable path
         mExecutablePath = std::string( argv[ 0 ] );
 
-        // the process working directory at startup, for the banner; Ascii
-        // queries it again at each open
+        // working directory at startup, for the banner
         std::error_code tError ;
         const std::filesystem::path tWorkDir = std::filesystem::current_path( tError );
         mWorkDir = tError ? std::string( "." ) : tWorkDir.string();

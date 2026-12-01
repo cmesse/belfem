@@ -22,8 +22,7 @@
 #include "fn_intpoints.hpp"
 #include "en_IntegrationScheme.hpp"
 
-// TODO(cm): move facet integration points from the interpolation
-//           library to integration
+// TODO(cm): move facet integration points from interpolation to integration
 #include "../../fem/interpolation/fn_IF_initialize_integration_points_on_facet.hpp"
 #include "fn_dot.hpp"
 #include "fn_norm.hpp"

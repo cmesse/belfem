@@ -49,8 +49,7 @@ namespace belfem
     /**
      * @brief Critical electric field of the power law, in V/m, when none is given
      *
-     * Applied by every path that installs a jc without an ec: the jc function
-     * setter, the jc constant setter and the deck's constant jc/n form.
+     * Applied wherever a jc is installed without an ec.
      */
     constexpr real gDefaultEcrit = 1e-4 ;
 }
@@ -311,8 +310,7 @@ namespace belfem
         real ( Material::*mFunctionDensity ) ( const real T )  const = nullptr ;
 
         real ( Material::*mFunctionCp ) ( const real T )  const = nullptr ;
-        // not null: an unrouted lambda() or dlambdadT() must fail in release
-        // builds too
+        // not null, so an unrouted lambda() or dlambdadT() fails in release too
         real ( Material::*mFunctionLambda ) ( const real T ) const = & Material::lambda_undefined ;
 
         real ( Material::*mFunctiondCpdT ) ( const real T )  const = nullptr ;
@@ -1337,10 +1335,8 @@ namespace belfem
         bool
         riva_rho_pl( const real normJ, const real jc, const real n, const real ec, real & rhoPL ) const ;
 
-        //! root of the piecewise blend's Bezier discriminant b² + ac, clamped
-        //! at zero: at the coincident knots ( n − 1 == mNff, J = j3 ) it is
-        //! exactly zero and roundoff lands it a few ulps below, where a bare
-        //! root is NaN. Zero there gives t = 1 and rho = rho_n to roundoff
+        //! root of the blend's Bezier discriminant b² + ac, clamped at zero: roundoff at the
+        //! coincident knots ( n − 1 == mNff, J = j3 ) would make it NaN
         static real
         piecewise_bezier_sqrt( const real a, const real b, const real c ) ;
 
@@ -1360,9 +1356,8 @@ namespace belfem
          */
 
         /**
-         * A NaN end derivative selects a parabolic end condition; a finite
-         * one is imposed as the tangent. aStep is the knot spacing in K,
-         * starting from 0 K. Requires the property and T_max to be set.
+         * A NaN end derivative selects a parabolic end, a finite one is the tangent;
+         * aStep is the knot spacing [K] from 0 K. Needs the property and T_max set.
          */
         void
         create_spline(  const MaterialProperty aProperty,

@@ -46,8 +46,7 @@ namespace belfem
         {
             delete mInputFile;
 
-            // the factory object is ours; its boundary conditions belong to the
-            // kernel once create_thermal_kernel() handed them over
+            // the kernel owns the conditions once they are handed over
             delete mBoundaryConditionFactory;
 
             for ( Domain *tDomain : mDomains )
@@ -153,8 +152,7 @@ namespace belfem
             mOwnKernelParameters = false ;
 
 
-            // TODO(cm): only TwoD and ThreeD are selected here; AxSymmX and
-            // AxSymmY need a deck key
+            // TODO(cm): AxSymmX and AxSymmY need a deck key
             mDimensionality = mMesh->number_of_dimensions() == 2
                 ? ModelDimensionality::TwoD
                 : ModelDimensionality::ThreeD;
@@ -166,8 +164,7 @@ namespace belfem
 
             comm_barrier();
 
-            // the kernel owns the equation from here on; create_field() only
-            // links it
+            // the kernel owns the equation from here on
             mThermalKernel->add_equation( mThermalEquation );
             mOwnThermalEquation = false ;
             mThermalField = mThermalKernel->create_field( mThermalEquation );
@@ -184,9 +181,7 @@ namespace belfem
 
             this->configure_solver( tLinearSection, mThermalField );
 
-            // the dof manager holds the selected blocks only, so the
-            // refusal cannot fire unless the selection and this dispatch
-            // stop reading the same predicate
+            // unreachable while selection and dispatch share block_is_supported()
             for( Block * tGroup : mThermalKernel->dofmgr()->blocks() )
             {
                 const DomainType tType = mMesh->block( tGroup->id() )->domain_type() ;
@@ -200,9 +195,7 @@ namespace belfem
                 tGroup->set_domain_type( tType );
             }
 
-            // the thermal equation selects no sidesets, so the dof manager
-            // holds none; a thermal boundary condition on a sideset is not
-            // supported
+            // no thermal boundary conditions on sidesets
 
             //Send the dofmngr to the boundary conditions
             mBoundaryConditionFactory->set_fields( mThermalField );
@@ -226,9 +219,7 @@ namespace belfem
                 }
                 else if ( tBC->type() == BoundaryConditionType::Gauge )
                 {
-                    // a gauge is a bearing with a time-dependent value: fixed
-                    // before initialize() freezes the split, updated by
-                    // impose_bc every timestep
+                    // a gauge is fixed before initialize() freezes the split
                     for ( id_t tID : tBC->domains() )
                     {
                         mThermalKernel->dofmgr()->bearing( tID )->impose_dirichlet( 0.0 );

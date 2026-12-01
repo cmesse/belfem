@@ -13,18 +13,10 @@
 #define BELFEM_CL_MATRIX_HPP
 
 /*
- * The contract of belfem::Matrix with either backend:
- *
- *   - Storage is column-major ( BLAS/LAPACK order ). Column j is contiguous
- *     and row i is strided, so an inner loop varies the row index.
- *   - data() returns the raw storage, which may include padding. spacing()
- *     is its inter-column stride: Blaze pads it for SIMD alignment,
- *     Armadillo does not.
- *   - Element access goes through A( i, j ). An offset computed by hand
- *     must use spacing(), never n_rows(). The length of a whole-matrix
- *     transfer ( BLAS, LAPACK, MPI ) is spacing() * n_cols(), never
- *     capacity().
- *   - data() of an empty matrix is well-defined and may be nullptr.
+ * Contract with either backend: column-major storage; data() may include padding, and
+ * spacing() is the inter-column stride ( Blaze pads, Armadillo does not ). Access elements
+ * through A( i, j ); hand-computed offsets use spacing(), and a whole-matrix transfer is
+ * spacing() * n_cols(), never capacity(). data() of an empty matrix may be nullptr.
  */
 
 #include "cl_Vector.hpp"

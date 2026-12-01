@@ -838,31 +838,19 @@ TEST( InterfaceOrientation, GhostElementContract )
 }
 
 //------------------------------------------------------------------------------
-// h_ghost coefficient contract: consistency ( rho_w / h ) and penalty
-// ( alpha ) read back from the residual of a one-sided field
+// h_ghost coefficients rho_w / h and alpha, read back from a one-sided field
 //------------------------------------------------------------------------------
 
-// The oracle is the algebraic composition of the kernel, not its quadrature:
-// for a field q that carries the line integrals of a constant in-plane c on
-// the master edges and 0 on the slave edges, the master difference quotient
-// D+ q vanishes ( top and bottom edges are parallel and equally oriented )
-// and Em q = c on the interface, so with the interface projections
-//   g_m( j ) = sum_k w_k dS_k Em_k( :, 3+j ) . c
-//   g_s( j ) = sum_k w_k dS_k Es_k( :, j )   . c
-// the residual r = K q reads, block by block, with the SWIP flux weight
-// rho_w = rho_m rho_s / ( rho_m + rho_s ) on the weighted average of the
-// two +z slopes ( only the adjoint term D^T [[q]] survives, [[q]] = c ):
+// Oracle: q carries a constant in-plane c on the master edges and 0 on the
+// slave, so D+ q = 0 and Em q = c; with g_m, g_s the Gauss-weighted
+// projections of Em( :, 3+j ), Es( :, j ) onto c, r = K q reads
 //   rows 0-2  ( master bottom ) : + ( rho_w / hm )           g_m
 //   rows 3-5  ( master top )    :   ( alpha - rho_w / hm )   g_m
 //   rows 6-8  ( slave bottom )  : - ( alpha - rho_w / hs )   g_s
 //   rows 9-11 ( slave top )     : - ( rho_w / hs )           g_s
-// The two premises ( bottom-face columns of Em vanish on the top face,
-// Em q reproduces c ) are asserted on the same integration points.
 namespace
 {
-    // the kernel's SWIP flux weight rho_w = omega_m rho_m = omega_s rho_s
-    // = rho_m rho_s / ( rho_m + rho_s ), 0 when both vanish ( no
-    // consistency term across an SC-SC facet )
+    // SWIP flux weight rho_m rho_s / ( rho_m + rho_s ), 0 when both vanish
     real
     ghost_rho_w( const real aRhoM, const real aRhoS )
     {
@@ -870,8 +858,7 @@ namespace
              : aRhoM * aRhoS / ( aRhoM + aRhoS );
     }
 
-    // the kernel's penalty: eta times the harmonic mean of the
-    // k_reg-regularized layer stiffnesses k = rho / h
+    // eta times the harmonic mean of the k_reg-regularized k = rho / h
     real
     ghost_alpha(
             const real aEta,
@@ -886,7 +873,7 @@ namespace
         return aEta * 2.0 * tKm * tKs / ( tKm + tKs );
     }
 
-    // the documented upper bound of alpha: 2 eta ( min( km, ks ) + k_reg )
+    // upper bound of alpha: 2 eta ( min( km, ks ) + k_reg )
     real
     ghost_alpha_bound(
             const real aEta,
@@ -899,8 +886,7 @@ namespace
         return 2.0 * aEta * ( std::min( aRhoM / aHm, aRhoS / aHs ) + aKreg );
     }
 
-    // one-sided field: master edge dofs carry the line integrals of the
-    // constant field aC, slave dofs are zero
+    // master edge dofs carry the line integrals of aC, slave dofs are zero
     void
     ghost_one_sided_field(
             fem::test::TS_TestGhostStack & aStack,
@@ -914,7 +900,6 @@ namespace
         }
     }
 
-    // assemble K for whatever element_rho currently holds
     void
     ghost_assemble(
             fem::Calculator * aCalc,
@@ -927,7 +912,6 @@ namespace
         aK = tMat.K();
     }
 
-    // r = K q
     void
     ghost_residual(
             const Matrix< real > & aK,
@@ -944,13 +928,7 @@ namespace
         }
     }
 
-    // Gauss-weighted interface projections g_m ( master top columns ),
-    // g_s ( slave bottom columns ) and the two premises measured on the
-    // same points: the largest entry of the master bottom columns and of
-    // the slave top columns ( both must vanish on the interface ), and
-    // the largest deviation of Em q from aC. Each Em( k ) / Es( k )
-    // reference is consumed before the next point is requested — the
-    // edge function hands out one buffer per side
+    // Em( k ) and Es( k ) reuse one buffer per side; consume each reference before the next point
     struct GhostProjections
     {
         Vector< real > mGm ;
@@ -1039,8 +1017,6 @@ namespace
         }
     }
 
-    // shared arrange for the two coefficient tests: field, premises,
-    // thicknesses and penalty slots read back from the fixture
     struct GhostCoefficientSetup
     {
         Vector< real >   mQ ;
@@ -1057,14 +1033,12 @@ namespace
             fem::Calculator              * aCalc,
             GhostCoefficientSetup        & aS )
     {
-        // generic in-plane direction: the facet is horizontal, so any
-        // ( x, y, 0 ) is tangential
+        // the facet is horizontal, so any ( x, y, 0 ) is tangential
         const real tC[ 3 ] = { 0.7, -0.4, 0.0 };
 
         ghost_one_sided_field( aStack, tC, aS.mQ );
         ghost_interface_projections( aCalc, tC, aS.mQ, aS.mP );
 
-        // premises of the hand-derived residual
         EXPECT_LT( aS.mP.mMaxEmBottom, 1.0e-14 )
             << "master bottom-face columns must vanish on the interface" ;
         EXPECT_LT( aS.mP.mMaxEsTop, 1.0e-14 )
@@ -1085,11 +1059,8 @@ namespace
     }
 }
 
-// Far rows 0-2 and 9-11: the consistency coefficient is rho_w / h with the
-// SWIP flux weight, finite at equal rho, and 0 by the guard when both
-// layers are superconducting. Rows 9-11 carry the opposite sign of rows
-// 0-2: D- is the slave's +z slope, like D+, so the adjoint term puts
-// -1/hs on the slave far face where D+ puts +1/hm on the master far face.
+// far rows 0-2 and 9-11: rho_w / h, 0 when both layers are superconducting;
+// opposite signs because D- and D+ are both +z slopes
 TEST( InterfaceOrientation, GhostConsistencyCoefficient )
 {
     if ( comm_size() != 1 )
@@ -1097,9 +1068,7 @@ TEST( InterfaceOrientation, GhostConsistencyCoefficient )
         GTEST_SKIP() << "serial-only fixture" ;
     }
 
-    // equal ( finite at rho_m == rho_s ), unequal ( an arithmetic mean
-    // would read 2.5e-8 ), high contrast inside the clamp window, and
-    // the SC-SC guard
+    // equal, unequal ( an arithmetic mean would read 2.5e-8 ), high contrast, SC-SC
     const real tPairs[ 4 ][ 2 ] = { { 3.0e-7, 3.0e-7 },
                                     { 1.0e-8, 4.0e-8 },
                                     { 1.0e-8, 1.0e9  },
@@ -1146,9 +1115,8 @@ TEST( InterfaceOrientation, GhostConsistencyCoefficient )
     }
 }
 
-// Near rows 3-5 and 6-8: the penalty alpha = eta * k_pen with the
-// regularized harmonic stiffness, bounded at high contrast and floored
-// at eta * k_reg when both layers are superconducting
+// near rows 3-5 and 6-8: alpha = eta * k_pen, bounded at high contrast,
+// floored at eta * k_reg when both layers are superconducting
 TEST( InterfaceOrientation, GhostPenaltyCoefficient )
 {
     if ( comm_size() != 1 )
@@ -1156,7 +1124,6 @@ TEST( InterfaceOrientation, GhostPenaltyCoefficient )
         GTEST_SKIP() << "serial-only fixture" ;
     }
 
-    // rho term visible beside alpha, high contrast, and the floor
     const real tPairs[ 3 ][ 2 ] = { { 2.0e-3, 5.0e-4 },
                                     { 1.0e-8, 1.0e9  },
                                     { 0.0,    0.0    } };
@@ -1198,9 +1165,7 @@ TEST( InterfaceOrientation, GhostPenaltyCoefficient )
             ghost_expect_rows( tR, 6, -( tAlpha - tRhoW / tS.mHs ), tS.mP.mGs, tTol,
                     "slave bottom rows" );
 
-            // the bound holds for the hand value and for the coefficient
-            // read back from rows 3-5 ( projection onto g_m, one division
-            // by its norm )
+            // the bound holds for the hand value and the value read back from rows 3-5
             const real tBound = ghost_alpha_bound( tS.mEta, tS.mKreg,
                     tRhoM, tRhoS, tS.mHm, tS.mHs );
             real tRG = 0.0 ;
@@ -1226,27 +1191,10 @@ TEST( InterfaceOrientation, GhostPenaltyCoefficient )
     }
 }
 
-// Manufactured flux: a field that is linear in z inside each layer, with
-// the tangential direction c = ( 0.7, -0.4, 0 ) and the profile 1 + s z in
-// interface-relative z ( master on [ -hm, 0 ], slave on [ 0, hs ] ). The
-// slopes s_m = phi / rho_m and s_s = phi / rho_s give a continuous flux
-// rho_m s_m = rho_s s_s = phi. The dofs are built from the edge line
-// integrals only: interface faces carry c, the far faces ( 1 - s_m hm ) c
-// and ( 1 + s_s hs ) c, each side on its own edge objects.
-//
-// The trace is continuous, [[q]] = 0, so the penalty alpha and eta drop
-// out and the adjoint term vanishes; the slope quotients ( q_top -
-// q_bottom ) / h return s c exactly, so the thickness cancels. What is
-// left is the consistency term, which must reproduce the single-valued
-// flux: rows 3-5 read -phi g_m, rows 6-8 +phi g_s, the far rows 0.
-//
-// Master-top rows, in units of phi g_m, for rho_m : rho_s = 1:1, 1:10, 10:1:
-//   slope jump, full harmonic weight 2 rho_w :  0,  -18/11,  +18/11
-//   slope jump, SWIP weight rho_w            :  0,   -9/11,   +9/11
-//   slope average, full harmonic weight      : -2,   -2,      -2
-//   slope average, SWIP weight rho_w         : -1,   -1,      -1
-// Equal rho alone cannot separate the two jump forms; the unequal ratios
-// separate all four.
+// Manufactured flux: q linear in z in each layer with slopes s = phi / rho,
+// so the flux phi is continuous and [[q]] = 0: only the consistency term
+// survives, rows 3-5 read -phi g_m, rows 6-8 +phi g_s, far rows 0. The
+// unequal rho ratios separate the SWIP slope average from the jump forms.
 TEST( InterfaceOrientation, GhostConsistencyManufacturedFlux )
 {
     if ( comm_size() != 1 )
@@ -1302,8 +1250,7 @@ TEST( InterfaceOrientation, GhostConsistencyManufacturedFlux )
                             * ghost_edge_dof( tStack.slave()->edge( 3 + e ), tC );
             }
 
-            // premise: the traces of both sides agree on the interface and
-            // reproduce c
+            // premise: both traces agree on the interface and reproduce c
             real tMaxJump  = 0.0 ;
             real tMaxTrace = 0.0 ;
             {
@@ -2695,24 +2642,13 @@ TEST( InterfaceOrientation, ThinShellNormalRecoveryConductorAir2D )
 }
 
 //------------------------------------------------------------------------------
-// Geometric contract of the sideset Calculator on a PENTA6TS master: the
-// normal is a unit vector, it points out of the master element, and the top
-// and bottom faces of one prism carry opposite normals. The surface
-// increment integrates to the physical measure of the face it belongs to.
-//
-// Facet indices and their node lists are read from the PENTA6TS facet table
-// in cl_Element_PENTA6TS.hpp, not from cl_Element_PENTA6.hpp -- only the TS
-// table governs a PENTA6TS element. That table gives
-//     index 0 : quad { 0, 1, 4, 3 }
-//     index 1 : quad { 1, 2, 5, 4 }
-//     index 2 : quad { 0, 3, 5, 2 }
-//     index 3 : tri  { 0, 2, 1 }   bottom, normal_penta case 3
-//     index 4 : tri  { 3, 4, 5 }   top,    normal_penta case 4
+// PENTA6TS sideset Calculator: unit outward normals, opposite on top and
+// bottom; sum w dS is the face area. Facets from cl_Element_PENTA6TS.hpp:
+// 0-2 quads, 3 bottom tri { 0, 2, 1 }, 4 top tri { 3, 4, 5 }.
 //------------------------------------------------------------------------------
 
 namespace
 {
-    //! mean of an element's node coordinates
     void
     facet_element_centroid( mesh::Element * aElement, real aC[ 3 ] )
     {
@@ -2735,7 +2671,6 @@ namespace
         }
     }
 
-    //! magnitude of ( aB - aA ) x ( aC - aA )
     real
     facet_cross_norm( const real aA[ 3 ], const real aB[ 3 ], const real aC[ 3 ] )
     {
@@ -2753,7 +2688,6 @@ namespace
         return std::sqrt( tNx * tNx + tNy * tNy + tNz * tNz );
     }
 
-    //! copies the node coordinates of one facet of a volume element
     void
     facet_node_coords( mesh::Element * aElement,
                        const uint      aFacetIndex,
@@ -2772,7 +2706,6 @@ namespace
         }
     }
 
-    //! area of a planar quadrilateral, split into two triangles
     real
     facet_quad_area( const Matrix< real > & aX )
     {
@@ -2789,12 +2722,8 @@ namespace
     }
 }
 
-// The master-side normal of the ghost facet is the lower prism's top face
-// ( normal_penta case 4 ). The bottom face of the upper prism is the same
-// triangle seen from the other side; the calculator exposes no slave-side
-// normal ( Calculator::normal reads the master Jacobian and the master facet
-// index only ), so the test reaches it through a second facet that makes the
-// upper prism the master at its own bottom index.
+// the calculator has no slave-side normal, so a second facet makes the
+// upper prism the master at its bottom index ( normal_penta case 3 )
 TEST( InterfaceOrientation, GhostNormalsUnitOutwardOpposite )
 {
     if ( comm_size() != 1 )
@@ -2813,9 +2742,7 @@ TEST( InterfaceOrientation, GhostNormalsUnitOutwardOpposite )
         ASSERT_EQ( tStack.ghost_element()->facet()->index_on_master(),
                    mesh::top_facet_index( ElementType::PENTA6TS ) );
 
-        // the footprint is extruded straight along +z, so the unit vector
-        // from the prism centroid to the face centroid IS the outward
-        // normal: the true cosine is one, not merely positive
+        // straight extrusion: the centroid-to-face direction IS the outward normal
         real tPrismCenter[ 3 ];
         real tFaceCenter[ 3 ];
         facet_element_centroid( tStack.master(), tPrismCenter );
@@ -2836,8 +2763,7 @@ TEST( InterfaceOrientation, GhostNormalsUnitOutwardOpposite )
             tDir[ i ] /= tDirNorm ;
         }
 
-        // normal() hands out one buffer, so every point is copied before
-        // the next one is requested
+        // normal() hands out one buffer: copy each point before the next
         const uint tNumPoints = tCalc->num_intpoints();
         ASSERT_GT( tNumPoints, 0u );
         Matrix< real > tTop( 3, tNumPoints, 0.0 );
@@ -2863,9 +2789,7 @@ TEST( InterfaceOrientation, GhostNormalsUnitOutwardOpposite )
                 << k ;
         }
 
-        // second facet on the same pair: master is the UPPER prism at its
-        // bottom index, so the dispatch reaches normal_penta case 3. The
-        // facet is local to this test and owns the TRI3 it wraps
+        // the facet is local to this test and owns the TRI3 it wraps
         mesh::ElementFactory tFactory ;
         mesh::Element * tTri =
                 tFactory.create_element( ElementType::TRI3, 200 );
@@ -2909,10 +2833,7 @@ TEST( InterfaceOrientation, GhostNormalsUnitOutwardOpposite )
     }
 }
 
-// The surface increment is scaled reciprocally to the integration weights,
-// so sum_k w_k dS_k is the physical measure of the face. This reads the
-// triangular top face the ghost sideset carries ( normal_penta case 4 ); the
-// three quadrilateral side faces are the test below.
+// sum_k w_k dS_k is the physical area of the top triangle ( case 4 )
 TEST( InterfaceOrientation, GhostSurfaceIncrementIntegratesToTheArea )
 {
     if ( comm_size() != 1 )
@@ -2924,7 +2845,6 @@ TEST( InterfaceOrientation, GhostSurfaceIncrementIntegratesToTheArea )
     fem::Calculator * tCalc = tStack.calculator();
     tCalc->link( tStack.ghost_element() );
 
-    // ---- top face: the footprint triangle ----
     {
         Matrix< real > tX ;
         facet_node_coords( tStack.master(),
@@ -2965,20 +2885,9 @@ TEST( InterfaceOrientation, GhostSurfaceIncrementIntegratesToTheArea )
 
 //------------------------------------------------------------------------------
 
-// contract pinned: on each of the three quadrilateral side faces of a PENTA6TS
-// ( normal_penta cases 0, 1, 2 ) the surface increment integrates to the
-// physical face area. The quad rule runs its in-plane coordinate over [-1,1]
-// while the master Jacobian's in-plane rows are barycentric derivatives, so
-// each case carries a chain-rule factor 1/2; the three cases are separate
-// code and are pinned separately.
-//
-// The probe reuses the ghost sideset's calculator, which was allocated for a
-// TRI3 facet, so the facet it links carries a TRI3 placeholder: node
-// relinking is switched off because a four-node face does not fit into it,
-// and the slave is only there because Calculator::link( Facet ) asserts one
-// and resolves a slave integration index from it. normal_penta reads neither
-// -- it reads the master Jacobian, which comes from the master facet index
-// and the master node coordinates.
+// side faces ( normal_penta cases 0, 1, 2, each separate code with a 1/2
+// chain-rule factor ) integrate to the face area. The TRI3 placeholder
+// facet only satisfies link(); normal_penta reads the master Jacobian alone.
 TEST( InterfaceOrientation, PentaSideFacesSurfaceIncrementIntegratesToTheArea )
 {
     if ( comm_size() != 1 )
@@ -3014,8 +2923,7 @@ TEST( InterfaceOrientation, PentaSideFacesSurfaceIncrementIntegratesToTheArea )
 
         tCalc->link( tSideFacet.get() );
 
-        // the master facet rule, not the sideset's own triangle rule: the
-        // side face is a quadrilateral and is integrated as one
+        // the master facet rule: the side face is integrated as a quadrilateral
         const Vector< real > & tW = tCalc->master_integration()->weights();
         ASSERT_GT( tW.length(), 0u ) << "side face " << f ;
 
@@ -3037,9 +2945,7 @@ TEST( InterfaceOrientation, PentaSideFacesSurfaceIncrementIntegratesToTheArea )
 }
 
 //------------------------------------------------------------------------------
-// the dof count of a ghost element: IWG::number_of_dofs_per_element sums the
-// master and the slave volume, and must agree with what
-// Element::link_dofs_master_and_slave() actually links
+// number_of_dofs_per_element must match link_dofs_master_and_slave()
 //------------------------------------------------------------------------------
 
 TEST( InterfaceOrientation, GhostDofCountSumsMasterAndSlave )
@@ -3058,8 +2964,7 @@ TEST( InterfaceOrientation, GhostDofCountSumsMasterAndSlave )
     ASSERT_EQ( tSideSet->master_type(), ElementType::PENTA6TS );
     ASSERT_EQ( tSideSet->slave_type(),  ElementType::PENTA6TS );
 
-    // the h field carries one dof per edge on both layers, and a ghost
-    // facet carries no dof of its own, so each side contributes its edges
+    // one dof per edge on both layers; a ghost facet has no dofs of its own
     const uint tMaster = mesh::number_of_edges( tSideSet->master_type() );
     const uint tSlave  = mesh::number_of_edges( tSideSet->slave_type() );
 
@@ -3071,10 +2976,8 @@ TEST( InterfaceOrientation, GhostDofCountSumsMasterAndSlave )
 }
 
 //------------------------------------------------------------------------------
-// bn_angle is the UNFOLDED angle between the field and the tape normal, on
-// [ 0, pi ]. Flipping the normal must mirror it about pi/2; a folded angle
-// would map both orientations onto [ 0, pi/2 ] and lose the sign that the
-// measured, asymmetric jc(theta) tables consume
+// bn_angle is unfolded on [ 0, pi ]: flipping the normal mirrors it about
+// pi/2, so asymmetric jc(theta) tables keep the sign
 //------------------------------------------------------------------------------
 
 namespace
@@ -3126,8 +3029,7 @@ TEST( InterfaceOrientation, BnAngleFlipSumsToPi )
         random_unit( tEngine, n );
         random_unit( tEngine, tDirection );
 
-        // field magnitudes from 1e-9 to 10 T, so the degenerate branch
-        // ( |b| < 1e-6 ) is exercised as well
+        // 1e-9 to 10 T, so the degenerate branch ( |b| < 1e-6 ) is exercised
         const real tMagnitude = std::pow( 10.0, tExponent( tEngine ) );
         for ( uint i = 0; i < 3; ++i )
         {
@@ -3160,20 +3062,16 @@ TEST( InterfaceOrientation, BnAngleIsPiForAntiparallelField )
     fem::test::TS_TestGhostStack tStack ;
     fem::Calculator * tCalc = tStack.calculator();
 
-    // a normal that is not an axis, so no component is exactly zero
     Vector< real > n( 3 );
     n( 0 ) = 2.0 / 7.0 ; n( 1 ) = 3.0 / 7.0 ; n( 2 ) = 6.0 / 7.0 ;
 
-    // a unit vector perpendicular to n
     Vector< real > tPerp( 3 );
     tPerp( 0 ) = 3.0 / std::sqrt( 13.0 ) ; tPerp( 1 ) = -2.0 / std::sqrt( 13.0 ) ; tPerp( 2 ) = 0.0 ;
 
     Vector< real > b( 3 );
     real tNormB = 0.0 ;
 
-    // acos is ill-conditioned at +-1: a cosine one ulp off unity moves the
-    // angle by sqrt( 2 eps ) ~ 1.5e-8. Measured worst deviation 2.1e-8 for
-    // the parallel and antiparallel rows, exact zero for the perpendicular
+    // acos is ill-conditioned at +-1 ( sqrt( 2 eps ) ~ 1.5e-8 ); measured 2.1e-8
     for ( const real c : { 1e-3, 0.5, 20.0 } )
     {
         for ( uint i = 0; i < 3; ++i ) b( i ) = -c * n( i );
@@ -3187,16 +3085,14 @@ TEST( InterfaceOrientation, BnAngleIsPiForAntiparallelField )
         EXPECT_NEAR( tNormB, c, 1e-12 * c ) << "the norm output, |b| = " << c ;
     }
 
-    // below the zero-field threshold the angle is defined as pi/2, whatever
-    // the direction, and the norm is still reported
+    // below the zero-field threshold the angle is pi/2 and the norm is reported
     for ( uint i = 0; i < 3; ++i ) b( i ) = -1e-9 * n( i );
     EXPECT_EQ( tCalc->bn_angle( b, n, tNormB ), 0.5 * constant::pi );
     EXPECT_NEAR( tNormB, 1e-9, 1e-21 );
 }
 
 //------------------------------------------------------------------------------
-// the Maxwell postprocessor IWG states its symmetry mode; it must be the
-// unsymmetric one, like every IWG that hands MUMPS the full matrix
+// must be unsymmetric, like every IWG that hands MUMPS the full matrix
 //------------------------------------------------------------------------------
 
 TEST( IwgDefaults, MaxwellPostprocIsUnsymmetric )

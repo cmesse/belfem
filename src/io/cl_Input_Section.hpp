@@ -170,9 +170,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * get the int value of a key. The stored real is rounded; a
-             * non-finite value, or one that does not fit an int after
-             * rounding, is a BELFEM_ERROR ( input-file defect, always active )
+             * get the int value of a key, rounded; BELFEM_ERROR if non-finite or
+             * out of int range
              */
             int
             get_int( const string & aKey ) const;

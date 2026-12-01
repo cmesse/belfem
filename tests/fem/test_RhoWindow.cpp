@@ -9,10 +9,8 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
  * The resistivity window [ gRhoMin, gRhoMax ] as the communicator leaves it.
- * The clamp in calculator::MaxwellData::compute_rho() passes both globals to
- * std::clamp, which is undefined on an inverted window, and checks the
- * ordering nowhere; the ordering is a precondition on every writer
- * ( globals.hpp ). This pins the one writer in the open tree.
+ * MaxwellData::compute_rho() passes both to std::clamp, undefined on an
+ * inverted window; ordering is a precondition on every writer ( globals.hpp ).
  */
 
 #include <gtest/gtest.h>
@@ -26,18 +24,16 @@ using namespace belfem;
 
 TEST( RhoWindow, CommunicatorLeavesAnOrderedWideWindow )
 {
-    // the test main has run Communicator::init(), which sets the globals
+    // Communicator::init() has set the globals
     ASSERT_TRUE( std::isfinite( gRhoMin ) );
     ASSERT_TRUE( std::isfinite( gRhoMax ) );
     // fatal: an inverted window must not reach std::clamp below
     ASSERT_LT( gRhoMin, gRhoMax );
 
-    // the upper bound only catches the power law's runaway; it must sit
-    // orders of magnitude above the physical range checked below
+    // catches only the power law's runaway; far above the physical range
     EXPECT_GE( gRhoMax, 1e6 );
 
-    // the clamp and its flag, evaluated with the calculator's two
-    // expressions, are the identity on [ 1e-12, 1e3 ) Ohm*m
+    // the clamp and its flag are the identity on [ 1e-12, 1e3 ) Ohm*m
     for ( int e = -12 ; e <= 2 ; ++e )
     {
         for ( const real tMantissa : { 1.0, 2.5, 7.9 } )

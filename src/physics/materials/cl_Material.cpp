@@ -260,8 +260,7 @@ namespace belfem
         mConstantProperties( tIndex ) = aValue ;
         mHaveProperty.set( tIndex );
 
-        // a constant jc without an ec is a NaN power law in release builds;
-        // default ec exactly as set_jc_function does
+        // a constant jc without an ec is a NaN power law; default ec as set_jc_function does
         if ( aProperty == MaterialProperty::jc && ! this->have( MaterialProperty::ec ) )
         {
             this->set_constant( MaterialProperty::ec, gDefaultEcrit ) ;

@@ -104,8 +104,7 @@ namespace
         }
     }
 
-    // runs aCall, requires a std::runtime_error whose what() carries the
-    // literal part of the BELFEM_ERROR text
+    // requires a std::runtime_error whose what() carries the literal text
     template< typename F >
     void
     expect_refusal( F && aCall, const char * aSubstring )
@@ -451,15 +450,8 @@ TYPED_TEST( LapackTest, GelsRankDeficientReturnsInfoUnderSuppression )
 {
     using S = Scalar< TypeParam >;
 
-    // 4 x 2 system whose second column is EXACTLY zero. The Householder
-    // reflector built from a zero vector has tau = 0 and beta = 0, so the
-    // second diagonal entry of the triangular factor is exactly zero and the
-    // triangular solve reports info = 2. What the pair of cases below pins is
-    // that the suppression is implemented in BOTH overloads: the vector and
-    // the matrix right hand side must behave the same way.
-    // Mutation: drop the "|| ! AbortOnError" from one overload only and
-    // exactly one of the first two cases goes red; each call sits in its own
-    // EXPECT_NO_THROW so the other case still runs and reports.
+    // 4 x 2 system with an EXACTLY zero second column: tau = beta = 0, so the
+    // triangular solve reports info = 2. Both overloads must suppress it alike.
     auto tFillA = []( belfem::Matrix< TypeParam > & aA )
     {
         aA.set_size( 4, 2 );
@@ -656,11 +648,9 @@ TYPED_TEST( LapackTest, GemmAccumulate )
     EXPECT_LT( tErr, S::tol() );
 }
 
-// The three mixed cases below fix m = 3, k = 5, n = 7. The dimensions are
-// pairwise distinct, so a dimension taken from the wrong transposition flag
-// cannot cancel against a second one, and every stored operand has an odd row
-// count, so under Blaze the column stride exceeds n_rows and the call depends
-// on lapack::leading_dimension() reading the stored shape rather than op().
+// m = 3, k = 5, n = 7: pairwise distinct, so a dimension from the wrong flag cannot
+// cancel, and odd row counts make the Blaze stride exceed n_rows, testing
+// lapack::leading_dimension().
 
 TYPED_TEST( LapackTest, GemmMixedNT )
 {
@@ -676,8 +666,7 @@ TYPED_TEST( LapackTest, GemmMixedNT )
         for ( uint l = 0; l < 5; ++l )
             tB( j, l ) = S::mk( 0.5 - 0.25 * j + 0.35 * l, 0.15 * j - 0.2 * l );
 
-    // a non-zero beta keeps the shape check on the caller's C and makes the
-    // accumulator term visible
+    // a non-zero beta keeps the shape check on C and shows the accumulator term
     belfem::Matrix< TypeParam > tC( 3, 7 );
     for ( uint i = 0; i < 3; ++i )
         for ( uint j = 0; j < 7; ++j )
@@ -760,9 +749,8 @@ TYPED_TEST( LapackTest, GemmConjugateTranspose )
 {
     using S = Scalar< TypeParam >;
 
-    // 'C' is the plain transpose for the real flavors and the conjugate
-    // transpose for the complex ones; Scalar< T >::conj is the identity on
-    // the reals, so one reference serves all four
+    // 'C' is the transpose for reals and the conjugate transpose for complex;
+    // Scalar< T >::conj makes one reference serve all four
     belfem::Matrix< TypeParam > tA( 5, 3 );
     belfem::Matrix< TypeParam > tB( 5, 7 );
     for ( uint i = 0; i < 3; ++i )
@@ -796,9 +784,7 @@ TYPED_TEST( LapackTest, GemmConjugateTranspose )
             tErr = std::max( tErr, ( real ) std::abs( tC( i, j ) - tR( i, j ) ) );
     EXPECT_LT( tErr, S::tol() );
 
-    // both flags 'C': the right-hand operand is conjugate-transposed
-    // independently of the left one, so a 'C' -> 'T' slip on transb alone
-    // is visible on the complex flavors
+    // both flags 'C': a 'C' -> 'T' slip on transb alone shows on the complex flavors
     belfem::Matrix< TypeParam > tBt( 7, 5 );
     for ( uint j = 0; j < 7; ++j )
         for ( uint l = 0; l < 5; ++l )

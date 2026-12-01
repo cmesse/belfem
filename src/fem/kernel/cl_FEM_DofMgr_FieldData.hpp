@@ -102,8 +102,7 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-                // TODO(cm): no caller; delete together with the definition
-                // in cl_FEM_DofMgr_FieldData.cpp
+                // TODO(cm): no caller; delete together with its definition
                 void
                 initialize_linear_projection_lists();
 

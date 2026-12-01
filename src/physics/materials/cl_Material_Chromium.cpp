@@ -49,16 +49,9 @@ namespace belfem
 
             this->create_kohler();
 
-            // quasi-harmonic K and G on the thermal strain ( Metal::create_mech ) with a CONSTANT Poisson
-            // ratio: deltaG = deltaK. Palmer and Lee 1971, 10.1080/14786437108227390 ( zero-field single
-            // crystal, 4.2-345 K ) show the spin-density-wave anomalies in the elastic constants: the bulk
-            // modulus rises to 192 GPa at 175 K, collapses to 151 GPa at the Neel point ( 311 K ) and
-            // recovers to 171 GPa above it, and the Hill Poisson ratio falls from 0.237 ( 0-120 K ) to 0.196
-            // at 310 K. No smooth monotone closure can follow that, and with only 0.3 % thermal strain at
-            // 300 K the softening constants are ill-conditioned. K0 and G0 come from the cryogenic plateau
-            // ( 0-120 K ), the common softening constant from the shear modulus over 0-120 K and the
-            // paramagnetic 315-330 K points; nu = 0.237 is the cryogenic value ( isothermal 0.2371 ) and is
-            // held at every temperature.
+            // quasi-harmonic K and G ( Metal::create_mech ) with a CONSTANT Poisson ratio ( deltaG = deltaK ):
+            // K0, G0 and nu = 0.2371 from the 0-120 K plateau of Palmer and Lee 1971, 10.1080/14786437108227390;
+            // the spin-density-wave anomalies ( K collapses toward the Neel point, 311 K ) are not followed
             this->create_mech( 298.67, 0.2371, 100., 15.8, 15.8 );
 
             if ( ! std::isnan( RRR ) )
@@ -84,9 +77,8 @@ namespace belfem
         void
         Chromium::set_constants()
         {
-            // validity ceiling, not the melting point ( 2180 K ): above this temperature the quasi-harmonic
-            // E( T ) departs by more than 5 % in shape from the dynamic modulus curve of Blanke 1989
-            // ( Thermophysikalische Stoffgroessen, an uncited compilation used only for this ceiling ).
+            // validity ceiling, not the melting point ( 2180 K ): above it the quasi-harmonic E( T ) departs by
+            // more than 5 % in shape from the dynamic modulus curve of Blanke 1989 ( Thermophysikalische Stoffgroessen )
             this->set_constant( MaterialProperty::T_max, 570. );
 
             // reference density at room temperature

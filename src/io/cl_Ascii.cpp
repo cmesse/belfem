@@ -35,9 +35,7 @@ namespace belfem
         }
         else
         {
-            // relative to the process working directory, not to $PWD: a
-            // launcher may start the process somewhere other than the shell
-            // that set PWD, and PWD may be unset
+            // the process working directory, not $PWD ( may differ or be unset )
             std::error_code tError ;
             const std::filesystem::path tWorkDir = std::filesystem::current_path( tError );
             BELFEM_ERROR( ! tError,

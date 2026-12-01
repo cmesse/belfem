@@ -8,11 +8,7 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The block domain types the thermal factory admits. One predicate serves
- * the block selection and the dispatch over the selected blocks, so the
- * dispatch's refusal cannot fire on a selected block; this pins the
- * predicate itself over every enumerator, so a type added to the enum
- * lands in a decision rather than in the refused set by accident.
+ * The thermal factory's block admission predicate must classify every domain type.
  */
 
 #include <gtest/gtest.h>

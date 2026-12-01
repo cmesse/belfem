@@ -69,8 +69,7 @@ namespace belfem
 
             ThermalFactory( const string & aInputFile, Kernel * aMagneticKernel );
 
-            // owns raw pointers ( input file, BC factory, parameters until the
-            // kernel claims them ); a copy would double-delete them
+            // owns raw pointers; a copy would double-delete them
             ThermalFactory( const ThermalFactory & ) = delete ;
             ThermalFactory & operator=( const ThermalFactory & ) = delete ;
             ThermalFactory( ThermalFactory && ) = delete ;
@@ -85,9 +84,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            // the block domain types that carry a thermal kernel; the
-            // selection in create_thermal_kernel() and the dispatch over
-            // the selected blocks both read this, so they cannot disagree
+            // the domain types with a thermal kernel; shared by selection and dispatch
             static bool
             block_is_supported( const DomainType aType );
 

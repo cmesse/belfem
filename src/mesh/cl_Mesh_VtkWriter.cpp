@@ -30,8 +30,7 @@ namespace belfem
                 mFile( aFilePath, std::ios::binary )
         {
             this->write_header();
-            // write_time() is not called because its time record causes a bug
-            // in recent ParaView versions.
+            // write_time() is skipped: its time record breaks recent ParaView versions
             this->write_nodes();
             this->write_elements();
             this->write_element_fields() ;

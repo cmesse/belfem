@@ -8,10 +8,8 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The background-field sideset kernel ( maxwell::background_phi ) must
- * weight every integration point with that point's own surface increment.
- * The fixture is one HEX8 air element whose bottom face is not a
- * parallelogram, so the increment of normal_hex varies across the face.
+ * maxwell::background_phi must weight each integration point with its own
+ * surface increment; the HEX8 bottom face is not a parallelogram.
  */
 
 #include <gtest/gtest.h>
@@ -64,20 +62,13 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * One HEX8 air element ( block 1 ) and one QUAD4 boundary facet on
-             * its bottom face ( HEX8 facet 4, zeta = -1, no slave ) in a
-             * BackgroundField sideset, linked through a real
-             * Kernel / DofManager / IWG_Maxwell ( h-phi ) chain.
+             * One HEX8 air element ( block 1 ) with a QUAD4 BackgroundField facet on its
+             * bottom face ( facet 4, zeta = -1 ), through a real h-phi Kernel chain.
              *
-             * Ownership: the kernel deletes the dof manager, the IWG and every
-             * registered boundary condition; the fixture deletes the kernel,
-             * the parameters and the mesh; the mesh owns nodes, blocks,
-             * elements, sidesets and facets.
+             * Ownership: the kernel deletes dof manager, IWG and conditions; the
+             * fixture deletes kernel, parameters and mesh.
              *
-             * No edge objects are created: an air block carries only nodal
-             * phi dofs, so neither the dof count nor the facet-and-master link
-             * reads a mesh edge, and the master edge function only reads the
-             * ( default ) edge-direction bitset.
+             * No edges: an air block carries only nodal phi dofs.
              */
             class BackgroundHexStack
             {
@@ -96,8 +87,7 @@ namespace belfem
                 explicit
                 BackgroundHexStack( const real aFieldValue )
                 {
-                    // no connectivities: the MeshChecker must run on a
-                    // mesh without edges
+                    // no connectivities: MeshChecker must cope without edges
                     mMesh = new Mesh( 3, 0, false );
 
                     mesh::ElementFactory tFactory ;
@@ -187,8 +177,7 @@ namespace belfem
 
                     mGroup = mField->sideset( gSideSetID );
 
-                    // binds background_phi; the calculator's "h" vector was
-                    // created with the sideset calculator
+                    // binds background_phi
                     mIWG->link_to_group( mGroup );
                 }
 
@@ -240,11 +229,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-// Part A: the fixture can see the defect. On a planar bilinear face the
-// increment is linear in ( xi, eta ), so the quad rule ( weights summing to 4 )
-// integrates it to the absolute face area; and the increments differ between
-// integration points, so a kernel that reuses the point-0 increment is
-// distinguishable from one that does not.
+// Part A: on a planar bilinear face the increment is linear in ( xi, eta ), so
+// the quad rule integrates it to the face area; it differs between points.
 TEST( BackgroundField, SurfaceIncrementVariesOnHexFace )
 {
     if ( comm_size() != 1 )

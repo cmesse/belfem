@@ -17,8 +17,7 @@
  * The header selects the Armadillo or Blaze implementation at compile time; both
  * present the same interface, documented below.
  *
- * `dot` takes two vectors ( or two backend vector expressions ); there is no
- * matrix form on either backend.
+ * `dot` takes two vectors; there is no matrix form.
  *
  * Some overloads are templated on an expression type `ET`. These accept unevaluated
  * backend views and expressions -- a row, a column, or the result of `a + b` -- without

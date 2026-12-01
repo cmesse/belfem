@@ -189,8 +189,7 @@ namespace belfem
         PARDISO::get_determinant() const
         {
 #ifdef BELFEM_PARDISO
-            // MKL PARDISO returns no determinant ( the dparm( 33 ) of the Panua/Schenk PARDISO does
-            // not exist in MKL's sixteen-argument interface ); say so instead of returning a NaN
+            // MKL PARDISO returns no determinant
             BELFEM_ERROR( false, "MKL PARDISO does not compute a determinant - use MUMPS for get_determinant()" );
             return BELFEM_SIGNALING_NAN ;
 #else
@@ -293,7 +292,7 @@ namespace belfem
             // reduced odering scheme
             mParameters( 6 ) = 0 ;
 
-            // parameter 8 of the Fortran interface, reserved ( MKL PARDISO has no determinant )
+            // parameter 8 of the Fortran interface, reserved
             mParameters( 7 ) = 0 ;
 
             // create the parameter list

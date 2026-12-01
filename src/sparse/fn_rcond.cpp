@@ -40,10 +40,8 @@ namespace belfem
                 ? SpMatrixIndexingBase::Cpp : SpMatrixIndexingBase::Fortran ;
         aMatrix.set_indexing_base( SpMatrixIndexingBase::Cpp );
 
-        // stype = 1: symmetric, CHOLMOD reads the upper triangle of a CSC
-        // matrix. A CSR matrix seen as CSC is its transpose, so CHOLMOD then
-        // reads its lower triangle: CSC needs the upper triangle, CSR needs
-        // the lower one, and a matrix with both stored works either way
+        // stype = 1: CHOLMOD reads the upper triangle of CSC, which is the lower
+        // triangle of CSR; storing both works either way
         cholmod_sparse tMatrix ;
         tMatrix.nrow = aMatrix.n_rows();
         tMatrix.ncol = aMatrix.n_cols();
@@ -63,8 +61,7 @@ namespace belfem
         cholmod_common tCommon ;
         cholmod_start (&tCommon) ;
 
-        // Cholesky factorization: negative status is an error, NOT_POSDEF
-        // means A is not SPD, DSMALL is only a warning about a tiny pivot
+        // negative status is an error, NOT_POSDEF: not SPD, DSMALL: tiny-pivot warning
         cholmod_factor * tFactor = cholmod_analyze( &tMatrix, &tCommon) ;
 
         bool tOk = tFactor != nullptr && tCommon.status >= CHOLMOD_OK ;
@@ -77,8 +74,7 @@ namespace belfem
 
         const int tStatus = tCommon.status ;
 
-        // CHOLMOD's rough estimate from the diagonal of the factor, not a
-        // 1-norm condition estimate
+        // CHOLMOD's rough diagonal estimate, not a 1-norm condition estimate
         const real aCond = tOk ? cholmod_rcond( tFactor, &tCommon ) : BELFEM_QUIET_NAN ;
 
         if ( tFactor != nullptr )

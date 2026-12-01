@@ -77,10 +77,7 @@ namespace belfem
         private:
 //------------------------------------------------------------------------------
 
-            /**
-             * frees the IntegrationData objects the block owns through
-             * mEnrichmentData and clears the cell
-             */
+            /** frees the IntegrationData owned through mEnrichmentData */
             void
             delete_lookup_tables();
 

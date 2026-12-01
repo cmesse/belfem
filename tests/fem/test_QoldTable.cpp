@@ -8,12 +8,9 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The history table of the calculator: Calculator::qold( s ) must return,
- * for every local dof, the value of the history field "<label><s>" of that
- * dof's own field. The table is indexed s * stride + field index; with a
- * stride of one less than the largest field index plus one, the slot of
- * ( s, last field ) and ( s + 1, first field ) coincide. Two dof fields at
- * mesh field indices 0 and 1 make that collision observable.
+ * Calculator::qold( s ) must return each dof's own history field
+ * "<label><s>". The table is indexed s * stride + field index; dof fields
+ * at indices 0 and 1 make a too-short stride collide observably.
  */
 
 #include <gtest/gtest.h>
@@ -44,7 +41,7 @@ using namespace belfem;
 
 namespace
 {
-    //! a transient IWG with two nodal dof fields; nothing is assembled
+    //! two nodal dof fields; nothing is assembled
     class TwoFieldIwg : public fem::IWG_Timestep
     {
         public:
@@ -56,13 +53,11 @@ namespace
                 mNumberOfDerivativeDimensions = 2 ;
                 mDofFields = { "phi", "psi" };
 
-                // as IWG_Poisson does: the dof tables must exist before
-                // select_blocks() assigns them
+                // the dof tables must exist before select_blocks() assigns them
                 this->initialize();
             }
     };
 
-    //! the value planted in history field "<label><s>" at a node
     real
     sentinel( const uint aStep, const uint aField, const index_t aNode )
     {
@@ -71,8 +66,7 @@ namespace
 
     const char * gLabels[ 2 ] = { "phi", "psi" };
 
-    //! unit square as two TRI3, one block, both dof fields created on the
-    //! mesh before anything else so they take field indices 0 and 1
+    //! both dof fields are created first, so they take field indices 0 and 1
     class HistoryProblem
     {
         public:
@@ -86,8 +80,7 @@ namespace
             explicit
             HistoryProblem( const EulerMethod aMethod )
             {
-                // third argument must stay false: the MeshChecker in the
-                // Kernel ctor refuses pre-existing edges
+                // must stay false: the Kernel's MeshChecker refuses pre-existing edges
                 mMesh.reset( new Mesh( 2, 0, false ) );
 
                 mesh::ElementFactory tFactory ;
@@ -135,7 +128,6 @@ namespace
             HistoryProblem & operator=( const HistoryProblem & ) = delete ;
             HistoryProblem & operator=( HistoryProblem && ) = delete ;
 
-            //! plants the sentinels into every history field up to aOrder
             void
             seed( const uint aOrder )
             {
@@ -153,7 +145,6 @@ namespace
                 }
             }
 
-            //! qold( s ) on every element of the block against the sentinels
             void
             expect_history( const uint aOrder )
             {
@@ -206,7 +197,6 @@ TEST( QoldTable, EveryStepAndFieldReadsItsOwnSlot )
 
     HistoryProblem tProblem( EulerMethod::BackwardDifference2 );
 
-    // the colliding pair exists: the two dof fields are 0 and 1
     ASSERT_EQ( tProblem.mMesh->field( "phi" )->index(), 0u );
     ASSERT_EQ( tProblem.mMesh->field( "psi" )->index(), 1u );
 
@@ -227,8 +217,7 @@ TEST( QoldTable, OrderRaisedAfterInitializationReadsTheNewLevel )
     HistoryProblem tProblem( EulerMethod::BackwardDifference2 );
     tProblem.mField->initialize();
 
-    // the order change rebuilds the history fields and the calculator's
-    // table; the third level must be readable, and read its own values
+    // the order change rebuilds the history fields and the calculator's table
     tProblem.mIWG->set_timestepping_method( EulerMethod::BackwardDifference3 );
 
     ASSERT_TRUE( tProblem.mMesh->field_exists( "phi2" ) );

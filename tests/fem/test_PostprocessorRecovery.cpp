@@ -10,22 +10,11 @@
  */
 
 /*
- * The node-local patch recovery of fem::Postprocessor, run for real on
- * code-built meshes through a Kernel and a DofManager. A test postprocessor
- * returns a manufactured field at every integration point, the recovery fits
- * it, and the nodal values are compared with the field at the nodes.
- *
- * The fit is the weighted least-squares patch fit of Zienkiewicz & Zhu 1992.
- * The contracts pinned here are BELFEM's (postprocessor_recovery_theory.md):
- * the basis is centered and scaled at every node (§2.1.1), linear thin-shell
- * layers are fit in the shell coordinates ( s1, s2, eta ) (§2.1.2, BELFEM's
- * extension), and the constant is solved exactly while only the gradient
- * block is truncated (§3.2). A field inside the basis must come back to
- * round-off, whatever the element weights. The intercept contract of §3.2
- * cannot be provoked through valid elements ( a node lies in its own patch ),
- * so the block inverse is also tested directly.
- *
- * Serial only: the fixtures never partition.
+ * fem::Postprocessor patch recovery ( Zienkiewicz & Zhu 1992 ) on code-built
+ * meshes against manufactured fields. Contracts from
+ * postprocessor_recovery_theory.md: centered and scaled basis (§2.1.1),
+ * thin-shell fit in ( s1, s2, eta ) (§2.1.2), exact constant with only the
+ * gradient block truncated (§3.2). Serial only.
  */
 
 #include <gtest/gtest.h>
@@ -70,18 +59,16 @@ using namespace belfem;
 
 namespace
 {
-    //! field value at a physical point, given the element's reference
-    //! thickness coordinate zeta ( last coordinate of the rule ) and block id
+    //! zeta is the reference thickness coordinate ( last coordinate of the rule )
     using ManufacturedField = std::function< real( const Vector< real > &, real, id_t ) > ;
 
 //------------------------------------------------------------------------------
 
-    //! recovers one target field "f" from a manufactured field
     class ManufacturedRecovery : public fem::Postprocessor
     {
         ManufacturedField mFunction ;
 
-        // scratch, sized on first use
+        // sized on first use
         Matrix< real > mCoords ;
         Vector< real > mPoint ;
         Vector< real > mValue ;
@@ -130,7 +117,6 @@ namespace
 
 //------------------------------------------------------------------------------
 
-    //! one Edge object per node pair, shared by every element that uses it
     void
     create_unique_edges( Mesh * aMesh, const Cell< mesh::Element * > & aElements )
     {
@@ -165,7 +151,6 @@ namespace
 
 //------------------------------------------------------------------------------
 
-    //! owns the mesh and the kernel chain of one fixture
     class RecoveryFixture
     {
         //! h_ghost falls back to the nodal "T" field when gTbulk is NaN
@@ -199,7 +184,6 @@ namespace
         RecoveryFixture( const RecoveryFixture & ) = delete ;
         RecoveryFixture & operator=( const RecoveryFixture & ) = delete ;
 
-        //! kernel, equation and dof manager for the given block types;
         //! the equation takes the dimensionality of the mesh
         void
         create_field( const Cell< DomainType > & aBlockTypes )
@@ -225,7 +209,6 @@ namespace
             mField->initialize();
         }
 
-        //! runs the recovery of aFunction and returns the nodal field "f";
         //! aTruncated receives the count of fits that dropped a direction
         const Vector< real > &
         recover( ManufacturedField aFunction, index_t & aTruncated )
@@ -247,17 +230,13 @@ namespace
     constexpr uint gRows       = 3 ;
     constexpr real gSpanDeg    = 40.0 ;
 
-    //! F1: two PENTA6TS layers ( blocks 1, 2 ) on a strip of the cylinder
-    //! r = R around the z axis. Node rows at r = R - t, R, R + t, extruded
-    //! exactly along the radius. The tape facets sit on the middle row, the
-    //! interface of the two layers. The wedges of each layer are inserted in
-    //! tape-facet order with consecutive element ids: the kernel measures shell
-    //! volumes by the id offset, the dof manager links facets by position
+    //! two PENTA6TS layers on a cylinder strip, rows at r = R - t, R, R + t; tape
+    //! facets on the middle row. Elements in tape-facet order with consecutive
+    //! ids: the kernel measures shell volumes by id offset, facets link by position
     class CurvedShellFan : public RecoveryFixture
     {
     public:
 
-        //! node ( station, z row, radial level 0 .. 2 )
         Cell< mesh::Node * > mGrid ;
 
         mesh::Node *
@@ -292,9 +271,7 @@ namespace
                 }
             }
 
-            // mid-surface triangles, counterclockwise seen from outside ( +r ),
-            // the diagonal from ( s, r ) to ( s+1, r+1 ): the interior node
-            // ( 2, 1 ) touches six of them
+            // counterclockwise seen from +r; the interior node ( 2, 1 ) touches six
             Cell< std::array< uint, 6 > > tTriangles ;
             for ( uint r = 0; r + 1 < gRows; ++r )
             {
@@ -321,7 +298,7 @@ namespace
                 tBlocks[ l ]->set_domain_type( DomainType::ThinShell );
             }
 
-            // layer 0 first, then layer 1: ids are consecutive per block
+            // ids are consecutive per block
             id_t tElementID = 1 ;
             for ( uint l = 0; l < 2; ++l )
             {
@@ -369,9 +346,7 @@ namespace
                 MeshChecker tCheck( mMesh );
             }
 
-            // Mesh( 3, 0, false ) skips the connectivity in finalize() so that
-            // the mesh checker can run before edges exist; the recovery walks
-            // node -> element
+            // connectivity built here, after the mesh checker ( Mesh( 3, 0, false ) )
             {
                 mesh::ConnectivityCalculator tConnect( mMesh );
                 tConnect.connect_nodes_to_elements();
@@ -391,9 +366,8 @@ namespace
     constexpr real gCell = 1.0e-3 ;
     const real gOrigin[ 3 ] = { 1.0e3, -2.0e3, 5.0e2 };
 
-    //! F2: 2 x 2 x 2 cubes of edge h = 1e-3, six TET4 or TET10 each, one Air
-    //! block, 1e3 from the origin. aSplitPlane duplicates the nodes of the
-    //! z = h plane for the upper cubes, the pattern of a cut
+    //! 2 x 2 x 2 cubes, h = 1e-3, 1e3 from the origin; aSplitPlane duplicates
+    //! the z = h nodes for the upper cubes, as a cut does
     class FarTetPatch : public RecoveryFixture
     {
     public:
@@ -423,7 +397,6 @@ namespace
                 }
             }
 
-            // the duplicates of the z = h plane, co-located with the originals
             Cell< mesh::Node * > tUpper( 9, nullptr );
             if ( aSplitPlane )
             {
@@ -440,7 +413,6 @@ namespace
                 }
             }
 
-            // midside nodes, one per vertex pair
             Map< luint, mesh::Node * > tMidNodes ;
             auto tMid = [ & ]( mesh::Node * aA, mesh::Node * aB ) -> mesh::Node *
             {
@@ -474,7 +446,6 @@ namespace
                         {
                             const uint i = ci + ( c & 1 ), j = cj + ( ( c >> 1 ) & 1 ), k = ck + ( ( c >> 2 ) & 1 );
                             mesh::Node * tNode = mVertices( ( k * 3 + j ) * 3 + i );
-                            // the upper cubes reference the duplicates of the split plane
                             if ( aSplitPlane && ck == 1 && k == 1 )
                             {
                                 tNode = tUpper( j * 3 + i );
@@ -488,9 +459,7 @@ namespace
                                     tCorner[ tKuhn[ t ][ 0 ] ], tCorner[ tKuhn[ t ][ 1 ] ],
                                     tCorner[ tKuhn[ t ][ 2 ] ], tCorner[ tKuhn[ t ][ 3 ] ] };
 
-                            // BELFEM's TET reference: node 0 at xi = ( 1, 0, 0 ), node 1 at
-                            // ( 0, 0, 1 ), node 2 at ( 0, 1, 0 ), node 3 at the origin; the
-                            // mesh checker reorients a negative element before the kernel
+                            // BELFEM's TET reference ordering; the mesh checker reorients a negative element
                             mesh::Element * tTet = tFactory.create_element(
                                     aQuadratic ? ElementType::TET10 : ElementType::TET4, tElementID++ );
                             for ( uint v = 0; v < 4; ++v )
@@ -521,9 +490,7 @@ namespace
                 MeshChecker tCheck( mMesh );
             }
 
-            // Mesh( 3, 0, false ) skips the connectivity in finalize() so that
-            // the mesh checker can run before edges exist; the recovery walks
-            // node -> element
+            // connectivity built here, after the mesh checker ( Mesh( 3, 0, false ) )
             {
                 mesh::ConnectivityCalculator tConnect( mMesh );
                 tConnect.connect_nodes_to_elements();
@@ -536,10 +503,8 @@ namespace
 
 //------------------------------------------------------------------------------
 
-    //! F4: one flat TET4, 1 x 1 x 1e-6: every node's patch is the element,
-    //! whose integration points span the thickness direction a millionth of
-    //! the in-plane one, so the gradient block's condition number exceeds the
-    //! truncation cut
+    //! one flat TET4, 1 x 1 x 1e-6: the gradient block's condition number
+    //! exceeds the truncation cut
     class FlatTet : public RecoveryFixture
     {
     public:
@@ -570,9 +535,7 @@ namespace
                 MeshChecker tCheck( mMesh );
             }
 
-            // Mesh( 3, 0, false ) skips the connectivity in finalize() so that
-            // the mesh checker can run before edges exist; the recovery walks
-            // node -> element
+            // connectivity built here, after the mesh checker ( Mesh( 3, 0, false ) )
             {
                 mesh::ConnectivityCalculator tConnect( mMesh );
                 tConnect.connect_nodes_to_elements();
@@ -587,19 +550,13 @@ namespace
 
     constexpr real gLength2D = 0.2 ;
 
-    //! F5: two QUAD4TS layers ( blocks 1, 2 ) in 2D. Curved: an arc of
-    //! radius R around the origin, node rows at r = R - t, R, R + t, extruded
-    //! along the radius. Flat: a straight tape along x, rows at y = -t, 0, t.
-    //! The tape facets ( LINE2 ) sit on the middle row. Node order per
-    //! element follows the ThinShellFactory convention: nodes 0, 1 are the
-    //! bottom edge along +tape, node 2 above node 1, node 3 above node 0.
-    //! That order is what the postprocessor reads the bottom face from; the
-    //! winding is immaterial, the layer measure and dV are magnitudes
+    //! two QUAD4TS layers in 2D, curved ( arc, r = R - t, R, R + t ) or flat
+    //! ( y = -t, 0, t ). ThinShellFactory node order: 0, 1 bottom along +tape,
+    //! 2 above 1, 3 above 0; the postprocessor reads the bottom face from it
     class Shell2D : public RecoveryFixture
     {
     public:
 
-        //! node ( station, radial level 0 .. 2 )
         Cell< mesh::Node * > mGrid ;
 
         mesh::Node *
@@ -654,8 +611,7 @@ namespace
 
             Cell< mesh::Element * > & tElements = mMesh->elements();
 
-            // layer 0 first, then layer 1, in station order: ids are
-            // consecutive per block and follow the facets
+            // ids are consecutive per block and follow the facets
             id_t tElementID = 1 ;
             for ( uint l = 0; l < 2; ++l )
             {
@@ -701,9 +657,7 @@ namespace
                 MeshChecker tCheck( mMesh );
             }
 
-            // Mesh( 2, 0, false ) skips the connectivity in finalize() so that
-            // the mesh checker can run before edges exist; the recovery walks
-            // node -> element
+            // connectivity built here, after the mesh checker ( Mesh( 2, 0, false ) )
             {
                 mesh::ConnectivityCalculator tConnect( mMesh );
                 tConnect.connect_nodes_to_elements();
@@ -720,8 +674,7 @@ namespace
 
 //------------------------------------------------------------------------------
 
-    //! F6: 2 x 2 squares of edge h = 1e-3, two TRI3 each, one Air block, 1e3
-    //! from the origin in 2D
+    //! 2 x 2 squares of edge h = 1e-3, two TRI3 each, 1e3 from the origin
     class FarTriPatch : public RecoveryFixture
     {
     public:
@@ -762,7 +715,6 @@ namespace
                             mVertices( ( cj + 1 ) * 3 + ci + 1 ),
                             mVertices( ( cj + 1 ) * 3 + ci ) };
 
-                    // both triangles counterclockwise
                     const uint tTris[ 2 ][ 3 ] = { { 0, 1, 2 }, { 0, 2, 3 } };
                     for ( uint t = 0; t < 2; ++t )
                     {
@@ -805,11 +757,8 @@ namespace
 
 //------------------------------------------------------------------------------
 
-// the transport current of a superconducting layer makes the tangential
-// field change through the layer; on a curved patch a Cartesian linear fit
-// spreads that change over both faces. The manufactured field is the ramp
-// eta = ( 1 + zeta ) t / 2 + layer * t through the two-layer stack: linear
-// in the shell basis of every node, so each node row must come back exactly
+// the ramp eta = ( 1 + zeta ) t / 2 + layer * t is linear in the shell basis
+// of every node, so each node row must come back exactly
 TEST( PostprocessorRecovery, ThicknessJumpSurvivesCurvature )
 {
     if ( comm_size() != 1 )
@@ -819,8 +768,7 @@ TEST( PostprocessorRecovery, ThicknessJumpSurvivesCurvature )
 
     CurvedShellFan tFan ;
 
-    // why the test discriminates: over the interior node's patch the shell
-    // bends away from its chord by several layer thicknesses
+    // the shell bends away from its chord by several layer thicknesses
     const real tHalfAngle = 0.5 * gSpanDeg / ( gStations - 1 ) * 2.0 * constant::pi / 180.0 ;
     const real tSagitta = gRadius * ( 1.0 - std::cos( tHalfAngle ) );
     ASSERT_GT( tSagitta, 5.0 * gThickness );
@@ -849,8 +797,7 @@ TEST( PostprocessorRecovery, ThicknessJumpSurvivesCurvature )
 
 //------------------------------------------------------------------------------
 
-// the constant is solved through the Schur complement of the patch weight,
-// never through the truncation
+// the constant goes through the Schur complement, never the truncation
 TEST( PostprocessorRecovery, ConstantReproducedOnCurvedShell )
 {
     if ( comm_size() != 1 )
@@ -873,8 +820,7 @@ TEST( PostprocessorRecovery, ConstantReproducedOnCurvedShell )
 
 //------------------------------------------------------------------------------
 
-// the cylinder axis lies in every node's tangent plane, and eta does not
-// depend on z: a field linear in z is inside the shell basis
+// eta does not depend on z: a field linear in z is inside the shell basis
 TEST( PostprocessorRecovery, AxialLinearFieldReproducedOnCurvedShell )
 {
     if ( comm_size() != 1 )
@@ -898,10 +844,7 @@ TEST( PostprocessorRecovery, AxialLinearFieldReproducedOnCurvedShell )
 
 //------------------------------------------------------------------------------
 
-// in absolute coordinates, the Gram matrix of a 1e-3 patch 1e3 from the
-// origin has a condition number of about 4e12; centered and scaled at the
-// node it is of order one, and a linear field is exact at every node,
-// interior and boundary
+// absolute coordinates would give a Gram condition number ~4e12
 TEST( PostprocessorRecovery, LinearFieldFarFromOrigin )
 {
     if ( comm_size() != 1 )
@@ -930,8 +873,7 @@ TEST( PostprocessorRecovery, LinearFieldFarFromOrigin )
 
 //------------------------------------------------------------------------------
 
-// the mesh order sets the Cartesian basis: TET10 gives the complete
-// quadratic, which reproduces a quadratic field, far from the origin
+// TET10 gives the complete quadratic basis
 TEST( PostprocessorRecovery, QuadraticFieldFarFromOrigin )
 {
     if ( comm_size() != 1 )
@@ -963,11 +905,8 @@ TEST( PostprocessorRecovery, QuadraticFieldFarFromOrigin )
 
 //------------------------------------------------------------------------------
 
-// co-located siblings ( the cut pattern ) are fit from the union of their
-// patches in one frame. The union has the same elements and integration
-// points as the unsplit patch, so both siblings must reproduce the unsplit
-// recovery. The field is cubic through the split plane, outside the linear
-// basis, so a fit of either half alone gives a different value
+// co-located siblings are fit from the union of their patches, so both
+// must match the unsplit recovery; the cubic field defeats a half-patch fit
 TEST( PostprocessorRecovery, SiblingsShareTheUnionFit )
 {
     if ( comm_size() != 1 )
@@ -987,7 +926,6 @@ TEST( PostprocessorRecovery, SiblingsShareTheUnionFit )
         return tField( aX( 0 ), aX( 1 ), aX( 2 ) );
     };
 
-    // reference: the same grid without the split
     Vector< real > tReference( 9 );
     {
         FarTetPatch tWhole( false );
@@ -1015,11 +953,8 @@ TEST( PostprocessorRecovery, SiblingsShareTheUnionFit )
 
 //------------------------------------------------------------------------------
 
-// a flat element drops the thickness direction of every fit instead of
-// aborting, and keeps the constant and the in-plane gradient. It does not
-// separate the Schur inverse from a pseudo-inverse of the whole matrix: the
-// node lies in the element's plane, so the constant hardly couples to the
-// dropped direction. The coupled case is tested on the inverse directly
+// a flat element drops the thickness direction instead of aborting. The
+// coupled-constant case is tested on the inverse directly
 TEST( PostprocessorRecovery, DegeneratePatchKeepsConstantAndInPlaneGradient )
 {
     if ( comm_size() != 1 )
@@ -1046,7 +981,6 @@ TEST( PostprocessorRecovery, DegeneratePatchKeepsConstantAndInPlaneGradient )
 
 namespace
 {
-    //! scratch and call of the block inverse for an m x m Gram matrix
     bool
     block_inverse( const Matrix< real > & aGram, Matrix< real > & aInverse, real & aCondition )
     {
@@ -1061,8 +995,7 @@ namespace
 
 //------------------------------------------------------------------------------
 
-// §3.2: on a healthy Gram matrix nothing is dropped and the block inverse is
-// the inverse
+// §3.2: on a healthy Gram matrix the block inverse is the inverse
 TEST( PostprocessorRecovery, BlockInverseOfHealthyGramIsTheInverse )
 {
     Matrix< real > tGram = {
@@ -1091,10 +1024,8 @@ TEST( PostprocessorRecovery, BlockInverseOfHealthyGramIsTheInverse )
 
 //------------------------------------------------------------------------------
 
-// §3.2: every sample of the patch at one point, off the node: the gradient
-// in the x direction is fully coupled to the constant, G = w v v' with
-// v = ( 1, 1, 0, 0 ). The constant must come back exactly; a truncated
-// pseudo-inverse of the whole matrix returns half of it
+// §3.2: one-point patch off the node, G = w v v' with v = ( 1, 1, 0, 0 ):
+// the constant must come back exactly; a whole-matrix pseudo-inverse halves it
 TEST( PostprocessorRecovery, BlockInverseKeepsCoupledConstant )
 {
     const real v[ 4 ] = { 1.0, 1.0, 0.0, 0.0 };
@@ -1125,8 +1056,7 @@ TEST( PostprocessorRecovery, BlockInverseKeepsCoupledConstant )
 
 //------------------------------------------------------------------------------
 
-// §3.2: samples on a plane through the node ( no z spread ): the z direction
-// is dropped, the constant and the in-plane gradient are kept
+// §3.2: coplanar samples: z is dropped, constant and in-plane gradient kept
 TEST( PostprocessorRecovery, BlockInverseKeepsInPlaneFitOfCoplanarPatch )
 {
     const real tPoints[ 5 ][ 3 ] = {
@@ -1165,9 +1095,7 @@ TEST( PostprocessorRecovery, BlockInverseKeepsInPlaneFitOfCoplanarPatch )
 
 //------------------------------------------------------------------------------
 
-// §3.2: the same one-point patch with a coupling that is not exactly
-// representable: the Schur block is zero in exact arithmetic but the
-// subtraction leaves round-off, which must be dropped, not inverted
+// §3.2: the Schur block is zero in exact arithmetic; its round-off must be dropped
 TEST( PostprocessorRecovery, BlockInverseDropsSchurRoundOff )
 {
     const real v[ 4 ] = { 1.0, 0.1, 0.0, 0.0 };
@@ -1198,10 +1126,8 @@ TEST( PostprocessorRecovery, BlockInverseDropsSchurRoundOff )
 
 //------------------------------------------------------------------------------
 
-// the 2D shell basis is [ 1, s/h, eta/tau ]. The thickness ramp through the
-// two-layer arc is linear in eta at every node, so each node row comes back
-// exactly. The truncation count is the guard on the tangent: a T1 parallel
-// to the normal makes s collinear with eta and the fit drops a direction
+// 2D shell basis [ 1, s/h, eta/tau ]; a T1 parallel to the normal makes s
+// collinear with eta, which the truncation count catches
 TEST( PostprocessorRecovery, ThicknessJumpSurvivesCurvature2D )
 {
     if ( comm_size() != 1 )
@@ -1258,10 +1184,7 @@ TEST( PostprocessorRecovery, ConstantReproducedOnCurvedShell2D )
 
 //------------------------------------------------------------------------------
 
-// on a flat tape the tangent coordinate s is the offset along x up to its
-// sign, so a field linear in x lies in the shell basis. The fit is exact for
-// any tangent with an x component: this rejects a zero or a normal-parallel
-// T1, not a tilted one
+// flat tape: s is the x offset up to sign; rejects a zero or normal-parallel T1
 TEST( PostprocessorRecovery, TangentLinearFieldReproducedOnFlatShell2D )
 {
     if ( comm_size() != 1 )
@@ -1285,8 +1208,7 @@ TEST( PostprocessorRecovery, TangentLinearFieldReproducedOnFlatShell2D )
 
 //------------------------------------------------------------------------------
 
-// the non-shell frame in 2D: origin and scale only, a linear field exact at
-// every node 1e3 from the origin
+// non-shell frame in 2D: origin and scale only
 TEST( PostprocessorRecovery, LinearFieldFarFromOrigin2D )
 {
     if ( comm_size() != 1 )

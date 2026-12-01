@@ -8,18 +8,10 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * A restart restores the FEM terminal pair. The pair is not an
- * unknown-current dof, so update_components() cannot rebuild its current
- * from x: FEMTwoTerminals::load_state must set the active current from the
- * restored mIn itself, or the first Jacobian after the restart reads the
- * current of a cold circuit. Asserted on get_current(), not on the
- * round-tripped dataset, which would pass without the restore.
- *
- * The three history registers ( h, i, v ) and the pair ( in, vn ) must also
- * survive a load followed by a save unchanged.
- *
- * Scratch files use absolute paths under the test temp directory: Ascii and
- * HDF5 would otherwise resolve against a working directory ctest changes.
+ * A restart restores the FEM terminal pair: load_state must set the active
+ * current from mIn ( update_components() cannot rebuild it from x ). Asserted
+ * on get_current(). The registers ( h, i, v ) and the pair ( in, vn ) must
+ * survive load + save unchanged.
  */
 
 #include <gtest/gtest.h>
@@ -49,8 +41,7 @@ namespace
 {
     const real gDeltaTime = 1.0e-3 ;
 
-    // the component index of the terminal pair in make_circuit(); the
-    // restart datasets carry it as their prefix
+    // component index of the pair in make_circuit(), the dataset prefix
     const std::string gPairPrefix = "c001_" ;
 
     // an absolute scratch path, removed before use and on scope exit
@@ -83,8 +74,7 @@ namespace
         }
     };
 
-    // a 1 kOhm resistor fed by one FEM terminal pair between node 0 and
-    // ground, which is the last node ( 1 ) of a two-node circuit
+    // a 1 kOhm resistor fed by one terminal pair between node 0 and ground ( node 1 )
     std::unique_ptr< ElectricalCircuit >
     make_circuit()
     {
@@ -202,8 +192,7 @@ TEST( ElectricalCircuit, TerminalPairStateSurvivesLoadAndSave )
         save_circuit( *tRestart, tDumpB.path() );
     }
 
-    // the first dump holds what write_dump put there; otherwise the
-    // comparison below could agree on two empty registers
+    // guard: the comparison below could otherwise agree on two empty registers
     Vector< real > tA ;
     read_register( tDumpA.path(), "i", tA );
     ASSERT_EQ( tA.length(), 1u );

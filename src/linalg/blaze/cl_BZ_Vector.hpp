@@ -212,8 +212,7 @@ namespace belfem
 // MEMORY
 //------------------------------------------------------------------------------
 
-        /** Returns a borrowed raw buffer under the layout contract stated
-         *  in cl_Vector.hpp; may be nullptr when empty. */
+        /** borrowed raw buffer, layout per cl_Vector.hpp; may be nullptr when empty */
         T *
         data()
         {
@@ -414,9 +413,7 @@ namespace belfem
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-        /**
-         * a row expression ( A.row( k ), trans( x ) ) is transposed into the column
-         */
+        /** a row expression ( A.row( k ), trans( x ) ) is transposed into the column */
         template < typename ET >
         Vector<T> &
         operator=( const ET & aExpression )
@@ -458,10 +455,7 @@ namespace belfem
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-        /**
-         * column expression ( x * dt, x + z, A.col( k ), A * x ): the backend's
-         * own in-place path, no temporary Vector
-         */
+        /** column expression: the backend's in-place path, no temporary */
         template < typename VT >
         Vector<T> &
         operator+=( const blaze::DenseVector< VT, false > & aExpression )
@@ -472,9 +466,7 @@ namespace belfem
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-        /**
-         * row expression ( A.row( k ), trans( x ) ): transposed into the column
-         */
+        /** row expression ( A.row( k ), trans( x ) ): transposed into the column */
         template < typename VT >
         Vector<T> &
         operator+=( const blaze::DenseVector< VT, true > & aExpression )

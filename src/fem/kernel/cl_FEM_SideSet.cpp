@@ -41,15 +41,11 @@ namespace belfem
                 const id_t             aNodeID,
                       index_t        & aNumFirstFlips )
         {
-            // a plain dof is the caller's business ( see header )
             if ( ! aDof->is_hanging() )
             {
                 return false ;
             }
 
-            // the reconstruction overwrites an alias from its free sources
-            // after every solve, so fixing the alias of a multi-source
-            // condensation would drop the condition silently
             BELFEM_ERROR( aDof->number_of_sources() == 1,
                 "Dirichlet group %lu ( node %lu ): the dof is condensed onto %u sources; a Dirichlet value on such an alias is not enforced ( the reconstruction overwrites it after every solve ) - only a single-source unit-weight condensation or a cut duplicate is supported on a Dirichlet group",
                 ( long unsigned int ) aGroupID,
@@ -58,11 +54,7 @@ namespace belfem
 
             const real tWeight = aDof->weight( 0 );
 
-            // the weight of a reroutable pair is a stored literal 1.0; the
-            // tolerance of ten machine epsilons admits a rounded unit weight,
-            // and the division by it below is live inside that band. Anything
-            // off unit is a different condensation shape and must not be
-            // pinned
+            // a stored literal 1.0, within ten machine epsilons; nothing else is pinned
             BELFEM_ERROR( std::isfinite( tWeight )
                           && std::abs( tWeight - 1.0 ) <= BELFEM_EPSILON,
                 "Dirichlet group %lu ( node %lu ): the dof hangs on one source with weight %g != 1 and cannot be pinned",
@@ -184,8 +176,7 @@ namespace belfem
         {
             this->delete_lookup_tables();
 
-            // the calculator exists even for an empty sideset ( the group
-            // constructor creates it whenever the parent has an equation )
+            // the calculator exists even for an empty sideset
             this->delete_pointers();
         }
 
@@ -334,15 +325,8 @@ namespace belfem
                 Dof * tDof = mParent->dof(
                         mParent->calculate_dof_id( tNode, aDofType ) );
 
-                // A plain dof takes the direct fix. A single-source
-                // unit-weight condensation is rerouted by the helper to its
-                // source, which sits outside this sideset. A DUPLICATE keeps
-                // the fix on its alias on purpose, although the fix is
-                // inert: a cut duplicate reconstructs as its original plus
-                // the cut currents at unit weight ( CutSet ), and enforcing
-                // the value would constrain the sum of those currents, to
-                // zero when the original is held at the same value. Any
-                // other hanging shape is refused inside the helper
+                // a DUPLICATE keeps its inert alias fix on purpose; other hanging dofs
+                // are rerouted to their source or refused by the helper
                 if ( tNode->is_duplicate()
                      || ! pin_dirichlet_dof( mParent, tDof, aValue,
                                              this->id(), tNode->id(),

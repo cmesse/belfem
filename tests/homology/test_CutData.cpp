@@ -4,35 +4,13 @@
  * through Lawrence Berkeley National Laboratory (subject to receipt of any
  * required approvals from the U.S. Dept. of Energy).  All rights reserved.
  *
- * What these cases lock:
+ * CutData: non-unit refusal, signed bitsets, clean() support and repair,
+ * unimodular pairing on a disk with k holes ( Pellikka et al. 2013, Eq. 5.3 ),
+ * and the refusals of updatekGeneratorsFromHomology and clean().
  *
- *  - CutData refuses a coefficient that is not a unit and names the edge it
- *    sits on, instead of recording a silent zero weight in its bitsets,
- *  - the CutData bitsets reproduce the cochain edge by edge, sign included,
- *  - clean() repairs a generator perturbed by an exact node coboundary to
- *    unit coefficients in the same class, on no more edges than the
- *    unperturbed generator acted on,
- *  - a disk with k holes yields k generators whose pairing matrix against the
- *    k hole rings is unimodular, whichever coreduction produced them
- *    ( Pellikka et al. 2013, Eq. 5.3 ),
- *  - updatekGeneratorsFromHomology refuses more conditions than generators,
- *    and conditions that couple to the generators with too low a rank, each
- *    with its own message,
- *  - clean() refuses a generator that has no unit representative on the mesh
- *    as a thick cut, and still rectifies one that has.
- *
- * These fixtures are not the CutFactory::mSuggestHomologies sequence. They
- * build Homology( SimplicialComplex *, Mesh * ), the chain-side Smith form,
- * where the factory builds Homology( Mesh *, ... ) and reorients its
- * generators first; reorient_generators() is never called here. The Mesh must
- * be built with aComputeConnectivities = true, or finalize_edges skips
- * connect_edges_to_elements and the coreduction cannot collapse a copair.
- *
- * Scope: only the two refusal cases and the bitset case construct CutData.
- * The cleaned-support case and the k-hole cases drive Cohomology::clean and
- * the homology of the complex, and construct none. CutProcessor, and with it
- * the thick to thin conversion and the 3D face pruning, is not constructed at
- * all.
+ * These fixtures build Homology( SimplicialComplex *, Mesh * ), not the
+ * CutFactory sequence. The Mesh must be built with aComputeConnectivities =
+ * true, or the coreduction cannot collapse a copair.
  */
 
 #include <gtest/gtest.h>
@@ -71,9 +49,8 @@ namespace
 {
     enum class Algorithm { Pellikka, CCR, PellikkaGeneralized };
 
-    // one ring of TRI3 elements between radii aR0 < aR1, counterclockwise.
-    // node ids: 1..aN inner ring, aN+1..2*aN outer ring, both starting at
-    // polar angle zero. The caller owns the mesh.
+    // one ring of counterclockwise TRI3 between radii aR0 < aR1. Node ids:
+    // 1..aN inner ring, aN+1..2*aN outer, from polar angle zero. Caller owns the mesh.
     Mesh *
     create_annulus( const uint aN,
         const real aR0 = 1.0, const real aR1 = 2.0 )
@@ -133,15 +110,10 @@ namespace
         return tMesh ;
     }
 
-    // a ( 3k+1 ) x 4 grid of unit quads at integer lattice positions, each
-    // split into two counterclockwise TRI3, with k rectangular holes: the
-    // 2 x 2 quad block at columns 3h+1, 3h+2 and rows 1, 2 is left out, which
-    // leaves a one-cell frame around the strip and a one-cell bridge between
-    // neighbouring holes. The result is a disk with k holes, so b1 = k. The
-    // node at the centre of a hole would carry no element and is not created.
-    // aRings receives, per hole, the counterclockwise walk of the eight
-    // boundary nodes of the removed block as node ids, the first repeated at
-    // the end to close the loop. The caller owns the mesh.
+    // a ( 3k+1 ) x 4 grid of unit quads, two ccw TRI3 each, with k 2 x 2 holes
+    // at columns 3h+1, 3h+2, rows 1, 2: a disk with k holes, b1 = k. aRings gets
+    // each hole's ccw boundary walk as node ids, first repeated at the end.
+    // The caller owns the mesh.
     Mesh *
     create_punched_strip( const uint aK,
         std::vector< std::vector< id_t > > & aRings )
@@ -254,8 +226,7 @@ namespace
         return tMesh ;
     }
 
-    // the region flagging CutFactory::compute_cohomologies does in 2D before
-    // the complex is built, minus the maxwell dressing
+    // the 2D region flagging of CutFactory::compute_cohomologies
     void
     flag_region( Mesh * aMesh )
     {
@@ -297,17 +268,14 @@ namespace
         }
     }
 
-    // +1 if the stored inner-ring edge aA -> aB runs counterclockwise
-    // ( ring position a -> a+1 mod aN ), -1 otherwise. Read from node ids so
-    // the oracle is independent of edge_direction.
+    // +1 for counterclockwise, -1 otherwise; node ids keep the oracle independent of edge_direction
     int
     inner_ring_sign( const id_t aA, const id_t aB, const uint aN )
     {
         return ( aB % aN ) == ( aA % aN + 1 ) % aN ? 1 : -1 ;
     }
 
-    // pairing of a 1-cochain with the inner-ring cycle of the annulus,
-    // traversed counterclockwise ( node ids 1..aN in ascending order )
+    // pairing with the inner ring, traversed counterclockwise
     int
     inner_ring_pairing( Mesh * aMesh, Cochain * aGenerator, const uint aN )
     {
@@ -336,9 +304,8 @@ namespace
         return tPairing ;
     }
 
-    // pairing of a 1-cochain with a directed node path given as node ids;
-    // consecutive ids must be joined by a mesh edge, and a closed loop
-    // repeats its first node at the end
+    // pairing with a directed node-id path; consecutive ids must share a mesh
+    // edge, a closed loop repeats its first node
     int
     cycle_pairing( Mesh * aMesh, Cochain * aGenerator,
         const std::vector< id_t > & aCycle )
@@ -383,9 +350,7 @@ namespace
         return tPairing ;
     }
 
-    // cofactor expansion along the first row, over the rows and columns still
-    // in play. Exact in int: the unimodularity of the pairing matrix is an
-    // integer statement, and a floating inverse would not decide it
+    // cofactor expansion, exact in int: unimodularity is an integer statement
     int
     minor_determinant( const Matrix< int > & aF,
         const std::vector< uint > & aRows, const std::vector< uint > & aCols )
@@ -446,7 +411,6 @@ namespace
         return tText ;
     }
 
-    // number of edges the generator actually acts on
     index_t
     support_size( Cochain * aGenerator )
     {
@@ -468,8 +432,7 @@ namespace
         return nullptr ;
     }
 
-    // runs aCall and requires a std::runtime_error whose what() carries both
-    // literal fragments of the BELFEM_ERROR text
+    // requires a std::runtime_error whose what() carries both fragments
     template< typename F >
     void
     expect_refusal( F && aCall,
@@ -495,10 +458,8 @@ namespace
             << "\" and \"" << aSecond << "\"" ;
     }
 
-    // the annulus coreduced, its cohomology generators replaced from the
-    // homology and cleaned, owned as a unit: members are destroyed in reverse
-    // declaration order, so the cohomology dies before the complex and the
-    // mesh it points into
+    // members are destroyed in reverse declaration order, so the cohomology
+    // dies before the complex and mesh it points into
     struct CleanedAnnulus
     {
         std::unique_ptr< Mesh >              mMesh ;
@@ -530,8 +491,7 @@ namespace
         }
     };
 
-    // hand the cut layer a coefficient that is not a unit, past clean(), and
-    // require the refusal to name the edge it sits on
+    // a non-unit coefficient past clean(); the refusal must name its edge
     void
     check_non_unit_is_refused( const int aCoefficient )
     {
@@ -544,8 +504,7 @@ namespace
         Cochain * tGenerator = tFixture.generator();
         ASSERT_GT( tGenerator->get_simplices_map().size(), 0u );
 
-        // first support edge by smallest edge index ( OrderedMap = std::map,
-        // deterministic )
+    // smallest edge index ( OrderedMap = std::map, deterministic )
         const index_t tEdgeIndex = tGenerator->get_simplices_map().begin()->first ;
         const int     tG0        = tGenerator->get_simplices_map().begin()->second ;
         ASSERT_TRUE( tG0 == 1 || tG0 == -1 );
@@ -565,10 +524,8 @@ namespace
             "not a unit" );
     }
 
-    // k generators against k hole rings: both are bases of the same free
-    // group, so their pairing matrix is unimodular whichever representatives
-    // the coreduction and the rectification picked. The test reads |det|, so
-    // it is blind to a global sign for every k
+    // generators and hole rings are bases of the same free group, so the pairing
+    // matrix is unimodular; |det| is blind to a global sign
     void
     check_punched_strip( const uint aK, const Algorithm aAlgorithm )
     {
@@ -641,8 +598,7 @@ TEST( CutData, MinusTwoCoefficientIsRefusedNamingTheEdge )
     check_non_unit_is_refused( -2 );
 }
 
-// the signed pairing the cut cases consume: the plus and minus bitsets carry
-// the cochain's signs, not only its support
+// the plus and minus bitsets carry the cochain's signs, not only its support
 TEST( CutData, CutDataBitsetsReproduceTheSignedPairing )
 {
     const uint tN = 8 ;
@@ -656,10 +612,8 @@ TEST( CutData, CutDataBitsetsReproduceTheSignedPairing )
     tData.collect_edges();
     tData.collect_coefficients( tFixture.mMesh->edges().size() );
 
-    // the bitsets against the cochain on every edge, not only where the cut
-    // acts: the cochain is keyed by the edge's slot in the mesh container,
-    // which is how CutData reads it, and an edge outside the support must
-    // weigh zero
+    // every edge, by its slot in the mesh container as CutData reads it; edges
+    // outside the support must weigh zero
     Cell< Edge * > & tEdges = tFixture.mMesh->edges();
     for ( index_t tSlot = 0; tSlot < tEdges.size(); ++tSlot )
     {
@@ -685,10 +639,8 @@ TEST( CutData, CutDataBitsetsReproduceTheSignedPairing )
     EXPECT_EQ( std::abs( tPairing ), 1 );
 }
 
-// rectification repairs a perturbed generator without paying for it in
-// support: the cleaned representative acts on no more edges than the
-// generator did before it was perturbed, and it is a unit representative of
-// the same class
+// the cleaned representative is a unit cochain in the same class on no more
+// edges than the unperturbed generator
 TEST( CutData, CleanedSupportIsNotLarger )
 {
     const uint tN = 8 ;
@@ -708,12 +660,10 @@ TEST( CutData, CleanedSupportIsNotLarger )
     Edge * tSupportEdge = find_edge_by_index( tFixture.mMesh.get(), tEdgeIndex );
     ASSERT_NE( tSupportEdge, nullptr );
 
-    // the baseline is the generator before the perturbation, not after it
     const index_t tSupportBefore = support_size( tGenerator );
 
-    // perturbation by an exact node coboundary: the same cohomology class.
-    // The complex's incidence convention gives delta(n)(e) = -1 at e.node(0)
-    // and +1 at e.node(1), so s = -g0 turns the support coefficient into 2*g0
+    // add an exact node coboundary: delta(n)(e) = -1 at e.node(0), +1 at e.node(1),
+    // so s = -g0 turns the support coefficient into 2*g0
     const index_t tNodeIndex = tSupportEdge->node( 0 )->index();
     const int     tS         = -tG0 ;
 
@@ -741,13 +691,10 @@ TEST( CutData, CleanedSupportIsNotLarger )
 
     tFixture.mCohomology->clean();
 
-    // clean() mutates the generators in place, so the Cell still holds them
     ASSERT_EQ( tGenerators.size(), 1u );
     EXPECT_LE( support_size( tGenerators( 0 ) ), tSupportBefore );
 
-    // a support that shrank by discarding the class does not count as a
-    // repair: the result is a unit cochain still pairing to a unit with the
-    // inner ring
+    // the result must still pair to a unit with the inner ring
     for ( const auto & [ tIndex, tCoeff ] :
         tGenerators( 0 )->get_simplices_map() )
     {
@@ -792,9 +739,8 @@ TEST( CutData, KHoleDiskPellikkaGeneralizedThreeHoles )
 // the guards of updatekGeneratorsFromHomology
 //------------------------------------------------------------------------------
 
-// the annulus has one generator; two conditions on it are one too many. The
-// two suggested generators are the same chain, so without this guard the
-// duplicate columns would reach the rank guard instead, with its own text
+// one generator, two conditions; the duplicate chains would otherwise hit the
+// rank guard with its other text
 TEST( Cohomology, MoreConditionsThanGeneratorsIsRefused )
 {
     CleanedAnnulus tFixture( 8, Algorithm::PellikkaGeneralized );
@@ -813,8 +759,7 @@ TEST( Cohomology, MoreConditionsThanGeneratorsIsRefused )
         "only provides 1 cohomology generator," );
 }
 
-// one condition on a chain that pairs to zero with the generator: few enough
-// conditions, but the coupling matrix has rank 0
+// a chain pairing to zero with the generator: coupling matrix of rank 0
 TEST( Cohomology, ConditionOnANullChainIsRefusedAsDependent )
 {
     CleanedAnnulus tFixture( 8, Algorithm::PellikkaGeneralized );
@@ -840,11 +785,7 @@ TEST( Cohomology, ConditionOnANullChainIsRefusedAsDependent )
 
 namespace
 {
-    // a fresh directory under the system temp path that is the working
-    // directory for the lifetime of this object. clean() writes error.exo
-    // relative to the working directory, overwriting any file of that name,
-    // so the refusal case runs in here. The previous working directory is
-    // restored and the directory removed on scope exit
+    // clean() overwrites error.exo; use a temporary working directory, restored on exit
     class ScratchWorkDir
     {
         std::filesystem::path mPrevious ;
@@ -864,8 +805,7 @@ namespace
 
         ~ScratchWorkDir()
         {
-            // a failed restore would leave every later case of this binary in
-            // a deleted directory, so it is reported, not swallowed
+            // a failed restore would strand later cases in a deleted directory
             std::error_code tRestore ;
             std::filesystem::current_path( mPrevious, tRestore );
             if ( tRestore )
@@ -884,11 +824,8 @@ namespace
         }
     };
 
-    // multiplies every coefficient of the annulus generator by aScale after
-    // checking the premise the feasibility argument rests on: all aN edges
-    // of the inner ring are constraint edges of clean(), which builds its
-    // arcs from the complex's edges BEFORE coreduction. Returns the pairing
-    // of the scaled generator with the inner ring
+    // scales the annulus generator by aScale after checking that all aN inner-ring
+    // edges are constraint edges of clean(). Returns the pairing with the inner ring
     int
     scale_generator( CleanedAnnulus & aFixture, const uint aN, const int aScale )
     {
@@ -922,14 +859,10 @@ namespace
     }
 }
 
-// A unit representative exists only if |< c, z >| <= length( z ) on every
-// closed loop z of constraint edges; clean() tests this as a negative cycle
-// of its difference constraints ( src/homology/doc/thin_cut_nonunit_rectification.md,
-// sec. 2-3 ). The inner ring has 8 edges, and the cleaned generator pairs to
-// +-1 with it, so nine times the generator pairs to +-9 and the ring is a
-// negative cycle of weight 8 - 9 = -1. That makes the system infeasible
-// whatever else the complex holds; which negative cycle clean() reports is
-// its own choice, and only its form is checked below
+// A unit representative exists only if |< c, z >| <= length( z ) on every closed
+// constraint loop z ( src/homology/doc/thin_cut_nonunit_rectification.md, sec. 2-3 ).
+// Nine times the generator pairs to +-9 with the 8-edge ring: infeasible. Only the
+// form of the reported cycle is checked
 TEST( Cohomology, InfeasibleGeneratorIsRefusedAsAThickCut )
 {
 #ifndef BELFEM_EXODUS
@@ -961,7 +894,7 @@ TEST( Cohomology, InfeasibleGeneratorIsRefusedAsAThickCut )
     EXPECT_NE( tMessage.find( "only -1, 0, and 1" ), std::string::npos )
         << "message was: " << tMessage ;
 
-    // the certificate: a loop length and the node pairs of its edges
+    // the certificate: a loop length and its node pairs
     const std::size_t tLoop = tMessage.find( "The loop of " );
     ASSERT_NE( tLoop, std::string::npos ) << "message was: " << tMessage ;
     EXPECT_TRUE( std::isdigit( static_cast< unsigned char >(
@@ -976,10 +909,8 @@ TEST( Cohomology, InfeasibleGeneratorIsRefusedAsAThickCut )
     EXPECT_TRUE( std::filesystem::exists( tWorkDir.path() / "error.exo" ) );
 }
 
-// the control: twice the generator pairs to +-2 <= 8 with every loop around
-// the hole, so a unit representative exists ( same note, same criterion ). It is two thin cuts, a unit
-// cochain in the class of twice the generator, and the pairing with the ring
-// is a class invariant, so it stays 2
+// twice the generator pairs to +-2 <= 8 with every loop around the hole, so a unit
+// representative exists ( same criterion ) and the ring pairing stays 2
 TEST( Cohomology, DoubledGeneratorIsStillRectified )
 {
     const uint tN = 8 ;

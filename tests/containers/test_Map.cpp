@@ -221,7 +221,7 @@ TYPED_TEST( Map, MoveSemantics )
     EXPECT_EQ( tTarget( tKey ), tVal );
 
     // source remains valid (do NOT assert empty — STL-backed)
-    // verify multiple operations are safe on moved-from source (idea from Grok)
+    // multiple operations are safe on the moved-from source
     EXPECT_NO_THROW(
     {
         ( void ) tSource.size();
@@ -346,10 +346,8 @@ TYPED_TEST( Map, Iteration )
 // §5.2  Shared Tests  [release and debug]
 // =============================================================================
 //
-// operator() checks with BELFEM_ERROR in every build, and the message names
-// the key. The test main sets throw_on_error, so the refusal is a
-// std::runtime_error whose what() carries the formatted text. Both the mutable
-// and the const overload are exercised: they are separate implementations.
+// operator() refuses a missing key in every build ( BELFEM_ERROR, thrown
+// under throw_on_error ), naming it. Mutable and const overloads are separate.
 
 namespace
 {
@@ -374,7 +372,6 @@ namespace
 
 TEST( MapLookup, MissingKeyNamesTheKey_StringInt )
 {
-    // Mutation: restore the bare release text and this goes red
     belfem::Map< belfem::string, int > tMap;
     tMap[ "exists" ] = 42;
     const belfem::Map< belfem::string, int > & tConst = tMap ;
@@ -423,10 +420,7 @@ TEST( OrderedMapLookup, MissingKeyNamesTheKey_IndexReal )
 
 TEST( MapLookup, KeyTypeWithoutAFormatterSaysUnknown )
 {
-    // KeyToString is specialized for strings and the int, unsigned int and
-    // long unsigned int keys only. Any other key type, such as the 64-bit
-    // and 128-bit facet keys, is reported as "unknown": the lookup still
-    // refuses, it just cannot name the key
+    // key types without a KeyToString specialization are reported as "unknown"
     belfem::Map< long long int, int > tMap;
     tMap[ 1 ] = 1;
     const belfem::Map< long long int, int > & tConst = tMap ;
@@ -465,8 +459,7 @@ TEST( Map, GetEntryByIndex )
     EXPECT_TRUE( tMap.key_exists( tEntry.first ) );
     EXPECT_EQ( tEntry.second, tMap( tEntry.first ) );
 
-    // verify all 3 entries are reachable via get_entry, with no duplicates
-    // (Codex finding: old test would pass even if same entry returned for all indices)
+    // all 3 entries reachable via get_entry, with no duplicates
     belfem::Set< belfem::string > tSeen;
     for( belfem::index_t i = 0; i < 3; ++i )
     {

@@ -40,8 +40,7 @@ namespace belfem
             uint mNumIntPointsLinear = 0 ;
 
 
-            // The Pipette owns these buffers. They are allocated for the selected
-            // element type and freed by reset_containers() and the destructor.
+            // owned; freed by reset_containers() and the destructor
             real * mW = nullptr ;
 
             real * mX = nullptr ;

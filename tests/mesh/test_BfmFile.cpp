@@ -10,10 +10,9 @@
  */
 
 /*
- * The provenance stamp of a .bfm file. The writer stores the git hash of the
- * writing build in meta/git; a file from another commit, or one without the
- * stamp, still loads. The loader warns about the foreign hash; reuse is
- * gated elsewhere, by the base-mesh checksum and the settings fingerprint.
+ * The .bfm provenance stamp meta/git: a file from another commit, or without
+ * the stamp, still loads with a warning; reuse is gated by the base-mesh
+ * checksum and the settings fingerprint.
  */
 
 #include <cstdio>
@@ -43,8 +42,7 @@
 
 namespace
 {
-    //! two TRI3 on the unit square in one block, saved to a scratch .bfm
-    //! and removed on scope exit
+    //! two TRI3 on the unit square, saved to a scratch .bfm removed on scope exit
     class SavedMesh
     {
         const std::string mPath ;
@@ -109,8 +107,7 @@ namespace
         path() const { return mPath ; }
     };
 
-    //! loads the file; the file object hands the mesh over, so the caller
-    //! owns what comes back
+    //! the caller owns the returned mesh
     std::unique_ptr< belfem::Mesh >
     reload( const std::string & aPath )
     {
@@ -119,9 +116,8 @@ namespace
         return std::unique_ptr< belfem::Mesh >( tFile.get() );
     }
 
-    //! replaces meta/git by aStamp, or removes it when aStamp is empty. The
-    //! handle is closed before the function returns, so a reload can open
-    //! the file again
+    //! replaces meta/git by aStamp, removes it if empty; the handle is closed
+    //! on return
     void
     rewrite_git_stamp( const std::string & aPath, const std::string & aStamp )
     {
@@ -155,8 +151,7 @@ TEST( BfmFile, MeshRoundTrips )
     ASSERT_EQ( tLoaded->number_of_elements(), tSaved.mMesh.number_of_elements() );
     EXPECT_EQ( tLoaded->number_of_dimensions(), 2u );
 
-    // the checksum is stored and read back, not recomputed, so the geometry
-    // and the connectivity are compared directly
+    // the checksum is read back, not recomputed, so compare geometry and connectivity
     for ( belfem::index_t k = 0; k < tSaved.mMesh.number_of_nodes(); ++k )
     {
         const belfem::mesh::Node * tA = tSaved.mMesh.nodes()( k );
@@ -188,7 +183,7 @@ TEST( BfmFile, MissingGitStampLoads )
         GTEST_SKIP() << "serial-only fixture" ;
     }
 
-    // a file written before the stamp existed, or by a build not made from git
+    // a file without a git stamp
     SavedMesh tSaved( "nostamp" );
     rewrite_git_stamp( tSaved.path(), "" );
 
@@ -209,8 +204,7 @@ TEST( BfmFile, ForeignGitHashStillLoads )
         GTEST_SKIP() << "serial-only fixture" ;
     }
 
-    // a file from another commit is flagged, never refused.
-    // Mutation: turn the warning into a refusal, or drop it, and this goes red
+    // a file from another commit is flagged, never refused
     SavedMesh tSaved( "foreign" );
     rewrite_git_stamp( tSaved.path(), "0123456789abcdef0123456789abcdef01234567" );
 

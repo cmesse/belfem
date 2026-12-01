@@ -23,9 +23,7 @@
 namespace
 {
     // a minimal deck in the test temp directory; the parser needs a file.
-    // The path is absolute, so the case does not depend on the working
-    // directory. Removed again by the Deck guard below so the test leaves
-    // no litter
+    // absolute path; the Deck guard below removes it again
     std::string
     write_deck( const std::string & aName, const std::string & aSolverBody )
     {
@@ -164,9 +162,7 @@ TEST( GhostSwitch, MeshCacheTagSeesTheSwitch )
 }
 
 //------------------------------------------------------------------------------
-// the tag's sensitivity to the ids that feed cut construction. Each pair of
-// decks below differs in one place and must produce different texts and
-// different tags
+// each deck pair below differs in one cut-construction id and must give different tags
 //------------------------------------------------------------------------------
 
 namespace
@@ -194,8 +190,7 @@ namespace
                "        amplitude : 90 A ;\n    }\n}\n" ;
     }
 
-    // two unlabelled terminal pairs under circuit/topology, as in
-    // examples/tapestack_circuit minus the labels
+    // two unlabelled terminal pairs under circuit/topology
     std::string
     circuit_deck( const std::string & aFirstInput, const std::string & aSecondInput )
     {
@@ -230,8 +225,7 @@ namespace
 
 TEST( MeshConfigTag, LastIdOfAListChangesTheTag )
 {
-    // an id list starts with a digit but is not a number; it must be
-    // compared verbatim, not truncated at the first separator
+    // an id list must be compared verbatim, not truncated at the first separator
     expect_distinct( "tag_ids_11.conf", current_deck( "1,3,5,7,9,11" ),
                      "tag_ids_13.conf", current_deck( "1,3,5,7,9,13" ) );
 }
@@ -245,15 +239,13 @@ TEST( MeshConfigTag, OrderWithinAListChangesTheTag )
 
 TEST( MeshConfigTag, SwappedUnlabelledPairsChangeTheTag )
 {
-    // the ids of two unlabelled terminal pairs swapped between them: the
-    // lines differ only in which sibling they belong to
+    // the ids of two unlabelled terminal pairs swapped between them
     expect_distinct( "tag_pairs_a.conf", circuit_deck( "[1,2]", "[5,6]" ),
                      "tag_pairs_b.conf", circuit_deck( "[5,6]", "[1,2]" ) );
 }
 
 TEST( MeshConfigTag, CircuitInputCurvesChangeTheTag )
 {
-    // the only difference is one terminal pair's input curves
     expect_distinct( "tag_curves_a.conf", circuit_deck( "[1,2]", "[5,6]" ),
                      "tag_curves_b.conf", circuit_deck( "[1,2]", "[5,11]" ) );
 }

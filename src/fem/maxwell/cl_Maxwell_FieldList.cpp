@@ -396,8 +396,7 @@ namespace belfem
                         }
                         case DomainType::BackgroundField :
                         {
-                            // TODO(cm): wave boundary conditions for the background
-                            // field are not created here; add them when wave BCs exist
+                            // TODO(cm): wave boundary conditions for the background field
 
                             this->create_doftable(
                                     BoundaryAir,

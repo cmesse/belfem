@@ -447,9 +447,7 @@ namespace belfem
                 real
                 compute_drhodb_piecewise_bulk_defect( const uint aIndex );
 
-                //! HTS drho/dT family: quench-feedback tangent for T_h_newton.
-                //! The closed forms are in Material::drho_{powerlaw,piecewise}_dT.
-                //! They are not reconstructed from the parallel value.
+                //! HTS drho/dT: quench-feedback tangent for T_h_newton ( Material::drho_{powerlaw,piecewise}_dT )
                 real
                 compute_drhodT_powerlaw_ts( const uint aIndex );
 
@@ -649,8 +647,7 @@ namespace belfem
             //! flag telling if element is straight or curved
             bool mIsCurved = false ;
 
-            //! Element work matrices and vectors, overwritten for every element.
-            //! The assembly therefore allocates nothing.
+            //! element work matrices, reused for every element
             Matrix< real > mK ;
 
             //! mass matrix
@@ -1151,11 +1148,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * rebuilds the group's lookup tables at aOrder, then lets
-             * allocate_memory() replace the edge functions and precompute
-             * them from the rebuilt tables. The calculator's cached table
-             * pointers dangle until the next element or facet link, its
-             * cached edge-function pointers until the next element link
+             * rebuilds the group's tables at aOrder and lets allocate_memory() replace the edge
+             * functions; cached table and edge-function pointers dangle until the next link
              */
             void
             set_integration_order( const uint aOrder );
@@ -1218,9 +1212,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Returns calculator-owned workspace. An existing entry with the same
-             *  label is resized and reused, not replaced. create_matrix() behaves
-             *  the same way. */
+            /** Calculator-owned; an existing label is resized and reused ( as in create_matrix() ). */
             calculator::VectorData *
             create_vector( const string & aLabel,
                            const uint aSize,

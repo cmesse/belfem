@@ -81,8 +81,8 @@ namespace  belfem
 
         // the biquadratic path handles q ~ 0. It also serves as the
         // fallback when roundoff collapses the clamped resolvent root
-        // s^2 to zero on an ill-conditioned cubic. Then q/s would be Inf/NaN.
-        // In exact arithmetic, that occurs only
+        // s^2 to zero on an ill-conditioned cubic, where q/s would be Inf/NaN;
+        // in exact arithmetic that occurs only
         // when q is negligible anyway
         bool biquadratic = std::abs( q ) < BELFEM_EPSILON ;
 

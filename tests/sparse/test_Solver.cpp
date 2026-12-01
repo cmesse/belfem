@@ -551,8 +551,7 @@ TEST( SolverParameters, AbsoluteToleranceRejectsInvalid )
 
 TEST( SolverParameters, RelativeToleranceRejectsInvalid )
 {
-    // the setter is the single validation path ( the deck parser calls it ).
-    // Mutation: drop the positivity conjunct and the first two lines go red
+    // the setter is the single validation path ( the deck parser calls it )
     belfem::SolverParameters tParams( belfem::SolverType::UMFPACK );
     EXPECT_THROW( tParams.set_relative_tolerance( 0.0 ), std::runtime_error );
     EXPECT_THROW( tParams.set_relative_tolerance( -1e-6 ), std::runtime_error );
@@ -561,14 +560,13 @@ TEST( SolverParameters, RelativeToleranceRejectsInvalid )
     EXPECT_THROW( tParams.set_relative_tolerance(
         std::numeric_limits< belfem::real >::quiet_NaN() ), std::runtime_error );
 
-    // a rejected value must not have touched the state
+    // a rejected value leaves the state untouched
     EXPECT_NEAR( tParams.relative_tolerance(), 1e-10, tEps );
     EXPECT_FALSE( tParams.have_relative_tolerance() );
 }
 
 TEST( SolverParameters, RelativeToleranceAcceptsValid )
 {
-    // the pair to the refusals: a guard that refused everything would pass them
     belfem::SolverParameters tParams( belfem::SolverType::UMFPACK );
 
     tParams.set_relative_tolerance( 1e-14 );
@@ -581,8 +579,7 @@ TEST( SolverParameters, RelativeToleranceAcceptsValid )
 
 TEST( SolverParameters, MaxIterationsSetter )
 {
-    // unset means the library default; a count must be positive, and a
-    // negative one is refused rather than wrapped into a huge unsigned budget
+    // unset means the library default; negative counts are refused before unsigned conversion
     belfem::SolverParameters tParams( belfem::SolverType::PETSc );
     EXPECT_EQ( tParams.max_iterations(), 0u );
 
@@ -598,11 +595,8 @@ TEST( SolverParameters, MaxIterationsSetter )
 }
 
 #ifdef BELFEM_PETSC
-// an exhausted iteration budget is a divergence, and with soft failure off
-// it is a hard error naming the reason. Unpreconditioned CG is used because
-// the default ASM preconditioner degenerates to ILU on one block, which is
-// the exact LU of a tridiagonal and would converge in one iteration.
-// Mutation: drop the negative-reason branch after KSPSolve and this goes red
+// an exhausted budget is a hard divergence with soft failure off. Unpreconditioned CG, since the
+// default ASM degenerates to an exact LU on one block and converges in one iteration
 TEST( PetscSolve, OneIterationCapIsAHardDivergence )
 {
     const belfem::uint tN = 6;
@@ -611,7 +605,7 @@ TEST( PetscSolve, OneIterationCapIsAHardDivergence )
     belfem::Vector< belfem::real > tB( tN, 1.0 );
     belfem::Vector< belfem::real > tX( tN, 0.0 );
 
-    // the solver copies its parameters at construction, so they are set first
+    // the solver copies its parameters at construction
     belfem::SolverParameters tParams( belfem::SolverType::PETSc );
     tParams.set_krylov_method( belfem::KrylovMethod::CG );
     tParams.set_preconditioner( belfem::Preconditioner::NONE );
@@ -849,10 +843,8 @@ TEST( SolverUnlinked, UnlinkedSTRUMPACKThrows )
 
 namespace
 {
-    // every enumerator below UNDEFINED has its own name, and the parser maps
-    // that name back to it. aAlias names the one enumerator that is allowed
-    // to share a spelling with an earlier one; it is excluded from the
-    // distinctness and round-trip checks and pinned by the caller instead
+    // every enumerator below UNDEFINED round-trips through its own name; aAlias may share an
+    // earlier spelling, is excluded here and pinned by the caller
     template< typename E >
     void
     expect_round_trip(
@@ -893,9 +885,7 @@ TEST( SolverEnums, RoundTripsThroughStrings )
     expect_round_trip< belfem::ReorderingMethod >( belfem::reordering_method );
     expect_round_trip< belfem::CompressionMethod >( belfem::compression_method );
 
-    // GASM is PCASM with the restricted type, so it stringifies to PETSc's
-    // "asm" and the parser returns ASM for that name: GASM is not selectable
-    // by name, which is the documented input contract
+    // GASM stringifies to PETSc's "asm", which parses back to ASM: GASM is not selectable by name
     expect_round_trip< belfem::Preconditioner >( belfem::preconditioner,
                                                  belfem::Preconditioner::GASM );
     EXPECT_EQ( belfem::to_string( belfem::Preconditioner::GASM ), "asm" );
@@ -920,8 +910,7 @@ TEST( SolverEnums, ParsingIsCaseInsensitive )
 
 #ifdef BELFEM_ARPACK
 
-// 0, 1, 3 and -9999 leave the verdict to the converged count; every other
-// ARPACK flag and every driver code >= 100 aborts with the flag in the message
+// 0, 1, 3 and -9999 defer to the converged count; any other flag and driver codes >= 100 abort
 TEST( ArpackMessages, CheckNaupdClassifiesFlags )
 {
     EXPECT_NO_THROW( belfem::arpack::check_naupd( 0 ) );
@@ -960,9 +949,8 @@ TEST( ArpackMessages, CheckNaupdClassifiesFlags )
 
 namespace
 {
-    // an options object whose every field the wrapper owns is set away from
-    // what the wrapper writes, so a missing assignment cannot hide behind a
-    // library default that happens to agree
+    // every wrapper-owned field set away from what the wrapper writes, so a missing assignment
+    // cannot hide behind an agreeing library default
     void
     dirty_strumpack_options( belfem::sparse::StrumpackOptions & aOpts )
     {
@@ -998,7 +986,6 @@ TEST( StrumpackOptions, DefaultsReachTheWrapper )
     belfem::sparse::set_strumpack_options( tParams, tOff, 1000 );
     EXPECT_EQ( tOff.compression(), strumpack::CompressionType::NONE );
 
-    // the stated tolerances win over the class defaults
     tParams.set_relative_tolerance( 1e-7 );
     tParams.set_absolute_tolerance( 1e-12 );
     belfem::sparse::StrumpackOptions tStated;
@@ -1032,8 +1019,7 @@ TEST( StrumpackOptions, BlrCutoffAndLeafSize )
 
 TEST( StrumpackOptions, KrylovMapping )
 {
-    // CG, CGS, IBCGS and TFQMR have no STRUMPACK counterpart: refused, not
-    // silently replaced by the library's own AUTO
+    // no STRUMPACK counterpart: refused, not silently replaced by AUTO
     const belfem::KrylovMethod tUnmapped[] = {
         belfem::KrylovMethod::CG, belfem::KrylovMethod::CGS,
         belfem::KrylovMethod::IBCGS, belfem::KrylovMethod::TFQMR };
@@ -1077,8 +1063,7 @@ TEST( StrumpackOptions, KrylovMapping )
     }
 }
 
-// NodeNDP and MC64 matching are both on by default; matching has a setter
-// for its opt-out. The NodeNDP opt-out is reachable only from a deck
+// NodeNDP and MC64 matching default on; the NodeNDP opt-out is reachable only from a deck
 TEST( StrumpackOptions, MetisNodeNdpAndMatchingDefaults )
 {
     belfem::SolverParameters tParams( belfem::SolverType::STRUMPACK );
@@ -1105,8 +1090,7 @@ TEST( StrumpackOptions, MetisNodeNdpAndMatchingDefaults )
 
 namespace
 {
-    // warning_message() is protected; the decoder needs no MUMPS instance,
-    // only the object, so a derived class exposes it
+    // exposes the protected warning_message(); needs no MUMPS instance
     class MumpsWarningProbe : public belfem::solver::MUMPS
     {
     public:
@@ -1181,8 +1165,7 @@ TEST( MumpsWarnings, CombinedBitsDecodeIndependently )
     decode_mumps_warning( 31, 4242, tWarnings );
     EXPECT_EQ( tWarnings.size(), 5u );
 
-    // with bits 1 and 16 both raised, INFO(2) belongs to whichever MUMPS set
-    // last and cannot be attributed: neither line may carry it
+    // bits 1 and 16 both raised: INFO(2) cannot be attributed, neither line may carry it
     decode_mumps_warning( 17, 4242, tWarnings );
     ASSERT_EQ( tWarnings.size(), 2u );
     EXPECT_FALSE( contains( tWarnings( 0 ), "4242" ) ) << tWarnings( 0 );
@@ -1198,16 +1181,13 @@ TEST( MumpsWarnings, UnknownBitStillReports )
     EXPECT_TRUE( contains( tWarnings( 0 ), "64" ) ) << tWarnings( 0 );
     EXPECT_FALSE( contains( tWarnings( 0 ), "%" ) ) << tWarnings( 0 );
 
-    // an unknown bit next to a known one is reported too, not swallowed by it.
-    // Mutation: report unknown bits only when no known bit matched, and this
-    // goes red
+    // an unknown bit next to a known one is reported too
     decode_mumps_warning( 65, 4242, tWarnings );
     ASSERT_EQ( tWarnings.size(), 2u );
     EXPECT_TRUE( contains( tWarnings( 1 ), "bits 64" ) ) << tWarnings( 1 );
 }
 
-// a second initialize() on a live wrapper is refused BEFORE a solver slot is
-// reserved, so the refusal leaves the pool occupancy unchanged
+// refused BEFORE a solver slot is reserved, so pool occupancy is unchanged
 TEST( SolverLifecycle, MumpsRefusesReInitialization )
 {
     belfem::Matrix< belfem::real > tK = make_tridiag( 6 );
@@ -1248,8 +1228,7 @@ TEST( SolverLifecycle, MumpsReInitializesAfterFree )
     EXPECT_EQ( mumps_pool_occupancy(), tBase );
 }
 
-// an error analysis armed before the first solve survives the lazy
-// initialize() inside it, so the capture after the solve is a number
+// an error analysis armed before the first solve survives its lazy initialize()
 TEST( MumpsDiagnostics, ArmSurvivesInitialize )
 {
     belfem::Matrix< belfem::real > tK = make_tridiag( 6 );
@@ -1286,8 +1265,7 @@ TEST( MumpsDiagnostics, UnarmedCaptureIsNaN )
 
 #ifdef BELFEM_STRUMPACK
 
-// the controller arms the MUMPS error analysis unconditionally, so on any
-// other solver type the call must do nothing
+// the controller arms the MUMPS error analysis unconditionally; a no-op on other solvers
 TEST( SolverDiagnostics, ErrorAnalysisIsANoOpOnNonMumps )
 {
     belfem::Matrix< belfem::real > tK = make_tridiag( 6 );
@@ -1319,9 +1297,7 @@ TEST( SolverDiagnostics, ErrorAnalysisIsANoOpOnNonMumps )
 
 namespace
 {
-    // nonsymmetric and diagonally dominant: 4 on the diagonal, -1 below,
-    // -2 above, and one far corner entry. A symmetric matrix would hide a
-    // transpose: A and A^T give the same answer only when A = A^T
+    // nonsymmetric ( a symmetric A would hide a transpose ), diagonally dominant, one far corner entry
     [[maybe_unused]] belfem::Matrix< belfem::real >
     make_asymmetric( const belfem::uint aN, const belfem::real aDiagonal = 4.0 )
     {
@@ -1362,8 +1338,7 @@ namespace
 
 #ifdef BELFEM_SUPERLU
 
-// CSR arrays are the CSC arrays of A^T, so the wrapper hands both formats to
-// the same SLU_NC store and undoes the transpose with Trans = TRANS for CSR
+// CSR arrays are the CSC arrays of A^T: both go to the same SLU_NC store, CSR with Trans = TRANS
 TEST( SuperLUSolve, CsrAndCscAgree )
 {
     const belfem::uint tN = 6;
@@ -1384,7 +1359,6 @@ TEST( SuperLUSolve, CsrAndCscAgree )
     }
 }
 
-// a value change on the same matrix object is picked up by the next solve
 TEST( SuperLULifecycle, ReSolveFollowsNewValues )
 {
     const belfem::uint tN = 6;
@@ -1399,7 +1373,6 @@ TEST( SuperLULifecycle, ReSolveFollowsNewValues )
     tSolver.solve( tM, tX, tB );
     expect_solution( tX, tXknown );
 
-    // same pattern, new diagonal
     belfem::Matrix< belfem::real > tK2 = make_asymmetric( tN, 7.0 );
     tM.set_indexing_base( belfem::SpMatrixIndexingBase::Cpp );
     for( belfem::uint k = 0; k < tN; ++k )
@@ -1413,7 +1386,6 @@ TEST( SuperLULifecycle, ReSolveFollowsNewValues )
     expect_solution( tX2, tXknown );
 }
 
-// a different matrix object on a live wrapper replaces the factorization,
 // with or without an intervening free()
 TEST( SuperLULifecycle, MatrixReplacementRefactorizes )
 {
@@ -1473,7 +1445,6 @@ TEST( SuperLULifecycle, FreeAndReuse )
     expect_solution( tX2, tXknown );
 }
 
-// each column of a multi-column solve is its own single-RHS solve
 TEST( SuperLUSolve, MultiRhsScatter )
 {
     const belfem::uint tN = 6;
@@ -1507,8 +1478,7 @@ TEST( SuperLUSolve, MultiRhsScatter )
     }
 }
 
-// the two columns of [ 1 1 ; 1 1 ] are equal, so whatever the pivoting, the
-// second pivot is exactly zero and the message names it
+// equal columns: the second pivot is exactly zero whatever the pivoting
 TEST( SuperLUFailure, SingularMatrixNamesThePivot )
 {
     belfem::Matrix< belfem::real > tK( 2, 2, 1.0 );
@@ -1551,8 +1521,7 @@ TEST( SuperLUSolve, RejectsNonSquare )
 
 #ifdef BELFEM_ARPACK
 
-// the n x n 1-D Laplacian has the closed-form spectrum
-// 2 - 2 cos( k pi / ( n + 1 ) ), k = 1 ... n
+// 1-D Laplacian spectrum: 2 - 2 cos( k pi / ( n + 1 ) ), k = 1 ... n
 TEST( ArpackSubspace, FiveEigenvaluesOnAKnownSpectrum )
 {
     const belfem::uint tN = 30;
@@ -1606,8 +1575,7 @@ TEST( ArpackSubspace, FiveEigenvaluesOnAKnownSpectrum )
 // §12  PARDISO restores the caller's indexing base  [semantic]
 // =============================================================================
 
-// SpMatrix::operator() reads through the base, so a base left at Fortran by
-// the solver silently shifts every later element access
+// SpMatrix::operator() reads through the base, so a base left at Fortran shifts every later access
 TEST( PardisoBase, SolveLeavesTheMatrixInTheCallersBase )
 {
 #ifdef BELFEM_PARDISO
@@ -1629,7 +1597,6 @@ TEST( PardisoBase, SolveLeavesTheMatrixInTheCallersBase )
         EXPECT_EQ( tM.indexing_base(), static_cast< belfem::int_t >( tBase ) );
         expect_solution( tX, tXknown );
 
-        // a repeated solve takes the already-initialized path
         tSolver.solve( tM, tX, tB );
         EXPECT_EQ( tM.indexing_base(), static_cast< belfem::int_t >( tBase ) );
 

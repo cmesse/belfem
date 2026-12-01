@@ -31,10 +31,8 @@ namespace belfem
          * - MatFunc2: f(Material*, normB, angle) - Field and angle dependent
          * - MatFunc3: f(Material*, normB, angle, T) - Field, angle, and temperature dependent
          *
-         * ANGLE CONTRACT: The angle is the unfolded field-to-tape-normal
-         * angle θ ∈ [0, π], not a folded angle in [0, π/2]. A function even
-         * in θ (cos² and sin² only) is unchanged. A function that uses cos(θ)
-         * linearly or assumes θ ≤ π/2 must fold the angle internally.
+         * ANGLE CONTRACT: θ is the unfolded field-to-tape-normal angle in [0, π]; a function
+         * that assumes θ ≤ π/2 must fold it internally.
          *
          * The user provides a function pointer that will be called to evaluate the property.
          * This allows complete customization while maintaining compatibility with the

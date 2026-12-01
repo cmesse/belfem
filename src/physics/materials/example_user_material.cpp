@@ -288,19 +288,16 @@ extern "C" void MySuperconductor_init(Material* mat)
 //    unaffected.
 //
 //    A two-dependency jc or n is also accepted and gives a field- and
-//    angle-dependent fit with no temperature argument. Its one accepted
-//    order is ( normB, angleNxB ) -- the order in which the installed
-//    function is called -- and any other pair is refused, exactly as the
-//    three-dependency form refuses anything but ( normB, angleNxB, T ).
+//    angle-dependent fit with no temperature argument; its only accepted
+//    order is ( normB, angleNxB ), the order the function is called in.
 //
 //    Note that rho and lambda are T-FIRST while jc and n are T-LAST. All the
 //    arguments are `real`, so getting this wrong compiles cleanly and
 //    evaluates the property at the wrong point -- this has bitten BELFEM
 //    itself more than once.
 //
-//    The ONE-dependency overload refuses jc and n: the power law evaluates
-//    both through a JcFunction, and only the two- and three-dependency forms
-//    build one. Register them as MySuperconductor_init does.
+//    The ONE-dependency overload refuses jc and n; register them as
+//    MySuperconductor_init does.
 //
 // 7. ACCESSING OTHER PROPERTIES:
 //    Within your functions, you can call mat->property(args) to access

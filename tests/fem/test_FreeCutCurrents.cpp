@@ -8,12 +8,9 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * IWG_Maxwell::set_currents fixes abstract node dof k to aI( k ) and
- * nothing else. An abstract dof beyond the length of aI stays FREE: on a
- * periodic conductor the surplus generator is a legitimate free axial-MMF
- * dof, and fixing it to zero is a modeling error, not a tidy-up. The loop
- * is also tolerant of a list SHORTER than aI, which is the worker-rank
- * shape ( abstract nodes are collected on the master only ).
+ * IWG_Maxwell::set_currents fixes abstract node dof k to aI( k ) only. A dof
+ * beyond aI stays FREE ( a legitimate free axial-MMF dof on a periodic
+ * conductor ); a list shorter than aI ( worker ranks ) is tolerated.
  */
 
 #include <gtest/gtest.h>
@@ -30,8 +27,7 @@ using namespace belfem;
 
 namespace
 {
-    // IWG_Maxwell with its abstract-node dof list seeded directly; the list
-    // is non-owning, as in the IWG
+    // IWG_Maxwell with its non-owning abstract-node dof list seeded directly
     class AbstractDofIwg : public fem::IWG_Maxwell
     {
     public:

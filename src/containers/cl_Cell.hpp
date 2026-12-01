@@ -31,11 +31,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     /**
-     * A bounds-checked wrapper around std::vector. A Cell< T > owns its
-     * elements. A Cell< T* > stores pointers but does not own the pointees.
-     * Destruction, clear() and set_size() do not delete them. Copying a
-     * Cell< T* > copies the pointers. sort(), unique(), reverse() and
-     * append() are free functions.
+     * A bounds-checked std::vector. Cell< T > owns its elements; Cell< T* > does not own
+     * the pointees and never deletes them.
      *
      * @ingroup grp_containers
      * @see @ref containers_container_usage_guide
@@ -57,9 +54,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** Creates an empty Cell with capacity for aReserve elements. size()
-         *  is 0 and operator() is out of bounds until push() or set_size().
-         *  The two-argument constructor creates elements. */
+        /** Empty Cell with capacity aReserve; size() is 0 until push() or set_size(). */
         Cell( const std::size_t aReserve )
         {
             mCell.reserve( aReserve );
@@ -123,9 +118,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** Returns a borrowed pointer into contiguous storage, possibly nullptr
-         *  when the Cell is empty ( test size(), never data() ). Any call that
-         *  may reallocate invalidates it. MPI accepts it at count 0. */
+        /** Borrowed; possibly nullptr when empty ( test size(), never data() ).
+         *  Invalidated by any reallocation. */
         T * data()
         {
             return mCell.data();
@@ -140,8 +134,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** The underlying vector. Resizing it here bypasses the bounds checks
-         *  of operator(). */
+        /** Element access through the vector bypasses the bounds checks. */
         std::vector< T > &
         vector_data()
         {
@@ -193,8 +186,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** New elements are value-initialized ( zero for arithmetic T,
-         *  nullptr for pointers ). The two-argument overload sets a value. */
+        /** New elements are value-initialized ( zero, nullptr ). */
         void
         set_size( const size_t aSize )
         {
@@ -243,8 +235,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        /** Empties the Cell. It retains its capacity; shrink_to_fit() asks the
-         *  vector to release it. Pointees of a Cell< T* > are not deleted. */
+        /** Keeps the capacity; pointees of a Cell< T* > are not deleted. */
         void
         clear()
         {
@@ -455,8 +446,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Sorts aCell in place and removes the duplicates. It does not preserve
-     *  the order. */
+    /** Sorts in place and removes duplicates. */
     template< typename T >
     void
     unique( Cell< T > & aCell )

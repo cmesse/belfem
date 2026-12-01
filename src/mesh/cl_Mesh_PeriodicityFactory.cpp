@@ -28,8 +28,7 @@ namespace belfem
     {
         namespace
         {
-            // Deletes every pointee, and with it the kd-tree containers inside
-            // each node; null slots are allowed.
+            // deletes every pointee and its kd-tree containers; null slots are allowed
             struct TemporaryNodes
             {
                 Cell< Node * > mNodes ;
@@ -153,8 +152,7 @@ namespace belfem
             BELFEM_ERROR( mSourcePlane.size() == 3, "Master plane must have 3 nodes" );
             BELFEM_ERROR( mTargetPlane.size() == 3, "Slave plane must have 3 nodes" );
 
-            // exists for the refusal path, where a BELFEM_ERROR throws in throw
-            // mode; the accepted path hands the object to the caller as before
+            // owns the object until the hand-over, so a throwing BELFEM_ERROR does not leak it
             std::unique_ptr< Periodicity > tOwner( new Periodicity( mMesh ) );
             Periodicity * aPeriodicity = tOwner.get() ;
 
@@ -266,8 +264,7 @@ namespace belfem
 
             BELFEM_ASSERT( mProtoMesh != nullptr, "no proto mesh assigned to PeriodicityFactory" );
 
-            // exists for the refusal path, where a BELFEM_ERROR throws in throw
-            // mode; the accepted path hands the object to the caller as before
+            // owns the object until the hand-over, so a throwing BELFEM_ERROR does not leak it
             std::unique_ptr< Periodicity > tOwner( new Periodicity( mMesh ) );
             Periodicity * aPeriodicity = tOwner.get() ;
 
@@ -505,9 +502,7 @@ namespace belfem
                 mSourceDistance,
                 tSourceSideSets );
 
-            // the centroid nodes are owned for the refusal path, where a
-            // BELFEM_ERROR throws in throw mode; the accepted path deletes them
-            // at the end of this function as before
+            // owned so that a throwing BELFEM_ERROR does not leak them; deleted at the end otherwise
             TemporaryNodes tSourceNodes ;
             this->create_temporary_nodes(
                 mSourceTransform,
@@ -764,9 +759,7 @@ namespace belfem
                 }
             }
 
-            // tCount counts hits, not distinct partners: a source inside the
-            // tolerance of two targets is counted twice, so the message reports
-            // the count, not "n - count unmatched"
+            // tCount counts hits, not distinct partners, so the message reports the count
             BELFEM_ERROR( tCount == n,
                 "matched %lu of %lu target nodes of the periodic pair within %g m",
                 ( long unsigned int ) tCount,
@@ -1799,9 +1792,8 @@ namespace belfem
 
                 if ( tIsMaster || tIsSlave )
                 {
-                    // the tag replaces the sideset's type, and no consumer
-                    // reads the old one again: a typed sideset would keep
-                    // its facets and lose its kernel
+                    // the tag replaces the sideset's type: a typed sideset would keep its facets
+                    // and lose its kernel
                     const DomainType tType = tSideSet->domain_type() ;
 
                     BELFEM_ERROR( tType == DomainType::Default || tType == DomainType::Periodic,

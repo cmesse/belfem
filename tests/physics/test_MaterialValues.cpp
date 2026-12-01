@@ -1,22 +1,9 @@
 /*
  * BELFEM -- The Berkeley Lab Finite Element Framework
- * Value contracts of the builtin materials.
- *
- * A thermal or magnetic assembly reads cp, lambda and rho at every
- * integration point. A non-finite, negative or jumping value there does not
- * stop a run; it poisons the tangent. The public accessors of every builtin
- * are swept on a half-kelvin grid up to T_max, the protected raw laws the
- * splines are sampled from are swept finer, the Magnesia splines are checked
- * between their knots where a sample can miss an undershoot, and the
- * Hastelloy resistivity switch is recomputed from the fit it comes from.
- *
- * A measured defect window can be left out of the sweeps that cross it and
- * held instead by a disabled case, which is red until the fit behind it is
- * repaired; everything above a window is swept as usual. No window is open.
- *
- * Not covered here: the field-dependent overloads, the HTS resistivity laws,
- * the mechanical and expansion properties, and the raw-law seams below the
- * resolution of the public spline.
+ * Value contracts of the builtin materials: public accessors on a half-kelvin grid up to T_max,
+ * the raw laws finer, the Magnesia splines between knots, and the Hastelloy rho switch.
+ * A measured defect window may be exempted from a sweep and pinned by a DISABLED_ case instead.
+ * Not covered: field-dependent overloads, HTS laws, mechanical and expansion properties.
  */
 
 #include <array>
@@ -51,23 +38,15 @@ using belfem::Spline ;
 
 namespace
 {
-    // every label the factory builds: the nine Kohler metals, the alloy, the
-    // buffer and the superconductor. The false constructor flag skips the
-    // angle-dependent resistivity database only; it does not select an
-    // analytic path. Public cp and lambda are splines sampled from the raw
-    // laws ( a metal's cp on a 1 K grid, everything else on 4 K ), a metal's
-    // public rho is the raw law itself, and Hastelloy's public rho is a spline
+    // every label the factory builds. The false flag skips only the angle-dependent rho database.
+    // Public cp and lambda are splines of the raw laws ( metal cp on 1 K, else 4 K ); a metal's
+    // public rho is the raw law, Hastelloy's a spline
     const char * gBuiltinLabels[] = { "copper", "aluminum", "silver", "nickel", "iron",
                                       "chromium", "indium", "lead", "tin",
                                       "hastelloyc276", "magnesia", "ybco" } ;
 
-    // Step envelope of the public sweep: adjacent samples above 0.5 K must
-    // satisfy |d ln f| <= gEnvelopeExponent * ln( T1 / T0 ) + gEnvelopeOffset.
-    // This pair is a project acceptance threshold — a smoothness screen for a
-    // jump, not a bound taken from the literature: the log-space bridges and
-    // the Bezier pieces carry no global cap on the local exponent. A fit that
-    // this screen rejects is a ruling for the property owner, not by itself a
-    // defect. The measured maximum is recorded with every sweep.
+    // step envelope: |d ln f| <= gEnvelopeExponent * ln( T1 / T0 ) + gEnvelopeOffset above 0.5 K.
+    // A project smoothness screen, not a literature bound; a rejection is a ruling for the owner
     const real gEnvelopeExponent = 5.0 ;
     const real gEnvelopeOffset   = 0.01 ;
 
@@ -83,12 +62,8 @@ namespace
         bool mDebye ;
     };
 
-    // mHave: what have() reports on the public surface. mRaw: which of the
-    // protected raw laws the concrete class implements; the base returns an
-    // always-active error for the others, so a sweep must never reach them.
-    // A constant Debye temperature ( Hastelloy, YBCO ) is a public property
-    // without a raw law; Magnesia carries neither a resistivity nor a Debye
-    // temperature.
+    // mHave: what have() reports. mRaw: the raw laws the class implements; the base raises an
+    // always-active error for the others, so a sweep must never reach them
     struct BuiltinContract
     {
         const char * mLabel ;
@@ -122,13 +97,8 @@ namespace
         return gContracts[ 0 ] ;
     }
 
-    // defects the sweeps found, each bounded by the temperature window it was
-    // measured in: the window ( 0, mBelow ] is exempted from the enabled sweep
-    // of that ( label, surface, property ) and is pinned by a DISABLED_ case in
-    // MaterialValueDefects below. Every grid point above the window, and every
-    // other property of the same label, is tested as usual. The bound itself
-    // belongs to the window: a pair of grid points that ends at mBelow is exempted.
-    // The table may be empty.
+    // known defects: the window ( 0, mBelow ] is exempted from the enabled sweep of that
+    // ( label, surface, property ) and pinned by a DISABLED_ case; mBelow belongs to the window
     enum class Surface
     {
         Public,
@@ -146,7 +116,6 @@ namespace
 
     const std::array< KnownDefect, 0 > gKnownDefects {} ;
 
-    // the defect of a ( label, surface, property ) check, nullptr if none
     const KnownDefect *
     known_defect( const std::string & aLabel, const Surface aSurface, const std::string & aProperty )
     {
@@ -160,23 +129,21 @@ namespace
         return nullptr ;
     }
 
-    // the upper end of the exempted window, 0 when there is no known defect
+    // upper end of the exempted window, 0 if none
     real
     defect_window( const KnownDefect * aDefect )
     {
         return aDefect == nullptr ? 0.0 : aDefect->mBelow ;
     }
 
-    // a grid point inside the exempted window ( 0, aWindow ]; a window of 0
-    // exempts nothing, so the 0 K point of a clean sweep is kept
+    // ( 0, aWindow ]; a window of 0 exempts nothing, so a clean sweep keeps its 0 K point
     bool
     inside_window( const real aT, const real aWindow )
     {
         return aWindow > 0.0 && aT <= aWindow ;
     }
 
-    // records the exempted window on the running test, so a green verdict
-    // still names what it left out
+    // record the exempted window even when the test passes
     void
     record_window( const std::string & aWhat, const KnownDefect * aDefect )
     {
@@ -187,9 +154,7 @@ namespace
             + "; pinned in MaterialValueDefects" ) ;
     }
 
-    // a concrete material with its protected raw laws made public. The
-    // constructors are inherited, so a probe is built with the factory's own
-    // arguments and is the same object the factory would hand out.
+    // raw laws made public; inherited constructors, so a probe is the object the factory hands out
     template< typename M >
     struct RawProbe : public M
     {
@@ -200,8 +165,7 @@ namespace
         using M::debye_custom ;
     };
 
-    // builds the probe of a label on the stack and runs aBody on it; the
-    // constructor split matches MaterialFactory::create_material
+    // the constructor split matches MaterialFactory::create_material
     template< typename F >
     void
     with_raw_probe( const std::string & aLabel, F && aBody )
@@ -226,7 +190,6 @@ namespace
         }
     }
 
-    // first offending sample of one kind, and how many there were
     struct Offense
     {
         std::size_t mCount = 0 ;
@@ -244,7 +207,7 @@ namespace
         }
     };
 
-    // the value at T: finite; >= 0 at 0 K where the laws vanish, > 0 above
+    // finite; >= 0 at 0 K where the laws vanish, > 0 above
     void
     classify( const real aT, const real aValue, Offense & aNonFinite, Offense & aNonPositive )
     {
@@ -266,19 +229,14 @@ namespace
             << " grid points, first at T = " << aOffense.mT << " K with value " << aOffense.mValue ;
     }
 
-    // number of aStep multiples in [ 0, aTmax ]
     std::size_t
     steps_below( const real aTmax, const real aStep )
     {
         return static_cast< std::size_t >( std::floor( aTmax / aStep + 1e-9 ) ) ;
     }
 
-    // one public property of one label on the grid 0, aStep, 2 aStep, ...
-    // with T_max appended once when it is not a grid point. Finite
-    // everywhere, >= 0 at 0 K, > 0 above, and the step envelope on every
-    // adjacent pair whose lower point is at or above 0.5 K. Grid points inside
-    // the exempted window of aDefect are left out and the chain of adjacent
-    // pairs restarts above it, so no pair straddles the window
+    // grid 0, aStep, ... plus T_max: finite, >= 0 at 0 K, > 0 above, step envelope from 0.5 K.
+    // The exempted window is skipped and the pair chain restarts above it
     template< typename F >
     void
     sweep_public_grid( const std::string & aLabel, const std::string & aProperty,
@@ -363,9 +321,7 @@ namespace
         record_window( aProperty, aDefect ) ;
     }
 
-    // one raw law of one label on the grid aStep, 2 aStep, ... over
-    // ( 0, aTmax ], T_max appended once when it is not a grid point: finite
-    // and > 0 everywhere above the exempted window of aDefect
+    // grid aStep, ... over ( 0, aTmax ] plus T_max: finite and > 0 above the exempted window
     template< typename F >
     void
     sweep_raw_law( const std::string & aLabel, const std::string & aLaw,
@@ -396,7 +352,7 @@ namespace
         record_window( "raw_" + aLaw, aDefect ) ;
     }
 
-    // real roots of aA x^2 + aB x + aC, the linear case included
+    // the linear case included
     std::size_t
     quadratic_roots( const real aA, const real aB, const real aC, real ( & aRoots )[ 2 ] )
     {
@@ -416,15 +372,9 @@ namespace
         return 2 ;
     }
 
-    // a spline-backed public property on the grid aStep, 2 aStep, ... over
-    // ( 0, aTop ], plus the interior extrema of every cubic piece that starts
-    // below aTop: the sampled value and every extremum must be > 0. The
-    // extrema are the roots of the piece's derivative inside the piece's own
-    // interval; the coefficient rows are those of Spline::eval, a polynomial
-    // in the absolute abscissa. Tolerance of the read-back: the extremum is
-    // evaluated through the public accessor, which picks its piece with
-    // find_col, so a root within an ulp of a piece edge is scored on the
-    // neighbouring piece — harmless, because the spline is continuous there
+    // grid over ( 0, aTop ] plus the interior extrema of every cubic piece, all > 0. Coefficients
+    // as in Spline::eval ( absolute abscissa ); a root within an ulp of a piece edge may be read
+    // on the neighbouring piece, harmless since the spline is continuous
     template< typename F >
     void
     check_spline_positive_below( Spline * aSpline, const std::string & aWhat,
@@ -478,7 +428,7 @@ namespace
         }
     }
 
-    // a polynomial and its derivatives, coefficients in descending powers
+    // coefficients in descending powers
     template< std::size_t N >
     real
     poly( const real ( & aP )[ N ], const real aX )
@@ -517,7 +467,7 @@ namespace
 }
 
 //------------------------------------------------------------------------------
-// R0: the property set of every builtin, as documented
+// the property set of every builtin, as documented
 //------------------------------------------------------------------------------
 
 class BuiltinMaterialValues : public ::testing::TestWithParam< const char * > {};
@@ -534,7 +484,6 @@ TEST_P( BuiltinMaterialValues, PropertySetIsAsDocumented )
     EXPECT_EQ( tHave.mRho,    tMaterial->have( MaterialProperty::rho ) )    << tLabel << " rho" ;
     EXPECT_EQ( tHave.mDebye,  tMaterial->have( MaterialProperty::debye ) )  << tLabel << " debye" ;
 
-    // every sweep below is bounded by T_max
     EXPECT_TRUE( tMaterial->have( MaterialProperty::T_max ) ) << tLabel << " T_max" ;
     EXPECT_GT( tMaterial->constant_property( MaterialProperty::T_max ), 0.0 ) << tLabel << " T_max" ;
 
@@ -542,7 +491,7 @@ TEST_P( BuiltinMaterialValues, PropertySetIsAsDocumented )
 }
 
 //------------------------------------------------------------------------------
-// R1: the public accessors on the half-kelvin grid
+// the public accessors on the half-kelvin grid
 //------------------------------------------------------------------------------
 
 TEST_P( BuiltinMaterialValues, CpFiniteAndPositiveOnTheHalfKelvinGrid )
@@ -603,7 +552,7 @@ TEST_P( BuiltinMaterialValues, RhoFiniteAndPositiveOnTheHalfKelvinGrid )
 }
 
 //------------------------------------------------------------------------------
-// R2: the raw laws behind the splines, finite and positive up to T_max
+// the raw laws behind the splines, finite and positive up to T_max
 //------------------------------------------------------------------------------
 
 TEST_P( BuiltinMaterialValues, RawLawsFiniteAndPositive )
@@ -639,11 +588,10 @@ INSTANTIATE_TEST_SUITE_P(
     } ) ;
 
 //------------------------------------------------------------------------------
-// R3: the Magnesia splines between their knots
+// the Magnesia splines between their knots
 //------------------------------------------------------------------------------
 
-// both raw laws vanish at 0 K and rise steeply; the cubic pieces between the
-// 4 K knots can undershoot zero where the knot values alone stay positive
+// both raw laws vanish at 0 K and rise steeply; cubic pieces between 4 K knots can undershoot
 TEST( MagnesiaSplines, MagnesiaLambdaAndCpPositiveBetweenKnots )
 {
     RawProbe< belfem::material::Magnesia > tProbe ;
@@ -658,29 +606,22 @@ TEST( MagnesiaSplines, MagnesiaLambdaAndCpPositiveBetweenKnots )
 }
 
 //------------------------------------------------------------------------------
-// R4: the Hastelloy resistivity switch
+// the Hastelloy resistivity switch
 //------------------------------------------------------------------------------
 
-// the low-temperature quartic is anchored where the log-log fit turns, at
-// T0 = exp( x* ) with x* the root of the fit's derivative. The raw law must
-// take the quartic below T0 and the log-log fit above it, and must be
-// continuous across T0 as well as across x*; a switch stored on the wrong
-// scale ( x* instead of exp( x* ) ) serves the wrong branch on the whole
-// interval between the two and opens a jump at x*
+// the quartic is anchored at T0 = exp( x* ), x* the root of the log-log fit's derivative:
+// quartic below T0, fit above, continuous across T0 and x*
 TEST( HastelloyResistivity, HastelloyRhoSwitchIsTheLogSpaceRoot )
 {
     RawProbe< belfem::material::HastelloyC276 > tProbe ;
 
-    // the log-log fit above the turning point, as the class stores it: the
-    // resistivity fit of cl_Material_HastelloyC276.cpp, fitted there against
-    // the measured curve of Lu 2008 ( 10.1063/1.2899058 )
+    // the class's log-log fit, against Lu 2008 ( 10.1063/1.2899058 )
     const real tFit[ 5 ] = {   1.93174404699903E-04,
                              - 2.21920482428318E-03,
                              + 1.07884809281212E-02,
                              - 2.40374094654130E-02,
                              - 1.35906507676544E+01 } ;
 
-    // Newton on the fit's derivative from the class's own start value
     real tX = 2.373 ;
     real tF = dpoly( tFit, tX ) ;
     belfem::uint tIteration = 0 ;
@@ -699,16 +640,11 @@ TEST( HastelloyResistivity, HastelloyRhoSwitchIsTheLogSpaceRoot )
     ASSERT_GT( tX, 0.0 ) ;
     ASSERT_LT( tSwitch, tTmax ) ;
 
-    // the fit is documented as the branch above 10.73 K
+    // documented as the branch above 10.73 K
     EXPECT_NEAR( tSwitch, 10.73, 0.01 ) ;
 
-    // which branch the law serves on either side of the expected switch. The
-    // low branch is the quartic the class builds there, in the shifted form it
-    // is constructed from: a ( T - T0 )^4 + c ( T - T0 )^2 + rho( T0 ), its two
-    // odd coefficients zero. It is anchored to the fit's value and slope at T0,
-    // so the branches part slowly and the sample must sit far enough out for
-    // them to be told apart; the assertions below state that separation before
-    // the comparison is trusted
+    // low branch: a ( T - T0 )^4 + c ( T - T0 )^2 + rho( T0 ), anchored to the fit's value and
+    // slope, so the branches part slowly; the separation is asserted before the comparison
     const real tA      = 2.42719471085423E-13 ;
     const real tC      = 3.69608432119349E-11 ;
     const real tRho0   = std::exp( poly( tFit, tX ) ) ;
@@ -741,8 +677,7 @@ TEST( HastelloyResistivity, HastelloyRhoSwitchIsTheLogSpaceRoot )
         << "hastelloyc276 raw rho at T = " << tSwitch + tOffset
         << " K is not the log-log fit; the served switch is not exp( x* ) = " << tSwitch << " K" ;
 
-    // continuity as a relative second difference across +- delta: a smooth
-    // law leaves delta^2 rho'' / rho, a jump leaves its own size
+    // relative second difference: delta^2 rho'' / rho if smooth, the jump's size otherwise
     const real tDelta = 1e-3 ;
 
     for ( real T : { tSwitch, tX } )
@@ -768,8 +703,7 @@ TEST( HastelloyResistivity, HastelloyRhoSwitchIsTheLogSpaceRoot )
 // low-temperature contracts pinned on their own points
 //------------------------------------------------------------------------------
 
-// the public cp of lead is positive at 0.5, 1, 1.5 and 2 K, and the pair
-// that ends at 3 K stays inside the log-step envelope
+// lead cp > 0 at 0.5 to 2 K; the pair ending at 3 K stays in the envelope
 TEST( MaterialValueDefects, LeadCpIsPositiveBelowThreeKelvin )
 {
     MaterialFactory tFactory ;
@@ -790,7 +724,6 @@ TEST( MaterialValueDefects, LeadCpIsPositiveBelowThreeKelvin )
     delete tLead ;
 }
 
-// the raw Callaway conductivity of YBCO is finite on the 0.05 K grid up to 1 K
 TEST( MaterialValueDefects, YbcoRawLambdaIsFiniteBelowOneKelvin )
 {
     RawProbe< belfem::material::YBCO > tProbe ;
@@ -804,25 +737,18 @@ TEST( MaterialValueDefects, YbcoRawLambdaIsFiniteBelowOneKelvin )
 }
 
 //------------------------------------------------------------------------------
-// thermal conductivity at room temperature against the data the fit cites.
-// Disabled until the reference values are confirmed: the numbers below were not
-// read from the cited tables. The materials are built at RRR 50, whose
-// residual term is a few percent of 1 / lambda at 300 K.
-// Enabled once, each case prints the model value, the reference and the
-// relative deviation, so the fit's position is visible without a debugger
+// room-temperature thermal conductivity against the data the fit cites. Disabled: the
+// reference values were not read from the cited tables. Built at RRR 50
 //------------------------------------------------------------------------------
 
 namespace
 {
-    // Touloukian et al., Thermophysical Properties of Matter, Vol. 1, the data
-    // set the nickel fit names, recommended value for pure nickel at 300 K
+    // Touloukian et al., Thermophysical Properties of Matter, Vol. 1, pure nickel at 300 K
     constexpr real gNickelLambda300K = 90.7 ;
 
-    // Hust and Lankford 1984, NBSIR 84-3007, the source the iron fit names,
-    // at 300 K
+    // Hust and Lankford 1984, NBSIR 84-3007, at 300 K
     constexpr real gIronLambda300K = 83.2 ;
 
-    // the band the rows ask for
     constexpr real gLambdaBand = 0.15 ;
 
     void
@@ -867,11 +793,8 @@ namespace
 
 TEST( NickelMagnetization, ReducedMagnetizationMatchesCrangleGoodman )
 {
-    // the Bezier in Nickel::create_magnetization_curve is fitted to Crangle
-    // and Goodman 1971, 10.1098/rspa.1971.0044, with Tc = 631 K; the class
-    // records the check m( 600 K ) = 0.47 against the measured 0.45 to 0.50.
-    // Mutation: swap the two interior control ordinates and 600 K leaves the
-    // window
+    // fitted to Crangle and Goodman 1971, 10.1098/rspa.1971.0044, Tc = 631 K;
+    // m( 600 K ) = 0.47 against the measured 0.45 to 0.50
     const NickelProbe tNickel( 50.0, false ) ;
 
     const real tTc = tNickel.constant_property( MaterialProperty::Tcurie ) ;
@@ -880,13 +803,12 @@ TEST( NickelMagnetization, ReducedMagnetizationMatchesCrangleGoodman )
     EXPECT_NEAR( tNickel.compute_mred( tTc ), 0.0, 1e-12 ) ;
     EXPECT_EQ( tNickel.compute_mred( tTc + 1.0 ), 0.0 ) ;
 
-    // the measured band, and the fitted value the class records inside it
+    // the measured band, and the fitted value inside it
     const real tAt600 = tNickel.compute_mred( 600.0 ) ;
     EXPECT_GE( tAt600, 0.45 ) ;
     EXPECT_LE( tAt600, 0.50 ) ;
     EXPECT_NEAR( tAt600, 0.47, 0.005 ) ;
 
-    // monotone decreasing on a 10 K grid up to the Curie point
     real tPrevious = tNickel.compute_mred( 0.0 ) ;
     for ( real T = 10.0; T < tTc; T += 10.0 )
     {

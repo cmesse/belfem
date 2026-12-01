@@ -8,21 +8,10 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * A deck curve that lies on a thin-shell sideset becomes a terminal curve of
- * that shell, and a terminal curve must be open. MaxwellFactory refuses a
- * closed one while it reads the thin-shell data, on the 2-D branch and on
- * both 3-D branches ( the tape is sideset A of the curve, or sideset B ).
- *
- * The association is private and runs inside create_magnetic_kernel(), so
- * each case builds a factory from a deck and a hand-written Gmsh 2.2 mesh in
- * the test temp directory. The decks carry no homology section on purpose:
- * right after the thin-shell data and the topology scan, create_cuts()
- * refuses a deck without one. That refusal is the stop sign of an accepted
- * curve: it shows that reading the thin-shell data returned without a
- * refusal, and it keeps the case from building cuts and a kernel. The
- * terminal list itself is private, so an accepted case cannot see the
- * curve being stored; the 3-D cases see the sideset swap that precedes it.
- * Each case works in its own fresh directory, removed with its contents.
+ * A deck curve on a thin-shell sideset is a terminal curve and must be open;
+ * MaxwellFactory refuses a closed one on the 2-D branch and on both 3-D branches.
+ * The decks carry no homology section: the create_cuts() refusal marks an
+ * accepted curve and stops the case before cuts and a kernel are built.
  */
 
 #include <gtest/gtest.h>
@@ -44,8 +33,7 @@ using namespace belfem;
 
 namespace
 {
-    // a fresh directory under the test temp directory, unique to this
-    // process and case, removed with everything in it on scope exit
+    // a fresh directory under the test temp directory, removed on scope exit
     class ScratchDir
     {
         std::string mPath ;
@@ -73,7 +61,6 @@ namespace
             std::filesystem::remove_all( mPath, tIgnored );
         }
 
-        // writes aBody to aName in this directory and returns its path
         std::string
         write( const std::string & aName, const std::string & aBody ) const
         {
@@ -95,8 +82,7 @@ namespace
     const id_t gTape  = 5 ;
     const id_t gOther = 6 ;
 
-    // one .msh 2.2 element line; both tags are the group id, the reader
-    // keys blocks and sidesets by the second ( geometry ) tag
+    // the reader keys blocks and sidesets by the second ( geometry ) tag
     std::string
     element_line( id_t & aID, const uint aGmshType, const id_t aTag,
                   const Cell< id_t > & aNodes )
@@ -122,9 +108,8 @@ namespace
              + "$EndElements\n" ;
     }
 
-    // 2-D: the square [0,3]^2 as a 3x3 grid of TRI3 ( block 1 ), with the
-    // tape as LINE2 elements of sideset 5 along grid edges. Node ( i, j )
-    // has the id 1 + i + 4 j
+    // 2-D: [0,3]^2 as a 3x3 grid of TRI3 ( block 1 ), tape as LINE2 on
+    // sideset 5. Node ( i, j ) has the id 1 + i + 4 j
     std::string
     mesh_2d( const Cell< Cell< id_t > > & aTape )
     {
@@ -169,10 +154,8 @@ namespace
         return ( aCorner >> aAxis ) & 1u ;
     }
 
-    // 3-D: the unit cube as the six Kuhn tetrahedra around the diagonal
-    // from corner 0 to corner 7 ( block 1 ). The tape is the face z = 0
-    // ( sideset 5 ); the faces listed in aOtherFaces as ( axis, value ) form
-    // sideset 6. Corner v has the node id v + 1
+    // 3-D: the unit cube as six Kuhn tetrahedra ( block 1 ), tape face z = 0
+    // ( sideset 5 ), aOtherFaces ( axis, value ) as sideset 6; corner v is node v + 1
     std::string
     mesh_3d( const Cell< std::pair< uint, uint > > & aOtherFaces )
     {
@@ -254,8 +237,7 @@ namespace
         return msh_text( tNodes, 8, tElements, tID - 1 );
     }
 
-    // a deck with one thin shell on sideset 5, one air block and the single
-    // deck curve 1 : aCurve. Nothing downstream of the association is set up
+    // one thin shell on sideset 5, one air block, deck curve 1 : aCurve
     std::string
     deck( const std::string & aMeshPath, const std::string & aCurve )
     {
@@ -269,10 +251,8 @@ namespace
                "boundary conditions\n{\n}\n" ;
     }
 
-    // what create_magnetic_kernel() threw on this mesh and curve; the
-    // sideset A and B ids of deck curve 1 afterwards land in aSideSetA and
-    // aSideSetB. Only std::runtime_error is caught, so any other exception
-    // fails the test
+    // the message create_magnetic_kernel() threw; curve 1's sideset ids land
+    // in aSideSetA, aSideSetB. Other exception types fail the test
     std::string
     refusal( const std::string & aName,
              const std::string & aMesh,
@@ -280,8 +260,7 @@ namespace
              id_t              & aSideSetA,
              id_t              & aSideSetB )
     {
-        // a fresh directory also holds no processed mesh ( .bfm ) the
-        // factory could reuse instead of reading the .msh
+        // a fresh directory holds no .bfm the factory could reuse
         ScratchDir tDir( aName );
         const std::string tMesh = tDir.write( aName + ".msh", aMesh );
         const std::string tDeck = tDir.write( aName + ".conf", deck( tMesh, aCurve ) );
@@ -324,8 +303,7 @@ namespace
     const Cell< Cell< id_t > > gClosedTape = { { 6, 7 }, { 7, 11 }, { 11, 10 }, { 10, 6 } };
     const Cell< Cell< id_t > > gOpenTape   = { { 6, 7 }, { 7, 11 } };
 
-    // x = 0 alone meets the face z = 0 in one edge; the four side faces
-    // together meet it in its closed boundary
+    // x = 0 meets z = 0 in one edge; all four side faces in its closed boundary
     const Cell< std::pair< uint, uint > > gOneSide  = { { 0, 0 } };
     const Cell< std::pair< uint, uint > > gAllSides = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
 

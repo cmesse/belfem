@@ -253,8 +253,7 @@ namespace belfem
                 }
                 case ( BoundaryConditionType::Gauge ) :
                 {
-                    // mValue carries the scale ( a userdefined gauge is read
-                    // in its declared unit ) and is what the global publishes
+                    // mValue carries the scale and is what the global publishes
                     for(id_t tID : mDomains)
                     {
                         mDofMngr->bearing( tID )->impose_dirichlet( mValue ) ;

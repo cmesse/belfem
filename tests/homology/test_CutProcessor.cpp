@@ -8,16 +8,10 @@
  */
 
 /**
- * Unit test for the order in which CutProcessor appends the nodes it creates
- * to the mesh: the abstract nodes first, then every cut copy in ascending
- * id. The test pins that postcondition on one run; the bucket order of the
- * cut sets' hash maps is not under its control.
- *
- * The fixture is the punched strip of test_CutData.cpp with two holes, so
- * the cohomology has two generators and the copies fall into at least two
- * cut sets ( two duplicate maps ). The strip is coreduced, the cohomology
- * generators replaced from the homology and cleaned, exactly as the
- * k-hole tests do; nothing here reads a chain or a cochain.
+ * CutProcessor appends the abstract nodes first, then every cut copy in
+ * ascending id, independent of the cut sets' hash-map bucket order. Fixture:
+ * the two-hole punched strip of test_CutData.cpp, giving two generators and at
+ * least two cut sets.
  */
 
 #include <gtest/gtest.h>
@@ -44,11 +38,8 @@ using namespace belfem::mesh ;
 
 namespace
 {
-    // a ( 3k+2 ) x 5 node lattice, so ( 3k+1 ) x 4 unit quads, each split
-    // into two counterclockwise TRI3, with k rectangular holes: the 2 x 2 quad block at
-    // columns 3h+1, 3h+2 and rows 1, 2 is left out. A disk with k holes,
-    // b1 = k. The node at the centre of a hole is not created. The caller owns
-    // the mesh ( the builder of test_CutData.cpp, without the hole rings )
+    // the k-hole strip builder of test_CutData.cpp without the hole rings:
+    // a disk with k holes, b1 = k. The caller owns the mesh
     Mesh *
     create_punched_strip( const uint aK )
     {
@@ -182,11 +173,7 @@ namespace
 
 //------------------------------------------------------------------------------
 
-// the processor appends the abstract nodes, then every cut copy in ascending
-// id, so a copy's position in the mesh follows its allocation and not the
-// bucket order of a cut set's hash map. The two-hole strip has two
-// generators, and its copies span at least two cut sets; the periodic branch
-// of the allocation is outside this fixture
+// the periodic branch of the allocation is outside this fixture
 TEST( CutProcessor, CopiesAreAppendedInAscendingIdAfterTheAbstractNodes )
 {
     const uint tK = 2 ;
@@ -199,7 +186,6 @@ TEST( CutProcessor, CopiesAreAppendedInAscendingIdAfterTheAbstractNodes )
     const index_t tNumOriginal = tMesh->nodes().size();
     const id_t    tMaxID       = tMesh->max_node_id();
 
-    // the originals as they sit before the processor runs
     Cell< Node * > tOriginals( tNumOriginal, nullptr );
     for ( index_t k = 0; k < tNumOriginal; ++k )
     {
@@ -233,9 +219,8 @@ TEST( CutProcessor, CopiesAreAppendedInAscendingIdAfterTheAbstractNodes )
         EXPECT_EQ( tNodes( tNumOriginal + c )->id(), tMaxID + 1 + c );
     }
 
-    // every copy after them, in strictly ascending id, each hanging on one
-    // original plus the abstract nodes of its pattern; the copies are
-    // counted per pattern
+    // copies follow in strictly ascending id, each on one original plus the
+    // abstract nodes of its pattern
     std::map< std::vector< id_t >, uint > tPatterns ;
 
     for ( index_t k = tNumOriginal + tK; k < tNodes.size(); ++k )
@@ -283,8 +268,8 @@ TEST( CutProcessor, CopiesAreAppendedInAscendingIdAfterTheAbstractNodes )
         << "the copies span fewer than two cut sets, so the test does not "
            "exercise the order across duplicate maps" ;
 
-    // a duplicate map with one entry iterates in order whatever its bucket
-    // order; the fixture must hold a set with at least two copies
+    // a one-entry map iterates in order regardless; the fixture needs a set
+    // with at least two copies
     uint tMaxCopies = 0 ;
     for ( const auto & tPair : tPatterns )
     {

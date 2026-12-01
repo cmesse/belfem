@@ -122,8 +122,7 @@ namespace belfem
 
                 // note: u and v are real scalars, so x is real by
                 // construction and the first branch below is always taken;
-                // The complex fallback is unreachable. It remains as defensive
-                // code until a cleanup pass.
+                // the complex fallback is unreachable, kept as a guard
                 std::complex< T > x = u + v;
 
                 if( std::abs( std::imag( x ) ) < BELFEM_EPSILON )

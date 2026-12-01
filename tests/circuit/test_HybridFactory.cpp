@@ -15,8 +15,7 @@
  * that pins the read_terminal_pair/read_output refactor as
  * behavior-preserving.
  *
- * All scratch files use absolute paths, so the cases do not depend on the
- * working directory ctest starts them in.
+ * Scratch files use absolute paths ( ctest's working directory varies ).
  */
 
 #include <gtest/gtest.h>

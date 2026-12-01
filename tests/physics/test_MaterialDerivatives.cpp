@@ -1,17 +1,9 @@
 /*
  * BELFEM -- The Berkeley Lab Finite Element Framework
- * Derivative contracts of Material.
- *
- * The thermal and magnetic Newton tangents read dcpdT, dlambdadT, drhodT and
- * the dJ / dB / dT tangents of the HTS resistivity laws directly. A wrong
- * derivative does not stop a run; it turns quadratic convergence into a
- * stall. The derivative accessors below are checked against a Richardson
- * central difference of the value they claim to differentiate, and the
- * overload families of the HTS laws are checked against each other.
- *
- * Not covered here: the piecewise dB tangent inside the Bezier blend
- * ( staged zero ), the defect overloads beyond finiteness of
- * drho_piecewise_dJ, and rho_riva.
+ * Derivative contracts of Material: the accessors the Newton tangents read, against a Richardson
+ * central difference, and the HTS overload families against each other.
+ * Not covered: the piecewise dB tangent inside the Bezier blend, the defect overloads beyond
+ * finiteness of drho_piecewise_dJ, and rho_riva.
  */
 
 #include <algorithm>
@@ -33,8 +25,7 @@ using belfem::ResistivityLaw ;
 
 namespace
 {
-    // every label the factory builds: the nine Kohler metals, the alloy, the
-    // buffer and the superconductor. Tables off: analytic property paths only
+    // every label the factory builds; tables off: analytic property paths only
     const char * gBuiltinLabels[] = { "copper", "aluminum", "silver", "nickel", "iron",
                                       "chromium", "indium", "lead", "tin",
                                       "hastelloyc276", "magnesia", "ybco" } ;
@@ -42,8 +33,7 @@ namespace
     // generic temperatures, away from round numbers and known switch points
     const real gGridT[] = { 7.3, 23.7, 61.1, 113.9, 217.3, 293.4 } ;
 
-    // the constant-jc overloads of the HTS laws read rho( gTbulk ): pin it for
-    // the duration of a test and hand the previous value back afterwards
+    // the constant-jc overloads read rho( gTbulk ): pin it for the test, restore it afterwards
     struct TbulkGuard
     {
         const real mSaved ;
@@ -59,8 +49,7 @@ namespace
         }
     };
 
-    // a defect that leaves jc unchanged, so the defect overloads can be
-    // called on the fixtures below
+    // a defect that leaves jc unchanged
     real
     unit_defect( const real, const real, const real, const real )
     {
@@ -73,10 +62,7 @@ namespace
         return std::abs( aA - aB ) <= aAbs + aRel * std::max( std::abs( aA ), std::abs( aB ) ) ;
     }
 
-    // two central differences of a function at aX, with steps aH and aH/2.
-    // The absolute parts of the tolerances are measured in the derivative's
-    // own scale |f(x)/x|, so that a resistivity slope of 1e-10 Ohm*m/K is
-    // held to the same relative resolution as a heat capacity slope of 1
+    // two central differences, steps aH and aH/2; absolute tolerances scale with |f(x)/x|
     struct FiniteDifference
     {
         real mCoarse ;
@@ -96,8 +82,7 @@ namespace
 
             mCoarse = 0.5 * ( tPlus - tMinus ) / aH ;
             mFine   = ( tHalfPlus - tHalfMinus ) / aH ;
-            // Richardson: the O(h^2) truncation of the fine estimate is
-            // ( coarse - fine ) / 3, so this is the O(h^4) value
+            // Richardson: O(h^4) value
             mBest   = ( 4.0 * mFine - mCoarse ) / 3.0 ;
             mScale  = std::abs( tCenter / aX ) ;
             mFinite =    std::isfinite( tPlus ) && std::isfinite( tMinus )
@@ -105,9 +90,7 @@ namespace
                       && std::isfinite( tCenter ) ;
         }
 
-        // the two estimates agree to the truncation of the coarse one: the
-        // function is C1 at aX to this resolution, and the extrapolated value
-        // carries an error of about a third of that gap divided by four
+        // C1 at aX to this resolution: coarse and fine estimates agree
         bool
         admissible() const
         {
@@ -121,9 +104,7 @@ namespace
         }
     };
 
-    // a thermal property over the temperature grid: skip the points where the
-    // property is not C1 to finite-difference resolution, require at least
-    // five of six to be checkable, and every checkable point to match
+    // skips points that are not C1 to FD resolution; requires five of six checkable, all matching
     template< typename V, typename D >
     void
     check_thermal_derivative( const std::string & aWhat, V && aValue, D && aDerivative,
@@ -149,8 +130,7 @@ namespace
         EXPECT_GE( tAdmissible, 5u ) << aWhat << " admissible grid points" ;
     }
 
-    // the factory's YBCO with ec, jc and n as plain constants; rho_n( T ) is
-    // the material's own normal-state law
+    // the factory's YBCO with ec, jc and n constant; rho_n( T ) is the material's own law
     Material *
     make_constant_hts( MaterialFactory & aFactory, const real aN )
     {
@@ -161,8 +141,7 @@ namespace
         return tHts ;
     }
 
-    // the factory's YBCO with a field-dependent jc and a constant n; the
-    // material takes ownership of aJc
+    // the factory's YBCO with field-dependent jc and constant n; takes ownership of aJc
     Material *
     make_field_hts( MaterialFactory & aFactory, const belfem::material::JcFunction * aJc )
     {
@@ -173,8 +152,7 @@ namespace
         return tHts ;
     }
 
-    // the modified Kim law with its analytic field derivative, so the dB
-    // tangents can be checked against the law they differentiate
+    // the modified Kim law with its analytic field derivative
     class KimWithFieldDerivative : public belfem::material::JcFunction
     {
         const real mJc0 ;
@@ -208,8 +186,7 @@ namespace
         }
     };
 
-    // the knots of the piecewise law as rho_piecewise builds them from the
-    // constants; the flux-flow exponent is the class default
+    // the knots of the piecewise law as rho_piecewise builds them; flux-flow exponent is the class default
     struct PiecewiseKnots
     {
         real mJ1 ;
@@ -231,7 +208,7 @@ namespace
 }
 
 //------------------------------------------------------------------------------
-// R1: thermal accessors of every builtin material
+// thermal accessors of every builtin material
 //------------------------------------------------------------------------------
 
 class ThermalDerivatives : public ::testing::TestWithParam< const char * > {};
@@ -263,10 +240,8 @@ TEST_P( ThermalDerivatives, MatchCentralDifferences )
             [ & ]( real T ){ return tMaterial->drhodT( T ) ; } ) ;
     }
 
-    // the field-dependent overloads, at zero field and in field; their T
-    // derivatives are themselves central differences stepped by the framework
-    // global gFinDiffDeltaT, so they are held to that step's truncation, one
-    // order less than the analytic ones
+    // the field-dependent T derivatives are central differences stepped by gFinDiffDeltaT,
+    // so they are held to that step's truncation, one order less than the analytic ones
     const real tBeta      = 0.37 ;
     const real tFieldRel  = 1e-4 ;
 
@@ -306,7 +281,7 @@ INSTANTIATE_TEST_SUITE_P(
     } ) ;
 
 //------------------------------------------------------------------------------
-// R2: the power law
+// the power law
 //------------------------------------------------------------------------------
 
 TEST( HtsLaws, PowerLawDerivativesMatchFiniteDifferences )
@@ -318,8 +293,6 @@ TEST( HtsLaws, PowerLawDerivativesMatchFiniteDifferences )
     const real B     = 1.3 ;
     const real tBeta = 0.37 ;
 
-    // constant jc: the crossover rho_PL( J_cross ) = rho_n follows from the
-    // fixture's own values
     Material * tHts = make_constant_hts( tFactory, 27.0 ) ;
 
     const real ec = tHts->constant_property( MaterialProperty::ec ) ;
@@ -328,9 +301,7 @@ TEST( HtsLaws, PowerLawDerivativesMatchFiniteDifferences )
 
     const real tJcross = jc * std::pow( tHts->rho( T ) * jc / ec, 1.0 / ( n - 1.0 ) ) ;
 
-    // below 0.9 J_cross the parallel combination leaves rho_n a 1e-16
-    // relative share of rho ( ratio^( n - 1 ) ), so a difference in T is
-    // roundoff and not a derivative
+    // below 0.9 J_cross rho_n's share of rho is 1e-16, so a T difference is roundoff
     for ( real tRatio : { 0.9, 1.0, 1.5 } )
     {
         const real J = std::max( tRatio * tJcross, 0.3 * jc ) ;
@@ -347,13 +318,12 @@ TEST( HtsLaws, PowerLawDerivativesMatchFiniteDifferences )
             << "dT at J / J_cross = " << tRatio << " analytic "
             << tHts->drho_powerlaw_dT( J, T, B, tBeta ) << " fd " << tFdT.mBest ;
 
-        // a constant jc has no field derivative
         EXPECT_EQ( 0.0, tHts->drho_powerlaw_dB( J, T, B, tBeta ) ) ;
     }
 
     delete tHts ;
 
-    // field-dependent jc, constant n: dJ and dT on the factory's Kim law
+    // field-dependent jc, constant n: the factory's Kim law
     const belfem::material::JcFunction * tKimLaw = tFactory.create_jc_function( 3.1e10, 0.13, 0.7, 1.4 ) ;
     Material * tKim = make_field_hts( tFactory, tKimLaw ) ;
 
@@ -380,8 +350,6 @@ TEST( HtsLaws, PowerLawDerivativesMatchFiniteDifferences )
     delete tKim ;
 }
 
-// the field tangent of the power law against the law it differentiates, on a
-// jc function that provides its analytic field derivative
 TEST( HtsLaws, PowerLawFieldDerivativeMatchesFiniteDifference )
 {
     TbulkGuard tGuard( 77.0 ) ;
@@ -407,7 +375,6 @@ TEST( HtsLaws, PowerLawFieldDerivativeMatchesFiniteDifference )
     delete tHts ;
 }
 
-// drho_powerlaw_dB equals the field derivative of rho_powerlaw on the factory's Kim law
 TEST( HtsLaws, KimFieldDerivativeMatchesFiniteDifference )
 {
     TbulkGuard tGuard( 77.0 ) ;
@@ -434,7 +401,7 @@ TEST( HtsLaws, KimFieldDerivativeMatchesFiniteDifference )
 }
 
 //------------------------------------------------------------------------------
-// R3: the piecewise law
+// the piecewise law
 //------------------------------------------------------------------------------
 
 TEST( HtsLaws, PiecewiseBlendDerivativesMatchFiniteDifferences )
@@ -452,8 +419,7 @@ TEST( HtsLaws, PiecewiseBlendDerivativesMatchFiniteDifferences )
     const PiecewiseKnots tKnots( tHts, T ) ;
     const real tRhoN = tHts->rho( T ) ;
 
-    // the reconstructed upper knot is the material's own: the value is rho_n
-    // just above it and still below rho_n just below it
+    // the reconstructed upper knot is the material's own: rho_n just above it, below rho_n just below
     ASSERT_LT( tKnots.mJ1, tKnots.mJ3 ) ;
     ASSERT_DOUBLE_EQ( tRhoN, tHts->rho_piecewise( 1.001 * tKnots.mJ3, T, B, tBeta ) ) ;
     ASSERT_LT( tHts->rho_piecewise( 0.999 * tKnots.mJ3, T, B, tBeta ), tRhoN ) ;
@@ -490,7 +456,7 @@ TEST( HtsLaws, PiecewiseNormalRegimeAndAboveTcrit )
 
     const PiecewiseKnots tKnots( tHts, T ) ;
 
-    // normal regime: the value is rho_n( T ), so the tangents are those of rho_n
+    // normal regime: the tangents are those of rho_n
     {
         const real J = 1.5 * tKnots.mJ3 ;
 
@@ -505,7 +471,6 @@ TEST( HtsLaws, PiecewiseNormalRegimeAndAboveTcrit )
             << " fd " << tFdT.mBest ;
     }
 
-    // above T_crit: rho_n( T ) in every regime
     {
         const real tAbove = 100.0 ;
         ASSERT_GT( tAbove, tHts->constant_property( MaterialProperty::T_crit ) ) ;
@@ -521,8 +486,7 @@ TEST( HtsLaws, PiecewiseNormalRegimeAndAboveTcrit )
     delete tHts ;
 }
 
-// below j1 rho_piecewise returns the raw power law, so its field tangent is
-// the raw chain through jc( B ) with no parallel factor
+// below j1 rho_piecewise is the raw power law: field tangent through jc( B ), no parallel factor
 TEST( HtsLaws, PiecewiseFieldDerivativeBelowJ1MatchesFiniteDifference )
 {
     TbulkGuard tGuard( 77.0 ) ;
@@ -552,15 +516,9 @@ TEST( HtsLaws, PiecewiseFieldDerivativeBelowJ1MatchesFiniteDifference )
     delete tHts ;
 }
 
-// n = 4 makes the Bezier discriminant vanish at the upper knot; the value and
-// the temperature and current tangents must stay finite there, and at the
-// knot itself dJ is the flux-flow limit mNff rho_n / J ( mNff = 3 )
-//
-// The ( J, T ) and ( J, T, x, y, z, t ) overloads of drho_piecewise_dJ read
-// jc_custom / n_custom, which the factory's YBCO does not provide ( they
-// abort ), so neither fixture can call them. The ( J, |B|, theta ) forms need
-// a JcFunction and run on the Kim fixture, whose n = 27 is not degenerate:
-// there only finiteness at its own j3 is checked
+// n = 4 makes the Bezier discriminant vanish at the upper knot: value and T, J tangents stay
+// finite, and at the knot dJ is the flux-flow limit mNff rho_n / J ( mNff = 3 ). The ( J, T )
+// and ( J, T, x, y, z, t ) overloads abort on the factory YBCO ( no jc_custom / n_custom )
 TEST( HtsLaws, PiecewiseDegenerateBlendStaysFinite )
 {
     TbulkGuard tGuard( 77.0 ) ;
@@ -570,7 +528,6 @@ TEST( HtsLaws, PiecewiseDegenerateBlendStaysFinite )
     const real B     = 1.3 ;
     const real tBeta = 0.37 ;
 
-    // placeholder coordinates for the defect overloads
     const real tX = 0.1 ;
     const real tY = 0.2 ;
     const real tZ = 0.3 ;
@@ -614,9 +571,7 @@ TEST( HtsLaws, PiecewiseDegenerateBlendStaysFinite )
 
     delete tHts ;
 
-    // near the coincident knots: n = 4 + 1e-6 keeps the discriminant above the
-    // guard's threshold ( the root path ), n = 4 + 1e-9 falls inside it ( the
-    // fallback ); both must be finite, and the fallback equals the limit
+    // n = 4 + 1e-6 takes the root path, n = 4 + 1e-9 the fallback; both finite, the fallback equals the limit
     for ( real tN : { 4.0 + 1e-6, 4.0 + 1e-9 } )
     {
         Material * tNear = make_constant_hts( tFactory, tN ) ;
@@ -659,10 +614,8 @@ TEST( HtsLaws, PiecewiseDegenerateBlendStaysFinite )
     delete tKim ;
 }
 
-// the degenerate blend across jc: whether b² + ac at the knot rounds to +0
-// or a few ulps below depends on the last bits of log10( j1 ) and log10( j3 ),
-// so a single point is a coin toss per build; the sweep crosses the binade of
-// the partial sum from jc ~ 2.5e11 upward, where the unclamped root was NaN
+// whether b² + ac at the knot rounds to +0 or below depends on the last bits of log10( j1 ),
+// log10( j3 ), so the sweep crosses the binade from jc ~ 2.5e11 upward
 TEST( HtsLaws, PiecewiseDegenerateBlendFiniteAcrossJc )
 {
     MaterialFactory tFactory ;
@@ -675,7 +628,7 @@ TEST( HtsLaws, PiecewiseDegenerateBlendFiniteAcrossJc )
         const real T = 20.0 + 10.0 * k ;
         TbulkGuard tGuard( T ) ;
 
-        // rho( T ) does not depend on jc, so one material per T serves the sweep
+        // rho( T ) does not depend on jc: one material per T
         Material * tHts = tFactory.create_material( "ybco", 50.0, false ) ;
         tHts->set_constant( MaterialProperty::ec, 1e-4 ) ;
         tHts->set_constant( MaterialProperty::n, 4.0 ) ;
@@ -699,7 +652,6 @@ TEST( HtsLaws, PiecewiseDegenerateBlendFiniteAcrossJc )
             EXPECT_TRUE( std::isfinite( tDT ) )   << "dT at jc = " << jc << ", T = " << T ;
             EXPECT_TRUE( std::isfinite( tDJ ) )   << "dJ at jc = " << jc << ", T = " << T ;
 
-            // at the knot the blend meets the normal state
             EXPECT_NEAR( tRho / tHts->rho( T ), 1.0, 1e-9 ) << "endpoint at jc = " << jc << ", T = " << T ;
         }
 
@@ -709,14 +661,13 @@ TEST( HtsLaws, PiecewiseDegenerateBlendFiniteAcrossJc )
 
 namespace
 {
-    // the root helper is protected; a derived type exposes it without an object
+    // exposes the protected root helper
     struct BezierRootSeam : public Material
     {
         using Material::piecewise_bezier_sqrt ;
     };
 }
 
-// the clamp's contract, independent of which way a build's roundoff falls:
 // a = b = -1 and c = 1 ± 2 ulp give b² + ac = ∓4.4e-16 exactly ( Sterbenz )
 TEST( HtsLaws, PiecewiseBezierRootClampsRoundoff )
 {
@@ -729,12 +680,11 @@ TEST( HtsLaws, PiecewiseBezierRootClampsRoundoff )
     EXPECT_TRUE( std::isnan( BezierRootSeam::piecewise_bezier_sqrt( 1.0, BELFEM_QUIET_NAN, 1.0 ) ) ) ;
 
 #if BELFEM_ASSERTIONS_ACTIVE
-    // a discriminant below the roundoff band is a broken invariant, not roundoff
+    // a discriminant below the roundoff band is a broken invariant
     EXPECT_THROW( BezierRootSeam::piecewise_bezier_sqrt( -1.0, -1.0, 1.0 + 1e-8 ), std::runtime_error ) ;
 #endif
 }
 
-// below j1 drho_piecewise_dJ differentiates the raw power law that rho_piecewise returns there
 TEST( HtsLaws, PowerLawRegimeTangentMatchesRawResidual )
 {
     TbulkGuard tGuard( 77.0 ) ;
@@ -751,8 +701,7 @@ TEST( HtsLaws, PowerLawRegimeTangentMatchesRawResidual )
     const real jc = tHts->constant_property( MaterialProperty::jc ) ;
     const real n  = tHts->constant_property( MaterialProperty::n ) ;
 
-    // lower rho_n until the parallel factor is measurable at 0.9 j1
-    // ( rho_PL / rho_n = 0.05 ), while keeping j1 < j3
+    // rho_n lowered so the parallel factor is measurable at 0.9 j1, keeping j1 < j3
     const real tJ1    = jc * std::pow( 10.0, 2.5 / n ) ;
     const real J      = 0.9 * tJ1 ;
     const real tRhoPL = ( ec / jc ) * std::pow( J / jc, n - 1.0 ) ;
@@ -764,17 +713,13 @@ TEST( HtsLaws, PowerLawRegimeTangentMatchesRawResidual )
     FiniteDifference tFdJ( [ & ]( real aJ ){ return tHts->rho_piecewise( aJ, T, B, tBeta ) ; }, J, 1e-6 * J ) ;
     ASSERT_TRUE( tFdJ.admissible() ) ;
 
-    // the raw closed form is what the value differentiates to
     const real tRaw = ( ec / ( jc * jc ) ) * ( n - 1.0 ) * std::pow( J / jc, n - 2.0 ) ;
     EXPECT_TRUE( tFdJ.matches( tRaw ) ) << "raw " << tRaw << " fd " << tFdJ.mBest ;
 
     EXPECT_TRUE( tFdJ.matches( tHts->drho_piecewise_dJ( J, T, B, tBeta ) ) )
         << "analytic " << tHts->drho_piecewise_dJ( J, T, B, tBeta ) << " fd " << tFdJ.mBest ;
 
-    // the sibling overloads carry the same branch: the 1-argument form reads
-    // gTbulk ( = T here ), the defect forms scale jc by a unit defect. The
-    // ( J, T ) forms read jc_custom / n_custom, which the factory YBCO does
-    // not provide, and are not callable on this fixture
+    // the 1-argument form reads gTbulk ( = T ); the ( J, T ) forms are not callable on this fixture
     tHts->set_user_defined_defect( unit_defect ) ;
 
     const real tX = 0.1 ;
@@ -793,7 +738,7 @@ TEST( HtsLaws, PowerLawRegimeTangentMatchesRawResidual )
 }
 
 //------------------------------------------------------------------------------
-// R4: overload families
+// overload families
 //------------------------------------------------------------------------------
 
 TEST( HtsLaws, OverloadPairsAgree )
@@ -805,8 +750,7 @@ TEST( HtsLaws, OverloadPairsAgree )
     const real B     = 1.3 ;
     const real tBeta = 0.37 ;
 
-    // constant jc and n: the 1-argument overloads read gTbulk and the
-    // constants, the 4-argument ones the same values through the routing
+    // the 1-argument overloads read gTbulk and the constants, the 4-argument ones go through the routing
     Material * tHts = make_constant_hts( tFactory, 27.0 ) ;
 
     const PiecewiseKnots tKnots( tHts, T ) ;
@@ -825,8 +769,7 @@ TEST( HtsLaws, OverloadPairsAgree )
 
     delete tHts ;
 
-    // field-dependent jc, constant n: the 3-argument overloads against the
-    // 4-argument ones at the bulk temperature
+    // field-dependent jc: 3-argument overloads against 4-argument ones at the bulk temperature
     const belfem::material::JcFunction * tKimLaw = tFactory.create_jc_function( 3.1e10, 0.13, 0.7, 1.4 ) ;
     Material * tKim = make_field_hts( tFactory, tKimLaw ) ;
 

@@ -33,8 +33,7 @@ namespace belfem
                 mEntityType( aEntityType ),
                 mFieldType( aFieldType )
         {
-            // TODO(cm): only one field type is supported; remove the enum once
-            // vector fields are ruled out
+            // TODO(cm): only scalar fields are supported
             BELFEM_ERROR( mFieldType == FieldType::SCALAR,
                     "only scalar fields are supported at this time" );
 

@@ -203,11 +203,8 @@ namespace belfem
             real mAbsoluteEpsilonTarget2 = 0.0 ;  // absolute thermal error criterion ( see above: opt-in )
 
             //! coupled runs only: skip the thermal update while the magnetic
-            //! residual exceeds this gate. Disabled by default: on a coupled
-            //! tape stack it converts a mutual divergence spiral into a limit
-            //! cycle at the gate rather than rescuing it. A lost state needs a
-            //! timestep cut, not update reordering. The optional "update gate"
-            //! is in the nonlinear thermal section.
+            //! residual exceeds this gate. Off by default: it turns a divergence spiral into a
+            //! limit cycle; a lost state needs a timestep cut ( "update gate", nonlinear thermal ).
             real mThermalUpdateGate = BELFEM_REAL_MAX ;
 
             //! set while the thermal update is frozen by the gate; forces a
@@ -300,8 +297,7 @@ namespace belfem
             //! absolute magnetic residual norm, the twin of mEpsilonAbs2:
             //! consumed by the certified-exit heads so that a deck-set
             //! "absolute tolerance" in the nonlinear ( magnetic ) section
-            //! is used rather than ignored after parsing. With the default
-            //! target 0.0, the escape never fires, so behavior is unchanged.
+            //! is used. The default target 0.0 never fires.
             real mEpsilonAbs = BELFEM_REAL_MAX ;
 
             //! thermal stagnation exit: consecutive coupled iterations with a
@@ -376,11 +372,8 @@ namespace belfem
             uint mPostFailureHold      = 0 ;
             uint mPostFailureHoldSteps = 2 ;
 
-            //! floor escalation: allow more iterations rather than aborting.
-            //! Each cut requested while Delta t is at mDeltaTimeMin doubles
-            //! the iteration budgets, up to mFloorEscalationCap x the deck
-            //! values. The attempt retries at the floor. The budgets return
-            //! to the deck values with the next accepted step ( finalize ).
+            //! floor escalation: each cut requested at mDeltaTimeMin doubles the iteration budgets,
+            //! up to mFloorEscalationCap x the deck values; reset by the next accepted step
             uint mFloorRetries       = 0 ;
             uint mFloorEscalationCap = 4 ;
 
@@ -393,9 +386,7 @@ namespace belfem
             //! Input key: timestep { floor retries : n ; }
             uint mMaxFloorRetries = 20 ;
 
-            //! why an attempt was cut; reset_timestep() takes it so that a
-            //! floor retry can answer the failure that occurred instead of
-            //! raising budgets a guard never lets the attempt reach
+            //! why an attempt was cut, so a floor retry answers the actual failure
             enum class ResetReason
             {
                 Stall,          // magnetic stagnation guard
@@ -407,11 +398,8 @@ namespace belfem
                 Circuit         // the circuit solve failed
             };
 
-            //! the stall guard's Picard verdict is suspended while a floor
-            //! retry that it caused is in force: at the floor a cut cannot
-            //! change the timestep, so the attempt runs on the raised
-            //! iteration budget and watchdog window instead. Cleared with the
-            //! budgets by the next accepted step ( finalize )
+            //! suspends the stall guard's Picard verdict while a floor retry it caused is in
+            //! force; cleared by the next accepted step
             bool mStallSuspended = false ;
 
             //! deck-configured iteration budgets, the restore targets after
@@ -654,9 +642,7 @@ namespace belfem
             // tracker and return true when the attempt has made no new minimum for
             // the configured window while still far from tolerance -- UNLESS the
             // field's relaxation grew since the previous call, which marks a line
-            // search recovering from an overshoot rather than a stall. It still
-            // fires when omega remains pinned. It spares the recovery from a
-            // cascading timestep cut.
+            // search recovering from an overshoot rather than a stall.
             //
             // aOmega must be the relaxation that PRODUCED the current residual --
             // the caller's post-line-search tOmega / tOmega2 -- never re-derived
@@ -712,8 +698,6 @@ namespace belfem
             // MUMPS computes its condition estimate during the SOLVE, so the
             // error analysis is armed for exactly ONE solve per timestep --
             // the first iterate -- and disarmed as soon as the value is read.
-            // Leaving it armed for the whole step would pay for the analysis
-            // on every solve in every iteration but read only one value.
             // The first iterate is also the better sample: it is assembled at
             // the converged previous step, so kappa is measured at a
             // comparable state in every timestep and the series is a trend.
@@ -816,10 +800,8 @@ namespace belfem
             void
             print_header();
 
-            //! the iteration line of one field, printed where its head is
-            //! measured: aEpsilon is the state's residual under the fresh
-            //! assembly, the index is the body solves of that field so far,
-            //! aOmega the initial trial relaxation the next solve starts with
+            //! prints one field's iteration line: aEpsilon is the residual under the fresh
+            //! assembly, aOmega the initial trial relaxation of the next solve
             void
             print_line_magnetic( const real aEpsilon, const real aOmega );
 

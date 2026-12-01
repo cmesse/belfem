@@ -96,8 +96,7 @@ namespace belfem
                 const Matrix< real > & N = aCalc->N(k) ;
 
                 // mass matrix
-                // TODO(cm): the mass matrix uses a unit coefficient; use the
-                // material's cp once this IWG reads thermal properties
+                // TODO(cm): use the material's cp instead of the unit coefficient
                 M += w( k ) * trans( N ) * 1.0 *  N * aCalc->dV( k );
 
                 //stiffness matrix

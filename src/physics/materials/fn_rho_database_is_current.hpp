@@ -20,24 +20,19 @@ namespace belfem
     /**
      * Content revision of the cached rho databases ( <label>_RRR<n>.hdf5 ).
      *
-     * The file name encodes only the material label and the integer RRR, so a
-     * table sampled from an older law is indistinguishable by name. Bump this
-     * value whenever anything sampled into the table changes: a Kohler law or
-     * its switch points, rho_0( T ), the alloy homogenization, or the grid.
-     * Every cache written under another value is rebuilt once.
+     * The file name encodes only label and RRR: bump this whenever anything
+     * sampled into the table changes (Kohler law, rho_0( T ), alloy, grid).
      */
     constexpr uint gRhoDatabaseRevision = 1 ;
 
     /**
-     * Test whether a cached rho database may be loaded: it must carry the
-     * "RRR" dataset and a one-element "revision" dataset equal to
-     * gRhoDatabaseRevision. Files without the revision were written before it
-     * existed, by a law that may have changed since.
+     * Test whether a cached rho database carries "RRR" and a one-element
+     * "revision" equal to gRhoDatabaseRevision.
      *
-     * Returns true when the file may be loaded, false when it must be rebuilt.
-     * Never throws: the caller probes on the master only and broadcasts the
-     * verdict, so an unreadable or malformed file counts as "must rebuild",
-     * the recoverable outcome.
+     * Returns true when the file may be loaded, false when it must be rebuilt;
+     * always true without BELFEM_HDF5.
+     * Never throws: the master probes and broadcasts the verdict, so an
+     * unreadable or malformed file counts as "must rebuild".
      */
     inline bool
     rho_database_is_current( const string & aPath )
@@ -70,8 +65,7 @@ namespace belfem
 
                 if ( tDataSpace >= 0 && tDataType >= 0 )
                 {
-                    // the read below fills exactly one value, and only from an
-                    // integer: HDF5 would convert a stored 1.5 to 1
+                    // exactly one integer value: HDF5 would convert a stored 1.5 to 1
                     if (    H5Sget_simple_extent_npoints( tDataSpace ) == 1
                          && H5Tget_class( tDataType ) == H5T_INTEGER )
                     {

@@ -48,8 +48,7 @@ contains
             g0 = 0._QP
             h0 = 0._QP
         case default
-            ! seeds of the recurrence; the derivatives are overwritten below,
-            ! and every caller in this module passes n >= 3
+            ! seeds of the recurrence; every caller in this module passes n >= 3
             f1 = x                      ! P1
             f0 = 0.5_QP*(3._QP*x**2-1._QP) ! P2
 

@@ -319,8 +319,7 @@ namespace belfem
         mTensorIndexY.set_size( mNumNodesPerElement, BELFEM_UINT_MAX );
         mTensorIndexZ.set_size( mNumNodesPerElement, BELFEM_UINT_MAX );
 
-        // the node of a tensor grid point is the one whose shape function is
-        // 1 there; every other one is 0
+        // a grid point's node is the one whose shape function is 1 there
         for ( uint c = 0; c <= p; ++c )
         {
             for ( uint b = 0; b <= p; ++b )
@@ -493,8 +492,7 @@ namespace belfem
                                 tB += mToBernstein[ a ][ i2 ] * tC[ i2 ][ k2 ] * mToBernstein[ c ][ k2 ] ;
                             }
                         }
-                        // a non-finite table has no certificate; NaN fails
-                        // every comparison the caller makes with it
+                        // a non-finite table has no certificate; NaN fails every comparison the caller makes
                         if ( ! std::isfinite( tB ) ) return BELFEM_QUIET_NAN ;
                         tBound = std::max( tBound, tB );
                     }

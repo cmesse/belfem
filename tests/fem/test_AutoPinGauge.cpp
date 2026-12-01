@@ -31,8 +31,7 @@ using namespace belfem;
 
 namespace
 {
-    // runs aCall, requires a std::runtime_error whose what() carries the
-    // literal part of the BELFEM_ERROR text
+    // requires a std::runtime_error carrying the literal BELFEM_ERROR text
     template< typename F >
     void
     expect_refusal( F && aCall, const char * aSubstring )
@@ -54,13 +53,10 @@ namespace
 
 namespace
 {
-    // the contract under test: with no bearing in the deck, the factory fixes
-    // one automatic gauge pin per connected phi component, EXCEPT in a
-    // component whose phi is already fixed by a symmetry plane or a dirichlet
-    // sideset; a deck bearing disables every automatic pin
+    // contract: without a deck bearing, one automatic gauge pin per connected phi
+    // component unless phi is already fixed there; a deck bearing disables all pins
 
-    // a fresh directory under the test temp directory, unique to this
-    // process and case, removed with everything in it on scope exit
+    // a unique temp directory, removed recursively on scope exit
     class ScratchDir
     {
         std::string mPath ;
@@ -136,13 +132,10 @@ namespace
     const uint gNx = 5 ;
     const uint gNy = 2 ;
 
-    //! the strip [ 0, 5 ] x [ 0, 2 ] in unit cells, two TRI3 per cell: air
-    //! in the columns x < 2 ( block 1 ) and x > 3 ( block 3 ), copper in
-    //! the column 2 <= x <= 3 ( block 2 ) across the full height, so the air
-    //! falls into two phi components. The edge x = 0 is sideset 24, the edge
-    //! x = 5 sideset 25; the edges y = 0 and y = 2 are untagged. Node
-    //! ( i, j ) has id 1 + i + 6 j; node 11 ( 4, 1 ) also carries a point
-    //! element with tag 11, the vertex a deck bearing can name
+    //! strip [ 0, 5 ] x [ 0, 2 ], two TRI3 per unit cell: air blocks 1 ( x < 2 ) and
+    //! 3 ( x > 3 ), copper block 2 between, so air has two phi components.
+    //! Sidesets 24 ( x = 0 ) and 25 ( x = 5 ). Node ( i, j ) has id 1 + i + 6 j;
+    //! node 11 ( 4, 1 ) carries point element 11 for a deck bearing
     std::string
     strip_mesh()
     {
@@ -198,8 +191,6 @@ namespace
              + "$EndElements\n" ;
     }
 
-    //! aTopology goes into the topology section, aConditions into the
-    //! boundary conditions section
     std::string
     deck( const std::string & aMeshPath, const std::string & aTopology, const std::string & aConditions )
     {
@@ -220,8 +211,7 @@ namespace
         // what the run wrote to stdout
         std::string mLog ;
 
-        // the pin of the left ( x < 2.5 ) and the right air component, and
-        // whether its phi dof is fixed
+        // pins of the left ( x < 2.5 ) and right air components, and whether fixed
         id_t mLeftPin  = gNoID ;
         id_t mRightPin = gNoID ;
         bool mLeftFixed  = false ;
@@ -231,15 +221,13 @@ namespace
         // whether node 11 ( x = 4, y = 1 ) is fixed
         bool mNode11Fixed = false ;
 
-        // the kernel, kept alive so a test can initialize its field and
-        // impose the conditions of a later time
+        // kept alive so a test can impose the conditions of a later time
         std::shared_ptr< fem::Kernel > mKernel ;
     };
 
-    // builds the kernel from the deck in aDir ( the mesh is written there
-    // once; a second call in the same directory reuses the .bfm the first
-    // one wrote ) and reads the pin state through the dof manager: the
-    // factory has disconnected the dofs from the mesh when it returns
+    // builds the kernel from the deck in aDir ( a second call reuses the .bfm )
+    // and reads the pins through the dof manager, since the factory disconnects
+    // the dofs from the mesh
     Outcome
     run( const ScratchDir & aDir, const std::string & aName,
          const std::string & aTopology, const std::string & aConditions )
@@ -301,7 +289,6 @@ namespace
         return tOutcome ;
     }
 
-    // the phi dof of node aNodeID of a finished run
     fem::Dof *
     node_dof( const Outcome & aOutcome, const id_t aNodeID )
     {
@@ -327,8 +314,7 @@ namespace
     const std::string gGaugeUntyped = "    gauge\n    {\n        nodes : 11 ;\n    }\n" ;
     const std::string gDirichletUntyped = "    dirichlet\n    {\n        sidesets : 24 ;\n    }\n" ;
 
-    // writes the deck and constructs the factory ( the refusal of a deck
-    // comes from the constructor, before any kernel exists )
+    // writes the deck and constructs the factory, where refusals come from
     void
     construct( const ScratchDir & aDir, const std::string & aName, const std::string & aConditions )
     {
@@ -403,9 +389,8 @@ TEST( AutoPinGauge, dirichlet_sideset_takes_the_pin_of_its_component )
 
 TEST( AutoPinGauge, cached_pins_follow_the_deck_not_the_bfm )
 {
-    // the first run writes the .bfm with both pins; the second reuses it
-    // under a deck that fixes phi on sideset 24 — the stored pin of the left
-    // component must then stay free
+    // the second run reuses the first run's .bfm under a deck fixing phi on
+    // sideset 24: the cached left pin must stay free
     ScratchDir tDir( "autopin_cache" );
     Outcome tFirst = run( tDir, "none", "", "" );
     ASSERT_TRUE( tFirst.mLeftFixed && tFirst.mRightFixed );
@@ -465,8 +450,7 @@ TEST( AutoPinGauge, gauge_point_is_a_contact_of_its_component )
 
 TEST( AutoPinGauge, gauge_value_reaches_the_dof_after_initialization )
 {
-    // the factory fixes the point to 0; the per-timestep imposition after
-    // the field is initialized is a value update, not a first fix
+    // the factory fixes the point to 0; the later imposition is a value update
     ScratchDir tDir( "autopin_gauge_value" );
     Outcome tOutcome = run( tDir, "gauge3", "", gGaugeThree );
     ASSERT_TRUE( tOutcome.mNode11Fixed );

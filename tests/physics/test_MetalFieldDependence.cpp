@@ -2,15 +2,8 @@
  * BELFEM -- The Berkeley Lab Finite Element Framework
  * Pure-metal resistivity and thermal conductivity around Metal::set_RRR().
  *
- * MetalFieldDependence: set_RRR() rebuilds the lambda spline, and the spline
- * setter resets the property's dependency flags to T-only. The Kohler flags
- * registered by create_kohler() must survive that rebuild, or neither the
- * material tool nor the FEM calculator ever selects lambda( T, B, beta ).
- *
- * MetalRRR: set_RRR() solves ( rho_i( T_ref ) + rho_0 ) / rho_0 = RRR for the
- * residual resistivity rho_0 by a bracketed regula-falsi iteration; the stored rho_0 must
- * satisfy that identity for the RRR the material was created with and again
- * after the RRR is changed on the same object.
+ * MetalFieldDependence: the Kohler flags from create_kohler() survive the lambda spline rebuild in set_RRR().
+ * MetalRRR: the stored rho_0 satisfies ( rho_i( T_ref ) + rho_0 ) / rho_0 = RRR, also after set_RRR().
  */
 
 #include <cmath>
@@ -122,8 +115,7 @@ TEST( MetalFieldDependence, LambdaSplineMatchesHustBelowFirstKnots )
     }
 }
 
-// the ratio the regula-falsi residual in set_RRR() drives to zero, evaluated
-// on the rho_0 the material stores afterwards
+// the set_RRR() regula-falsi residual, evaluated on the stored rho_0
 TEST( MetalRRR, SecantSatisfiesTheRRRIdentity )
 {
     belfem::MaterialFactory tFactory ;
@@ -157,18 +149,10 @@ TEST( MetalRRR, SecantSatisfiesTheRRRIdentity )
     }
 }
 
-// Lead, tin and silver switch a Kohler term from a low-field cubic to
-// exp( g( ln BS ) ) at the point where the cubic matches value, slope and
-// curvature of the log polynomial g. The switch must carry that matching
-// point: the samples on either side pin which branch is taken, against an
-// oracle built here from the published g. Continuity at x alone is no
-// mutation gate, since a switch outside the sweep selects one smooth branch
-// throughout and both branches are increasing there
+// the cubic / log-polynomial switch sits at the stored point: samples on either side are checked
+// against an oracle built from the published g; continuity alone is no mutation gate
 TEST( MetalFieldDependence, KohlerBranchesMeetAtTheStoredSwitch )
 {
-    // a low-field cubic, matched in value, slope and curvature to the log
-    // polynomial g( w ) at w = ln x, holds below the stored switch x and the
-    // log polynomial above it
     struct KohlerBranch
     {
         const char *          mLabel ;
@@ -179,8 +163,7 @@ TEST( MetalFieldDependence, KohlerBranchesMeetAtTheStoredSwitch )
 
     const belfem::real tHalfPi = 0.5 * belfem::constant::pi ;
 
-    // silver switches both branches at the stationary point of q1 - p1, where
-    // the distance between its two log polynomials is extreme
+    // silver switches both branches at the stationary point of q1 - p1
     const belfem::real tSilverLogSwitch = -5.344600736593178 ;
 
     const KohlerBranch tCases[] = {
@@ -234,9 +217,7 @@ TEST( MetalFieldDependence, KohlerBranchesMeetAtTheStoredSwitch )
         };
         auto tCubic = [ & ]( const belfem::real t ) { return ( ( a * t + b ) * t + c ) * t ; };
 
-        // the two branches differ at every sample, so a switch stored outside
-        // ( 0.9 x, 1.1 x ) sends one sample to the wrong oracle: the far points
-        // differ by percent, the near points by around 1e-5 or more
+        // a switch stored outside ( 0.9 x, 1.1 x ) sends one sample to the wrong oracle
         const belfem::real tSamples[ 4 ] = { 0.25 * x, 0.9 * x, 1.1 * x, 2.0 * x };
         const belfem::real tSeparation[ 4 ] = { 1e-2, 1e-6, 1e-6, 1e-2 };
 
@@ -250,17 +231,14 @@ TEST( MetalFieldDependence, KohlerBranchesMeetAtTheStoredSwitch )
                 << "t/x = " << t / x ;
         }
 
-        // control: the branches meet at the switch. Each side is compared with the
-        // log polynomial at its own point; the C2 match leaves an O( delta^3 ) gap,
-        // while the slope alone separates the two points by O( delta )
+        // control: the C2 match leaves an O( delta^3 ) gap at the switch
         for ( belfem::real t : { x * ( 1.0 - 1e-4 ), x * ( 1.0 + 1e-4 ) } )
         {
             EXPECT_NEAR( tMetal->kohler( t, 1.0, tCase.mBeta ), tHigh( t ), 1e-6 * tHigh( t ) )
                 << "BS = " << t ;
         }
 
-        // longitudinal smoke control, below the first and above the last switch;
-        // tin's low-field longitudinal cubic is negative below about 4 T
+        // longitudinal smoke; tin's low-field longitudinal cubic is negative below about 4 T
         for ( belfem::real B : { 6.0, 1e7 } )
         {
             const belfem::real tKLong = tMetal->kohler( B, 1.0, 0.0 );

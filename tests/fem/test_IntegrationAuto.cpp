@@ -8,12 +8,8 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * The automatic integration order. IntegrationData::populate( 0 ) routes to
- * auto_integration_order( type ), which maps the element's interpolation
- * order to a rule degree: constant 1, linear 4, serendipity and quadratic
- * 7, cubic 10, quartic 13, quintic 16. The rule of degree d integrates
- * every monomial of total degree <= d exactly ( IntegrationExactness locks
- * the tables ); here the chain from element type to rule is checked.
+ * IntegrationData::populate( 0 ) -> auto_integration_order( type ): the
+ * chain from element type to rule degree.
  */
 
 #include <gtest/gtest.h>
@@ -134,8 +130,7 @@ TEST( IntegrationAuto, AutoOrderFollowsTheInterpolationOrderTable )
         ASSERT_NO_THROW( tDegree = auto_integration_order( tType ) ) << "type " << ( int ) tType ;
         EXPECT_EQ( tDegree, expected_degree( tOrder ) ) << "type " << ( int ) tType ;
 
-        // the rule must at least integrate a mass matrix of the element's own
-        // basis exactly
+        // at least 2p: the element's mass matrix exactly on simplices
         EXPECT_GE( tDegree, 2 * mesh::interpolation_order_numeric( tType ) )
             << "type " << ( int ) tType ;
     }
@@ -151,7 +146,6 @@ TEST( IntegrationAuto, PopulateOrderZeroIsExactToTwiceTheInterpolationDegree )
         fem::IntegrationData tData( tType );
         tData.populate( 0 );
 
-        // the same rule as asked for explicitly
         Vector< real > tW ;
         Matrix< real > tP ;
         intpoints( IntegrationScheme::GAUSS, tGeometry, tDegree, tW, tP );
@@ -171,11 +165,8 @@ TEST( IntegrationAuto, PopulateOrderZeroIsExactToTwiceTheInterpolationDegree )
             }
         }
 
-        // every monomial of TOTAL degree up to twice the interpolation
-        // degree, the reference measure being degree 0. That is the whole
-        // mass matrix on simplices; on tensor-product elements the product
-        // of two basis functions reaches a higher total degree ( QUAD9:
-        // xi^4 eta^4 ), which this does not claim
+        // every monomial of total degree <= twice the interpolation degree; on
+        // tensor-product elements the mass matrix reaches higher ( QUAD9: xi^4 eta^4 )
         const uint tDim = dimension_of( tGeometry );
         const uint tMax = 2 * mesh::interpolation_order_numeric( tType );
 
@@ -210,10 +201,7 @@ TEST( IntegrationAuto, PopulateOrderZeroIsExactToTwiceTheInterpolationDegree )
 
 //------------------------------------------------------------------------------
 
-// Every element type the element factory builds must have an automatic
-// integration order: the pyramids and the quartic types used to fall through
-// mesh::interpolation_order() to UNDEFINED, where auto_integration_order()
-// refuses them with BELFEM_ERROR.
+// every element type the factory builds must have an automatic integration order
 TEST( IntegrationAuto, AutoOrderCoversPyramidsAndQuarticTypes )
 {
     const ElementType tTypes[] = {
@@ -233,8 +221,7 @@ TEST( IntegrationAuto, AutoOrderCoversPyramidsAndQuarticTypes )
 
 //------------------------------------------------------------------------------
 
-// The numeric order, which Mesh::compute_max_element_order() reads for every
-// block during finalize(), and the geometry of the quartic line and triangle.
+// Mesh::compute_max_element_order() reads the numeric order during finalize()
 TEST( IntegrationAuto, NumericOrderAndGeometryOfQuarticLineAndTri )
 {
     EXPECT_EQ( mesh::interpolation_order_numeric( ElementType::LINE5 ), 4u );

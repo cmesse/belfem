@@ -22,12 +22,11 @@
  * and mStepCount are private. The production writers of the step-size history
  * are shift_fields / reset_fields / restore_savepoint ( all needing an
  * initialized DofManager ) plus the validated memdump seam
- * restore_history_state ( 2026-08-15, needs none — tested in §5 below ). No deck exercises BDF2-5 end to end —
+ * restore_history_state ( needs none — tested in §5 below ). No deck exercises BDF2-5 end to end —
  * it is opt-in, and the deck that would have done it no longer exists
- * (todo/bdf_nonlinear_mass_verification.md, V1) — so §4 is the only place the
+ * so §4 is the only place the
  * coefficient formulas are checked, and §7 the only place the element assembly
- * J = alpha M + h K, b = h f + M ( beta0 q0 - beta1 q1 + ... ) is checked, through
- * compute_jacobian_and_rhs on a test IWG with synthetic M, K, f.
+ * J = alpha M + h K, b = h f + M ( beta0 q0 - beta1 q1 + ... ) is checked.
  */
 
 #include <gtest/gtest.h>
@@ -672,10 +671,8 @@ TEST( BdfWarmStart, RestoreValidation )
 namespace
 {
     /**
-     * A Poisson field on a unit square ( two TRI3 ): the cheapest IWG_Timestep
-     * with a linked DofManager, which the real shift_fields and reset_fields
-     * need. aMethodFirst configures the scheme BEFORE the field is linked,
-     * otherwise after it, the two orders the controller uses
+     * A Poisson field on a unit square ( two TRI3 ) with a linked DofManager.
+     * aMethodFirst sets the scheme before linking the field, otherwise after
      */
     class LinkedPoisson
     {
@@ -689,8 +686,7 @@ namespace
 
             LinkedPoisson( const EulerMethod aMethod, const bool aMethodFirst )
             {
-                // third argument must stay false: the MeshChecker in the
-                // Kernel ctor refuses pre-existing edges
+                // must stay false: the Kernel ctor's MeshChecker refuses pre-existing edges
                 mMesh.reset( new Mesh( 2, 0, false ) );
 
                 mesh::ElementFactory tFactory ;
@@ -777,9 +773,8 @@ namespace
     };
 }
 
-// reset_fields must undo exactly one shift_fields: the step-size history
-// including the slot the shift dropped off the end ( BDF5 reads mH( 3 ) ),
-// the step counter, and the delta time of the last completed step
+// reset_fields undoes exactly one shift_fields: step-size history ( including
+// the dropped slot, BDF5 reads mH( 3 ) ), step counter and last delta time
 TEST( BdfFieldReset, ResetUndoesOneShift )
 {
     if ( comm_size() != 1 )
@@ -804,8 +799,7 @@ TEST( BdfFieldReset, ResetUndoesOneShift )
     ASSERT_EQ( tProbe.h( 3 ), tHist[ 2 ] );
     ASSERT_EQ( tProbe.step_count(), 17u );
 
-    // the rejected step left its own iterate in the current field, and
-    // the retry sets a smaller upcoming step first
+    // the rejected step's iterate stays in the field; the retry shrinks the step
     {
         Vector< real > & tCurrent = tProblem.level( -1 );
         for ( index_t i = 0; i < tCurrent.length(); ++i )
@@ -815,8 +809,7 @@ TEST( BdfFieldReset, ResetUndoesOneShift )
     }
     tProblem.mIWG->delta_time() = 0.5 * tLastDt ;
 
-    // the failed iteration assembled, so the coefficients were current for
-    // the abandoned step; the reset must mark them stale again
+    // the failed iteration had assembled; the reset must mark the coefficients stale
     tProbe.mark_assembled();
 
     tProblem.mIWG->reset_fields();
@@ -830,8 +823,7 @@ TEST( BdfFieldReset, ResetUndoesOneShift )
     EXPECT_EQ( tProbe.step_count(), 16u );
     EXPECT_EQ( tProbe.delta_time(), tLastDt );
 
-    // the current field and every history level but the oldest are back;
-    // the oldest level was overwritten by the shift and is not recoverable
+    // all levels but the oldest ( overwritten by the shift ) are restored
     for ( int l = -1; l < 4; ++l )
     {
         const Vector< real > & tData = tProblem.level( l );
@@ -843,8 +835,7 @@ TEST( BdfFieldReset, ResetUndoesOneShift )
     }
 }
 
-// the number of history levels is the order, whichever comes first: the
-// scheme or the linked field. shift_fields must rotate through all of them
+// history levels = order in either call order; shift_fields rotates all of them
 TEST( BdfFieldReset, HistoryLevelsEqualTheOrderInEitherCallOrder )
 {
     if ( comm_size() != 1 )
@@ -889,11 +880,8 @@ TEST( BdfFieldReset, HistoryLevelsEqualTheOrderInEitherCallOrder )
 // =============================================================================
 // §7  the element assembly: J = alpha M + h K, b = h f + M qhist
 // =============================================================================
-// A test IWG whose M, K and f are synthetic and known, so the assembly algebra
-// of bdf1..bdf5 can be checked against the hand formula with the coefficients
-// the IWG itself computed ( §4 checks those ). This is the baseline the linalg
-// hardening plan's round C ( overload sets ) and round D ( hatch retirement )
-// are measured against; see todo/linalg_wrapper_hardening_plan.md R3.0.
+// A test IWG with known synthetic M, K, f, checked against the hand formula
+// with the IWG's own coefficients ( §4 checks those ).
 namespace
 {
     class SyntheticMkfIwg : public IWG_Timestep
@@ -953,8 +941,7 @@ namespace
             }
     };
 
-    //! unit square as two TRI3, one dof field; the history levels are seeded with
-    //! one distinct value per level and node
+    //! unit square as two TRI3, one dof field, history seeded per level and node
     class AssemblyProblem
     {
         public:
@@ -1037,8 +1024,7 @@ namespace
         Calculator * tCalc = tBlock->calculator();
         ASSERT_NE( tCalc, nullptr );
         ASSERT_EQ( tBlock->elements().size(), 2u );
-        // what DofManager::compute_jacobian_and_rhs does before it assembles a block:
-        // the IWG learns its group, field, material and calculator from the block
+        // as DofManager::compute_jacobian_and_rhs does before assembling a block
         aProblem.mIWG->link_to_group( tBlock );
         const real tDt = tProbe.delta_time();
         for ( Element * tElement : tBlock->elements() )
@@ -1050,8 +1036,7 @@ namespace
             aProblem.mIWG->compute_jacobian_and_rhs( tElement, tJ, tB );
             ASSERT_EQ( aProblem.mIWG->order_active(), aOrder ) << "element " << tElement->id();
 
-            // the calculator is still linked to this element; the history gather
-            // is the one QoldTable pins
+            // the calculator is still linked to this element
             const index_t e = tElement->id();
             const real tAlpha = aOrder > 1 ? tProbe.alpha() : 1.0 ;
             for ( uint i = 0; i < tN; ++i )

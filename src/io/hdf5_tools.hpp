@@ -29,11 +29,8 @@ namespace belfem
 
 #ifdef BELFEM_HDF5
         /**
-         * Scope owner of the three identifiers a dataset read or write opens.
-         * Each member is assigned at the call that opens it; the destructor
-         * closes every member that is a valid identifier, so a refusal that
-         * throws between open and scope exit leaves no handle behind.
-         * Close order: dataspace, datatype, dataset.
+         * Owns the dataset, datatype and dataspace ids of one read or write; the
+         * destructor closes each valid one ( dataspace, datatype, dataset ), also on a throw.
          */
         struct DatasetHandles
         {
@@ -226,17 +223,11 @@ namespace belfem
         /**
          * Guard for every read: the FILE datatype must be convertible into T.
          *
-         * The loaders pass datatype<T>() as the MEMORY type, so HDF5 converts
-         * between widths and a file written with another index width
-         * ( index_t / int_t follow BELFEM_INT64, as in SpMatrix::save and the
-         * .bfm meshes ) stays readable. Passing the file type instead would
-         * mean "no conversion": HDF5 would copy at the file's element size
-         * and overrun or half-fill the object, silently.
+         * Loaders pass datatype<T>() as the MEMORY type, so HDF5 converts between
+         * index widths; the file type would copy at the file's element size, silently.
          *
-         * This function refuses what conversion cannot fix: a different
-         * datatype CLASS ( a float dataset read into an integer, say ), where
-         * HDF5 would produce numerically meaningless values. Always-active
-         * tier, because the mismatch shows up in release builds.
+         * Refuses a different datatype CLASS ( float into integer ) as policy, even where
+         * HDF5 could convert; always active.
          */
         template < typename T >
         void
@@ -443,8 +434,7 @@ namespace belfem
                     H5P_DEFAULT,
                     H5P_DEFAULT );
 
-            // an empty object skips the write, so its status cannot report a
-            // failed create; the open handles are closed before the error
+            // an empty object skips the write, so its status cannot report a failed create
             if ( tDataSet < 0 )
             {
                 H5Sclose( tDataSpace );
@@ -519,8 +509,7 @@ namespace belfem
 
             hsize_t tDims[ 1 ];
 
-            // the extent buffer holds one entry; a dataset of another rank is
-            // refused before the extents are read into it
+            // the extent buffer holds one entry: another rank is refused first
             const int tRank = H5Sget_simple_extent_ndims( tHandles.mDataSpace );
 
             BELFEM_ERROR( tRank == 1, "Dataset %s is not a 1-D array (rank %i)",
@@ -594,8 +583,7 @@ namespace belfem
                     H5P_DEFAULT,
                     H5P_DEFAULT );
 
-            // an empty object skips the write, so its status cannot report a
-            // failed create; the open handles are closed before the error
+            // an empty object skips the write, so its status cannot report a failed create
             if ( tDataSet < 0 )
             {
                 H5Sclose( tDataSpace );
@@ -670,8 +658,7 @@ namespace belfem
 
             hsize_t tDims[ 1 ];
 
-            // the extent buffer holds one entry; a dataset of another rank is
-            // refused before the extents are read into it
+            // the extent buffer holds one entry: another rank is refused first
             const int tRank = H5Sget_simple_extent_ndims( tHandles.mDataSpace );
 
             BELFEM_ERROR( tRank == 1, "Dataset %s is not a 1-D array (rank %i)",
@@ -765,8 +752,7 @@ namespace belfem
                     H5P_DEFAULT,
                     H5P_DEFAULT );
 
-            // an empty object skips the write, so its status cannot report a
-            // failed create; the open handles are closed before the error
+            // an empty object skips the write, so its status cannot report a failed create
             if ( tDataSet < 0 )
             {
                 H5Sclose( tDataSpace );
@@ -1000,8 +986,7 @@ namespace belfem
 
             hsize_t tDim[ 1 ] ;
 
-            // the extent buffer holds one entry; a dataset of another rank is
-            // refused before the extents are read into it
+            // the extent buffer holds one entry: another rank is refused first
             const int tRank = H5Sget_simple_extent_ndims( tHandles.mDataSpace );
 
             BELFEM_ERROR( tRank == 1, "Dataset %s is not a 1-D array (rank %i)",
@@ -1026,12 +1011,8 @@ namespace belfem
             H5Tset_cset( tHandles.mDataType, H5Tget_cset( tFileType ) );
             H5Tclose( tFileType );
 
-            // HDF5 allocates the strings during the read. The null slots let
-            // the reclaim below free exactly what a failed read left allocated,
-            // so it runs on both paths, before the refusal and before the owner
-            // closes the type and the dataspace it needs. An empty Cell may
-            // hand out a null data(), which H5Dread accepts at zero elements
-            // and H5Dvlen_reclaim refuses, hence the size guard.
+            // reclaim strings before closing the handles, even after a failed read;
+            // skip empty buffers because H5Dvlen_reclaim refuses null data()
             Cell< char * > tBuffer( tNumStrings, nullptr );
 
             const herr_t tReadStatus = H5Dread( tHandles.mDataSet, tHandles.mDataType,

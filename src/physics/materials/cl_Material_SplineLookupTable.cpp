@@ -128,9 +128,8 @@ namespace belfem
             const real adYdX1,
             const real aStep )
         {
-            // Equidistant knots from 0 K, aStep apart; the caller chooses the spacing
-            // ( 4 K by default; Metal::create_cp passes 1 K, because a T^3 start between
-            // two 4 K knots undershoots the cubic segment )
+            // equidistant knots from 0 K, aStep apart ( 4 K default; Metal::create_cp passes 1 K,
+            // since a T^3 start between two 4 K knots undershoots )
             BELFEM_ERROR( std::isfinite( aStep ) && aStep > 0.0,
                 "Spline step for %s of %s must be finite and positive, got %g",
                 to_string( aProperty ).c_str(), this->label().c_str(), ( double ) aStep );

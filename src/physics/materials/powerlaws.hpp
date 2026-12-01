@@ -68,8 +68,7 @@ namespace belfem
     {
         real d = b * b + a * c ;
 
-        // the coincident-knot roundoff sits a few ulps below zero; further
-        // below is not a blend of these knots. A NaN passes both tests
+        // coincident knots leave roundoff a few ulps below zero; a NaN passes both tests
         BELFEM_ASSERT( ! ( d < -BELFEM_EPSILON * ( b * b + 1.0 ) ),
             "Piecewise power law: Bezier discriminant %g below the roundoff band", ( double ) d ) ;
 
@@ -103,18 +102,12 @@ namespace belfem
     inline real
     Material::n_eval( const real T, const real normB, const real angleNxB ) const
     {
-        // Ohmic floor: measured tables soften through n = 1 near T_crit.
-        // Below it, the raw power law is sub-ohmic and its limit reverses
-        // as J approaches 0. At n = 1, rhoPL = ec/jc and is independent
-        // of J. dn_eval_dB / dn_eval_dT return 0 while the floor binds, so
-        // the tangents differentiate the same clamped law.
+        // Ohmic floor: below n = 1 the raw law is sub-ohmic; dn_eval_dB/dT
+        // return 0 while the floor binds.
         return std::max( this->n_eval_raw( T, normB, angleNxB ), 1.0 ) ;
     }
 
-    // Derivative routing mirrors jc_eval() and n_eval(). With no function
-    // attached, the value is constant and its derivative is exactly zero.
-    // This keeps constant-jc decks bit-identical because the Newton
-    // consumer exits early on zero.
+    // No function attached: constant value, derivative exactly zero.
 
     inline real
     Material::djc_eval_dB( const real T, const real normB, const real angleNxB ) const
@@ -135,10 +128,7 @@ namespace belfem
         return mNFunction->deval_dB( normB, angleNxB, T ) ;
     }
 
-    // djc_eval_dT() and dn_eval_dT() use the same null-check routing.
-    // Constants, ModifiedKim, and two-argument functions have exact zero
-    // derivatives. For a temperature-dependent UserDefined function without
-    // deval_dT(), the base-class 0.0 is a conservative fallback.
+    // A UserDefined function without deval_dT() falls back to 0.0.
 
     inline real
     Material::djc_eval_dT( const real T, const real normB, const real angleNxB ) const
@@ -183,8 +173,8 @@ namespace belfem
      * \f]
      * \f$\rho_{PL}\f$ is floored at mRhoMin, which is ZERO by default
      * : a positive floor desynchronizes the value from
-     * drho_powerlaw_dJ, which differentiates the unfloored law — with a
-     * floor of 1e-16 the Newton tangent is wrong for all
+     * drho_powerlaw_dJ (unfloored law); with a
+     * floor of 1e-16 the tangent is wrong for all
      * \f$J \lesssim 0.87\,J_c\f$ on typical tape constants. Anyone raising
      * mRhoMin again must also zero the derivative while the floor binds.
      *
@@ -984,9 +974,8 @@ namespace belfem
      *        \f$\angle(n,B)\f$ and \f$T\f$.
      *
      * Used by post-processing and by overloads of rho_powerlaw() / rho_piecewise()
-     * that take a JcFunction-supplied \f$n(B,\angle,T)\f$. A material without
-     * an n function returns constant_property(MaterialProperty::n), as jc()
-     * does for a constant \f$J_c\f$.
+     * that take a JcFunction-supplied \f$n(B,\angle,T)\f$; without one it
+     * returns constant_property(MaterialProperty::n).
      */
     inline real
     Material::n( const real normB, const real angleNxB, const real T  ) const
@@ -1014,10 +1003,8 @@ namespace belfem
      *
      * Used by post-processing and by overloads of rho_powerlaw() /
      * rho_piecewise() that take a JcFunction-supplied
-     * \f$J_c(B,\angle,T)\f$. A material without a Jc function returns
-     * constant_property(MaterialProperty::jc); have(jc) is true for a plain
-     * constant too, so the null test on the function pointer, not the have
-     * flag, selects the path.
+     * \f$J_c(B,\angle,T)\f$; without one it returns constant_property(MaterialProperty::jc).
+     * The null test is on the function pointer: have(jc) is also true for a constant.
      */
     inline real
     Material::jc( const real B, const real angleNxB, const real T ) const
@@ -1298,13 +1285,8 @@ namespace belfem
      *
      * Branches mirror those of rho_piecewise():
      *
-     *  - **Power-law regime** \f$(J \le J_1)\f$: rho_piecewise() returns
-     *    the raw power law \f$\rho_{PL}\f$ (no parallel combination with
-     *    \f$\rho_n\f$), and the tangent is its derivative
-     *    \f$d\rho_{PL}/dJ\f$, consistent with the residual as in
-     *    drho_piecewise_dB/dT. Like those legs it differentiates the
-     *    unfloored law: with the zero default of mRhoMin the floor never
-     *    binds.
+     *  - **Power-law regime** \f$(J \le J_1)\f$: derivative of the raw
+     *    power law \f$d\rho_{PL}/dJ\f$ (unfloored; mRhoMin defaults to zero).
      *  - **Normal regime** \f$(J > J_3)\f$: \f$\rho\f$ is constant, so the
      *    derivative is exactly zero.
      *  - **Flux-flow transition** \f$(J_1 < J \le J_3)\f$: differentiate the
@@ -1360,7 +1342,6 @@ namespace belfem
 
         if (normJ <= j1)
         {
-            // Power-law region: derivative of the raw law rho_piecewise() returns
             real drho_PL_dJ = ( ec / std::pow(jc, 2) ) * ( n - 1.0 ) * std::pow( normJ/jc, n - 2.0 );
             return drho_PL_dJ ;
         }
@@ -1389,12 +1370,8 @@ namespace belfem
             "Piecewise power law derivative: degenerate Bezier transition (|a| = %g) for material %s",
             ( double ) std::abs( a ), mLabel.c_str() ) ;
 
-        // at the coincident knots ( n - 1 == mNff ) the discriminant vanishes at J = j3,
-        // where the blend is rho_n ( J / j3 )^mNff and d(rho)/dJ -> mNff rho_n / J; the
-        // test is on the discriminant with the comparison negated, so a NaN takes it too.
-        // For n within roundoff of the coincident value the guard also fires within a
-        // few ulps of j3, where the exact left derivative is 0: the returned limit is a
-        // bounded tangent of the right magnitude at a point where the tangent jumps anyway
+        // coincident knots ( n - 1 == mNff ): the discriminant vanishes at J = j3 and
+        // d(rho)/dJ -> mNff rho_n / J; negated comparison so a NaN takes it too.
         real tDisc = b * b + a * c ;
         if ( ! ( tDisc > BELFEM_EPSILON * ( b * b + 1.0 ) ) ) return mNff * rhon / normJ ;
 
@@ -1454,7 +1431,6 @@ namespace belfem
 
         if (normJ <= j1)
         {
-            // Power-law region: derivative of the raw law rho_piecewise() returns
             real drho_PL_dJ = ( ec / std::pow(jc, 2) ) * ( n - 1.0 ) * std::pow( normJ/jc, n - 2.0 );
             return drho_PL_dJ ;
         }
@@ -2126,21 +2102,15 @@ namespace belfem
 //     ∂c/∂a = b²/(a+b)² = ( c/a )²        ∂c/∂b = a²/(a+b)² = 1/(1+b/a)²
 //
 // dp0/dT = p0·( −(n/jc)·djc/dT + ln(J/jc)·dn/dT ), same chain as the |B|
-// channel. The closed forms avoid reconstructing b = a·c/(a−c)
-// from c. That reconstruction is sign-sensitive. Its dadT weighting
-// c²/(a−2c)² diverges at the flux-flow crossover rho_PL = rho_n.
+// channel. Closed forms avoid the sign-sensitive reconstruction b = a·c/(a−c).
 // Conventions:
 //  - floored rhoPL in the parallel factors, unfloored law differentiated
 //    ( dB/dJ convention );
 //  - NO ( djc==0 && dn==0 ) early-out: the rho_n term is the only correct
 //    T-dependence of a constant-jc material and must survive;
 //  - drho_piecewise_dT follows rho_piecewise's OWN residual branch for
-//    branch; the Bézier blend carries BOTH parts: the frozen-knot
-//    partial ( rho_n control points + the explicit rho1 dependence ) AND
-//    the knot motion, i.e. dtParam/dT through j1(T), j2(T), j3(T). The
-//    knot motion dominates: the frozen part alone reproduces only
-//    4-33 % of dρ/dT across the blend, and without the knot motion the
-//    thermal Newton stalls in flux-flow. It degrades to
+//    branch; the Bézier blend differentiates both the frozen-knot control
+//    points and the knot motion dtParam/dT, which dominates. It degrades to
 //    the frozen part alone at the degenerate n−1 == mNff transition ( see
 //    the guard at the discriminant ). Jumps at j1 and T_crit are
 //    inherited from the residual itself;
@@ -2248,13 +2218,8 @@ namespace belfem
             return dadT ;
         }
 
-        // Bézier blend: FULL derivative. The residual's Bézier machinery is
-        // reproduced verbatim ( cf. rho_piecewise ) to obtain tParam and
-        // rhoFF, then differentiated in two parts — (i) the control points
-        // rho1 and rho_n at frozen knots, and (ii) the knot motion, i.e.
-        // dtParam/dT through j1(T), j2(T), j3(T). Part (ii) dominates
-        // ( see the temperature-derivative header above ). With both parts
-        // the derivative is exact.
+        // Bézier blend: full derivative, frozen-knot control points plus knot
+        // motion ( dtParam/dT through j1, j2, j3 ); see the header above.
         real j2 = j1 * std::pow( rhon / rho1, 1.0 / ( n - 1.0 ) ) ;
 
         real logj1 = std::log10( j1 ) ;
@@ -2334,9 +2299,7 @@ namespace belfem
         // material ( n = 4 ), not a mechanism any REBCO deck reaches.
         // Guarded relative to |b|, the natural scale of the root
         // ( tSqrt = |b| at c = 0 ).
-        // tSqrt is clamped at zero, so tFrozen is finite here; the guard
-        // protects the 1 / tSqrt in dSdT below. Tested on the discriminant
-        // with the comparison negated, so a NaN takes the fallback as well.
+        // the guard protects 1 / tSqrt in dSdT; negated so a NaN takes the fallback.
         if ( ! ( tDisc > BELFEM_EPSILON * ( b * b + 1.0 ) ) )
         {
             return tFrozen ;
@@ -2472,9 +2435,7 @@ namespace belfem
         // material ( n = 4 ), not a mechanism any REBCO deck reaches.
         // Guarded relative to |b|, the natural scale of the root
         // ( tSqrt = |b| at c = 0 ).
-        // tSqrt is clamped at zero, so tFrozen is finite here; the guard
-        // protects the 1 / tSqrt in dSdT below. Tested on the discriminant
-        // with the comparison negated, so a NaN takes the fallback as well.
+        // the guard protects 1 / tSqrt in dSdT; negated so a NaN takes the fallback.
         if ( ! ( tDisc > BELFEM_EPSILON * ( b * b + 1.0 ) ) )
         {
             return tFrozen ;

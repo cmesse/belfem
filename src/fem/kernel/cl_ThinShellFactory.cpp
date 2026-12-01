@@ -526,9 +526,7 @@ namespace belfem
                 Cell< Element * > & tElements = tSign == 1.0 ? tRightCoatings : tLeftCoatings ;
                 tElements.reserve( tElements.size() + n*m );
 
-                // one sideset is linked to several thin-shell blocks; it is hidden
-                // from the exodus file, because writing a sideset that several
-                // blocks share has caused trouble there
+                // shared by several thin-shell blocks, so hidden from exodus
                 SideSet * tSideSet = new SideSet( ++mMaxGroupID, n * m );
                 tSideSet->hide();
 
@@ -2406,8 +2404,7 @@ namespace belfem
 
                 // a station pair that is not a facet edge of the shell means
                 // the curve walk and the edge map disagree. Report the station
-                // instead of letting Map::operator() abort with "Key unknown
-                // not found in map.": key_t has no key formatter
+                // instead of a bare Map::operator() abort
                 BELFEM_ERROR( aEdgeMap.key_exists( tKey ),
                     "side curve %lu, station %lu of %lu: node pair is not an edge of the thin shell\n"
                     "    node A: id %lu original %lu index %lu at ( %g, %g, %g )\n"

@@ -57,8 +57,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Any code other than MPI_SUCCESS aborts through BELFEM_ERROR ( release too ),
-     *  which ends the whole run with MPI_Abort on the world communicator. */
+    /** Aborts the whole run ( MPI_Abort, release too ) on any code but MPI_SUCCESS. */
     void
     comm_check( const int aErrorCode );
 
@@ -102,25 +101,21 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** The base tag of an unordered rank pair. Sizes and scalars use this
-     *  tag, payload chunks use tag + 1, and both ranks must issue their
-     *  exchanges in the same order. The full ordering contract is at the
-     *  definition in commtools.cpp. */
+    /** Base tag of an unordered rank pair; payload chunks use tag + 1. Both ranks must
+     *  issue their exchanges in the same order ( see commtools.cpp ). */
     int
     comm_tag( const proc_t aSource, const proc_t aTarget );
 
 //------------------------------------------------------------------------------
 
-    /** Local, it does not communicate: splits aLength into chunks of at most
-     *  gMaxCommChunkLength. Sender and receiver must use the same length,
-     *  or their chunk counts disagree. */
+    /** Local: splits aLength into chunks of at most gMaxCommChunkLength; sender and
+     *  receiver must pass the same length. */
     Cell< int >
     comm_split( const index_t aLength );
 
 //------------------------------------------------------------------------------
 
-    /** Local, it does not communicate despite aRoot: the number of chunk
-     *  messages comm_split() would produce for every rank but aRoot. */
+    /** Local: the number of chunk messages comm_split() yields for every rank but aRoot. */
     index_t
     comm_splitcount( const Vector< index_t > & aLengths, const proc_t aRoot );
 
@@ -272,13 +267,9 @@ namespace belfem
 // SCALARS
 //==============================================================================
 
-    /** Point-to-point, not collective: one send() is matched by exactly one
-     *  receive() on aTarget, in the same order for the same rank pair. Blocks
-     *  until the message is handed to MPI although it posts an MPI_Isend, so
-     *  aData may be reused on return. It is a silent no-op when aTarget is
-     *  this rank. Every send() overload below shares this contract, with one
-     *  difference: only the scalar and raw-array overloads are also a no-op
-     *  when aTarget is out of range. */
+    /** Point-to-point: matched by exactly one receive() on aTarget, in order per rank pair.
+     *  Returns once aData may be reused. No-op when aTarget is this rank ( scalar and
+     *  raw-array overloads: also when out of range ). All send() overloads share this. */
     template< typename T >
     void
     send(  const T aData, const proc_t aTarget=0, typename std::enable_if<is_scalar<T>::value>::type* = nullptr  )
@@ -306,10 +297,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** The receiving half of send(): point-to-point, not collective, blocks
-     *  until the message has arrived. It is a silent no-op when aSource is
-     *  this rank. The container overloads below resize aData to the sender's
-     *  size; only the raw-array overload requires preallocation. */
+    /** Point-to-point counterpart of send(): blocks until arrival, no-op for this rank.
+     *  Container overloads resize aData; the raw-array one needs preallocation. */
     template< typename T >
     void
     receive(  T & aData, const proc_t aSource=0, typename std::enable_if<is_scalar<T>::value>::type* = nullptr )
@@ -341,8 +330,7 @@ namespace belfem
 // RAW ARRAYS
 //==============================================================================
 
-    /** Same contract as send( T ). The length travels first, then the
-     *  payload in chunks of at most gMaxCommChunkLength elements. */
+    /** Same contract as send( T ); chunked. */
     template< typename T >
     void
     send( T * aData, const index_t aLength, const proc_t aTarget )
@@ -404,10 +392,8 @@ namespace belfem
 #endif
     }
 
-    /** Same contract as receive( T& ), except that aData must be preallocated.
-     *  aLength is the capacity on entry and the received length on return. A
-     *  message longer than the capacity aborts with BELFEM_ERROR ( release
-     *  too ) instead of overflowing. */
+    /** As receive( T& ), into preallocated aData: aLength is capacity in, received length
+     *  out; an overlong message aborts ( release too ). */
     template< typename T >
     void
     receive( T * aData, index_t & aLength, const proc_t aSource )
@@ -545,8 +531,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Same contract as receive( T& ); aData is resized to the sender's size
-     *  and filled with 0 before the payload lands. */
+    /** Same contract as receive( T& ); aData is resized and zero-filled. */
     template< typename T >
     void
     receive( Cell< T > & aData, const proc_t aSource=0 )
@@ -646,12 +631,9 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Sends only, not collective: aData has one entry per rank ( asserted )
-     *  and entry p goes to rank p; its own slot is skipped. Every other rank
-     *  must be in the matching collect() or receive(). With nobody receiving,
-     *  the sends complete only while MPI buffers them. Calling this on every
-     *  rank as if it were a scatter is therefore not safe beyond small
-     *  payloads. Every distribute() overload shares this contract. */
+    /** Sends only, not collective: entry p goes to rank p ( own slot skipped ), which must
+     *  be in collect() or receive(). Not a scatter: without receivers the sends complete
+     *  only while MPI buffers them. All distribute() overloads share this. */
     template< typename T >
     void
     distribute( Cell< T > & aData )
@@ -695,8 +677,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Receives only, one slot per rank. Not collective: every other rank
-     *  must send, through distribute() or send(). */
+    /** Receives only, one slot per rank; every other rank must send. */
     template< typename T >
     void
     collect( Cell< T > & aData, const T aMyValue = 0 )
@@ -804,8 +785,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Same contract as receive( T& ); aData is resized to the sender's size
-     *  and filled with 0 before the payload lands. */
+    /** Same contract as receive( T& ); aData is resized and zero-filled. */
     template< typename T >
     void
     receive( Vector< T > & aData, const proc_t aSource=0 )
@@ -949,8 +929,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Receives only, one slot per rank. Not collective: every other rank
-     *  must send, through distribute() or send(). */
+    /** Receives only, one slot per rank; every other rank must send. */
     template< typename T >
     void
     collect( Vector< T > & aData, const T aMyValue = 0 )
@@ -1124,9 +1103,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Same contract as distribute( Cell< T >& ), on a contiguous caller-owned
-     *  buffer. aOffsets has comm_size() + 1 nondecreasing entries, and rank p
-     *  receives the half-open slice [ aOffsets( p ), aOffsets( p + 1 ) ). */
+    /** As distribute( Cell< T >& ), on a contiguous buffer: rank p gets the slice
+     *  [ aOffsets( p ), aOffsets( p + 1 ) ); aOffsets has comm_size() + 1 entries. */
     template< typename T, typename U >
     void
     distribute( const T * aData, const Vector< U > & aOffsets )
@@ -1190,8 +1168,7 @@ namespace belfem
 #endif
     }
 
-    /** Rank 0 only, receives only: rank p's block lands at aOffsets( p ) and
-     *  every other rank must send it, through distribute() or send(). */
+    /** Rank 0 only, receives: rank p's block, which p must send, lands at aOffsets( p ). */
     template< typename T, typename U >
     void
     collect( T * aData, const Vector< U > & aOffsets )
@@ -1203,8 +1180,7 @@ namespace belfem
 
         Vector< index_t > tSizes ;
         collect( tSizes );
-        // on rank 0, slot 0 is this rank's own block and is already in place;
-        // the loops below start at p = 1 and never read tSizes( 0 )
+        // slot 0 is rank 0's own block, already in place; the loops start at p = 1
         tSizes( 0 ) = aOffsets( 0 );
 
         index_t tCount = 0 ;
@@ -1255,8 +1231,7 @@ namespace belfem
     }
 //------------------------------------------------------------------------------
 
-    /** Receives only, one slot per rank. Not collective: every other rank
-     *  must send, through distribute() or send(). */
+    /** Receives only, one slot per rank; every other rank must send. */
     template< typename T >
     void
     collect( Cell< Vector< T > > & aData, Vector< T > aMyData={} )
@@ -1334,11 +1309,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Sends only; it is not collective. The calling rank sends aData to
-     *  every other rank, and each of those must call receive( aData, sender ).
-     *  Calling it on more than one rank is not a broadcast: the sends then
-     *  complete only while MPI buffers them. It is chunked, so unlike
-     *  broadcast() it is not limited to one unchunked message. */
+    /** Sends only, not collective: every other rank must call receive( aData, sender ).
+     *  Chunked, unlike broadcast(); calling it on several ranks is not a broadcast. */
     template< typename T >
     void
     share( Vector< T > & aData )
@@ -1584,8 +1556,7 @@ namespace belfem
 
         if ( tMyRank == aTarget ) return ;
 
-        // The transfer length is spacing() * n_cols(), not capacity().
-        // See broadcast( Matrix ) for the padding-layout rationale.
+        // length spacing() * n_cols(), not capacity(): see broadcast( Matrix )
         index_t tSize[ 3 ];
 
         tSize[ 0 ] = aData.n_rows();
@@ -1644,9 +1615,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Same contract as receive( T& ); aData is resized to the sender's shape.
-     *  The padded buffer is transferred unchanged, so both ranks must run the
-     *  same binary and backend ( see broadcast( Matrix ) ). */
+    /** As receive( T& ); aData takes the sender's shape. The padded buffer is copied as
+     *  is, so both ranks need the same binary and backend. */
     template< typename T >
     void
     receive( Matrix< T > & aData, const proc_t aSource=0 )
@@ -1842,8 +1812,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    /** Receives only, one slot per rank. Not collective: every other rank
-     *  must send, through distribute() or send(). */
+    /** Receives only, one slot per rank; every other rank must send. */
     template< typename T >
     void
     collect( Cell< Matrix< T > > & aData )

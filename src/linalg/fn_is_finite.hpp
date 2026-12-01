@@ -26,11 +26,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     /**
-     * @brief true if every entry of @p aA is finite ( no NaN, no infinity ).
-     *
-     * Reads through the element accessor, so the result is independent of the
-     * backend's storage layout. Meant for setup-grade checks before a decomposition,
-     * not for per-integration-point code.
+     * @brief true if every entry of @p aA is finite; reads through the element accessor.
+     * For setup-grade checks, not per-integration-point code.
      */
     template< typename T >
     bool

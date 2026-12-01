@@ -25,14 +25,11 @@
  *  - expected circulations along the canonical ( unflipped ) edge direction:
  *    first order 1 per own edge, TRI6 pair ( 1/2, 1/2 ), TET10 pair ( 1, 1 ),
  *    zero on every foreign edge, zero for every face dof
- *    ( TRI6 value derived symbolically; TET10 values verified against the
- *    corrected tables and the notes' polynomial set )
+ *    ( TRI6 derived symbolically; TET10 checked against the notes' polynomials )
  *
  * The distorted-element coordinates are the exact vertices used by the
- * symbolic probes that produced the TET10 tables ( the probes themselves are
- * not kept in the tree; the table generators are under
- * src/fem/interpolation/doc/matlab/ ), so the two verification chains meet on
- * the same numbers.
+ * symbolic probes that produced the TET10 tables ( generators under
+ * src/fem/interpolation/doc/matlab/ ).
  *
  * Not covered here: LINE3 ( needs the thin-shell facet chain, see
  * test_InterfaceOrientation.cpp ) and the TS/TB family ( ditto ).
@@ -320,7 +317,6 @@ namespace
     /**
      * Test 1: circulation identity. Every dof against every edge:
      * own-edge value for edge dofs, zero for everything else.
-     * This is the test that catches both node-map defects.
      */
     void
     test_circulation(

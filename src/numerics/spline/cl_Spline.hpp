@@ -99,10 +99,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        // Collective: the master builds the coefficients with a data
-        // constructor and calls synchronize( master ). Every other rank enters
-        // this constructor with the same master rank and receives them through
-        // an internal barrier and broadcasts.
+        // Collective: the master builds with a data constructor and calls synchronize( master );
+        // every other rank enters here with the same master rank and receives the coefficients
         Spline( const proc_t aMasterProc );
 
 //------------------------------------------------------------------------------

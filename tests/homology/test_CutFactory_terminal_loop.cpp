@@ -8,19 +8,12 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * Unit tests for CutFactory::close_terminal_loop() on hand-built open
- * curves of two segments of unequal length ( 1 and 3 ). The return pass
- * must reverse every segment with the corners swapped and a LINE3 midside
- * kept at node 2, take the thin-shell duplicate of every indexed node and
- * keep a node at gNoIndex, append the arclength of the return pass in
- * reversed segment order, rebuild the node list in loop order without the
- * closing node, and set the closed flag. A Curve::reverse() after the
- * close must leave every midside at node 2. A node without a duplicate
- * and a mis-sized arclength are refused before anything is allocated:
- * the homology main forces the throwing reaction, so the BELFEM_ERROR is
- * observable as a std::runtime_error in both builds, and the curve and
- * the id counter are untouched afterwards. The curve owns its segments
- * and a segment its element; the fixture owns the nodes.
+ * CutFactory::close_terminal_loop() on open two-segment curves ( lengths 1
+ * and 3 ): reversed return pass on the duplicates with LINE3 midsides at node 2,
+ * reversed arclength, loop-order node list, closed flag. A missing duplicate or
+ * mis-sized arclength is refused before allocating ( std::runtime_error in both
+ * builds via the homology main ). The curve owns its segments, a segment its
+ * element; the fixture owns the nodes.
  */
 
 #include <gtest/gtest.h>
@@ -42,12 +35,9 @@ using namespace belfem::mesh ;
 
 namespace
 {
-    // an open two-segment curve along x. For LINE3 the nodes are
-    // 1, m12, 2, m23, 3 at x = 0, 0.5, 1, 2.5, 4 ( ids 1..5, indices
-    // 0..4 ); for LINE2 they are 1, 2, 3 at x = 0, 1, 4 ( ids 1..3,
-    // indices 0..2 ). The duplicates carry ids 11..15 at the same
-    // coordinates. The arclength holds one value per node, as
-    // CurveFactory::compute_coordinates writes it
+    // an open two-segment curve along x. LINE3: nodes 1, m12, 2, m23, 3 at
+    // x = 0, 0.5, 1, 2.5, 4 ( ids 1..5 ); LINE2: 1, 2, 3 at x = 0, 1, 4 ( ids 1..3 ).
+    // Duplicates carry ids 11..15; one arclength value per node
     struct Loop
     {
         const ElementType mType ;
@@ -141,7 +131,6 @@ namespace
             return mDuplicates.size() > 0 ? mDuplicates( k ) : mNodes( k );
         }
 
-        // true if aNode is one of the midside nodes, original or duplicate
         bool
         is_midside( const Node * aNode ) const
         {
@@ -290,8 +279,7 @@ TEST( CutFactoryTerminalLoop, EmptyCurveIsLeftAlone )
 
 namespace
 {
-    // the helper must refuse before it allocates: two segments, the id
-    // counter and the open flag survive
+    // refusal before allocation: two segments, id counter and open flag survive
     void
     expect_untouched( const Loop & aLoop )
     {

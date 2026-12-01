@@ -153,9 +153,8 @@ namespace belfem
                 {
                     // GMRES preconditioned by the factorization, NOT
                     // STRUMPACK's own AUTO ( which picks Richardson-style
-                    // REFINE on the exact path ), for uniform krylov-method
-                    // semantics across libraries and because GMRES is
-                    // strictly more robust here: on
+                    // REFINE on the exact path ), for uniform semantics across libraries
+                    // and because GMRES is more robust here: on
                     // a well-conditioned matrix the first preconditioned
                     // iterate lands near machine precision ( same cost ),
                     // while on an ill-conditioned one ( cond ~ 5e11 on
@@ -213,15 +212,10 @@ namespace belfem
                         to_string( aParams.krylov_method() ).c_str() );
                 }
             }
-            // Always apply the shared relative tolerance ( class default
-            // 1e-10 ), as for abs_tol below. A have_relative_tolerance()
-            // guard here once protected IterativeRefinementMPI from an
-            // unmeetable target on a zero right-hand side. AUTO now uses
-            // PREC_GMRES, maxit is capped at 50, and abs_tol handles a small
-            // right-hand side. Without this assignment an unstated deck uses
-            // the library rel_tol 1e-6, and at 1e-6 the linear exit test
-            // becomes the printed nonlinear residual and the timestep
-            // collapses. Do not restore the guard.
+            // Always apply the shared relative tolerance, as abs_tol below: an
+            // unstated deck would get the library's 1e-6, which becomes the printed
+            // nonlinear residual and collapses the timestep. Do not add a
+            // have_relative_tolerance() guard.
             aOpts.set_rel_tol( aParams.relative_tolerance() );
 
             // ALWAYS override the library's absolute tolerance: STRUMPACK
@@ -230,15 +224,13 @@ namespace belfem
             // exactly at a 1e-11 RELATIVE nonlinear target — the outer
             // GMRES then stops a factor ~300 short of what the Newton
             // loop needs and convergence degenerates into an overshoot
-            // lottery, with the linear finals clustering just above the
-            // floor. 1e-14 restores
+            // lottery. 1e-14 restores
             // the headroom; the maxit cap below bounds what it may cost
             aOpts.set_abs_tol( aParams.absolute_tolerance() );
 
             // bound the outer loop either way: an unmeetable deck-stated
             // target must cost minutes, not grind toward the library cap
-            // of 5000 ( the hour-long refinement stall ). NOTE the cap's real
-            // semantics ( STRUMPACK source ): STRUMPACK returns SUCCESS at
+            // of 5000. Note: STRUMPACK returns SUCCESS at
             // maxit with the best-effort solution ( the GMRES kernels
             // return only the residual and the callers discard it ) — so
             // the cap is a cost bound, NOT a named failure; the nonlinear

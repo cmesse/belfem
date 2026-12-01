@@ -591,8 +591,7 @@ namespace belfem
         {
             aEquation->initialize() ;
 
-            // a refusal in check_mesh() or set_equation() must free the field;
-            // the kernel owns it only once the push has succeeded
+            // tOwner frees the field if check_mesh() or set_equation() refuses
             std::unique_ptr< DofManager > tOwner( new DofManager( this, mDofManagers.size() ) ) ;
             DofManager * tField = tOwner.get() ;
 
@@ -614,8 +613,7 @@ namespace belfem
             }
             catch( ... )
             {
-                // set_equation links the equation to the field before it can
-                // refuse, and the field dies with tOwner
+                // set_equation linked the equation before it refused
                 aEquation->detach_field( tField );
                 throw ;
             }
@@ -715,8 +713,7 @@ namespace belfem
                     mSubMesh = mMesh ;
                     mMesh = new Mesh( mSubMesh->number_of_dimensions() );
 
-                    // the placeholder is this kernel's own; the submesh stays
-                    // the parent's
+                    // own the placeholder; the submesh stays the parent's
                     mOwnMesh = true ;
                 }
             }

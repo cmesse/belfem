@@ -40,7 +40,7 @@ namespace belfem
             * 6: Reordering       : fill-in reducing ordering,
             *                       passed to iparm(2)
             *
-            * 7: reserved ( formerly compute determinant; MKL PARDISO returns none ) : 0
+            * 7: reserved : 0
             */
             Vector< int_t > mParameters ;
 
@@ -73,9 +73,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Local; it does not use MPI. There is no soft-fail path: a backend
-             *  failure aborts ( BELFEM_ERROR ) regardless of the flag. Both
-             *  overloads share this contract. */
+            /** Local, no MPI. Both overloads abort on failure; no soft-fail path. */
             void
             solve(
                     SpMatrix & aMatrix,

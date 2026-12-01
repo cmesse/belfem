@@ -32,10 +32,8 @@ namespace belfem
 {  0.0, 9.17539017e-7, 2.04951604,  1.08209240e3, -0.438026164,
              78.1833995,  1.77403741,  0.0  } );
 
-            // quasi-harmonic K and G, fitted to the saturated-state ( 10 kOe ) single-crystal
-            // constants of Alers, Neighbours and Sato 1960, 10.1016/0022-3697(60)90125-6,
-            // Table 2, Hill-averaged, 0-300 K, adiabatic -> isothermal; see the class header
-            // for why the demagnetized Delta-E dip is not represented
+            // quasi-harmonic K and G, fitted to the saturated ( 10 kOe ) single-crystal constants of Alers,
+            // Neighbours and Sato 1960, 10.1016/0022-3697(60)90125-6, Table 2, Hill-averaged, isothermal
             this->create_mech( 222.35, 0.2935, 300., 6.14, 10.88 );
 
             // must run after create_debye_and_rho(), which sets rho_i_ref —

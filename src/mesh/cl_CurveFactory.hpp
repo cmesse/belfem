@@ -76,19 +76,12 @@ namespace belfem
             compute_coordinates( Curve * aCurve );
 
             /*
-             * The three sorters below are one pipeline and must be called in
-             * this order: sort_end_nodes, orient_segments, sort_segments.
-             * On entry to sort_end_nodes, every node of aEndNodes carries its
-             * own slot of that cell as index() and is unflagged, and every
-             * segment of the curve carries its own slot of the segment cell
-             * as index() and is unflagged. sort_end_nodes leaves the visited
-             * nodes flagged, and its "not one connected chain" refusal also
-             * fires on a chain whose node flags were dirty on entry.
-             * sort_end_nodes gives every end node its walk index 0 ... n-1
-             * and sets the closed flag; orient_segments directs each segment
-             * along the walk, so that on a closed curve the segment joining
-             * the last node to the first runs n-1 -> 0; sort_segments then
-             * orders the segments by the walk index of their node 0.
+             * One pipeline, in this order: sort_end_nodes, orient_segments, sort_segments.
+             * On entry every end node and segment carries its own slot as index() and is
+             * unflagged; dirty node flags trigger the "not one connected chain" refusal.
+             * sort_end_nodes assigns walk indices 0 ... n-1, flags the visited nodes and sets the
+             * closed flag; orient_segments directs the segments along the walk ( closing one
+             * n-1 -> 0 ); sort_segments orders them by the walk index of their node 0.
              */
             void
             sort_end_nodes( Curve * aCurve, Matrix< index_t > & aAdjacency, Cell< Node * > & aEndNodes );
@@ -110,16 +103,11 @@ namespace belfem
                 Cell< Node * > & aEndNodes );
 
             /**
-             * one pair per facet edge whose two corners are end nodes, ordered
-             * by the key max( slot ) * n + min( slot ) over the end-node slots;
-             * if aQuadratic, midpoint k is node 2 of the edge of pair k. If
-             * aSharedWith is given, only the edges that also belong to one of
-             * its facets count, and their midpoints must agree. Expects every
-             * end node to carry its slot in aEndNodes as index() and every
-             * other facet corner gNoIndex: a line facet has no other corner,
-             * so from_2d_sidesets() meets that as is, while intersect() resets
-             * all node indices first. On a refusal, the mesh node indices are
-             * restored first
+             * one pair per facet edge whose corners are both end nodes, ordered by
+             * max( slot ) * n + min( slot ); if aQuadratic, midpoint k is node 2 of edge k.
+             * With aSharedWith, only edges also in its facets count, and their midpoints must agree.
+             * Expects end nodes to carry their aEndNodes slot as index(), other corners gNoIndex.
+             * Restores the mesh node indices on a refusal.
              */
             void
             create_pairs_from_facets(
@@ -130,11 +118,7 @@ namespace belfem
                 Cell< Node * > & aMidNodes,
                 const Cell< Facet * > * aSharedWith = nullptr );
 
-            /**
-             * node 2 of the edge of aFacet's element whose corners are aA and
-             * aB, or nullptr if there is no such edge or it has no midpoint.
-             * aWork is scratch
-             */
+            /** midpoint ( node 2 ) of aFacet's edge aA-aB, nullptr if absent; aWork is scratch */
             Node *
             midnode_of_facet_edge(
                 Facet * aFacet,

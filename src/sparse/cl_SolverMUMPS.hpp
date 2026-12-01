@@ -185,11 +185,9 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /** Collective. If a negative INFOG(1) remains after the memory retry
-             *  ladder, flag_failure() records it when soft-fail is armed; otherwise
-             *  BELFEM_ERROR aborts. Positive warnings are reported, except the
-             *  out-of-range index bit, which aborts. Both overloads share this
-             *  contract. */
+            /** Collective. A negative INFOG(1) after the memory ladder is flagged
+             *  when soft-fail is armed, else aborts. Warnings are reported; the
+             *  out-of-range index bit aborts. Both overloads. */
             void
             solve(
                     SpMatrix & aMatrix,

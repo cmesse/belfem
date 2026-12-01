@@ -8,12 +8,9 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * ThinShellFactory::update_node_facet_tables on two hand-built TRI3 facets
- * whose nodes carry duplicates. Every original and every duplicate must end
- * up with exactly the facets that touch its original, in facet order, in a
- * container of exactly that size, with flag slot 2 clear. The node list is
- * given once as originals and once with duplicates in place of their
- * originals; both must give the same tables.
+ * ThinShellFactory::update_node_facet_tables with duplicate nodes: every
+ * node gets exactly the facets touching its original, in facet order, flag
+ * slot 2 clear; listing originals or duplicates gives the same tables.
  */
 
 #include <gtest/gtest.h>
@@ -31,9 +28,8 @@ using namespace belfem::mesh ;
 
 namespace
 {
-    // originals 1-4; node 2 has the duplicates 12 and 22, node 3 has the
-    // duplicate 13. Facet 101 holds 1-2-3, facet 102 holds 12-13-4, so the
-    // facet lookup must go through the originals
+    // node 2 has duplicates 12, 22, node 3 has 13; facet 102 holds 12-13-4,
+    // so the lookup must go through the originals
     struct Patch
     {
         Cell< Node * > mO ;
@@ -148,7 +144,6 @@ TEST( ThinShellNodeFacetTables, OriginalNodes )
 
 //------------------------------------------------------------------------------
 
-// the duplicates 12 and 13 stand in for their originals
 TEST( ThinShellNodeFacetTables, DuplicateNodes )
 {
     Patch tPatch ;

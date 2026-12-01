@@ -30,10 +30,7 @@ namespace belfem
 
         ThermalBoundaryConditionFactory::ThermalBoundaryConditionFactory( const input::Section * aSection )
         {
-            // a constructor that throws runs no destructor, so the conditions
-            // already built would be stranded; each condition deletes its own
-            // source function, which is null until it is stored. Reached in
-            // throw mode only: a release build aborts inside BELFEM_ERROR
+            // a throwing constructor runs no destructor: free the built conditions here
             try
             {
                 this->create_conditions( aSection ) ;
@@ -213,7 +210,6 @@ namespace belfem
                                 "fuzzyness = 1/(1+expk) for expk > 0, which CHANGES the waveform." ) ;
 
                             // a condition without a type has no source function
-                            // and would be evaluated at the first timestep
                             BELFEM_ERROR( tSection->key_exists( "type" ),
                                 "boundary condition '%s': 'type' is required ( ramp, sigmoid, sine, square, triangle, sawtooth, constant, userdefined )",
                                 ( tSection->label().size() > 0 ? tSection->label() : tSection->type() ).c_str() );
