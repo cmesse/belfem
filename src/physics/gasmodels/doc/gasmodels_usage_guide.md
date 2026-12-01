@@ -952,10 +952,16 @@ real T3, p3, u3;
 air.compress(A2, T2, p2, u2, A3, T3, p3, u3);
 ```
 
-- `expand()`: a subsonic flow separates at the step and loses total pressure through a
-  Borda-Carnot shock, so the routine solves for mass, momentum and energy conservation. A
-  supersonic flow expands around the corner instead, so the routine solves for mass, entropy
-  and energy conservation.
+- `expand()`: Flow separates at the step, where the face carries a base pressure. The routine therefore
+  solves mass, momentum, and energy conservation on both branches. For subsonic flow, the base pressure
+  equals the upstream pressure (Borda-Carnot). For supersonic flow, it is calculated by `base_pressure()`
+  using Korst's theory for a two-dimensional base with a turbulent mixing layer and no approaching
+  boundary layer (NASA CR H-64-008, 1964, Eqs. K5 and K8). The supersonic branch requires an ideal gas
+  model and always loses total pressure: about 16 % at Mach 3.5 and an area ratio of 0.825 in air. A
+  smooth, attached widening is isentropic and is handled by the duct equations rather than `expand()`.
+- `base_pressure( T, p, u )`: Returns the Korst base pressure in Pa behind a two-dimensional step for the
+  supersonic upstream state. It is within 10 % of the empirical relation of Beastall and Eggink for
+  Mach 2 to 3; Hastings 1965 (ARC R&M 3401, Fig. 14) reports that this relation follows Korst.
 - `compress()`: the flow stays isentropic on both the subsonic and supersonic branches. It aborts
   if the duct is choked, that is, if `A2` is smaller than the sonic area.
 

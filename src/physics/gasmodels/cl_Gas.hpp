@@ -292,6 +292,16 @@ namespace belfem
         mutable Vector< real >  mFlowResidual ;
         mutable Vector< int_t > mFlowPivot ;
 
+        //! scratch for total() and the normal shock(), sized in initialize()
+        mutable Vector< real >  mTotalX ;
+        mutable Vector< real >  mTotalF ;
+        mutable Matrix< real >  mTotalJacobian ;
+        mutable Vector< int_t > mTotalPivot ;
+        mutable Vector< real >  mShockX ;
+        mutable Vector< real >  mShockY ;
+        mutable Matrix< real >  mShockJacobian ;
+        mutable Vector< int_t > mShockPivot ;
+
         //! Gauss rule for prandtl_meyer, allocated on first call
         mutable Vector< real >  mGaussPoints ;
         mutable Vector< real >  mGaussWeights ;
@@ -712,11 +722,9 @@ namespace belfem
         /**
          * expansion of a gas into a widening duct, A2 >= A1
          *
-         * a subsonic flow separates at the step and loses total pressure over a
-         * Borda-Carnot shock, so mass, momentum and energy are solved. a
-         * supersonic flow expands around the corner instead, the step face does
-         * work on it and momentum is not a control volume invariant, so mass,
-         * entropy and energy are solved
+         * mass, momentum and energy with a base pressure on the step face: p1 for a
+         * subsonic flow ( Borda-Carnot ), base_pressure() for a supersonic one, which
+         * needs an ideal gas
          */
          void
          expand( const real & A1,
@@ -727,6 +735,39 @@ namespace belfem
                        real & T2,
                        real & p2,
                        real & u2 ) const ;
+
+// -----------------------------------------------------------------------------
+
+        /**
+         * base pressure in Pa behind a two-dimensional backward-facing step in a
+         * supersonic stream, after Korst's theory ( NASA CR H-64-008 1964, Eqs. K5,
+         * K8, assumptions 1-6, pp. 4-8 ): turbulent mixing layer, no approaching
+         * boundary layer, no bleed, adiabatic base. the corner expansion is the
+         * exact Prandtl-Meyer wave and the recompression an oblique shock turning
+         * back by the same angle, both for the ideal gas with temperature-dependent
+         * cp. the Crocco number of the mixing layer uses the local gamma of the
+         * expanded stream, which is the perfect gas reading of the theory
+         *
+         * @param T     upstream temperature in K
+         * @param p     upstream pressure in Pa
+         * @param u     upstream velocity in m/s, supersonic
+         * @param aPhi  velocity ratio of the dividing streamline, written
+         */
+         real
+         base_pressure( const real T, const real p, const real & u, real & aPhi ) const ;
+
+         real
+         base_pressure( const real T, const real p, const real & u ) const ;
+
+// -----------------------------------------------------------------------------
+
+        /**
+         * velocity ratio of the dividing streamline of Korst's turbulent mixing
+         * layer, u_d / u_e = ( 1 + erf eta_j ) / 2 with eta_j from Eq. K8 of NASA
+         * CR H-64-008 for no bleed and Lambda = 1, at the Crocco number squared aC2
+         */
+         real
+         korst_dividing_velocity( const real aC2 ) const ;
 
 // -----------------------------------------------------------------------------
 
@@ -1280,6 +1321,42 @@ namespace belfem
                            real & T2,
                            real & p2,
                            real & u2 ) const ;
+
+//------------------------------------------------------------------------------
+
+         /**
+          * solves mass, momentum and energy for a duct with a prescribed momentum
+          * flux. T2, p2 and u2 enter as the initial guess
+          */
+         void
+         momentum_duct( const real & aMass,
+                        const real & aMomentum,
+                        const real & aEnergy,
+                        const real & A2,
+                              real & T2,
+                              real & p2,
+                              real & u2 ) const ;
+
+
+//------------------------------------------------------------------------------
+
+         /**
+          * pressure behind the attached weak oblique shock that turns the stream
+          * ( T, p, u ) by the angle theta in rad. returns false if no attached
+          * shock exists
+          */
+         bool
+         recompression_pressure( const real T,
+                                 const real p,
+                                 const real & u,
+                                 const real theta,
+                                       real & p3 ) const ;
+
+//------------------------------------------------------------------------------
+
+         //! fills mGaussPoints and mGaussWeights on the first call
+         void
+         init_gauss_rule() const ;
 
 //------------------------------------------------------------------------------
 

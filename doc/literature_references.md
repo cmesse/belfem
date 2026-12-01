@@ -191,6 +191,8 @@ second authoritative table.
 | Smith & Missen 1982; Missen 1982 | Smith & Missen 1982 | W. R. Smith, R. W. Missen, *Chemical Reaction Equilibrium Analysis*. Wiley-Interscience, 1982 | book |
 | Anderson 2003 | Anderson 2003 | J. D. Anderson, *Modern Compressible Flow*, 3rd ed. McGraw-Hill, 2003 | book |
 | Shapiro 1953 | Shapiro 1953 | A. H. Shapiro, *The Dynamics and Thermodynamics of Compressible Fluid Flow*. Ronald Press, 1953 | book |
+| Hastings 1965 | Hastings 1965, Fig. 14 | R. C. Hastings, "Turbulent Flow Past Two-Dimensional Bases in Supersonic Streams", Aeronautical Research Council R. & M. 3401, 1965 | ARC R&M 3401 |
+| NASA CR H-64-008 | NASA CR H-64-008 1964, Eq. K8 | "A review of selected methods of predicting base flow environment in supersonic flow", Lockheed report H-64-008, NASA CR, July 1964 (Korst's theory, Eqs. K1-K10, pp. 4-8) | NTRS 19650010823 |
 | Cuthill & McKee 1969; Cuthill 1969; McKee 1969 | Cuthill & McKee 1969 | E. Cuthill, J. McKee, "Reducing the bandwidth of sparse symmetric matrices", Proc. 1969 24th ACM National Conference, 157-172 | 10.1145/800195.805928 |
 | Liu & Sherman 1976; Sherman 1976 | Liu & Sherman 1976 | W.-H. Liu, A. H. Sherman, "Comparative Analysis of the Cuthill-McKee and the Reverse Cuthill-McKee Ordering Algorithms for Sparse Matrices", SIAM J. Numer. Anal. 13:198-213, 1976 | 10.1137/0713020 |
 | Stockmeyer 1976; Gibbs 1976; Poole 1976; Gibbs & Poole 1976 | Gibbs, Poole & Stockmeyer 1976 | N. E. Gibbs, W. G. Poole Jr., P. K. Stockmeyer, "An Algorithm for Reducing the Bandwidth and Profile of a Sparse Matrix", SIAM J. Numer. Anal. 13:236-250, 1976 — the RCM start-vertex heuristic | 10.1137/0713023 |

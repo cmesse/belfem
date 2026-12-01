@@ -276,6 +276,16 @@ namespace belfem
             mFlowResidual.set_size( 3, BELFEM_QUIET_NAN );
             mFlowPivot.set_size( 3, 0 );
 
+            // scratch for total() and the normal shock
+            mTotalX.set_size( 2, BELFEM_QUIET_NAN );
+            mTotalF.set_size( 2, BELFEM_QUIET_NAN );
+            mTotalJacobian.set_size( 2, 2, BELFEM_QUIET_NAN );
+            mTotalPivot.set_size( 2, 0 );
+            mShockX.set_size( 3, BELFEM_QUIET_NAN );
+            mShockY.set_size( 3, BELFEM_QUIET_NAN );
+            mShockJacobian.set_size( 3, 3, BELFEM_QUIET_NAN );
+            mShockPivot.set_size( 3, 0 );
+
             this->create_eos( aGasModel );
 
             this->check_thermo_exists();
@@ -3134,16 +3144,17 @@ namespace belfem
 
         real tMa = u / tC;
 
-        Vector<real> tX( 2 );
+        Vector<real> & tX = mTotalX ;
 
         real & tTt = tX( 0 );
         real & tPt = tX( 1 );
 
-        Vector<real> tF( 2, 1.0 );
+        Vector<real> & tF = mTotalF ;
+        tF.fill( 1.0 );
 
-        Matrix<real> tJ( 2, 2 );
+        Matrix<real> & tJ = mTotalJacobian ;
 
-        Vector< int_t > tPivot( 2 );
+        Vector< int_t > & tPivot = mTotalPivot ;
 
         tTt = std::min( T * ( 1.0 + 0.5 * ( tGamma - 1.0 ) * tMa * tMa ), tTmax -100.0 );
 
@@ -3409,7 +3420,7 @@ namespace belfem
 
             real tError = 1.0;
 
-            if( tMa1 < 1.0 )
+            if( tMa1 <= 1.0 )
             {
                 real tK = this->gamma( T1, p1 );
                 real tCp = this->cp( T1, p1 );
@@ -3489,13 +3500,19 @@ namespace belfem
             }
             else // supersonic
             {
-                // the flow expands around the corner instead of shocking, so
-                // the step face does work on it and momentum is not conserved
-                // in the control volume. mass, entropy and energy close the
-                // system, which is the problem a contraction poses as well
+                BELFEM_ERROR( this->is_idgas(),
+                             "a supersonic step needs an ideal gas model, the base pressure is not defined for this equation of state" );
+
+                // the step face carries the base pressure, not p1
+                const real tMomentumBase = tMass * u1 + p1 * A1
+                        + this->base_pressure( T1, p1, u1 ) * ( A2 - A1 );
+
+                // the isentropic solution is the starting point on the supersonic branch
                 this->area_guess( T1, p1, tMa1, A1, A2, true, T2, p2, u2 );
 
                 this->isentropic_duct( tMass, tEntropy, tEnergy, A2, T2, p2, u2 );
+
+                this->momentum_duct( tMass, tMomentumBase, tEnergy, A2, T2, p2, u2 );
 
                 BELFEM_ERROR( u2 / this->c( T2, p2 ) > 1.0,
                              "Could not find supersonic solution for T1=%12.3f, p1=%12.3f, u1=%12.3f, A1=%12.3f, A2=%12.3f",
@@ -3505,6 +3522,13 @@ namespace belfem
                              A1,
                              A2 );
 
+                BELFEM_ERROR( ( this->s( T2, p2 ) - tEntropy ) / mR > -1.0e-12,
+                             "the supersonic step lowers the entropy for T1=%12.3f, p1=%12.3f, u1=%12.3f, A1=%12.3f, A2=%12.3f",
+                             T1,
+                             p1,
+                             u1,
+                             A1,
+                             A2 );
             }
         }
     }
@@ -4074,19 +4098,7 @@ namespace belfem
                           real & p2,
                           real & u2 ) const
     {
-        // Gauss rule for the knot panels, computed on the first call.
-        // fourteen points; on one spline interval cp is a quadratic, so far
-        // fewer would already be exact and the surplus only buys round-off
-        // margin
-        if( mGaussWeights.length() == 0 )
-        {
-
-            int_t n = 14 ;
-            mGaussPoints.set_size( n );
-            mGaussWeights.set_size( n );
-
-            intpoints_gauss( &n, mGaussWeights.data(), mGaussPoints.data() );
-        }
+        this->init_gauss_rule();
 
         // characteristic integral along the isentrope of the upstream state,
         // errors out unless the gas model is ideal and the upstream flow is
@@ -4159,6 +4171,380 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     void
+    Gas::init_gauss_rule() const
+    {
+        // fourteen points: exact for the quadratic cp of one spline interval with
+        // round-off margin, and accurate to round-off on the 0.5-wide panels of
+        // the erf profile in korst_dividing_velocity
+        if( mGaussWeights.length() == 0 )
+        {
+            int_t n = 14 ;
+            mGaussPoints.set_size( n );
+            mGaussWeights.set_size( n );
+
+            intpoints_gauss( &n, mGaussWeights.data(), mGaussPoints.data() );
+        }
+    }
+
+//------------------------------------------------------------------------------
+
+    real
+    Gas::korst_dividing_velocity( const real aC2 ) const
+    {
+        this->init_gauss_rule();
+
+        // the erf profile is 1 and 0 to round-off beyond |eta| = 6
+        const real tL = 6.0 ;
+        const real tPanel = 0.5 ;
+
+        auto tPhi = []( const real aEta ) { return 0.5 * ( 1.0 + std::erf( aEta ) ); };
+
+        // composite Gauss rule on [ a, b ]
+        auto tIntegrate = [ & ]( const auto & aF, const real a, const real b )
+        {
+            const uint tN = std::max( 1u, ( uint ) std::ceil( ( b - a ) / tPanel ) );
+            const real tH = ( b - a ) / tN ;
+            real tSum = 0.0 ;
+            for( uint i=0; i<tN; ++i )
+            {
+                const real tMid = a + ( i + 0.5 ) * tH ;
+                for( uint k=0; k<mGaussPoints.length(); ++k )
+                {
+                    tSum += mGaussWeights( k ) * aF( tMid + 0.5 * tH * mGaussPoints( k ) );
+                }
+            }
+            return 0.5 * tH * tSum ;
+        };
+
+        // Korst, Eq. K8 with Lambda = 1
+        auto tLeft  = [ & ]( const real aEta ) { const real f = tPhi( aEta ); return f / ( 1.0 - aC2 * f * f ); };
+        auto tRight = [ & ]( const real aEta ) { const real f = tPhi( aEta ); return f * ( 1.0 - f ) / ( 1.0 - aC2 * f * f ); };
+
+        const real tTarget = tIntegrate( tRight, -tL, tL );
+
+        real tEta = 0.2 ;
+        uint tCount = 0 ;
+
+        while( true )
+        {
+            const real tF = tIntegrate( tLeft, -tL, tEta ) - tTarget ;
+
+            if( std::abs( tF ) < 1.0e-14 )
+            {
+                break ;
+            }
+
+            tEta -= tF / tLeft( tEta );
+
+            BELFEM_ERROR( tCount++ < 100 && std::abs( tEta ) < tL,
+                         "no dividing streamline found for C^2=%12.6f", aC2 );
+        }
+
+        return tPhi( tEta );
+    }
+
+//------------------------------------------------------------------------------
+
+    bool
+    Gas::recompression_pressure(
+            const real T,
+            const real p,
+            const real & u,
+            const real theta,
+                  real & p3 ) const
+    {
+        p3 = p ;
+
+        if( ! ( theta > 0.0 ) )
+        {
+            return true ;
+        }
+
+        const real tMa = u / this->c( T, p );
+
+        if( ! ( tMa > 1.0 ) )
+        {
+            return false ;
+        }
+
+        // flow deflection behind a wave at angle beta, from the normal shock of the
+        // normal velocity component; the tangential component is conserved
+        auto tDeflection = [ & ]( const real aBeta, real & aP2 )
+        {
+            real tT2 ;
+            real tUn2 ;
+            this->shock( T, p, u * std::sin( aBeta ), tT2, aP2, tUn2 );
+            return aBeta - std::atan2( tUn2, u * std::cos( aBeta ) );
+        };
+
+        // the weak root is the first beta above the Mach angle that reaches theta;
+        // the deflection has a single maximum, past which the shock detaches
+        const real tMu = std::asin( 1.0 / tMa );
+        const uint tSteps = 400 ;
+        const real tStep = ( 0.5 * constant::pi - tMu ) / tSteps ;
+
+        real tBetaA = tMu ;
+        real tDeltaA = 0.0 ;
+        real tBetaB = tMu ;
+        bool tFound = false ;
+
+        for( uint k=1; k<=tSteps; ++k )
+        {
+            tBetaB = tMu + k * tStep ;
+            const real tDeltaB = tDeflection( tBetaB, p3 );
+
+            if( tDeltaB >= theta )
+            {
+                tFound = true ;
+                break ;
+            }
+            if( tDeltaB < tDeltaA )
+            {
+                // the maximum lies between the last three samples: golden search
+                // for it, and the weak root, if any, lies below it
+                real tLo = tBetaA - tStep ;
+                real tHi = tBetaB ;
+                const real tG = 0.5 * ( std::sqrt( 5.0 ) - 1.0 );
+                real tP ;
+                for( uint i=0; i<100; ++i )
+                {
+                    const real tX1 = tHi - tG * ( tHi - tLo );
+                    const real tX2 = tLo + tG * ( tHi - tLo );
+                    if( tDeflection( tX1, tP ) > tDeflection( tX2, tP ) )
+                    {
+                        tHi = tX2 ;
+                    }
+                    else
+                    {
+                        tLo = tX1 ;
+                    }
+                }
+                tBetaB = 0.5 * ( tLo + tHi );
+                if( tDeflection( tBetaB, p3 ) < theta )
+                {
+                    return false ;
+                }
+                tFound = true ;
+                break ;
+            }
+
+            tBetaA = tBetaB ;
+            tDeltaA = tDeltaB ;
+        }
+
+        if( ! tFound )
+        {
+            return false ;
+        }
+
+        for( uint k=0; k<100; ++k )
+        {
+            const real tBeta = 0.5 * ( tBetaA + tBetaB );
+
+            if( tDeflection( tBeta, p3 ) < theta )
+            {
+                tBetaA = tBeta ;
+            }
+            else
+            {
+                tBetaB = tBeta ;
+            }
+        }
+
+        tDeflection( 0.5 * ( tBetaA + tBetaB ), p3 );
+
+        return true ;
+    }
+
+//------------------------------------------------------------------------------
+
+    real
+    Gas::base_pressure( const real T, const real p, const real & u ) const
+    {
+        real tPhi ;
+        return this->base_pressure( T, p, u, tPhi );
+    }
+
+//------------------------------------------------------------------------------
+
+    real
+    Gas::base_pressure( const real T, const real p, const real & u, real & aPhi ) const
+    {
+        this->init_gauss_rule();
+
+        // errors out unless the gas model is ideal and the flow supersonic
+        prandtlmeyer::Wave tWave( *this, mGaussPoints, mGaussWeights, T, p, u );
+
+        const real tHt = this->h( T, p ) + 0.5 * u * u ;
+        const real tS  = this->s( T, p );
+        const real tR  = this->R( T, p );
+
+        // Korst's matching condition ( assumption 6 ) at the base temperature Tb of
+        // the expanded stream: total pressure of the dividing streamline minus the
+        // pressure behind the recompression that turns back by the expansion angle
+        auto tResidual = [ & ]( const real Tb, real & aRes, real & aPb, real & aPhiB )
+        {
+            aPb = p * std::exp( ( this->s( Tb, p ) - tS ) / tR );
+
+            const real tUb = std::sqrt( 2.0 * ( tHt - this->h( Tb, aPb ) ) );
+            const real tTheta = tWave.nu( Tb );
+
+            // Crocco number squared of the expanded stream
+            const real tX = 0.5 * ( this->gamma( Tb, aPb ) - 1.0 ) * std::pow( tUb / this->c( Tb, aPb ), 2 );
+
+            aPhiB = this->korst_dividing_velocity( tX / ( 1.0 + tX ) );
+
+            const real tUd = aPhiB * tUb ;
+            const real tTd = this->T_from_h( tHt - 0.5 * tUd * tUd, aPb );
+
+            real tTtd ;
+            real tPtd ;
+            this->total( tTd, aPb, tUd, tTtd, tPtd );
+
+            real tP3 ;
+            if( ! this->recompression_pressure( Tb, aPb, tUb, tTheta, tP3 ) )
+            {
+                return false ;
+            }
+
+            aRes = ( tPtd - tP3 ) / p ;
+            return true ;
+        };
+
+        // the residual is positive at Tb = T, where nothing turns; walk down the
+        // isentrope towards the table limit until it changes sign
+        const real tTlow = gastables::gTmin + 10.0 ;
+
+        BELFEM_ERROR( T > tTlow, "upstream temperature T=%12.3f K is too close to the caloric table limit", T );
+
+        const uint tSteps = 200 ;
+        const real tStep = ( T - tTlow ) / tSteps ;
+
+        real tTa = T ;
+        real tTb = T ;
+        real tRes ;
+        real tPb ;
+        bool tFound = false ;
+
+        for( uint k=1; k<=tSteps; ++k )
+        {
+            tTb = T - k * tStep ;
+
+            if( ! tResidual( tTb, tRes, tPb, aPhi ) )
+            {
+                // bisect for the attachment boundary between tTa and tTb; the root
+                // can only lie on its attached side
+                real tAtt = tTa ;
+                real tDet = tTb ;
+                for( uint i=0; i<60; ++i )
+                {
+                    const real tTm = 0.5 * ( tAtt + tDet );
+                    real tResM ;
+                    real tPbM ;
+                    real tPhiM ;
+                    ( tResidual( tTm, tResM, tPbM, tPhiM ) ? tAtt : tDet ) = tTm ;
+                }
+                BELFEM_ERROR( tResidual( tAtt, tRes, tPb, aPhi ) && tRes < 0.0,
+                             "the recompression of the base flow detaches before the base pressure is reached for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, u );
+                tTb = tAtt ;
+                tFound = true ;
+                break ;
+            }
+
+            if( tRes < 0.0 )
+            {
+                tFound = true ;
+                break ;
+            }
+
+            tTa = tTb ;
+        }
+
+        BELFEM_ERROR( tFound, "no base pressure found for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, u );
+
+        for( uint k=0; k<100; ++k )
+        {
+            const real tTm = 0.5 * ( tTa + tTb );
+
+            BELFEM_ERROR( tResidual( tTm, tRes, tPb, aPhi ),
+                         "the recompression of the base flow detaches inside the bracket for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, u );
+
+            if( tRes > 0.0 )
+            {
+                tTa = tTm ;
+            }
+            else
+            {
+                tTb = tTm ;
+            }
+        }
+
+        BELFEM_ERROR( tResidual( 0.5 * ( tTa + tTb ), tRes, tPb, aPhi ),
+                     "the recompression of the base flow detaches at the base pressure for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, u );
+
+        return tPb ;
+    }
+
+//------------------------------------------------------------------------------
+
+    void
+    Gas::momentum_duct(
+            const real & aMass,
+            const real & aMomentum,
+            const real & aEnergy,
+            const real & A2,
+                  real & T2,
+                  real & p2,
+                  real & u2 ) const
+    {
+        Matrix< real > & tJ = mFlowJacobian ;
+        Vector< real > & tF = mFlowResidual ;
+
+        uint tCount = 0 ;
+
+        while ( true )
+        {
+            const real tV2 = this->v( T2, p2 );
+
+            tF( 0 ) = ( u2 * A2 / tV2 - aMass ) / aMass ;
+            tF( 1 ) = ( u2 * u2 * A2 / tV2 + p2 * A2 - aMomentum ) / aMomentum ;
+            tF( 2 ) = ( this->h( T2, p2 ) + 0.5 * u2 * u2 - aEnergy ) / aEnergy ;
+
+            if ( norm( tF ) < 1.0e-10 )
+            {
+                break ;
+            }
+
+            BELFEM_ERROR( tCount++ < 100,
+                         "the duct momentum balance does not converge for A2=%12.6f m^2, last T2=%12.3f K, p2=%12.3f Pa, u2=%12.3f m/s",
+                         A2, T2, p2, u2 );
+
+            // d(mass)/dT, d(mass)/dp, d(mass)/du
+            tJ( 0, 0 ) = -A2 * u2 * this->alpha( T2, p2 ) / ( tV2 * aMass );
+            tJ( 0, 1 ) = this->kappa( T2, p2 ) * A2 * u2 / ( tV2 * aMass );
+            tJ( 0, 2 ) = A2 / ( tV2 * aMass );
+
+            // momentum
+            tJ( 1, 0 ) = tJ( 0, 0 ) * u2 * aMass / aMomentum ;
+            tJ( 1, 1 ) = ( A2 + u2 * tJ( 0, 1 ) * aMass ) / aMomentum ;
+            tJ( 1, 2 ) = 2.0 * u2 * tJ( 0, 2 ) * aMass / aMomentum ;
+
+            // energy
+            tJ( 2, 0 ) = this->cp( T2, p2 ) / aEnergy ;
+            tJ( 2, 1 ) = this->dhdp( T2, p2 ) / aEnergy ;
+            tJ( 2, 2 ) = u2 / aEnergy ;
+
+            gesv( tJ, tF, mFlowPivot );
+
+            T2 -= tF( 0 );
+            p2 -= tF( 1 );
+            u2 -= tF( 2 );
+        }
+    }
+
+//------------------------------------------------------------------------------
+
+    void
     Gas::shock(  const real T1, const real p1, const real & u1,
                        real & T2,       real & p2,       real & u2 ) const
     {
@@ -4181,7 +4567,7 @@ namespace belfem
             real tGamma = this->gamma( T1, p1 );
 
             // state vector: rho2, u2, T2
-            Vector< real > tX( 3 );
+            Vector< real > & tX = mShockX ;
             real & tRho2 = tX( 0 );
             real & tU2 = tX( 1 );
             real & tT2 = tX( 2 );
@@ -4208,15 +4594,15 @@ namespace belfem
 
             real tI = p1 + tM * u1;
 
-            Matrix< real > tJ( 3, 3 );
+            Matrix< real > & tJ = mShockJacobian ;
 
-            Vector< real > tY( 3 );
+            Vector< real > & tY = mShockY ;
 
             real tResiduum = BELFEM_REAL_MAX;
 
             uint tCount = 0;
 
-            Vector< int_t > tPivot( 3 );
+            Vector< int_t > & tPivot = mShockPivot ;
 
             real tTmax = gastables::gTmax - 1.0 ;
 

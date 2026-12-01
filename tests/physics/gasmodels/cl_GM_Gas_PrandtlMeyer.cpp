@@ -292,4 +292,135 @@ TEST( GASMODELS, PrandtlMeyerPathIndependence )
     EXPECT_NEAR( tMa / tMa2, 1.0, 1.0e-8 );
 }
 
+//------------------------------------------------------------------------------
+
+// dividing streamline of the turbulent erf profile, Eq. K8 of NASA CR
+// H-64-008; references from an independent adaptive quadrature
+TEST( GASMODELS, KorstDividingVelocity )
+{
+    Gas tAir;
+
+    EXPECT_NEAR( tAir.korst_dividing_velocity( 0.0 ), 0.6163211068245489, 1.0e-12 );
+    EXPECT_NEAR( tAir.korst_dividing_velocity( 0.3 ), 0.6357092695098919, 1.0e-12 );
+    EXPECT_NEAR( tAir.korst_dividing_velocity( 0.6 ), 0.6646224443899701, 1.0e-12 );
+}
+
+//------------------------------------------------------------------------------
+
+// Korst base pressure against the empirical relation of Beastall and Eggink,
+// p_inf / p_b = 1 + Ma1^2 / 4 with Ma1 the stream Mach number at p_b, which
+// Hastings, ARC R&M 3401, 1965, §5.1, Eq. 1, Fig. 14, shows to follow Korst
+TEST( GASMODELS, BasePressureCorrelation )
+{
+    Gas tAir;
+
+    const real tT = 300.0;
+    const real tP = 1.0e5;
+    const real k  = 1.4;
+
+    for( const real tMa : { 2.0, 2.5, 3.0 } )
+    {
+        // fixed point of the correlation, isentropic expansion of a perfect gas
+        const real tP0 = std::pow( 1.0 + 0.5 * ( k - 1.0 ) * tMa * tMa, k / ( k - 1.0 ) );
+        real tRatio = 0.3 ;
+        for( uint i = 0; i < 200; ++i )
+        {
+            const real tMa1Sq = 2.0 / ( k - 1.0 ) * ( std::pow( tP0 / tRatio, ( k - 1.0 ) / k ) - 1.0 );
+            tRatio = 1.0 / ( 1.0 + 0.25 * tMa1Sq );
+        }
+
+        const real tPb = tAir.base_pressure( tT, tP, tMa * tAir.c( tT, tP ) );
+
+        EXPECT_NEAR( tPb / tP / tRatio, 1.0, 0.1 );
+    }
+}
+
+//------------------------------------------------------------------------------
+
+// supersonic step: conservation with the base pressure, entropy rises, stays supersonic
+TEST( GASMODELS, ExpandSupersonicBase )
+{
+    Gas tAir;
+
+    const real tA1 = 0.825;
+    const real tA2 = 1.0;
+    const real tT1 = 892.0;
+    const real tP1 = 53600.0;
+    const real tU1 = 3.5 * tAir.c( tT1, tP1 );
+
+    real tT2;
+    real tP2;
+    real tU2;
+    tAir.expand( tA1, tT1, tP1, tU1, tA2, tT2, tP2, tU2 );
+
+    const real tPb   = tAir.base_pressure( tT1, tP1, tU1 );
+    const real tMass = tAir.rho( tT1, tP1 ) * tU1 * tA1;
+    const real tMomentum = tMass * tU1 + tP1 * tA1 + tPb * ( tA2 - tA1 );
+
+    EXPECT_NEAR( tAir.rho( tT2, tP2 ) * tU2 * tA2 / tMass, 1.0, 1.0e-9 );
+    EXPECT_NEAR( ( tAir.rho( tT2, tP2 ) * tU2 * tU2 * tA2 + tP2 * tA2 ) / tMomentum, 1.0, 1.0e-9 );
+    EXPECT_NEAR( ( tAir.h( tT2, tP2 ) + 0.5 * tU2 * tU2 ) / ( tAir.h( tT1, tP1 ) + 0.5 * tU1 * tU1 ), 1.0, 1.0e-9 );
+
+    EXPECT_GT( tAir.s( tT2, tP2 ), tAir.s( tT1, tP1 ) );
+    EXPECT_GT( tU2, tAir.c( tT2, tP2 ) );
+    EXPECT_LT( tPb, tP1 );
+
+    // the total pressure loss the usage guide quotes
+    real tTt1, tPt1, tTt2, tPt2;
+    tAir.total( tT1, tP1, tU1, tTt1, tPt1 );
+    tAir.total( tT2, tP2, tU2, tTt2, tPt2 );
+    EXPECT_NEAR( tPt2 / tPt1, 0.842, 0.005 );
+}
+
+//------------------------------------------------------------------------------
+
+// Korst theory against an independent perfect-gas implementation ( gamma 1.4 )
+TEST( GASMODELS, BasePressureKorstPerfectGas )
+{
+    Gas tAir;
+
+    const real tT = 300.0;
+    const real tP = 1.0e5;
+
+    EXPECT_NEAR( tAir.base_pressure( tT, tP, 2.0 * tAir.c( tT, tP ) ) / tP / 0.3467, 1.0, 0.05 );
+    EXPECT_NEAR( tAir.base_pressure( tT, tP, 3.0 * tAir.c( tT, tP ) ) / tP / 0.1796, 1.0, 0.05 );
+}
+
+//------------------------------------------------------------------------------
+
+// sonic inflow takes the subsonic branch
+TEST( GASMODELS, ExpandSonic )
+{
+    Gas tAir;
+
+    real tT2;
+    real tP2;
+    real tU2;
+    tAir.expand( 1.0, 400.0, 1.0e5, tAir.c( 400.0, 1.0e5 ), 1.2, tT2, tP2, tU2 );
+
+    EXPECT_LT( tU2, tAir.c( tT2, tP2 ) );
+    EXPECT_GT( tAir.s( tT2, tP2 ), tAir.s( 400.0, 1.0e5 ) );
+}
+
+//------------------------------------------------------------------------------
+
+// subsonic branch and equal-area return unchanged against the previous release
+TEST( GASMODELS, ExpandSubsonicUnchanged )
+{
+    Gas tAir;
+
+    real tT2;
+    real tP2;
+    real tU2;
+
+    tAir.expand( 1.0, 300.0, 101325.0, 100.0, 2.0, tT2, tP2, tU2 );
+    EXPECT_NEAR( tT2 / 303.7722142564524, 1.0, 1.0e-13 );
+    EXPECT_NEAR( tP2 / 104314.86160613202, 1.0, 1.0e-13 );
+    EXPECT_NEAR( tU2 / 49.177587826604757, 1.0, 1.0e-13 );
+
+    tAir.expand( 1.0, 500.0, 1.0e5, 3.0 * tAir.c( 500.0, 1.0e5 ), 1.0, tT2, tP2, tU2 );
+    EXPECT_EQ( tT2, 500.0 );
+    EXPECT_EQ( tP2, 1.0e5 );
+}
+
 #endif //BELFEM_CL_GM_GAS_PRANDTLMEYER_HPP
