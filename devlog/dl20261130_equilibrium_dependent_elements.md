@@ -42,8 +42,8 @@ Out of tree, Armadillo and Blaze, on d2c4352:
 | `N2, H2O`: both | solved at all five (today: error) |
 
 The remaining errors are numerical, not structural: the list separates H from O only through radicals, whose amounts
-at low temperature are below the round-off of the element amounts. The combustion lists in use hold H2 and O2 and did
-not show it. Christian decided (relayed) that this case is cured in the solver before any routing.
+at low temperature are below the round-off of the element amounts. A hydrogen-oxygen list that holds H2 and O2 shows it
+too, in a narrow band of feeds near stoichiometry at 300 K and below (`todo/gas_equilibrium_singular.md`). Christian decided (relayed) that this case is cured in the solver before any routing.
 
 ## Audit
 

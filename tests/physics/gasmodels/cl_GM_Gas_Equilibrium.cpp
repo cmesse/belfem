@@ -470,7 +470,161 @@ TEST( GASMODELS, Equilibrium_RoundOffBelowZero )
 
 //------------------------------------------------------------------------------
 
-// a mixture that cannot react returns its feed
+// an element present as a trace is kept: closely down to 1e-7 of the largest,
+// roughly below that
+TEST( GASMODELS, Equilibrium_TraceKept )
+{
+    const Cell< string > tSpecies = { "N2", "O2", "NO", "N", "O", "H2O", "H2", "OH", "H", "Ar" };
+    Vector< real > tStart( 10, 0.1 );
+    Gas tGas( tSpecies, tStart );
+
+    // trace mole fraction and the largest relative error allowed for its element
+    const real tCases[ 3 ][ 2 ] = { { 1.0e-3, 1.0e-6 }, { 1.0e-7, 1.0e-2 }, { 5.0e-10, 0.3 } };
+
+    for ( uint c = 0; c < 3; ++c )
+    {
+        const real y = tCases[ c ][ 0 ];
+
+        for ( const real T : { 300.0, 2500.0, 8000.0 } )
+        {
+            Vector< real > tFeed( 10, 0.0 );
+            tFeed( 0 ) = 1.0; tFeed( 5 ) = y; tFeed( 9 ) = y;
+            Vector< real > tX( tFeed );
+            tGas.compute_equilibrium( T, 1.0e5, tX );
+
+            const Vector< real > tBefore = element_ratios( tGas, tFeed );
+            const Vector< real > tAfter = element_ratios( tGas, tX );
+            for ( uint e = 0; e < tBefore.length(); ++e )
+            {
+                EXPECT_NEAR( tAfter( e ), tBefore( e ), tCases[ c ][ 1 ] * tBefore( e ) )
+                        << e << " " << y << " " << T;
+            }
+            EXPECT_GT( tX( 9 ), 0.0 ) << y << " " << T;
+            EXPECT_NEAR( sum( tX ), 1.0, 1.0e-12 );
+        }
+    }
+}
+
+//------------------------------------------------------------------------------
+
+// the result depends on the argument alone: not on its scale, on the gas's own
+// composition or on an earlier call with other elements
+TEST( GASMODELS, Equilibrium_DependsOnTheFeedAlone )
+{
+    const Cell< string > tSpecies = { "N2", "O2", "NO", "N", "O", "H2O", "H2", "OH", "H", "Ar" };
+    Vector< real > tStart( 10, 0.1 );
+    Gas tGas( tSpecies, tStart );
+
+    Vector< real > tAir( 10, 0.0 );
+    tAir( 0 ) = 0.79; tAir( 1 ) = 0.21;
+    Vector< real > tSteam( 10, 0.0 );
+    tSteam( 5 ) = 1.0;
+
+    Vector< real > tFirst( tAir );
+    tGas.compute_equilibrium( 3000.0, 1.0e5, tFirst );
+
+    Vector< real > tOther( tSteam );
+    tGas.compute_equilibrium( 3000.0, 1.0e5, tOther );
+    for ( const uint k : { 0, 2, 3, 9 } )
+    {
+        EXPECT_EQ( tOther( k ), 0.0 ) << "absent element, species " << k;
+    }
+
+    Vector< real > tAgain( tAir );
+    tGas.compute_equilibrium( 3000.0, 1.0e5, tAgain );
+
+    Vector< real > tScaled( tAir );
+    tScaled *= 7.0;
+    tGas.compute_equilibrium( 3000.0, 1.0e5, tScaled );
+
+    for ( uint k = 0; k < 10; ++k )
+    {
+        EXPECT_EQ( tAgain( k ), tFirst( k ) ) << k;
+        EXPECT_NEAR( tScaled( k ), tFirst( k ), 1.0e-12 ) << k;
+    }
+
+    // one element only, and properties before and after
+    Vector< real > tNitrogen( 10, 0.0 );
+    tNitrogen( 0 ) = 1.0;
+    tGas.remix( tNitrogen );
+    const real tCold = tGas.R( 300.0, 1.0e5 );
+    tGas.remix_to_equilibrium( 8000.0, 1.0e5 );
+    EXPECT_GT( tGas.molar_fractions()( 3 ), 0.1 );
+    EXPECT_EQ( tGas.molar_fractions()( 1 ), 0.0 );
+    EXPECT_GT( tGas.R( 8000.0, 1.0e5 ), 1.05 * tCold );
+    EXPECT_TRUE( std::isfinite( tGas.cp( 8000.0, 1.0e5 ) ) && std::isfinite( tGas.mu( 8000.0, 1.0e5 ) ) );
+}
+
+//------------------------------------------------------------------------------
+
+// one component stays itself, a list that cannot react returns its feed, an
+// ionised gas is solved with its ions
+TEST( GASMODELS, Equilibrium_Dispatch )
+{
+    {
+        Gas tGas( "H2O" );
+        Vector< real > tX( 1, 3.0 );
+        tGas.compute_equilibrium( 3000.0, 1.0e5, tX );
+        EXPECT_EQ( tX( 0 ), 1.0 );
+    }
+    {
+        const Cell< string > tSpecies = { "N2", "Ar" };
+        Vector< real > tX( 2, 0.0 );
+        tX( 0 ) = 0.9; tX( 1 ) = 0.1;
+        Gas tGas( tSpecies, tX );
+        tGas.compute_equilibrium( 5000.0, 1.0e5, tX );
+        EXPECT_NEAR( tX( 0 ), 0.9, 1.0e-12 );
+        EXPECT_NEAR( tX( 1 ), 0.1, 1.0e-12 );
+    }
+    {
+        const Cell< string > tSpecies = { "N2", "N", "N+", "e-" };
+        Vector< real > tX( 4, 0.0 );
+        tX( 0 ) = 1.0;
+        Gas tGas( tSpecies, tX );
+        tGas.compute_equilibrium( 12000.0, 1.0e5, tX );
+        EXPECT_GT( tX( 2 ), 1.0e-3 );
+        EXPECT_NEAR( tX( 2 ), tX( 3 ), 1.0e-8 );
+        EXPECT_NEAR( sum( tX ), 1.0, 1.0e-12 );
+    }
+}
+
+//------------------------------------------------------------------------------
+
+// cold states whose H and O balances differ only by traces: reference is the stoichiometry
+TEST( GASMODELS, Equilibrium_CoincidentBalances )
+{
+    const real d = std::pow( 10.0, -6.25 );
+    const Cell< string > tWater = { "H2", "O2", "H2O", "OH", "H", "O" };
+    Vector< real > tStart( 6, 1.0 / 6.0 );
+    Gas tGas( tWater, tStart );
+
+    const Cell< string > tRadicals = { "H2O", "Ar", "OH", "H", "CO" };
+    Vector< real > tFeed( 5, 0.0 );
+    tFeed( 0 ) = 0.5; tFeed( 1 ) = 0.5;
+    Gas tOther( tRadicals, tFeed );
+
+    for ( const real p : { 1.0e2, 1.0e5 } )
+    {
+        for ( const real T : { 200.0, 225.0, 250.0, 275.0, 300.0 } )
+        {
+            Vector< real > tX( 6, 0.0 );
+            tX( 0 ) = 2.0 + d; tX( 1 ) = 1.0;
+            tGas.compute_equilibrium( T, p, tX );
+            EXPECT_NEAR( tX( 0 ), d / ( 2.0 + d ), 1e-13 ) << T << " " << p;
+            EXPECT_NEAR( tX( 2 ), 2.0 / ( 2.0 + d ), 1e-13 ) << T << " " << p;
+
+            Vector< real > tY( tFeed );
+            tOther.compute_equilibrium( T + 100.0, p, tY );
+            EXPECT_NEAR( tY( 0 ), 0.5, 1e-13 ) << T << " " << p;
+            EXPECT_NEAR( tY( 1 ), 0.5, 1e-13 ) << T << " " << p;
+        }
+    }
+}
+
+//------------------------------------------------------------------------------
+
+// elements that occur only together among the species taking part give one
+// balance; a mixture that cannot react returns its feed
 TEST( GASMODELS, Equilibrium_DependentElements )
 {
     const Cell< Cell< string > > tLists = {

@@ -9,6 +9,8 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
+#include <utility>
+
 #include "constants.hpp"
 #include "assert.hpp"
 #include "fn_sum.hpp"
@@ -1935,8 +1937,19 @@ namespace belfem
     {
         this->check_equilibrium_input( T, p, aX );
 
-        if( mNumberOfComponents > 1 && mCondensed.size() > 0 )
+        // the charge balance of an ionised list is not an element with a
+        // positive amount, which compute_equilibrium_condensed() requires
+        bool tIonized = false;
+        for ( uint e = 0; e < mElements.size(); ++e )
         {
+            tIonized = tIonized || mElementNames( e ) == "E";
+        }
+
+        if( mNumberOfComponents > 1 && ( mCondensed.size() > 0 || ! tIonized ) )
+        {
+            BELFEM_ERROR( ! tIonized,
+                    "ionized species are not supported together with condensed species" );
+
             this->compute_equilibrium_condensed( T, p, aX );
         }
         else if( mNumberOfComponents > 1 )
@@ -2224,6 +2237,173 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+    bool
+    Gas::switch_to_components( const Cell< index_t > & aGas, const Cell< index_t > & aPresent )
+    {
+        const Cell< index_t > & tRows = mEqRows;
+        const uint n = tRows.size();
+        const uint tNumElements = mElements.size();
+
+        // candidates: present condensed species, then gas species by amount
+        mEqOrder.clear();
+        for ( index_t k : aGas )
+        {
+            mEqOrder.push( k );
+            for ( uint j = mEqOrder.size() - 1; j > 0 && mEqAmount( mEqOrder( j ) ) > mEqAmount( mEqOrder( j - 1 ) ); --j )
+            {
+                std::swap( mEqOrder( j ), mEqOrder( j - 1 ) );
+            }
+        }
+
+        // columns 0 .. n-1: orthonormalized components; n .. 2n-1: inverse of the component matrix
+        mEqSwitch.set_size( n, 2 * n );
+        mEqComponents.clear();
+
+        const uint tNumCandidates = aPresent.size() + mEqOrder.size();
+        for ( uint m = 0; m < tNumCandidates && mEqComponents.size() < n; ++m )
+        {
+            const index_t k = m < aPresent.size() ? aPresent( m ) : mEqOrder( m - aPresent.size() );
+            const uint c = mEqComponents.size();
+
+            real tNorm = 0.0;
+            for ( uint i = 0; i < n; ++i )
+            {
+                mEqSwitch( i, c ) = mEqTable( k, tRows( i ) );
+                tNorm += mEqSwitch( i, c ) * mEqSwitch( i, c );
+            }
+            for ( uint j = 0; j < c; ++j )
+            {
+                real tProjection = 0.0;
+                for ( uint i = 0; i < n; ++i )
+                {
+                    tProjection += mEqSwitch( i, j ) * mEqSwitch( i, c );
+                }
+                for ( uint i = 0; i < n; ++i )
+                {
+                    mEqSwitch( i, c ) -= tProjection * mEqSwitch( i, j );
+                }
+            }
+            real tRest = 0.0;
+            for ( uint i = 0; i < n; ++i )
+            {
+                tRest += mEqSwitch( i, c ) * mEqSwitch( i, c );
+            }
+            if ( tRest > 1e-16 * tNorm )
+            {
+                tRest = std::sqrt( tRest );
+                for ( uint i = 0; i < n; ++i )
+                {
+                    mEqSwitch( i, c ) /= tRest;
+                }
+                mEqComponents.push( k );
+            }
+        }
+
+        if ( mEqComponents.size() < n )
+        {
+            return false;
+        }
+
+        // Gauss-Jordan on [ M | I ], M( i, c ) = element tRows( i ) of component c
+        for ( uint i = 0; i < n; ++i )
+        {
+            for ( uint c = 0; c < n; ++c )
+            {
+                mEqSwitch( i, c ) = mEqTable( mEqComponents( c ), tRows( i ) );
+                mEqSwitch( i, n + c ) = i == c ? 1.0 : 0.0;
+            }
+        }
+        for ( uint c = 0; c < n; ++c )
+        {
+            uint tPivot = c;
+            for ( uint i = c + 1; i < n; ++i )
+            {
+                if ( std::abs( mEqSwitch( i, c ) ) > std::abs( mEqSwitch( tPivot, c ) ) )
+                {
+                    tPivot = i;
+                }
+            }
+            for ( uint j = 0; j < 2 * n; ++j )
+            {
+                std::swap( mEqSwitch( c, j ), mEqSwitch( tPivot, j ) );
+            }
+            const real tDiagonal = mEqSwitch( c, c );
+            if ( ! ( std::abs( tDiagonal ) > 1e-8 ) )
+            {
+                return false;
+            }
+            for ( uint j = 0; j < 2 * n; ++j )
+            {
+                mEqSwitch( c, j ) /= tDiagonal;
+            }
+            for ( uint i = 0; i < n; ++i )
+            {
+                if ( i != c )
+                {
+                    const real tFactor = mEqSwitch( i, c );
+                    for ( uint j = 0; j < 2 * n; ++j )
+                    {
+                        mEqSwitch( i, j ) -= tFactor * mEqSwitch( c, j );
+                    }
+                }
+            }
+        }
+
+        // a species' coefficients over the components; stoichiometry is rational, and the exact
+        // zeros of the major species in the other balances are what removes the singularity
+        mEqFeed = mEqElements;
+
+        real tMaxElement = 0.0;
+        for ( uint e = 0; e < tNumElements; ++e )
+        {
+            tMaxElement = std::max( tMaxElement, std::abs( mEqFeed( e ) ) );
+        }
+
+        for ( uint k = 0; k <= mNumberOfComponents; ++k )
+        {
+            const bool tIsFeed = k == mNumberOfComponents;
+
+            // the left half is free again: column 0 holds the transformed row
+            for ( uint c = 0; c < n; ++c )
+            {
+                real tValue = 0.0;
+                for ( uint i = 0; i < n; ++i )
+                {
+                    tValue += mEqSwitch( c, n + i )
+                              * ( tIsFeed ? mEqFeed( tRows( i ) ) : mEqTable( k, tRows( i ) ) );
+                }
+                mEqSwitch( c, 0 ) = tValue;
+            }
+
+            if ( tIsFeed )
+            {
+                mEqElements.fill( 0.0 );
+                for ( uint c = 0; c < n; ++c )
+                {
+                    mEqElements( tRows( c ) ) = std::abs( mEqSwitch( c, 0 ) ) < 1e-14 * tMaxElement
+                                                ? 0.0 : mEqSwitch( c, 0 );
+                }
+            }
+            else
+            {
+                for ( uint e = 0; e < tNumElements; ++e )
+                {
+                    mEqTable( k, e ) = 0.0;
+                }
+                for ( uint c = 0; c < n; ++c )
+                {
+                    const real tRational = std::round( 24.0 * mEqSwitch( c, 0 ) ) / 24.0;
+                    mEqTable( k, tRows( c ) ) = std::abs( mEqSwitch( c, 0 ) - tRational ) < 1e-10
+                                                ? tRational : mEqSwitch( c, 0 );
+                }
+            }
+        }
+
+        return true;
+    }
+
+//------------------------------------------------------------------------------
+
     void
     Gas::compute_equilibrium_condensed(
             const real T, const real p, Vector< real > & aX )
@@ -2231,15 +2411,11 @@ namespace belfem
         // Gordon and McBride 1994, NASA RP-1311 part I, Eqs. (2.18), (2.24) - (2.26), (3.1) - (3.7)
 
         const uint tNumElements = mElements.size();
-        const Matrix< real > & tA = mFormationTable;   // species x element
+
+        mEqTable = mFormationTable;
+        const Matrix< real > & tA = mEqTable;   // species x element
 
         const real tSum = sum( aX );
-
-        for ( uint e = 0; e < tNumElements; ++e )
-        {
-            BELFEM_ERROR( mElementNames( e ) != "E",
-                    "ionized species are not supported together with condensed species" );
-        }
 
         if ( mEqAmount.length() != mNumberOfComponents )
         {
@@ -2384,6 +2560,7 @@ namespace belfem
 
         const uint tNumRows = tRows.size();
         uint tPhaseChanges = 0;
+        bool tSwitched = false;
 
         // fixed size; rows from tDim on are identity
         const uint tMaxDim = tNumElements + mCondensed.size() + 1;
@@ -2476,6 +2653,15 @@ namespace belfem
                 }
 
                 const int_t tInfo = gesv( mEqMatrix, mEqRHS, mEqPivot, false );
+
+                // two balances that differ only by species at the floor, adapted from Gordon and McBride 1994, §3.6
+                if ( tInfo > 0 && ! tSwitched && this->switch_to_components( tGas, tPresent ) )
+                {
+                    tSwitched = true;
+                    tCount = 0;
+                    continue;
+                }
+
                 BELFEM_ERROR( tInfo == 0,
                         "singular equilibrium system ( dependent set of condensed species? )" );
 
@@ -2645,6 +2831,25 @@ namespace belfem
 
             BELFEM_ERROR( ++tPhaseChanges <= 4 * mNumberOfComponents,
                     "the set of condensed species does not settle" );
+        }
+
+        if ( tSwitched )
+        {
+            // the iteration converged on the component balances; check the element balances
+            for ( index_t e : tElements )
+            {
+                real tBalance = mEqFeed( e );
+                for ( index_t k : tGas )
+                {
+                    tBalance -= mFormationTable( k, e ) * mEqAmount( k );
+                }
+                for ( index_t k : tPresent )
+                {
+                    tBalance -= mFormationTable( k, e ) * mEqAmount( k );
+                }
+                BELFEM_ERROR( std::abs( tBalance ) <= tTolerance * tMaxElement,
+                        "the element balances are not met after the switch to components" );
+            }
         }
 
         real tTotal = 0.0;

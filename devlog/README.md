@@ -10,6 +10,8 @@ Session logs documenting changes made during AI-assisted development sessions.
 ACTIVE campaign (protocol §11); the dated entries below stay append-only.
 
 ## Entries
+- [dl20261201_equilibrium_component_switch.md](dl20261201_equilibrium_component_switch.md) — **After a singular solve the element-potential equilibrium rewrites its balances over components (adapted from Gordon and McBride 1994, §3.6) and continues: 2369 cold near-stoichiometric and radical-only states of 32 589 cured, no solved state changed in 17 digits, element fractions within 1.4e-12; graphite lists fed without graphite still an error; code jury no P0/P1, three P2 applied.**
+- [dl20261130_equilibrium_routing.md](dl20261130_equilibrium_routing.md) — **Lists of two or more species without ions use the element-potential equilibrium: traces kept, an element below 1e-12 refused, mole fractions move by up to 2.4e-9; committed with the component switch.**
 - [dl20261130_component_enthalpy.md](dl20261130_component_enthalpy.md) — **The indexed `Gas::h` of one component divided by the molar mass twice; it divides once; `make check` owed.**
 - [dl20261130_equilibrium_dependent_elements.md](dl20261130_equilibrium_dependent_elements.md) — **Species lists whose elements only occur together solve in the element-potential equilibrium; the other routine names the cause; `make check` owed.**
 - [dl20261130_transport_active_species.md](dl20261130_transport_active_species.md) — **The viscosity and conductivity rules loop over the species present: same bits, transport re-mix of default air 28 % faster; `make check` owed.**

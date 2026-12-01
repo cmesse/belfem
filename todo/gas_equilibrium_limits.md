@@ -7,9 +7,8 @@ and settle why the two linear algebra backends give property values that differ 
 **AIs involved:** Claude (exploration, measurements, plan); plan jury: Codex, Grok
 **Status:** PLAN, audited (both approve with changes, folded in 2026-11-29); approved with the decisions of section 4
 (Christian, relayed). Input checks committed (8565f6a). Order decided 2026-11-30: R3 (dependent elements) before the
-routing; R3 committed. The routing (R2) is coded and waits uncommitted: decided 2026-11-30 (Christian, relayed) that the
-low-temperature case of section 6b is cured in the solver first; all-gas lists keep the old routine until the routing
-passes its acceptance sweep without a regression.
+routing; R3 committed. The routing (R2) committed 2026-12-01 together with the cure of the low-temperature case
+(`todo/gas_equilibrium_singular.md`).
 
 > **Scope guards:** no change to the mixture-with-condensed-species results except where a step says so. No change to
 > thermodynamic data. Nothing under `nonfree/`. Spline coefficients are not touched without a separate approval (O5).
@@ -88,7 +87,7 @@ below 1e-9 (all-gas) or at the floor `ln(n_j/n) = -46`, about 1e-20 (condensed r
 
 - ~~**R1** wider thresholds for the build difference~~ (superseded, O5).
 - [x] **R2a** (O2) input checks; 8565f6a.
-- [ ] **R2** (O1) routing. Tests: dispatch of one-species, ion, inert lists; a scaled feed, alternating inventories and
+- [x] **R2** (O1) routing. Tests: dispatch of one-species, ion, inert lists; a scaled feed, alternating inventories and
   absent elements on one object, one element only; a trace kept and conserved to bounds above the measured errors;
   reference compositions within their tolerances. Falsifier: the routing undone. Documentation of the limit.
 - [x] **R3** (O3) element-potential routine balances the independent columns; the other routine names the cause. Tests:

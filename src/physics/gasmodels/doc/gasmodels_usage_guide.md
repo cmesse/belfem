@@ -621,12 +621,41 @@ for (index_t i = 0; i < species.size(); ++i) {
 ```
 
 `compute_equilibrium( T, p, aX )` reads and writes `aX`. On entry, `aX` defines the elemental
-inventory that the solver conserves (`trans( formation_table() ) * aX`) and provides the starting
-point. It must have one finite entry per component with a positive, finite sum; entries in
-`[-1e-12, 0)` count as zero. A wrong length, any other negative or non-finite entry, and a `T` or
-`p` that is not positive and finite are errors. For a list of two or more gas species without
-condensed ones, entries below `1e-9` are raised to that floor after the inventory is taken, and the
-iteration begins.
+inventory that the solver conserves (`trans( formation_table() ) * aX`). It must have one finite
+entry per component with a positive, finite sum; entries in `[-1e-12, 0)` count as zero. A wrong length,
+any other negative or non-finite entry, and a `T` or `p` that is not positive and finite are errors.
+
+Two solvers share this call:
+
+* Lists of two or more components without ions, with or without condensed species: element
+  potentials after Gordon and McBride (1994). Only the inventory of `aX` matters; a condensed
+  species given in `aX` is also its starting amount.
+* Ionised lists (all gas): a second routine, which starts from `aX`, raises entries below `1e-9` to
+  that floor and returns species below `1e-9` as zero.
+
+**Trace elements.** The first solver balances every element to `1e-10` of the most abundant one,
+not of its own amount. An element below about `1e-7` of the largest is therefore conserved and
+equilibrated only roughly, and one below `1e-12` is refused with an error. Measured for water or
+argon as a trace in nitrogen, 250 to 12900 K and 10 Pa to 300 bar, the relative error of the
+trace element was:
+
+| trace mole fraction | median | largest |
+|---|---|---|
+| 1e-3 | below 1e-12 | 7e-8 |
+| 1e-7 | 1e-8 | 9e-4 |
+| 5e-10 | 1e-2 | 0.13 |
+| 1e-11 | 3.5 | 9 |
+
+The error is relative: 1 means 100 %. Where the chemistry of a trace matters, do not use these
+results for it below about `1e-7`.
+
+**Coinciding balances.** In cold states near stoichiometry, such as H2 and O2 at 2.000001 : 1 below
+about 450 K, two element balances can differ only through species whose amounts are below round-off,
+and the first solver's linear system becomes singular. The solver then rewrites the balances over
+components, which are the condensed species present and the most abundant gas species (adapted from Gordon and
+McBride 1994, §3.6), and continues. States that solve without this switch give the same result.
+Some lists that include graphite but are fed without it, such as `CO2, N2, C(gr)` fed with CO2 and N2,
+still end with this error.
 
 On exit, `aX` contains the equilibrium molar fractions, normalized to sum to 1. The solver does
 not read the composition stored in the `Gas`, so the caller fills `aX` with the feed first. `remix_to_equilibrium( T, p )` passes the gas's current molar fractions to

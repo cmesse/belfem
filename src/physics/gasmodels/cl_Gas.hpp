@@ -188,6 +188,13 @@ namespace belfem
         //! scratch of select_independent_elements()
         Matrix<real> mEqBasis;
         Vector<real> mEqBasisAmount;
+        //! formation table of the iteration, species x element; see switch_to_components()
+        Matrix<real> mEqTable;
+        //! scratch of switch_to_components()
+        Cell< index_t > mEqOrder;
+        Cell< index_t > mEqComponents;
+        Matrix<real> mEqSwitch;
+        Vector<real> mEqFeed;
 
         // Work matrices for gibbs
         Matrix<real> mFormationTable;
@@ -654,8 +661,17 @@ namespace belfem
           * @param[in,out] aX  in: mole fractions fixing element amounts,
           *                    out: equilibrium mole fractions over all components
           *
-          * Condensed components are pure phases ( Gordon and McBride 1994 ).
-          * Invalid T, p or aX is an error; entries in [-1e-12, 0) count as zero.
+          * Lists of two or more components without ions are solved after Gordon
+          * and McBride 1994, condensed components as pure phases; two phases of
+          * one substance in the same list are refused. The elements are
+          * balanced to 1e-10 of the most abundant one: an element below about
+          * 1e-7 of it is conserved and equilibrated only roughly, one below
+          * 1e-12 is refused. Species below a mole fraction of about 1e-20 are
+          * returned as zero. Ionised lists must be all gas.
+          *
+          * An input with a wrong length, a value that is not finite, a fraction
+          * below -1e-12, a sum that is not positive and finite, or T or p not
+          * positive is an error. Fractions in [-1e-12, 0) are taken as zero.
           */
          void
          compute_equilibrium( const real T, const real p, Vector< real > & aX );
@@ -1224,6 +1240,18 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+        /**
+         * after a singular solve: rewrites mEqTable and mEqElements over the mEqRows balances in a basis of
+         * components, the present condensed species and then the most abundant gas species. Adapted from Gordon
+         * and McBride 1994, §3.6, which also drops one balance; returns false if the species span fewer than mEqRows.
+         */
+        bool
+        switch_to_components( const Cell< index_t > & aGas, const Cell< index_t > & aPresent );
+
+//------------------------------------------------------------------------------
+
+        //! compute_equilibrium() for lists without ions: gas and pure condensed
+        //! phases
         void
         compute_equilibrium_condensed( const real T, const real p, Vector< real > & aX );
 
