@@ -127,7 +127,7 @@ bool has_cubic = data->has_cubic();         // Cubic EoS coefficients available?
 | Function | Returns | Units | Notes |
 |----------|---------|-------|-------|
 | `Cp(T)` | Molar heat capacity at constant pressure | J/(mol·K) | From polynomial |
-| `H(T)` | Molar enthalpy | J/mol | Includes the formation enthalpy: H(0 K) = ΔHf(298.15 K), see the class header |
+| `H(T)` | Molar enthalpy | J/mol | Standard datum: H(298.15 K) = ΔHf(298.15 K), see the class header |
 | `S(T)` | Molar entropy | J/(mol·K) | Absolute, referenced to 0 K |
 | `dCpdT(T)` | Temperature derivative of Cp | J/(mol·K²) | For sensitivity analysis |
 | `d2CpdT2(T)` | Second temperature derivative of Cp | J/(mol·K³) | For Newton solvers |

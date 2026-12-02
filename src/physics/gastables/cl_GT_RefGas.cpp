@@ -233,8 +233,9 @@ namespace belfem
                         "No heat polynomial of %s contains the reference temperature %f K",
                         mLabel.c_str(), ( double ) gTref );
 
-                // enthalpy at Tref
-                real tHref = mData.Href()  + mData.Hf();
+                // standard datum: H( Tref ) is the formation enthalpy, the datum of
+                // Gas::Gibbs() and of the absolute entropy
+                real tHref = mData.Hf();
 
                 // entropy at Tref
                 real tSref = tRefPoly->S( gTref );

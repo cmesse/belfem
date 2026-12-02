@@ -3303,6 +3303,9 @@ namespace belfem
 
         uint tCount = 0 ;
 
+        // datum-free scale of the energy row, like R for the entropy row
+        const real tEnergyScale = this->cp( T2, p2 ) * T2 + 0.5 * u2 * u2 ;
+
         while ( true )
         {
             real tV2 = this->v( T2, p2 );
@@ -3312,7 +3315,7 @@ namespace belfem
             // entropy scale is anchored
             tF( 0 ) = ( u2 * A2 / tV2 - aMass ) / aMass ;
             tF( 1 ) = ( this->s( T2, p2 ) - aEntropy ) / mR ;
-            tF( 2 ) = ( this->h( T2, p2 ) + 0.5 * u2 * u2 - aEnergy ) / aEnergy ;
+            tF( 2 ) = ( this->h( T2, p2 ) + 0.5 * u2 * u2 - aEnergy ) / tEnergyScale ;
 
             if ( norm( tF ) < 1.0e-10 )
             {
@@ -3328,7 +3331,7 @@ namespace belfem
             tJ( 1, 0 ) = this->dsdT( T2, p2 ) / mR ;
 
             // d(energy)/dT
-            tJ( 2, 0 ) = this->cp( T2, p2 ) / aEnergy ;
+            tJ( 2, 0 ) = this->cp( T2, p2 ) / tEnergyScale ;
 
             // d(mass)/dP
             // d( 1/v )/dp = +kappa/v, since kappa = -( 1/v ) ( dv/dp )_T
@@ -3338,7 +3341,7 @@ namespace belfem
             tJ( 1, 1 ) = this->dsdp( T2, p2 ) / mR ;
 
             //  d(energy)/dP
-            tJ( 2, 1 ) = this->dhdp( T2, p2 ) / aEnergy ;
+            tJ( 2, 1 ) = this->dhdp( T2, p2 ) / tEnergyScale ;
 
             // d(mass)/du
             tJ( 0, 2 ) = A2 / ( tV2 * aMass );
@@ -3347,7 +3350,7 @@ namespace belfem
             tJ( 1, 2 ) = 0.0 ;
 
             // d(energy)/du
-            tJ( 2, 2 ) = u2 / aEnergy ;
+            tJ( 2, 2 ) = u2 / tEnergyScale ;
 
             gesv( tJ, tF, mFlowPivot );
 
@@ -3404,6 +3407,9 @@ namespace belfem
 
             real tEnergy = this->h( T1, p1 ) + 0.5 * u1 * u1;
 
+            // datum-free scale of the energy row
+            const real tEnergyScale = this->cp( T1, p1 ) * T1 + 0.5 * u1 * u1;
+
 
             real tMa1 = u1 / this->c( T1, p1 );
 
@@ -3456,7 +3462,7 @@ namespace belfem
                     tJ( 1, 0 ) = tJ( 0, 0 ) * u2 * tMass / tMomentum;
 
                     // d(energy)/dT
-                    tJ( 2, 0 ) = this->cp( T2, p2 ) / tEnergy;
+                    tJ( 2, 0 ) = this->cp( T2, p2 ) / tEnergyScale;
 
                     // d(mass)/dP
                     // d( 1/v )/dp = +kappa/v, since kappa = -( 1/v ) ( dv/dp )_T
@@ -3466,7 +3472,7 @@ namespace belfem
                     tJ( 1, 1 ) = ( A2 + u2 * tJ( 0, 1 ) * tMass ) / tMomentum;
 
                     //  d(energy)/dP
-                    tJ( 2, 1 ) = this->dhdp( T2, p2 ) / tEnergy;
+                    tJ( 2, 1 ) = this->dhdp( T2, p2 ) / tEnergyScale;
 
                     // d(mass)/du
                     tJ( 0, 2 ) = A2 / ( tV2 * tMass );
@@ -3475,11 +3481,11 @@ namespace belfem
                     tJ( 1, 2 ) = 2.0 * u2 * tJ( 0, 2 ) * tMass / tMomentum;
 
                     // d(energy)/du
-                    tJ( 2, 2 ) = u2 / tEnergy;
+                    tJ( 2, 2 ) = u2 / tEnergyScale;
 
                     tF( 0 ) = ( u2 * A2 / tV2 - tMass ) / tMass;
                     tF( 1 ) = ( u2 * u2 * A2 / tV2 + p2 * A2 - tMomentum ) / tMomentum;
-                    tF( 2 ) = ( this->h( T2, p2 ) + 0.5 * u2 * u2 - tEnergy ) / tEnergy;
+                    tF( 2 ) = ( this->h( T2, p2 ) + 0.5 * u2 * u2 - tEnergy ) / tEnergyScale;
 
                     tError = norm( tF );
 
@@ -4502,13 +4508,16 @@ namespace belfem
 
         uint tCount = 0 ;
 
+        // datum-free scale of the energy row
+        const real tEnergyScale = this->cp( T2, p2 ) * T2 + 0.5 * u2 * u2 ;
+
         while ( true )
         {
             const real tV2 = this->v( T2, p2 );
 
             tF( 0 ) = ( u2 * A2 / tV2 - aMass ) / aMass ;
             tF( 1 ) = ( u2 * u2 * A2 / tV2 + p2 * A2 - aMomentum ) / aMomentum ;
-            tF( 2 ) = ( this->h( T2, p2 ) + 0.5 * u2 * u2 - aEnergy ) / aEnergy ;
+            tF( 2 ) = ( this->h( T2, p2 ) + 0.5 * u2 * u2 - aEnergy ) / tEnergyScale ;
 
             if ( norm( tF ) < 1.0e-10 )
             {
@@ -4530,9 +4539,9 @@ namespace belfem
             tJ( 1, 2 ) = 2.0 * u2 * tJ( 0, 2 ) * aMass / aMomentum ;
 
             // energy
-            tJ( 2, 0 ) = this->cp( T2, p2 ) / aEnergy ;
-            tJ( 2, 1 ) = this->dhdp( T2, p2 ) / aEnergy ;
-            tJ( 2, 2 ) = u2 / aEnergy ;
+            tJ( 2, 0 ) = this->cp( T2, p2 ) / tEnergyScale ;
+            tJ( 2, 1 ) = this->dhdp( T2, p2 ) / tEnergyScale ;
+            tJ( 2, 2 ) = u2 / tEnergyScale ;
 
             gesv( tJ, tF, mFlowPivot );
 
@@ -4563,6 +4572,9 @@ namespace belfem
         else
         {
             real tHt = this->h( T1, p1 ) + 0.5 * u1 * u1;
+
+            // datum-free scale of the energy residual
+            const real tEnergyScale = this->cp( T1, p1 ) * T1 + 0.5 * u1 * u1;
 
             real tGamma = this->gamma( T1, p1 );
 
@@ -4631,7 +4643,7 @@ namespace belfem
                 tResiduum = std::sqrt(
                         std::pow( tY( 0 ) / tM, 2 )
                         + std::pow( tY( 1 ) / tI, 2 )
-                        + std::pow( tY( 2 ) / tHt, 2 ));
+                        + std::pow( tY( 2 ) / tEnergyScale, 2 ));
 
                 gesv( tJ, tY, tPivot );
 

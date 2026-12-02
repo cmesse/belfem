@@ -28,6 +28,7 @@ set( SOURCES
         cl_GM_Gas_Air.cpp
         cl_GM_Gas_Equilibrium.cpp
         cl_GM_Gas_Transport_Species.cpp
+        cl_GM_Gas_Enthalpy_Entropy.cpp
       )
 
 include_directories( ${BELFEM_SOURCE_DIR}/math/tools )

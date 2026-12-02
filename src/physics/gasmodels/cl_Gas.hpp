@@ -878,7 +878,7 @@ namespace belfem
          v( const uint aIndex, const real T, const real p ) const ;
 
          //! specific enthalpy of the component on the RefGas scale
-         //! ( H( 0 K ) = formation enthalpy at 298.15 K, see cl_GT_RefGas.hpp )
+         //! ( H( 298.15 K ) = formation enthalpy, see cl_GT_RefGas.hpp )
          //! plus the departure
          real
          h( const uint aIndex, const real T, const real p ) const ;

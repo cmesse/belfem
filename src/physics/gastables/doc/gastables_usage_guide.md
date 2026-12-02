@@ -143,11 +143,10 @@ BELFEM_ASSERT(std::abs(cp_specific - Cp_molar/gas->M()) < 1e-10, "Inconsistent!"
 `gastables::gPref` = 1 bar (`GT_globals.hpp`, `BELFEM_PREF`). `RefGas` has no pressure argument;
 the `gasmodels` layer (`Gas`) adds the pressure term `ln( gPref / p )`.
 
-**Enthalpy scale.** `RefGasFactory` discards the record's integration constant and shifts each
-species so that `H( 298.15 K ) = ΔHf( 298.15 K ) + [ H( 298.15 K ) − H( 0 K ) ]`. Both terms
-come from `thermo.inp` (the `RefGas` class documentation in `cl_GT_RefGas.hpp` states this
-contract). Each species therefore has its own shifted scale. Differences within one species,
-such as `H( T2 ) − H( T1 )`, are unaffected.
+**Enthalpy scale.** `RefGasFactory` discards the integration constant in each record and shifts each species
+so that `H( 298.15 K ) = ΔHf( 298.15 K )`, the formation enthalpy from `thermo.inp` (as specified in the `RefGas`
+class documentation in `cl_GT_RefGas.hpp`). Because every species uses this standard datum, differences between
+species, including reaction enthalpies, are meaningful.
 
 **Reference state properties:**
 
@@ -713,17 +712,14 @@ if (gas->is_noble()) {
 
 ### Pattern 5: Enthalpy Scale and Reaction Enthalpies
 
-`H( T )` does **not** return a CEA absolute enthalpy. Each species has its own shifted scale:
-`H( 298.15 K ) = ΔHf( 298.15 K ) + [ H( 298.15 K ) − H( 0 K ) ]` (see Thermodynamic Properties).
-The sensible term `H( 298.15 K ) − H( 0 K )` differs by species (8670.104 J/mol for N2,
-`share/fluid/thermo.inp:46`). A stoichiometric sum of `H( T )` over products minus reactants
-therefore includes the stoichiometric sum of those terms. They do not cancel, so the result is
-not a reaction enthalpy.
+`H( T )` uses the standard datum of the thermodynamic data: `H( 298.15 K ) = ΔHf( 298.15 K )` (see
+Thermodynamic Properties). For elements in their reference state, such as N2 and O2, `H( 298.15 K ) = 0`. Thus,
+summing `H( T )` over the products and subtracting the sum over the reactants gives the reaction enthalpy at `T`.
 
-The `RefGas` class documentation (`cl_GT_RefGas.hpp`, Caloric properties) explains how the
-in-tree combustion code returns to the CEA convention: it subtracts each species' enthalpy at
-298.15 K and adds the formation enthalpy back. `H_ref()` and `reference_formation_enthalpy()`
-provide these two values.
+The chemical equilibrium (`Gas::Gibbs()`) and the absolute entropy use this same datum. Along an isobar, the enthalpy
+and entropy of an equilibrium mixture satisfy `dh = T ds` when the amount of each element remains fixed. `H_ref()`
+returns the datum `ΔHf( 298.15 K )`, which is equal to `reference_formation_enthalpy()`; `H( 298.15 K )` evaluated
+from the spline matches it to interpolation accuracy.
 
 ---
 

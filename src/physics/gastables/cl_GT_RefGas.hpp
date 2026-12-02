@@ -229,23 +229,13 @@ namespace belfem
              *
              * The enthalpy scale is set by the factory, not by the source
              * record: it discards the record's integration constant and shifts
-             * every interval so that
-             *
-             *     H( 298.15 K ) = dHf( 298.15 K ) + [ H( 298.15 K ) - H( 0 K ) ]
-             *
-             * with the formation enthalpy and the sensible term both taken from
-             * thermo.inp. Equivalently, H( 0 K ) is the formation enthalpy at
-             * 298.15 K. That is a hybrid of the two usual conventions - CEA
-             * places the formation enthalpy at 298.15 K, a 0 K scale places it
-             * at 0 K - and it is deliberate.
-             *
-             * No consumer in the tree can see the difference. The combustion
-             * solver re-references to the CEA convention itself, subtracting
-             * h( 298.15 ) and adding the formation enthalpy back
-             * ( cl_CN_Scheme.cpp in the nonfree tree ), and the flow routines only ever evaluate
-             * enthalpy differences, where the constant cancels. It would matter
-             * only if an absolute enthalpy were compared against an outside
-             * table.
+             * every interval so that H( 298.15 K ) is the formation enthalpy
+             * dHf( 298.15 K ) of thermo.inp. Gas::Gibbs() and the absolute
+             * entropy use the same datum, so h, s and the chemical equilibrium
+             * of a reacting mixture are consistent: dh = T ds along an
+             * equilibrium isobar of fixed element amounts. Elements in their reference state have
+             * H( 298.15 K ) = 0, and a stoichiometric sum of H( T ) is the
+             * reaction enthalpy at T.
              *
              * Entropy is absolute, anchored on the standard state entropy of
              * the record.
@@ -537,8 +527,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * set the reference enthalpy H(298.15 K) - H(0 K) in J/mol,
-             * as read from the thermo.inp record
+             * set the reference enthalpy in J/mol: the reader stores the record's
+             * H(298.15 K) - H(0 K), the factory replaces it with H(298.15 K)
              */
             void
             set_reference_enthalpy( const real aHref );

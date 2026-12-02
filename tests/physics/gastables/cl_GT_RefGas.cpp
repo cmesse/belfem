@@ -84,9 +84,10 @@ TEST( GASTABLES, RefGas )
                                   54104.5, 57653.8, 61223.8, 64812.4 };
 
 
+        // the table is H - H( 0 K ); thermo.inp gives H( 298.15 K ) - H( 0 K ) = 8670.104 J/mol for N2
         for ( uint k = 0; k < tN; ++k )
         {
-            tValues( k ) = tGas->H( tT( k ));
+            tValues( k ) = tGas->H( tT( k )) + 8670.104;
         }
 
         EXPECT_NEAR( r2( tValues, tH ), 1.0, tEpsilon );
@@ -161,9 +162,9 @@ TEST( GASTABLES, RefGas_Methylperoxy )
     tGas->set_mode( gastables::RefGasMode::POLY );
 
     // J/mol, J/(mol K)
-    EXPECT_NEAR( tGas->H( 298.15 ), 39168.001, 0.1 );
+    EXPECT_NEAR( tGas->H( 298.15 ), 28932.501, 0.1 );
     EXPECT_NEAR( tGas->S( 298.15 ), 262.5216, 0.01 );
-    EXPECT_NEAR( tGas->H( 2000.0 ), 212670.309, 5.0 );
+    EXPECT_NEAR( tGas->H( 2000.0 ), 202434.810, 5.0 );
     EXPECT_NEAR( tGas->S( 2000.0 ), 436.4028, 0.01 );
 
     delete tGas;

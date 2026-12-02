@@ -54,7 +54,7 @@ TEST( GASMODELS, Gas_ReferenceState )
         const real T0 = gastables::gTref ;
 
         EXPECT_NEAR( tHelmholtz.s( T0, p ) / tIdealGas.s( T0, p ), 1.0, 1e-6 );
-        EXPECT_NEAR( tHelmholtz.h( T0, p ) / tIdealGas.h( T0, p ), 1.0, 1e-6 );
+        EXPECT_NEAR( ( tHelmholtz.h( T0, p ) - tIdealGas.h( T0, p ) ) / ( tIdealGas.cp( T0, p ) * T0 ), 0.0, 1e-6 );
 
 //----------------------------------------------------------------------------
 // away from it
@@ -71,14 +71,8 @@ TEST( GASMODELS, Gas_ReferenceState )
         // measured worst case over the four fluids: 0.006 %
         EXPECT_NEAR( tHelmholtz.s( T1, p ) / tIdealGas.s( T1, p ), 1.0, 1e-4 );
 
-        /*
-         * Enthalpy is held looser than entropy on purpose. Both inherit the
-         * same 0.2 to 0.4 % difference between the two caloric fits, but for
-         * oxygen and nitrogen the absolute enthalpy at 273 K is small enough
-         * that the same discrepancy is a larger fraction of it. Measured worst
-         * case over the four fluids: 0.017 %.
-         */
-        EXPECT_NEAR( tHelmholtz.h( T1, p ) / tIdealGas.h( T1, p ), 1.0, 5e-4 );
+        // enthalpy against cp T, not h, which is near zero at the standard datum; measured worst case 3.2e-4 (CH4)
+        EXPECT_NEAR( ( tHelmholtz.h( T1, p ) - tIdealGas.h( T1, p ) ) / ( tIdealGas.cp( T1, p ) * T1 ), 0.0, 5e-4 );
 
         /*
          * Heat capacity is a looser story and deliberately checked looser: the
