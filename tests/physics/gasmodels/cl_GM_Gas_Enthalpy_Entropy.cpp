@@ -22,7 +22,7 @@ using namespace belfem;
 
 //------------------------------------------------------------------------------
 
-// dh = T ds along an equilibrium isobar; measured residual 4.8e-6 of s, the same at 0.5 K steps, 2.7e-3 with the old datum
+// dh = T ds along an equilibrium isobar; the residual, 4.8e-6 of s, does not fall with the step, so it is not quadrature
 TEST( GASMODELS, Gas_Enthalpy_Entropy_Consistency )
 {
     Gas tAir;
@@ -105,7 +105,6 @@ TEST( GASMODELS, Flow_Zero_Total_Enthalpy )
     real p2 ;
     real u2 ;
 
-    // subsonic
     const real uS = 10.0 ;
     const real TS = tAir.T_from_h( -0.5 * uS * uS, p1 );
     ASSERT_TRUE( tAir.expand( 1.0, TS, p1, uS, 2.0, T2, p2, u2 ) );
@@ -113,7 +112,6 @@ TEST( GASMODELS, Flow_Zero_Total_Enthalpy )
     tAir.compress( 2.0, TS, p1, uS, 1.0, T2, p2, u2 );
     tCheck( TS, uS, T2, p2, u2 );
 
-    // supersonic
     const real uP = 350.0 ;
     const real TP = tAir.T_from_h( -0.5 * uP * uP, p1 );
     ASSERT_GT( uP, tAir.c( TP, p1 ) );

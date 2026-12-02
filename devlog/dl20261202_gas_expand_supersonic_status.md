@@ -7,7 +7,7 @@ solver defect: Korst's base pressure is too high for a supersonic state downstre
 **Module:** `src/physics/gasmodels`, `tests/physics/gasmodels`
 **AIs involved:** Claude (probe, plan, implementation); plan jury, code jury and confirmation pass: Codex
 `gpt-6.1-terra`/high and Grok `grok-4.7`/high; Codex `gpt-6-luna`/medium (language sweep of the guide paragraph)
-**Status:** committed to `devel` and pushed; `make check` not run (gas suites only)
+**Status:** committed to `devel` and pushed; `make check` 19 of 19 on a default Blaze release tree (addendum)
 **Verification:** `test_gastables` 22/22 and `test_gasmodels` 70/70 on Armadillo release, Armadillo debug, Blaze
 release and Blaze debug (scratch trees, GCC with `-Werror`). Probe map Ma1 {1.05, 1.12, 1.2, 1.3, 1.5, 2, 3} ×
 A2/A1 {1.05, 1.2, 1.5, 2, 3} at 300 K and 1e5 Pa: the 15 former aborts return false, the 20 former successes
@@ -67,3 +67,16 @@ predicate, the bracket-abort text) are in this commit.
 
 `src/physics/gasmodels/cl_Gas.{cpp,hpp}`, `src/physics/gasmodels/doc/gasmodels_usage_guide.md`,
 `tests/physics/gasmodels/{cl_GM_Gas_PrandtlMeyer.cpp,cl_GM_Gas_Enthalpy_Entropy.cpp}`, `devlog/README.md`.
+
+## Addendum, same day: make check
+
+`make check` on a fresh default-option sandbox tree (Blaze release, Maxwell, ARPACK, PETSc, STRUMPACK on, gas models
+on, nonfree off) at this state plus the comment trims: 19 of 19 suites pass, including the MPI suites at 2 and 4
+ranks. Debug and Armadillo trees ran the gas suites only.
+
+Comments trimmed after the commit (`4f8c72a` and the commit carrying this addendum): stage headings that restated
+the code, and a history remark in a test comment.
+
+Found on the way, not fixed: a tree configured with `-DUSE_ARPACK=OFF` does not link `test_circuit`,
+`test_homology` or `test_fem`: `cl_FEM_DofMgr_EigenValues.cpp` references `arpack_si_step` and `arpack_si_extract`
+unconditionally. The default configuration is unaffected.

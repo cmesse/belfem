@@ -7,7 +7,7 @@ energy residual by a datum-free quantity.
 **Module:** `src/physics/gastables`, `src/physics/gasmodels`, `tests/physics/gas*`
 **AIs involved:** Claude (finding, plan, implementation, probes); plan jury and code jury: Codex `gpt-6.1-terra`/high
 and Grok `grok-4.7`/high; Codex `gpt-6-luna`/medium (language sweep of the usage guide)
-**Status:** committed to `devel`; `make check` not run (gas suites only, see Verification)
+**Status:** committed to `devel` and pushed; `make check` 19 of 19 on a default Blaze release tree (addendum)
 **Verification:** `test_gastables` 22/22 and `test_gasmodels` 69/69 on Armadillo release, Armadillo debug, Blaze
 release, Blaze debug (scratch trees, gas test targets only). New consistency test red before the change, green after;
 new zero-total-enthalpy flow test red with the anchor change alone, green with the energy scale.
@@ -90,3 +90,9 @@ entry-state energy scale cannot collapse on the existing calls.
 cl_GM_Gas_Air.cpp,cl_GM_Gas_Consistency.cpp,cl_GM_Gas_Equilibrium.cpp,cl_GM_Gas_ReferenceState.cpp}`,
 `tests/physics/gastables/cl_GT_RefGas.cpp`, `todo/closed/gas_enthalpy_datum.md`, `todo/README.md`,
 `todo/debt_register.md`, `devlog/README.md`.
+
+## Addendum, same day: make check
+
+`make check` on a fresh default-option sandbox tree (Blaze release, Maxwell, ARPACK, PETSc, STRUMPACK on, gas models
+on, nonfree off) at this state plus the comment trims: 19 of 19 suites pass, including the MPI suites at 2 and 4
+ranks. Debug and Armadillo trees ran the gas suites only.
