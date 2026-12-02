@@ -3515,9 +3515,7 @@ namespace belfem
                 const real tJs = tU1 + ( p1 * A1
                         + this->base_pressure( T1, p1, tU1 ) * ( A2 - A1 ) ) / tMass ;
 
-                // ideal gas: h and R depend on T alone, so mass and energy fix T2 and p2 as functions of
-                // u2, and the balance f( u2 ) = u2 + R T2 / u2 - J has df/du2 = ( 1 - 1/Ma2^2 ) / gamma2,
-                // increasing on the supersonic side
+                // ideal gas: f( u2 ) = u2 + R T2 / u2 - J, df/du2 = ( 1 - 1/Ma2^2 ) / gamma2 > 0 for Ma2 > 1
                 real tT ;
                 real tMa ;
                 real tGamma ;
@@ -3547,7 +3545,6 @@ namespace belfem
                 BELFEM_ERROR( std::isfinite( tUhigh ) && tUa < tUhigh,
                              "broken bracket of the supersonic step ( floor %8.3f K ) for T1=%12.3f, p1=%12.3f, u1=%12.3f", tTlow, T1, p1, tU1 );
 
-                // no supersonic root: the minimum of f lies above zero, or the root lies below tTlow
                 if( tBalance( tUa ) > 0.0 || tBalance( tUhigh ) < 0.0 )
                 {
                     u2 = tU1 ;
@@ -3560,7 +3557,6 @@ namespace belfem
                 real tU = tDisc > 0.0 ?
                         tGamma1 / ( tGamma1 + 1.0 ) * ( tJs + std::sqrt( tDisc ) ) : 0.5 * ( tUa + tUhigh );
 
-                // Newton on f, safeguarded by bisection of the bracket [ tUa, tUb ]
                 tUb = tUhigh ;
                 bool tConverged = false ;
                 for( uint k=0; k<200; ++k )

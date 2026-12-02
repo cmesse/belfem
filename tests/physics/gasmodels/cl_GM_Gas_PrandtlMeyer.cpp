@@ -462,7 +462,6 @@ TEST( GASMODELS, ExpandSupersonicNoState )
     EXPECT_FALSE( tAir.expand( 1.0, tT1, tP1, tU, 3.0, tT2, tP2, tU ) );
     EXPECT_EQ( tU, tU5 );
 
-    // the stream that fails at 1.5 passes a smaller step
     tU = 1.1194 * tC1;
     ASSERT_TRUE( tAir.expand( 1.0, tT1, tP1, tU, 1.2, tT2, tP2, tU2 ) );
     EXPECT_GT( tU2, tAir.c( tT2, tP2 ) );
