@@ -351,7 +351,7 @@ TEST( GASMODELS, ExpandSupersonicBase )
     real tT2;
     real tP2;
     real tU2;
-    tAir.expand( tA1, tT1, tP1, tU1, tA2, tT2, tP2, tU2 );
+    ASSERT_TRUE( tAir.expand( tA1, tT1, tP1, tU1, tA2, tT2, tP2, tU2 ) );
 
     const real tPb   = tAir.base_pressure( tT1, tP1, tU1 );
     const real tMass = tAir.rho( tT1, tP1 ) * tU1 * tA1;
@@ -396,7 +396,7 @@ TEST( GASMODELS, ExpandSonic )
     real tT2;
     real tP2;
     real tU2;
-    tAir.expand( 1.0, 400.0, 1.0e5, tAir.c( 400.0, 1.0e5 ), 1.2, tT2, tP2, tU2 );
+    ASSERT_TRUE( tAir.expand( 1.0, 400.0, 1.0e5, tAir.c( 400.0, 1.0e5 ), 1.2, tT2, tP2, tU2 ) );
 
     EXPECT_LT( tU2, tAir.c( tT2, tP2 ) );
     EXPECT_GT( tAir.s( tT2, tP2 ), tAir.s( 400.0, 1.0e5 ) );
@@ -413,14 +413,74 @@ TEST( GASMODELS, ExpandSubsonicUnchanged )
     real tP2;
     real tU2;
 
-    tAir.expand( 1.0, 300.0, 101325.0, 100.0, 2.0, tT2, tP2, tU2 );
+    ASSERT_TRUE( tAir.expand( 1.0, 300.0, 101325.0, 100.0, 2.0, tT2, tP2, tU2 ) );
     EXPECT_NEAR( tT2 / 303.7722142564524, 1.0, 1.0e-13 );
     EXPECT_NEAR( tP2 / 104314.86160613202, 1.0, 1.0e-13 );
     EXPECT_NEAR( tU2 / 49.177587826604757, 1.0, 1.0e-13 );
 
-    tAir.expand( 1.0, 500.0, 1.0e5, 3.0 * tAir.c( 500.0, 1.0e5 ), 1.0, tT2, tP2, tU2 );
+    const real tU3 = 3.0 * tAir.c( 500.0, 1.0e5 );
+    ASSERT_TRUE( tAir.expand( 1.0, 500.0, 1.0e5, tU3, 1.0, tT2, tP2, tU2 ) );
     EXPECT_EQ( tT2, 500.0 );
     EXPECT_EQ( tP2, 1.0e5 );
+    EXPECT_EQ( tU2, tU3 );
+}
+
+//------------------------------------------------------------------------------
+
+// cases classified by a 1-D root scan of the step balance with the Korst base pressure, air at 300 K and 1e5 Pa
+TEST( GASMODELS, ExpandSupersonicNoState )
+{
+    Gas tAir;
+
+    const real tT1 = 300.0;
+    const real tP1 = 1.0e5;
+    const real tC1 = tAir.c( tT1, tP1 );
+
+    real tT2;
+    real tP2;
+    real tU2;
+
+    // the supersonic root lowers the entropy
+    real tU = 1.1194 * tC1;
+    EXPECT_FALSE( tAir.expand( 1.0, tT1, tP1, tU, 1.5, tT2, tP2, tU2 ) );
+    EXPECT_EQ( tT2, tT1 );
+    EXPECT_EQ( tP2, tP1 );
+    EXPECT_EQ( tU2, tU );
+
+    const real tU0 = tU;
+    EXPECT_FALSE( tAir.expand( 1.0, tT1, tP1, tU, 1.5, tT2, tP2, tU ) );
+    EXPECT_EQ( tU, tU0 );
+
+    // no supersonic root
+    tU = 1.05 * tC1;
+    EXPECT_FALSE( tAir.expand( 1.0, tT1, tP1, tU, 3.0, tT2, tP2, tU2 ) );
+    EXPECT_EQ( tT2, tT1 );
+    EXPECT_EQ( tP2, tP1 );
+    EXPECT_EQ( tU2, tU );
+
+    const real tU5 = tU;
+    EXPECT_FALSE( tAir.expand( 1.0, tT1, tP1, tU, 3.0, tT2, tP2, tU ) );
+    EXPECT_EQ( tU, tU5 );
+
+    // the stream that fails at 1.5 passes a smaller step
+    tU = 1.1194 * tC1;
+    ASSERT_TRUE( tAir.expand( 1.0, tT1, tP1, tU, 1.2, tT2, tP2, tU2 ) );
+    EXPECT_GT( tU2, tAir.c( tT2, tP2 ) );
+
+    // admissible: the balance with the base pressure holds to the tolerance of ExpandSupersonicBase
+    tU = 1.3 * tC1;
+    ASSERT_TRUE( tAir.expand( 1.0, tT1, tP1, tU, 1.5, tT2, tP2, tU2 ) );
+
+    const real tPb   = tAir.base_pressure( tT1, tP1, tU );
+    const real tMass = tAir.rho( tT1, tP1 ) * tU;
+    const real tMomentum = tMass * tU + tP1 + tPb * 0.5;
+
+    EXPECT_NEAR( tAir.rho( tT2, tP2 ) * tU2 * 1.5 / tMass, 1.0, 1.0e-9 );
+    EXPECT_NEAR( ( tAir.rho( tT2, tP2 ) * tU2 * tU2 * 1.5 + tP2 * 1.5 ) / tMomentum, 1.0, 1.0e-9 );
+    EXPECT_NEAR( tAir.h( tT2, tP2 ) + 0.5 * tU2 * tU2, tAir.h( tT1, tP1 ) + 0.5 * tU * tU,
+                 1.0e-9 * tAir.cp( tT1, tP1 ) * tT1 );
+    EXPECT_GT( tU2, tAir.c( tT2, tP2 ) );
+    EXPECT_GT( tAir.s( tT2, tP2 ), tAir.s( tT1, tP1 ) );
 }
 
 #endif //BELFEM_CL_GM_GAS_PRANDTLMEYER_HPP

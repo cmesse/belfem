@@ -3370,7 +3370,7 @@ namespace belfem
     }
 
 //------------------------------------------------------------------------------
-    void
+    bool
     Gas::expand(
             const real & A1,
             const real T1,
@@ -3381,14 +3381,16 @@ namespace belfem
                   real & p2,
                   real & u2 ) const
     {
+        // u1 may alias u2
+        const real tU1 = u1;
 
         T2 = T1;
         p2 = p1;
-        u2 = u1;
+        u2 = tU1;
 
         if( std::abs( A1 - A2 ) < BELFEM_EPSILON )
         {
-            return;
+            return true;
         }
         else
         {
@@ -3399,19 +3401,19 @@ namespace belfem
 
             real tOmega = 0.9;
 
-            real tMass = this->rho( T1, p1 ) * u1 * A1;
+            real tMass = this->rho( T1, p1 ) * tU1 * A1;
 
-            real tMomentum = tMass * u1 + p1 * A2; // <-- A2, not A1 !
+            real tMomentum = tMass * tU1 + p1 * A2; // <-- A2, not A1 !
 
             real tEntropy = this->s( T1, p1 );
 
-            real tEnergy = this->h( T1, p1 ) + 0.5 * u1 * u1;
+            real tEnergy = this->h( T1, p1 ) + 0.5 * tU1 * tU1;
 
             // datum-free scale of the energy row
-            const real tEnergyScale = this->cp( T1, p1 ) * T1 + 0.5 * u1 * u1;
+            const real tEnergyScale = this->cp( T1, p1 ) * T1 + 0.5 * tU1 * tU1;
 
 
-            real tMa1 = u1 / this->c( T1, p1 );
+            real tMa1 = tU1 / this->c( T1, p1 );
 
             Vector<real> & tF = mFlowResidual;
             tF.fill( 0.0 );
@@ -3434,16 +3436,16 @@ namespace belfem
                 // Rist: Dynamik Realer Gase, Kap. 9.1.1
 
                 // Eq. ( 9.15 )
-                u2 = u1 * ( tK * tMa1 * tMa1 + A2 / A1 -
+                u2 = tU1 * ( tK * tMa1 * tMa1 + A2 / A1 -
                    std::sqrt( std::pow( tMa1 * tMa1 - 1.0, 2 )
                    + ( A2 / A1 - 1.0 ) *
                      ( 1.0 + 2.0 * tK * tMa1 * tMa1 + A2 / A1 ) ) ) /
                      ( ( tK + 1.0 ) * tMa1 * tMa1 );
 
-                real tHt = tCp * T1 + 0.5 * u1 * u1;
+                real tHt = tCp * T1 + 0.5 * tU1 * tU1;
 
                 T2 = ( tHt - 0.5 * u2 * u2 ) / tCp;
-                p2 = ( tMass * ( u1 - u2 ) + p1 * A2 ) / A2;
+                p2 = ( tMass * ( tU1 - u2 ) + p1 * A2 ) / A2;
 
                 while ( tError > 1e-6 )
                 {
@@ -3497,7 +3499,7 @@ namespace belfem
                                  "Too many iterations for T1=%12.3f, p1=%12.3f, u1=%12.3f, A1=%12.3f, A2=%12.3f",
                                  T1,
                                  p1,
-                                 u1,
+                                 tU1,
                                  A1,
                                  A2 );
 
@@ -3509,34 +3511,98 @@ namespace belfem
                 BELFEM_ERROR( this->is_idgas(),
                              "a supersonic step needs an ideal gas model, the base pressure is not defined for this equation of state" );
 
-                // the step face carries the base pressure, not p1
-                const real tMomentumBase = tMass * u1 + p1 * A1
-                        + this->base_pressure( T1, p1, u1 ) * ( A2 - A1 );
+                // J: impulse of the step balance per unit mass flow, base pressure on the step face
+                const real tJs = tU1 + ( p1 * A1
+                        + this->base_pressure( T1, p1, tU1 ) * ( A2 - A1 ) ) / tMass ;
 
-                // the isentropic solution is the starting point on the supersonic branch
-                this->area_guess( T1, p1, tMa1, A1, A2, true, T2, p2, u2 );
+                // ideal gas: h and R depend on T alone, so mass and energy fix T2 and p2 as functions of
+                // u2, and the balance f( u2 ) = u2 + R T2 / u2 - J has df/du2 = ( 1 - 1/Ma2^2 ) / gamma2,
+                // increasing on the supersonic side
+                real tT ;
+                real tMa ;
+                real tGamma ;
+                auto tBalance = [ & ]( const real u ) -> real
+                {
+                    tT = this->T_from_h( tEnergy - 0.5 * u * u, p1 );
+                    tMa = u / this->c( tT, p1 );
+                    tGamma = this->gamma( tT, p1 );
+                    return ( u + this->R( tT, p1 ) * tT / u - tJs ) / tJs ;
+                };
 
-                this->isentropic_duct( tMass, tEntropy, tEnergy, A2, T2, p2, u2 );
+                // the supersonic branch ends at gTmin + 10 K, the floor base_pressure() also uses
+                const real tTlow = gastables::gTmin + 10.0 ;
+                const real tUhigh = std::sqrt( 2.0 * ( tEnergy - this->h( tTlow, p1 ) ) );
 
-                this->momentum_duct( tMass, tMomentumBase, tEnergy, A2, T2, p2, u2 );
+                // sonic point: Ma( u2 ) increases with u2 along the mass-energy curve
+                real tUa = 0.0 ;
+                real tUb = tUhigh ;
+                for( uint k=0; k<100 && tUb - tUa > 1.0e-14 * tUb; ++k )
+                {
+                    const real tUm = 0.5 * ( tUa + tUb );
+                    tBalance( tUm );
+                    ( tMa < 1.0 ? tUa : tUb ) = tUm ;
+                }
+                tUa = tUb ;
 
-                BELFEM_ERROR( u2 / this->c( T2, p2 ) > 1.0,
-                             "Could not find supersonic solution for T1=%12.3f, p1=%12.3f, u1=%12.3f, A1=%12.3f, A2=%12.3f",
-                             T1,
-                             p1,
-                             u1,
-                             A1,
-                             A2 );
+                BELFEM_ERROR( std::isfinite( tUhigh ) && tUa < tUhigh,
+                             "broken bracket of the supersonic step ( floor %8.3f K ) for T1=%12.3f, p1=%12.3f, u1=%12.3f", tTlow, T1, p1, tU1 );
 
-                BELFEM_ERROR( ( this->s( T2, p2 ) - tEntropy ) / mR > -1.0e-12,
-                             "the supersonic step lowers the entropy for T1=%12.3f, p1=%12.3f, u1=%12.3f, A1=%12.3f, A2=%12.3f",
-                             T1,
-                             p1,
-                             u1,
-                             A1,
-                             A2 );
+                // no supersonic root: the minimum of f lies above zero, or the root lies below tTlow
+                if( tBalance( tUa ) > 0.0 || tBalance( tUhigh ) < 0.0 )
+                {
+                    u2 = tU1 ;
+                    return false;
+                }
+
+                // supersonic root of the perfect gas with the inlet gamma and cp as the initial guess
+                const real tGamma1 = this->gamma( T1, p1 );
+                const real tDisc = tJs * tJs - 2.0 * ( tGamma1 * tGamma1 - 1.0 ) / ( tGamma1 * tGamma1 ) * tEnergyScale ;
+                real tU = tDisc > 0.0 ?
+                        tGamma1 / ( tGamma1 + 1.0 ) * ( tJs + std::sqrt( tDisc ) ) : 0.5 * ( tUa + tUhigh );
+
+                // Newton on f, safeguarded by bisection of the bracket [ tUa, tUb ]
+                tUb = tUhigh ;
+                bool tConverged = false ;
+                for( uint k=0; k<200; ++k )
+                {
+                    if( tU <= tUa || tU >= tUb )
+                    {
+                        tU = 0.5 * ( tUa + tUb );
+                    }
+
+                    const real tRes = tBalance( tU );
+
+                    if( std::abs( tRes ) < 1.0e-14 || tUb - tUa < 1.0e-14 * tUb )
+                    {
+                        tConverged = true ;
+                        break ;
+                    }
+
+                    ( tRes < 0.0 ? tUa : tUb ) = tU ;
+
+                    tU -= tRes * tJs * tGamma / ( 1.0 - 1.0 / ( tMa * tMa ) );
+                }
+
+                BELFEM_ERROR( tConverged,
+                             "the supersonic step does not converge for T1=%12.3f, p1=%12.3f, u1=%12.3f, A1=%12.3f, A2=%12.3f",
+                             T1, p1, tU1, A1, A2 );
+
+                tBalance( tU );
+                T2 = tT ;
+                p2 = tMass * this->R( tT, p1 ) * tT / ( tU * A2 );
+                u2 = tU ;
+
+                if( ! ( tMa > 1.0 && ( this->s( T2, p2 ) - tEntropy ) / mR > -1.0e-12 ) )
+                {
+                    T2 = T1 ;
+                    p2 = p1 ;
+                    u2 = tU1 ;
+                    return false;
+                }
             }
         }
+
+        return true;
     }
 
 //------------------------------------------------------------------------------
@@ -4493,65 +4559,6 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    void
-    Gas::momentum_duct(
-            const real & aMass,
-            const real & aMomentum,
-            const real & aEnergy,
-            const real & A2,
-                  real & T2,
-                  real & p2,
-                  real & u2 ) const
-    {
-        Matrix< real > & tJ = mFlowJacobian ;
-        Vector< real > & tF = mFlowResidual ;
-
-        uint tCount = 0 ;
-
-        // datum-free scale of the energy row
-        const real tEnergyScale = this->cp( T2, p2 ) * T2 + 0.5 * u2 * u2 ;
-
-        while ( true )
-        {
-            const real tV2 = this->v( T2, p2 );
-
-            tF( 0 ) = ( u2 * A2 / tV2 - aMass ) / aMass ;
-            tF( 1 ) = ( u2 * u2 * A2 / tV2 + p2 * A2 - aMomentum ) / aMomentum ;
-            tF( 2 ) = ( this->h( T2, p2 ) + 0.5 * u2 * u2 - aEnergy ) / tEnergyScale ;
-
-            if ( norm( tF ) < 1.0e-10 )
-            {
-                break ;
-            }
-
-            BELFEM_ERROR( tCount++ < 100,
-                         "the duct momentum balance does not converge for A2=%12.6f m^2, last T2=%12.3f K, p2=%12.3f Pa, u2=%12.3f m/s",
-                         A2, T2, p2, u2 );
-
-            // d(mass)/dT, d(mass)/dp, d(mass)/du
-            tJ( 0, 0 ) = -A2 * u2 * this->alpha( T2, p2 ) / ( tV2 * aMass );
-            tJ( 0, 1 ) = this->kappa( T2, p2 ) * A2 * u2 / ( tV2 * aMass );
-            tJ( 0, 2 ) = A2 / ( tV2 * aMass );
-
-            // momentum
-            tJ( 1, 0 ) = tJ( 0, 0 ) * u2 * aMass / aMomentum ;
-            tJ( 1, 1 ) = ( A2 + u2 * tJ( 0, 1 ) * aMass ) / aMomentum ;
-            tJ( 1, 2 ) = 2.0 * u2 * tJ( 0, 2 ) * aMass / aMomentum ;
-
-            // energy
-            tJ( 2, 0 ) = this->cp( T2, p2 ) / tEnergyScale ;
-            tJ( 2, 1 ) = this->dhdp( T2, p2 ) / tEnergyScale ;
-            tJ( 2, 2 ) = u2 / tEnergyScale ;
-
-            gesv( tJ, tF, mFlowPivot );
-
-            T2 -= tF( 0 );
-            p2 -= tF( 1 );
-            u2 -= tF( 2 );
-        }
-    }
-
-//------------------------------------------------------------------------------
 
     void
     Gas::shock(  const real T1, const real p1, const real & u1,

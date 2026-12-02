@@ -945,11 +945,16 @@ Gas air;   // default ctor builds the 17-species air mixture as an ideal gas
 real A1 = 1.0, A2 = 2.0;                        // m², A2 >= A1 for expand
 real T1 = 300.0, p1 = 101325.0, u1 = 100.0;
 real T2, p2, u2;
-air.expand(A1, T1, p1, u1, A2, T2, p2, u2);
-
-real A3 = 1.5;                                  // m², A3 <= A2 for compress
-real T3, p3, u3;
-air.compress(A2, T2, p2, u2, A3, T3, p3, u3);
+if( air.expand(A1, T1, p1, u1, A2, T2, p2, u2) )
+{
+    real A3 = 1.5;                              // m², A3 <= A2 for compress
+    real T3, p3, u3;
+    air.compress(A2, T2, p2, u2, A3, T3, p3, u3);
+}
+else
+{
+    // no admissible supersonic state behind the step; T2, p2, u2 hold the inlet state
+}
 ```
 
 - `expand()`: Flow separates at the step, where the face carries a base pressure. The routine therefore
@@ -959,6 +964,13 @@ air.compress(A2, T2, p2, u2, A3, T3, p3, u3);
   boundary layer (NASA CR H-64-008, 1964, Eqs. K5 and K8). The supersonic branch requires an ideal gas
   model and always loses total pressure: about 16 % at Mach 3.5 and an area ratio of 0.825 in air. A
   smooth, attached widening is isentropic and is handled by the duct equations rather than `expand()`.
+  `expand()` returns `false` when no admissible supersonic state exists behind the step; the outputs
+  then hold the inlet state. This occurs if the supersonic solution of the balance would lower the
+  entropy by 10⁻¹² R or more, or if no supersonic solution exists above 110 K (`gastables::gTmin` + 10 K). Both cases occur
+  for weak streams over large steps: in air at 300 K and 10⁵ Pa, Mach 1.12 allows an area ratio of 1.2 but
+  not 1.5. A subsonic solution of the same balance may still exist, but `expand()` does not return it. The
+  result is `[[nodiscard]]`. Invalid input still aborts: `A2 < A1`, a supersonic step with a gas model that
+  is not ideal, or a base pressure that `base_pressure()` cannot find.
 - `base_pressure( T, p, u )`: Returns the Korst base pressure in Pa behind a two-dimensional step for the
   supersonic upstream state. It is within 10 % of the empirical relation of Beastall and Eggink for
   Mach 2 to 3; Hastings 1965 (ARC R&M 3401, Fig. 14) reports that this relation follows Korst.

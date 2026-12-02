@@ -78,7 +78,7 @@ TEST( GASMODELS, Expand_Slow_Near_Reference )
     real T2 ;
     real p2 ;
     real u2 ;
-    tAir.expand( 1.0, T1, p1, u1, 2.0, T2, p2, u2 );
+    ASSERT_TRUE( tAir.expand( 1.0, T1, p1, u1, 2.0, T2, p2, u2 ) );
 
     ASSERT_TRUE( std::isfinite( T2 ) && std::isfinite( p2 ) && std::isfinite( u2 ) );
     EXPECT_LT( u2, u1 );
@@ -108,7 +108,7 @@ TEST( GASMODELS, Flow_Zero_Total_Enthalpy )
     // subsonic
     const real uS = 10.0 ;
     const real TS = tAir.T_from_h( -0.5 * uS * uS, p1 );
-    tAir.expand( 1.0, TS, p1, uS, 2.0, T2, p2, u2 );
+    ASSERT_TRUE( tAir.expand( 1.0, TS, p1, uS, 2.0, T2, p2, u2 ) );
     tCheck( TS, uS, T2, p2, u2 );
     tAir.compress( 2.0, TS, p1, uS, 1.0, T2, p2, u2 );
     tCheck( TS, uS, T2, p2, u2 );
@@ -119,6 +119,6 @@ TEST( GASMODELS, Flow_Zero_Total_Enthalpy )
     ASSERT_GT( uP, tAir.c( TP, p1 ) );
     tAir.shock( TP, p1, uP, T2, p2, u2 );
     tCheck( TP, uP, T2, p2, u2 );
-    tAir.expand( 1.0, TP, p1, uP, 1.2, T2, p2, u2 );
+    ASSERT_TRUE( tAir.expand( 1.0, TP, p1, uP, 1.2, T2, p2, u2 ) );
     tCheck( TP, uP, T2, p2, u2 );
 }

@@ -725,8 +725,12 @@ namespace belfem
          * mass, momentum and energy with a base pressure on the step face: p1 for a
          * subsonic flow ( Borda-Carnot ), base_pressure() for a supersonic one, which
          * needs an ideal gas
+         *
+         * returns false, with the outputs at the inlet state, if the supersonic balance
+         * has no supersonic root above gastables::gTmin + 10 K, or its root lowers the
+         * entropy by 1e-12 R or more; a subsonic root may exist and is not returned
          */
-         void
+         [[nodiscard]] bool
          expand( const real & A1,
                  const real T1,
                  const real p1,
@@ -1324,21 +1328,6 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-         /**
-          * solves mass, momentum and energy for a duct with a prescribed momentum
-          * flux. T2, p2 and u2 enter as the initial guess
-          */
-         void
-         momentum_duct( const real & aMass,
-                        const real & aMomentum,
-                        const real & aEnergy,
-                        const real & A2,
-                              real & T2,
-                              real & p2,
-                              real & u2 ) const ;
-
-
-//------------------------------------------------------------------------------
 
          /**
           * pressure behind the attached weak oblique shock that turns the stream
