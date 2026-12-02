@@ -951,6 +951,17 @@ namespace belfem
          dhdp( const real T, const real p ) const ;
 
 //------------------------------------------------------------------------------
+
+        // mixture viscosity and conductivity, Gordon & McBride 1994, Eqs. 5.3 and 5.4, at the current
+        // mole fractions, without the transport spline; only species non-zero at the last remix
+        // with aRemixTransport enter
+        real
+        cea_mu( const real T ) const ;
+
+        real
+        cea_lambda( const real T ) const ;
+
+//------------------------------------------------------------------------------
     private:
 //------------------------------------------------------------------------------
 
@@ -1138,17 +1149,6 @@ namespace belfem
          real
          helmholtz_lambda( const real T, const real p ) const ;
 
-//------------------------------------------------------------------------------
-
-        // from cea, Eq. 5.3
-        real
-        cea_mu( const real T ) const ;
-
-//------------------------------------------------------------------------------
-
-        // from cea, Eq. 5.4
-        real
-        cea_lambda( const real T ) const ;
 
 //------------------------------------------------------------------------------
 
