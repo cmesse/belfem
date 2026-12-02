@@ -3491,17 +3491,13 @@ namespace belfem
 
                     tError = norm( tF );
 
-                    gesv( tJ, tF, tPivot );
-
-                    ++tCount;
-
-                    BELFEM_ERROR( tCount < 100,
-                                 "Too many iterations for T1=%12.3f, p1=%12.3f, u1=%12.3f, A1=%12.3f, A2=%12.3f",
-                                 T1,
-                                 p1,
-                                 tU1,
-                                 A1,
-                                 A2 );
+                    if( tError > 1e-6 && ( gesv( tJ, tF, tPivot, false ) != 0 || ++tCount >= 100 ) )
+                    {
+                        T2 = T1 ;
+                        p2 = p1 ;
+                        u2 = tU1 ;
+                        return false;
+                    }
 
                 }
 
@@ -3511,9 +3507,16 @@ namespace belfem
                 BELFEM_ERROR( this->is_idgas(),
                              "a supersonic step needs an ideal gas model, the base pressure is not defined for this equation of state" );
 
+                real tPb ;
+                real tPhi ;
+                if( ! this->base_pressure( T1, p1, tU1, tPb, tPhi ) )
+                {
+                    return false;
+                }
+
                 // J: impulse of the step balance per unit mass flow, base pressure on the step face
                 const real tJs = tU1 + ( p1 * A1
-                        + this->base_pressure( T1, p1, tU1 ) * ( A2 - A1 ) ) / tMass ;
+                        + tPb * ( A2 - A1 ) ) / tMass ;
 
                 // ideal gas: f( u2 ) = u2 + R T2 / u2 - J, df/du2 = ( 1 - 1/Ma2^2 ) / gamma2 > 0 for Ma2 > 1
                 real tT ;
@@ -3542,10 +3545,8 @@ namespace belfem
                 }
                 tUa = tUb ;
 
-                BELFEM_ERROR( std::isfinite( tUhigh ) && tUa < tUhigh,
-                             "broken bracket of the supersonic step ( floor %8.3f K ) for T1=%12.3f, p1=%12.3f, u1=%12.3f", tTlow, T1, p1, tU1 );
-
-                if( tBalance( tUa ) > 0.0 || tBalance( tUhigh ) < 0.0 )
+                // an empty bracket: the sonic point lies at the floor
+                if( ! ( tUa < tUhigh ) || tBalance( tUa ) > 0.0 || tBalance( tUhigh ) < 0.0 )
                 {
                     u2 = tU1 ;
                     return false;
@@ -3579,9 +3580,10 @@ namespace belfem
                     tU -= tRes * tJs * tGamma / ( 1.0 - 1.0 / ( tMa * tMa ) );
                 }
 
-                BELFEM_ERROR( tConverged,
-                             "the supersonic step does not converge for T1=%12.3f, p1=%12.3f, u1=%12.3f, A1=%12.3f, A2=%12.3f",
-                             T1, p1, tU1, A1, A2 );
+                if( ! tConverged )
+                {
+                    return false;
+                }
 
                 tBalance( tU );
                 T2 = tT ;
@@ -4438,39 +4440,127 @@ namespace belfem
     real
     Gas::base_pressure( const real T, const real p, const real & u, real & aPhi ) const
     {
+        // u may alias aPhi
+        const real tU = u ;
+
+        real tPb ;
+
+        switch( this->base_pressure_exit( T, p, tU, tPb, aPhi ) )
+        {
+            case( BasePressureExit::Found ) :
+            {
+                break ;
+            }
+            case( BasePressureExit::Floor ) :
+            {
+                BELFEM_ERROR( false, "upstream temperature T=%12.3f K is too close to the caloric table limit", T );
+                break ;
+            }
+            case( BasePressureExit::StagnationOffTable ) :
+            {
+                BELFEM_ERROR( false, "stagnation temperature exceeds the caloric table limit of %12.3f K ( T=%12.3f K, u=%12.3f m/s )",
+                             gastables::gTmax, T, tU );
+                break ;
+            }
+            case( BasePressureExit::DetachedBeforeRoot ) :
+            {
+                BELFEM_ERROR( false, "the recompression of the base flow detaches before the base pressure is reached for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, tU );
+                break ;
+            }
+            case( BasePressureExit::NoSignChange ) :
+            {
+                BELFEM_ERROR( false, "no base pressure found for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, tU );
+                break ;
+            }
+            case( BasePressureExit::DetachedInBracket ) :
+            {
+                BELFEM_ERROR( false, "the recompression of the base flow detaches inside the bracket for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, tU );
+                break ;
+            }
+            case( BasePressureExit::DetachedAtRoot ) :
+            {
+                BELFEM_ERROR( false, "the recompression of the base flow detaches at the base pressure for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, tU );
+                break ;
+            }
+        }
+
+        return tPb ;
+    }
+
+//------------------------------------------------------------------------------
+
+    bool
+    Gas::base_pressure( const real T, const real p, const real & u, real & aPb, real & aPhi ) const
+    {
+        return this->base_pressure_exit( T, p, u, aPb, aPhi ) == BasePressureExit::Found ;
+    }
+
+//------------------------------------------------------------------------------
+
+    Gas::BasePressureExit
+    Gas::base_pressure_exit( const real T, const real p, const real & u, real & aPb, real & aPhi ) const
+    {
+        // u may alias an output
+        const real tU = u ;
+
+        aPb  = p ;
+        aPhi = BELFEM_QUIET_NAN ;
+
+        BELFEM_ERROR( this->is_idgas(),
+                     "the base pressure needs an ideal gas model, the characteristic integral only closes if h is a function of T alone" );
+
+        BELFEM_ERROR( tU > this->c( T, p ),
+                     "upstream flow must be supersonic ( T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s )", T, p, tU );
+
+        // the walk down the isentrope ends 10 K above the table floor
+        const real tTlow = gastables::gTmin + 10.0 ;
+
+        if( ! ( T > tTlow ) )
+        {
+            return BasePressureExit::Floor ;
+        }
+
+        const real tHt = this->h( T, p ) + 0.5 * tU * tU ;
+
+        // the Newton iteration for the stagnation temperature starts at T and
+        // overshoots on its first step, which must stay on the table as well
+        if( ! ( tHt < this->h( gastables::gTmax, p ) )
+            || ! ( T + 0.5 * tU * tU / this->cp( T, p ) < gastables::gTmax ) )
+        {
+            return BasePressureExit::StagnationOffTable ;
+        }
+
         this->init_gauss_rule();
 
-        // errors out unless the gas model is ideal and the flow supersonic
-        prandtlmeyer::Wave tWave( *this, mGaussPoints, mGaussWeights, T, p, u );
+        prandtlmeyer::Wave tWave( *this, mGaussPoints, mGaussWeights, T, p, tU );
 
-        const real tHt = this->h( T, p ) + 0.5 * u * u ;
         const real tS  = this->s( T, p );
         const real tR  = this->R( T, p );
 
         // Korst's matching condition ( assumption 6 ) at the base temperature Tb of
         // the expanded stream: total pressure of the dividing streamline minus the
         // pressure behind the recompression that turns back by the expansion angle
-        auto tResidual = [ & ]( const real Tb, real & aRes, real & aPb, real & aPhiB )
+        auto tResidual = [ & ]( const real Tb, real & aRes, real & aPbT, real & aPhiB )
         {
-            aPb = p * std::exp( ( this->s( Tb, p ) - tS ) / tR );
+            aPbT = p * std::exp( ( this->s( Tb, p ) - tS ) / tR );
 
-            const real tUb = std::sqrt( 2.0 * ( tHt - this->h( Tb, aPb ) ) );
+            const real tUb = std::sqrt( 2.0 * ( tHt - this->h( Tb, aPbT ) ) );
             const real tTheta = tWave.nu( Tb );
 
             // Crocco number squared of the expanded stream
-            const real tX = 0.5 * ( this->gamma( Tb, aPb ) - 1.0 ) * std::pow( tUb / this->c( Tb, aPb ), 2 );
+            const real tX = 0.5 * ( this->gamma( Tb, aPbT ) - 1.0 ) * std::pow( tUb / this->c( Tb, aPbT ), 2 );
 
             aPhiB = this->korst_dividing_velocity( tX / ( 1.0 + tX ) );
 
             const real tUd = aPhiB * tUb ;
-            const real tTd = this->T_from_h( tHt - 0.5 * tUd * tUd, aPb );
+            const real tTd = this->T_from_h( tHt - 0.5 * tUd * tUd, aPbT );
 
             real tTtd ;
             real tPtd ;
-            this->total( tTd, aPb, tUd, tTtd, tPtd );
+            this->total( tTd, aPbT, tUd, tTtd, tPtd );
 
             real tP3 ;
-            if( ! this->recompression_pressure( Tb, aPb, tUb, tTheta, tP3 ) )
+            if( ! this->recompression_pressure( Tb, aPbT, tUb, tTheta, tP3 ) )
             {
                 return false ;
             }
@@ -4480,11 +4570,7 @@ namespace belfem
         };
 
         // the residual is positive at Tb = T, where nothing turns; walk down the
-        // isentrope towards the table limit until it changes sign
-        const real tTlow = gastables::gTmin + 10.0 ;
-
-        BELFEM_ERROR( T > tTlow, "upstream temperature T=%12.3f K is too close to the caloric table limit", T );
-
+        // isentrope towards the floor until it changes sign
         const uint tSteps = 200 ;
         const real tStep = ( T - tTlow ) / tSteps ;
 
@@ -4492,13 +4578,14 @@ namespace belfem
         real tTb = T ;
         real tRes ;
         real tPb ;
+        real tPhi ;
         bool tFound = false ;
 
         for( uint k=1; k<=tSteps; ++k )
         {
             tTb = T - k * tStep ;
 
-            if( ! tResidual( tTb, tRes, tPb, aPhi ) )
+            if( ! tResidual( tTb, tRes, tPb, tPhi ) )
             {
                 // bisect for the attachment boundary between tTa and tTb; the root
                 // can only lie on its attached side
@@ -4512,8 +4599,10 @@ namespace belfem
                     real tPhiM ;
                     ( tResidual( tTm, tResM, tPbM, tPhiM ) ? tAtt : tDet ) = tTm ;
                 }
-                BELFEM_ERROR( tResidual( tAtt, tRes, tPb, aPhi ) && tRes < 0.0,
-                             "the recompression of the base flow detaches before the base pressure is reached for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, u );
+                if( ! ( tResidual( tAtt, tRes, tPb, tPhi ) && tRes < 0.0 ) )
+                {
+                    return BasePressureExit::DetachedBeforeRoot ;
+                }
                 tTb = tAtt ;
                 tFound = true ;
                 break ;
@@ -4528,14 +4617,19 @@ namespace belfem
             tTa = tTb ;
         }
 
-        BELFEM_ERROR( tFound, "no base pressure found for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, u );
+        if( ! tFound )
+        {
+            return BasePressureExit::NoSignChange ;
+        }
 
         for( uint k=0; k<100; ++k )
         {
             const real tTm = 0.5 * ( tTa + tTb );
 
-            BELFEM_ERROR( tResidual( tTm, tRes, tPb, aPhi ),
-                         "the recompression of the base flow detaches inside the bracket for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, u );
+            if( ! tResidual( tTm, tRes, tPb, tPhi ) )
+            {
+                return BasePressureExit::DetachedInBracket ;
+            }
 
             if( tRes > 0.0 )
             {
@@ -4547,10 +4641,15 @@ namespace belfem
             }
         }
 
-        BELFEM_ERROR( tResidual( 0.5 * ( tTa + tTb ), tRes, tPb, aPhi ),
-                     "the recompression of the base flow detaches at the base pressure for T=%12.3f K, p=%12.3f Pa, u=%12.3f m/s", T, p, u );
+        if( ! tResidual( 0.5 * ( tTa + tTb ), tRes, tPb, tPhi ) )
+        {
+            return BasePressureExit::DetachedAtRoot ;
+        }
 
-        return tPb ;
+        aPb  = tPb ;
+        aPhi = tPhi ;
+
+        return BasePressureExit::Found ;
     }
 
 //------------------------------------------------------------------------------

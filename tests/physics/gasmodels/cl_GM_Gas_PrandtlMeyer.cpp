@@ -482,4 +482,102 @@ TEST( GASMODELS, ExpandSupersonicNoState )
     EXPECT_GT( tAir.s( tT2, tP2 ), tAir.s( tT1, tP1 ) );
 }
 
+//------------------------------------------------------------------------------
+
+// states without a base pressure: 5 K above the table floor, and a stagnation state beyond the table
+TEST( GASMODELS, BasePressureNoState )
+{
+    Gas tAir;
+
+    const real tP = 1.0e5;
+
+    real tPb;
+    real tPhi = 0.0;
+
+    real tT = gastables::gTmin + 5.0;
+    real tU = 2.0 * tAir.c( tT, tP );
+    EXPECT_FALSE( tAir.base_pressure( tT, tP, tU, tPb, tPhi ) );
+    EXPECT_EQ( tPb, tP );
+    EXPECT_TRUE( std::isnan( tPhi ) );
+
+    real tT2;
+    real tP2;
+    real tU2;
+    EXPECT_FALSE( tAir.expand( 1.0, tT, tP, tU, 1.2, tT2, tP2, tU2 ) );
+    EXPECT_EQ( tT2, tT );
+    EXPECT_EQ( tP2, tP );
+    EXPECT_EQ( tU2, tU );
+
+    const real tU0 = tU;
+    EXPECT_FALSE( tAir.expand( 1.0, tT, tP, tU, 1.2, tT2, tP2, tU ) );
+    EXPECT_EQ( tU, tU0 );
+
+    tT = 2500.0;
+    tU = 6.0 * tAir.c( tT, tP );
+    tPhi = 0.0;
+    EXPECT_FALSE( tAir.base_pressure( tT, tP, tU, tPb, tPhi ) );
+    EXPECT_EQ( tPb, tP );
+    EXPECT_TRUE( std::isnan( tPhi ) );
+    EXPECT_FALSE( tAir.expand( 1.0, tT, tP, tU, 1.2, tT2, tP2, tU2 ) );
+    EXPECT_EQ( tT2, tT );
+    EXPECT_EQ( tP2, tP );
+    EXPECT_EQ( tU2, tU );
+
+    // the matching condition is not met down to the floor
+    tT = 150.0;
+    tU = 3.0 * tAir.c( tT, tP );
+    tPhi = 0.0;
+    EXPECT_FALSE( tAir.base_pressure( tT, tP, tU, tPb, tPhi ) );
+    EXPECT_EQ( tPb, tP );
+    EXPECT_TRUE( std::isnan( tPhi ) );
+    EXPECT_FALSE( tAir.expand( 1.0, tT, tP, tU, 1.2, tT2, tP2, tU2 ) );
+    EXPECT_EQ( tT2, tT );
+    EXPECT_EQ( tP2, tP );
+    EXPECT_EQ( tU2, tU );
+}
+
+//------------------------------------------------------------------------------
+
+// the status overload returns the value of the value overload; a turning flow expands, so p_b < p
+TEST( GASMODELS, BasePressureStatusValue )
+{
+    Gas tAir;
+
+    const real tT = 300.0;
+    const real tP = 1.0e5;
+
+    for( real tMa : { 1.05, 1.5, 2.0, 3.0, 5.0 } )
+    {
+        const real tU = tMa * tAir.c( tT, tP );
+
+        real tPhi0;
+        const real tPb0 = tAir.base_pressure( tT, tP, tU, tPhi0 );
+
+        real tPb;
+        real tPhi;
+        ASSERT_TRUE( tAir.base_pressure( tT, tP, tU, tPb, tPhi ) );
+        EXPECT_EQ( tPb, tPb0 );
+        EXPECT_EQ( tPhi, tPhi0 );
+        EXPECT_GT( tPb, 0.0 );
+        EXPECT_LT( tPb, tP );
+
+        // the velocity may be the variable an output is written to
+        real tUPhi = tU;
+        real tPb1;
+        ASSERT_TRUE( tAir.base_pressure( tT, tP, tUPhi, tPb1, tUPhi ) );
+        EXPECT_EQ( tPb1, tPb0 );
+        EXPECT_EQ( tUPhi, tPhi0 );
+
+        real tUPb = tU;
+        real tPhi1;
+        ASSERT_TRUE( tAir.base_pressure( tT, tP, tUPb, tUPb, tPhi1 ) );
+        EXPECT_EQ( tUPb, tPb0 );
+        EXPECT_EQ( tPhi1, tPhi0 );
+
+        real tUOld = tU;
+        EXPECT_EQ( tAir.base_pressure( tT, tP, tUOld, tUOld ), tPb0 );
+        EXPECT_EQ( tUOld, tPhi0 );
+    }
+}
+
 #endif //BELFEM_CL_GM_GAS_PRANDTLMEYER_HPP

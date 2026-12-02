@@ -953,7 +953,7 @@ if( air.expand(A1, T1, p1, u1, A2, T2, p2, u2) )
 }
 else
 {
-    // no admissible supersonic state behind the step; T2, p2, u2 hold the inlet state
+    // no state behind the step ( see below ); T2, p2, u2 hold the inlet state
 }
 ```
 
@@ -962,18 +962,30 @@ else
   equals the upstream pressure (Borda-Carnot). For supersonic flow, it is calculated by `base_pressure()`
   using Korst's theory for a two-dimensional base with a turbulent mixing layer and no approaching
   boundary layer (NASA CR H-64-008, 1964, Eqs. K5 and K8). The supersonic branch requires an ideal gas
-  model and always loses total pressure: about 16 % at Mach 3.5 and an area ratio of 0.825 in air. A
+  model and always loses total pressure: about 16 % at Mach 3.5 and an area ratio `A1/A2` of 0.825 in air. A
   smooth, attached widening is isentropic and is handled by the duct equations rather than `expand()`.
   `expand()` returns `false` when no admissible supersonic state exists behind the step; the outputs
   then hold the inlet state. This occurs if the supersonic solution of the balance would lower the
   entropy by 10⁻¹² R or more, or if no supersonic solution exists above 110 K (`gastables::gTmin` + 10 K). Both cases occur
   for weak streams over large steps: in air at 300 K and 10⁵ Pa, Mach 1.12 allows an area ratio of 1.2 but
   not 1.5. A subsonic solution of the same balance may still exist, but `expand()` does not return it. The
-  result is `[[nodiscard]]`. Invalid input still aborts: `A2 < A1`, a supersonic step with a gas model that
-  is not ideal, or a base pressure that `base_pressure()` cannot find.
+  result is `[[nodiscard]]`. `expand()` also returns `false` if `base_pressure()` has no solution for the
+  inlet state or if one of its own iterations does not converge. Invalid input still aborts: `A2 < A1`
+  and a supersonic step with a gas model that is not ideal. The iteration limits inside the routines it
+  calls (`T_from_h()`, `total()`, the normal shock, the dividing streamline, the expansion wave) abort as
+  well.
 - `base_pressure( T, p, u )`: Returns the Korst base pressure in Pa behind a two-dimensional step for the
   supersonic upstream state. It is within 10 % of the empirical relation of Beastall and Eggink for
-  Mach 2 to 3; Hastings 1965 (ARC R&M 3401, Fig. 14) reports that this relation follows Korst.
+  Mach 2 to 3; Hastings 1965 (ARC R&M 3401, Fig. 14) reports that this relation follows Korst. This form
+  aborts if the state has no base pressure.
+- `base_pressure( T, p, u, pb, phi )`: Performs the same calculation with a status, for callers that have
+  their own policy for a state without a base pressure. It returns `true` and writes the base pressure `pb < p` and
+  the velocity ratio `phi` of the dividing streamline. It returns `false`, with `pb = p` and `phi` = NaN, if
+  the upstream temperature is at or below `gastables::gTmin` + 10 K, if the stagnation temperature or its
+  estimate `T + u²/(2 cp(T))` is not below `gastables::gTmax`, if the recompression shock detaches during the
+  search, or if Korst's matching condition is not met down to `gastables::gTmin` + 10 K. A gas model that is
+  not ideal and a flow that is not supersonic (`u <= c`) still abort, as do the iteration limits of the
+  routines it calls. `u` may be the same variable as `pb` or `phi`. The result is `[[nodiscard]]`.
 - `compress()`: the flow stays isentropic on both the subsonic and supersonic branches. It aborts
   if the duct is choked, that is, if `A2` is smaller than the sonic area.
 

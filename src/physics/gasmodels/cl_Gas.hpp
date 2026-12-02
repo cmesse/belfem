@@ -726,9 +726,17 @@ namespace belfem
          * subsonic flow ( Borda-Carnot ), base_pressure() for a supersonic one, which
          * needs an ideal gas
          *
-         * returns false, with the outputs at the inlet state, if the supersonic balance
-         * has no supersonic root above gastables::gTmin + 10 K, or its root lowers the
-         * entropy by 1e-12 R or more; a subsonic root may exist and is not returned
+         * returns false, with the outputs at the inlet state, if
+         * - the supersonic balance has no supersonic root above gastables::gTmin + 10 K,
+         *   or its root lowers the entropy by 1e-12 R or more; a subsonic root may
+         *   exist and is not returned
+         * - base_pressure() has no solution for the inlet state
+         * - an iteration of this function does not converge
+         *
+         * errors on A2 < A1 beyond the equal-area tolerance, on a supersonic inlet
+         * with a non-ideal gas model, and on the iteration caps of the routines it
+         * calls ( T_from_h, total, the normal shock, the dividing streamline, the
+         * expansion wave )
          */
          [[nodiscard]] bool
          expand( const real & A1,
@@ -756,12 +764,32 @@ namespace belfem
          * @param p     upstream pressure in Pa
          * @param u     upstream velocity in m/s, supersonic
          * @param aPhi  velocity ratio of the dividing streamline, written
+         *
+         * errors if the state has no base pressure, see the status overload
          */
          real
          base_pressure( const real T, const real p, const real & u, real & aPhi ) const ;
 
          real
          base_pressure( const real T, const real p, const real & u ) const ;
+
+        /**
+         * as above, with a status for a caller that has a policy for a state without
+         * a base pressure. on success aPb < p. u may alias aPb or aPhi
+         *
+         * returns false, with aPb = p and aPhi = NaN, if
+         * - T <= gastables::gTmin + 10 K
+         * - the stagnation temperature, or its estimate T + u^2 / ( 2 cp( T ) ), is
+         *   not below gastables::gTmax
+         * - the recompression shock detaches anywhere in the search, or the matching
+         *   condition is not met down to gastables::gTmin + 10 K
+         *
+         * errors on a non-ideal gas model, on u <= c, and on the iteration caps of
+         * the routines it calls ( T_from_h, total, the normal shock, the dividing
+         * streamline, the expansion wave )
+         */
+         [[nodiscard]] bool
+         base_pressure( const real T, const real p, const real & u, real & aPb, real & aPhi ) const ;
 
 // -----------------------------------------------------------------------------
 
@@ -1346,6 +1374,23 @@ namespace belfem
          //! fills mGaussPoints and mGaussWeights on the first call
          void
          init_gauss_rule() const ;
+
+// -----------------------------------------------------------------------------
+
+         //! where base_pressure() ended; everything but Found is a state without a solution
+         enum class BasePressureExit
+         {
+             Found,
+             Floor,
+             StagnationOffTable,
+             DetachedBeforeRoot,
+             NoSignChange,
+             DetachedInBracket,
+             DetachedAtRoot
+         };
+
+         BasePressureExit
+         base_pressure_exit( const real T, const real p, const real & u, real & aPb, real & aPhi ) const ;
 
 //------------------------------------------------------------------------------
 
