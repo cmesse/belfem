@@ -180,9 +180,9 @@ reconciliation in `review_gas_fixes_audit.md`. Highlights:
   temperature windows; buffer-bounds and line-length guards throughout;
   unknown species / empty data path / missing interaction pair are now
   hard errors.
-- Consumer sweep before fixing: combustion holds `Gas&` references (the
+- Consumer sweep before fixing: consumers hold `Gas&` references (the
   post-fix Codex claim of a copy-ctor compile break was REFUTED against
-  cl_CN_Injector.hpp:21); archive is not in the build; no combustion or
+  a consumer's header); archive is not in the build; no consumer or
   archive caller of Gas::T(p,v).
 - Post-fix jury residuals fixed same round: Helmholtz-transport downcast
   now checked BEFORE the cast; four more short-line guards; T_from_h
@@ -196,30 +196,6 @@ reconciliation in `review_gas_fixes_audit.md`. Highlights:
 - 9 regression gates enabled (were DISABLED); only
   `DISABLED_Gas_Entropy_RefState` (mSref probe, M8) stays disabled.
 
-## itlr_combustor momentum question (archive, analysis only)
-
-Christian's suspicion: the channel model's momentum RHS is wrong for
-dA/dx ≠ 0 (Shapiro path works, channel path did not, in the thesis).
-Finding: the archive channel path (`archive/channel/cl_CH_ChannelODE.cpp`,
-`compute_channel_ode` + `compute_jacobi_idgas/realgas`) is **correct as it
-stands** — symbolic elimination reproduces Shapiro's influence
-coefficients exactly (ξ = −(b_mass + b_momentum) term by term, friction
-4τw/(Dh·p) = 2k·cf·Ma²/Dh), the frictionless limit yields
-(Ma²−1)·u'/u = A'/A, and the realgas Jacobian satisfies
-cp − cv = T·v·α²/κ. Key physics: in the NON-conservative (differential)
-momentum form the wall-pressure force p·dA/dx cancels identically —
-dA/dx belongs ONLY in the continuity row. The classic way to get it wrong
-is a mixed derivation: conservative flux d(pA + ρu²A)/dx on the left,
-differential matrix on the right, dropping (or double-counting) p·dA/dx —
-which produces errors proportional to dA/dx and none in cylindrical
-sections, exactly the thesis symptom. Two genuine archive defects found
-(NOT fixed — archive out of scope): `cl_CH_ChannelODE.cpp:304`
-`cf = 2·v·v·τw/u²` has an extra v (dimensional; cf = 2·v·τw/u²) — this
-makes the SHAPIRO path's friction wrong by a factor v (≈ 7 at the
-scramjet state 0.43 bar / 1100 K), and the wall-heat term enters the
-Shapiro path's η only inside `if( mCombust )` (:325-333), so a
-non-combusting heated run drops wall heat entirely.
-
 ## Status
 
 - [x] Pre-registration (both modules, frozen before dispatch)
@@ -229,7 +205,6 @@ non-combusting heated run drops wall heat entirely.
 - [x] Fix round (approved): all confirmed P0/P1 + mechanical P2 fixed;
       post-fix jury round run, residuals fixed, reconciliation appended
 - [x] 9 regression gates enabled
-- [x] itlr_combustor momentum analysis (archive; report only)
 - [ ] Executable gate: build + `make tests` (Christian; needs GCC ≥ 11
       for std::from_chars<double>)
 - [ ] Run the remaining probe (entropy ref state, M8) via

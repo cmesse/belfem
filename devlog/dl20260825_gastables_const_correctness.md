@@ -116,13 +116,10 @@ Over every `.cpp`/`.hpp` in the four directories:
 them again:
 
 - `belfem::channel::Geometry::R( const real & aX )` — a nozzle *radius*, unrelated to the
-  gas constant. Hits in `cl_CH_Geometry.cpp`, `cl_CH_GeometryNozzle.hpp`,
-  `cl_CH_GeometryCombustor.cpp`, `cl_CH_GeometryCylinderCombustor.cpp`, `itlr_combustor.cpp:79`.
+  gas constant. Hits in the archived channel geometry classes.
 - `gastables::RefGas::M()` — the zero-argument molar mass (`cl_GT_RefGas.hpp:189`). It does
   return `const real &`, but it is constant per species, so it carries no remix hazard.
-  Used in `archive/channel/combustor.cpp`, `cl_CH_ChannelODE.cpp:555`,
-  `archive/combustion/cl_CN_Scheme.cpp:89,100`, `cl_CN_Injector.cpp:133,135`,
-  `archive/engine/cl_EN_Parameters.cpp:384,394` — all value uses.
+  Used in archived sources only — all value uses.
 
 ### The one reference binding that does exist
 

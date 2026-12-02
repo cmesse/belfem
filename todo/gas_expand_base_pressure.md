@@ -1,8 +1,8 @@
 # Gas::expand: base pressure for a supersonic step (Korst)
 
 **Date:** 2026-12-01
-**Purpose:** A supersonic stream that passes a backward-facing step (the base of a strut injector, a
-sudden duct widening) loses total pressure in the base region. `Gas::expand` treats the supersonic
+**Purpose:** A supersonic stream that passes a backward-facing step (a sudden duct
+widening) loses total pressure in the base region. `Gas::expand` treats the supersonic
 step as isentropic, which loses nothing. Replace that closure by the base pressure of the Korst
 theory and the duct momentum balance. **Decided 2026-12-01, Christian: Korst only, no flag** (an
 isentropic step is the limit of a smooth, attached widening, which the 1D ODE handles through dA/dx;
@@ -33,9 +33,7 @@ once validated, the update in the open belfem core should go into both mirrors u
 | subsonic step | mass, momentum with base pressure = upstream pressure, energy (Borda-Carnot) | `cl_Gas.cpp`, `Gas::expand`, subsonic part (Rist, Kap. 9.1.1, Eq. 9.15) |
 | supersonic step | mass, entropy, energy (isentropic) | `cl_Gas.cpp`, `Gas::expand`, `else // supersonic`, `isentropic_duct` |
 
-Measured in a scramjet combustor case (scratch, Ma 3.45 at a 17.5 % strut base, against 3D RANS): the
-1D model loses 21 % total pressure between 100 and 300 mm, the RANS averages 38 %; the difference
-sits behind the strut base. A note on a wrong turn, so it is not repeated: a momentum balance with
+The isentropic step loses no total pressure where a real base region does. A note on a wrong turn, so it is not repeated: a momentum balance with
 base pressure **equal** to the upstream pressure, applied at supersonic speed, *gains* 3.2 % total
 pressure there (second law violated); only base pressures below about 0.83 p1 lose. That is why the
 supersonic branch cannot simply reuse the subsonic closure.
@@ -103,9 +101,8 @@ limit has to be computed, not assumed).
 
 ## 5. Gate
 
-R4 (a)-(c) in `make check-fast` on both backends; R4 (d) against the O2 reference within 5 %; the
-scramjet scratch case: total pressure behind the base compared with the RANS curve (report, not a
-pass/fail).
+R4 (a)-(c) in `make check-fast` on both backends; R4 (d) against the O2 reference within 5 %; a
+supersonic step case: total pressure behind the base (report, not a pass/fail).
 
 ## 6. Plan jury round 1 (Codex gpt-6.1-terra/high, Grok grok-4.7/high), reconciled
 

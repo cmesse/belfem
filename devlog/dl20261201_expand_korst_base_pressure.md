@@ -10,17 +10,15 @@ code jury); Codex `gpt-6-luna`/medium (language sweep of the usage guide)
 
 ## Why
 
-In a scramjet combustor case (strut injector, Ma 3.45 at the base, area ratio 0.825), a 1D model lost 21 % total
-pressure between 100 and 300 mm where 3D RANS averages lost 38 %; the gap sat behind the strut base. With the Korst step
-(and the strut faces in the wetted perimeter of the scratch geometry) the 1D curve follows the RANS total pressure
-within about 1 bar from 150 mm on (36.7 vs 35.7 bar at 150 mm, 18.0 vs 17.0 at 900 mm).
+A supersonic stream past a backward-facing step lost no total pressure in `Gas::expand`: the isentropic closure is
+the limit of a smooth widening, not of a step, where the base region dissipates.
 
 Christian's rulings: Korst only, no flag ("an isentropic step is the limit of a smooth widening, which belongs to the
 duct equations"); non-ideal gases error on a supersonic step; errors on non-convergence kept (no retry path above
 `expand`); the allocation fix kept.
 
 A wrong turn on the way: a momentum balance with base pressure equal to the upstream pressure at supersonic speed
-gains total pressure (+3.2 % at Ma 3.45), and the supersonic branch had in fact been isentropic since the ASC 2026
+gains total pressure (at Mach 3.5), and the supersonic branch had in fact been isentropic since the ASC 2026
 release; an early claim that `expand` violated the second law was retracted.
 
 ## What changed

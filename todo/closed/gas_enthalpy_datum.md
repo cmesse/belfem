@@ -7,7 +7,7 @@ chemical equilibrium, because `RefGas::H` uses a hybrid datum (H(0 K) = ΔHf(298
 anchors `RefGas::H` on the standard datum, so one convention holds everywhere.
 **Module:** `src/physics/gastables` (+ `src/physics/gasmodels` tests and docs)
 **AIs involved:** Claude (finding, plan); plan and code jury: Codex, Grok
-**Status:** ✅ COMPLETE (2026-12-02): standard datum H(298.15) = ΔHf in the RefGas factory, datum-free energy scale in the flow solvers, three new tests, 17 pins re-pinned against predicted shifts; gas suites green on Armadillo/Blaze × debug/release (scratch trees). Owed: `make check`. Filed: DR-206 (supersonic `expand` entropy abort at Ma 1.12, A2/A1 1.5, predates this change). Devlog `devlog/dl20261202_gas_enthalpy_datum.md`.
+**Status:** ✅ COMPLETE (2026-12-02): standard datum H(298.15) = ΔHf in the RefGas factory, datum-free energy scale in the flow solvers, three new tests, 17 pins re-pinned against predicted shifts; gas suites green on Armadillo/Blaze × debug/release (scratch trees). Owed: `make check`. Devlog `devlog/dl20261202_gas_enthalpy_datum.md`.
 the nonfree property table that exposed the defect.
 
 > **Scope guards:**

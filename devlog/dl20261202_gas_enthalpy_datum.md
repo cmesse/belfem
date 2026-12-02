@@ -80,9 +80,6 @@ entry-state energy scale cannot collapse on the existing calls.
 
 ## Filed
 
-* **DR-206**: supersonic `Gas::expand` aborts with "the supersonic step lowers the entropy" for default air at
-  Ma 1.12, A2/A1 = 1.5 (300 K, 1e5 Pa); identical on the original sources of HEAD 9799efe, so it predates this change
-  and belongs to the Korst step (7a4ab45). A2/A1 = 1.05 and 1.2 pass. Reported to the session that owns the Korst step.
 * Consumers of absolute `Gas::h` in the nonfree modules are to be checked there; absolute h of every gas moved
   (air at 300 K: 296 kJ/kg → −2.4 kJ/kg). Differences at fixed composition are unchanged.
 

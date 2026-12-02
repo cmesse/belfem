@@ -70,7 +70,7 @@ tests under `tests/old/physics/` depend on the private data.
 
 ## Scope guards
 
-- `combustion/` does **not** move, and its rocket-chamber / scramjet framing must not be
+- `combustion/` does **not** move, and its application framing must not be
   carried into the open modules' documentation.
 - No change to the numerical behaviour of any surviving code path in Phase 0; the defect
   fixes are latent-correctness only (D1–D5) except D4, which changes a crash into an error.
