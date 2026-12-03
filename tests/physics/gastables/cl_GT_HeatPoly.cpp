@@ -17,14 +17,11 @@
 #include "fn_linspace.hpp"
 #include "fn_r2.hpp"
 
-#define protected public
-#define private   public
 #include "GT_globals.hpp"
 #include "cl_GT_RefGasFactory.hpp"
 #include "cl_GT_RefGas.hpp"
 #include "cl_GT_HeatPoly.hpp"
-#undef protected
-#undef private
+#include "GT_TestAccess.hpp"
 
 using namespace belfem;
 using namespace belfem::gastables;
@@ -37,7 +34,7 @@ TEST( GASTABLES, HeatPoly_Consistency )
     gastables::RefGas * tGas = tFactory.create_refgas( "N2" );
 
     // first tabulated NASA interval of N2
-    HeatPoly * tPoly = tGas->mHeatPolys( 0 );
+    HeatPoly * tPoly = TestAccess::heat_polys( *tGas )( 0 );
 
     const uint tN = 101;
     Vector<real> tT = linspace( tPoly->T_min() + 10.0,
@@ -96,7 +93,7 @@ TEST( GASTABLES, HeatPoly_dSdT )
     gastables::RefGasFactory tFactory;
     gastables::RefGas * tGas = tFactory.create_refgas( "N2" );
 
-    HeatPoly * tPoly = tGas->mHeatPolys( 0 );
+    HeatPoly * tPoly = TestAccess::heat_polys( *tGas )( 0 );
 
     const uint tN = 101;
     Vector<real> tT = linspace( tPoly->T_min() + 10.0,

@@ -19,6 +19,8 @@ namespace belfem
 {
     namespace gastables
     {
+        struct TestAccess ;
+
 //------------------------------------------------------------------------------
 
         enum class TransportPolyType
@@ -78,6 +80,9 @@ namespace belfem
 
             // coefficients
             const Vector <real> mCoefficients;
+
+            //! the unit tests define this struct; whoever defines it reaches every member
+            friend struct TestAccess ;
 
 //------------------------------------------------------------------------------
         public:

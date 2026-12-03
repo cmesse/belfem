@@ -11,14 +11,11 @@
 
 #include <gtest/gtest.h>
 
-#define protected public
-#define private   public
 #include "typedefs.hpp"
 #include "fn_GT_data_path.hpp"
 #include "cl_GT_InputTransport.hpp"
 #include "cl_GT_RefGas.hpp"
-#undef protected
-#undef private
+#include "GT_TestAccess.hpp"
 
 using namespace belfem;
 using namespace belfem::gastables;
@@ -40,26 +37,26 @@ TEST( GASTABLES, input_transport )
     real tEpsilon = 1e-9;
 
     // test number of polynomials
-    EXPECT_EQ( int( tGas->mViscosityPolys.size() ), 2 );
-    EXPECT_EQ( int( tGas->mConductivityPolys.size() ), 2 );
+    EXPECT_EQ( int( TestAccess::viscosity_polys( *tGas ).size() ), 2 );
+    EXPECT_EQ( int( TestAccess::conductivity_polys( *tGas ).size() ), 2 );
 
     // test coefficients
-    EXPECT_NEAR( tGas->mViscosityPolys(0)->mCoefficients( 0 ), 0.57185884e0 , tEpsilon );
-    EXPECT_NEAR( tGas->mViscosityPolys(0)->mCoefficients( 1 ), -0.34599168e3, tEpsilon );
-    EXPECT_NEAR( tGas->mViscosityPolys(0)->mCoefficients( 2 ),  0.32975791e5, tEpsilon );
-    EXPECT_NEAR( tGas->mViscosityPolys(0)->mCoefficients( 3 ), 0.21786059e1, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::viscosity_polys( *tGas )(0) )( 0 ), 0.57185884e0 , tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::viscosity_polys( *tGas )(0) )( 1 ), -0.34599168e3, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::viscosity_polys( *tGas )(0) )( 2 ),  0.32975791e5, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::viscosity_polys( *tGas )(0) )( 3 ), 0.21786059e1, tEpsilon );
 
-    EXPECT_NEAR( tGas->mConductivityPolys(0)->mCoefficients( 0 ), 0.25979341E00 , tEpsilon );
-    EXPECT_NEAR( tGas->mConductivityPolys(0)->mCoefficients( 1 ), -0.10510041e4, tEpsilon );
-    EXPECT_NEAR( tGas->mConductivityPolys(0)->mCoefficients( 2 ),  0.11078850e6, tEpsilon );
-    EXPECT_NEAR( tGas->mConductivityPolys(0)->mCoefficients( 3 ), 0.51956543e1, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::conductivity_polys( *tGas )(0) )( 0 ), 0.25979341E00 , tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::conductivity_polys( *tGas )(0) )( 1 ), -0.10510041e4, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::conductivity_polys( *tGas )(0) )( 2 ),  0.11078850e6, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::conductivity_polys( *tGas )(0) )( 3 ), 0.51956543e1, tEpsilon );
 
 
     // test temperature range
-    EXPECT_NEAR( tGas->mViscosityPolys(0)->mTmin, 300.0, tEpsilon );
-    EXPECT_NEAR( tGas->mViscosityPolys(0)->mTmax, 1000.0, tEpsilon );
-    EXPECT_NEAR( tGas->mConductivityPolys(0)->mTmin, 300.0, tEpsilon );
-    EXPECT_NEAR( tGas->mConductivityPolys(0)->mTmax, 1000.0, tEpsilon );
+    EXPECT_NEAR( TestAccess::viscosity_polys( *tGas )(0)->T_min(), 300.0, tEpsilon );
+    EXPECT_NEAR( TestAccess::viscosity_polys( *tGas )(0)->T_max(), 1000.0, tEpsilon );
+    EXPECT_NEAR( TestAccess::conductivity_polys( *tGas )(0)->T_min(), 300.0, tEpsilon );
+    EXPECT_NEAR( TestAccess::conductivity_polys( *tGas )(0)->T_max(), 1000.0, tEpsilon );
     delete tGas;
 
 }
@@ -79,9 +76,9 @@ TEST( GASTABLES, input_transport_fractional_range )
 
     real tEpsilon = 1e-9;
 
-    EXPECT_NEAR( tGas->mViscosityPolys(0)->mTmin, 63.7, tEpsilon );
-    EXPECT_NEAR( tGas->mConductivityPolys(0)->mTmin, 63.7, tEpsilon );
-    EXPECT_NEAR( tGas->mConductivityPolys(0)->mTmax, 126.1, tEpsilon );
+    EXPECT_NEAR( TestAccess::viscosity_polys( *tGas )(0)->T_min(), 63.7, tEpsilon );
+    EXPECT_NEAR( TestAccess::conductivity_polys( *tGas )(0)->T_min(), 63.7, tEpsilon );
+    EXPECT_NEAR( TestAccess::conductivity_polys( *tGas )(0)->T_max(), 126.1, tEpsilon );
 
     delete tGas;
 }

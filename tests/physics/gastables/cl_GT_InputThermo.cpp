@@ -11,16 +11,13 @@
 
 #include <gtest/gtest.h>
 
-#define protected public
-#define private   public
 #include "typedefs.hpp"
 #include "constants.hpp"
 #include "fn_GT_data_path.hpp"
 #include "cl_GT_InputThermo.hpp"
 #include "cl_GT_RefGas.hpp"
 #include "cl_GT_GasData.hpp"
-#undef protected
-#undef private
+#include "GT_TestAccess.hpp"
 
 using namespace belfem;
 using namespace belfem::gastables;
@@ -56,24 +53,24 @@ TEST( GASTABLES, input_thermo )
     EXPECT_NEAR( tGas->reference_formation_enthalpy(), -435.0e3, tEpsilon );
 
     // test number of polynomials
-    EXPECT_EQ( int( tGas->mHeatPolys.size() ), 2 );
+    EXPECT_EQ( int( TestAccess::heat_polys( *tGas ).size() ), 2 );
 
     // test coefficients
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mCoefficients( 0 ), 2.6966993650e4 , tEpsilon );
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mCoefficients( 1 ), -4.67883227e2, tEpsilon );
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mCoefficients( 2 ), 5.24480942e0, tEpsilon );
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mCoefficients( 3 ), 2.530121349e-2, tEpsilon );
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mCoefficients( 4 ), -3.50844352e-5, tEpsilon );
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mCoefficients( 5 ), 2.354353958e-8, tEpsilon );
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mCoefficients( 6 ), -6.246161130e-12, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::heat_polys( *tGas )(0) )( 0 ), 2.6966993650e4 , tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::heat_polys( *tGas )(0) )( 1 ), -4.67883227e2, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::heat_polys( *tGas )(0) )( 2 ), 5.24480942e0, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::heat_polys( *tGas )(0) )( 3 ), 2.530121349e-2, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::heat_polys( *tGas )(0) )( 4 ), -3.50844352e-5, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::heat_polys( *tGas )(0) )( 5 ), 2.354353958e-8, tEpsilon );
+    EXPECT_NEAR( TestAccess::coefficients( *TestAccess::heat_polys( *tGas )(0) )( 6 ), -6.246161130e-12, tEpsilon );
 
     // test temperature range
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mTmin, 200.0, tEpsilon );
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mTmax, 1000.0, tEpsilon );
+    EXPECT_NEAR( TestAccess::heat_polys( *tGas )(0)->T_min(), 200.0, tEpsilon );
+    EXPECT_NEAR( TestAccess::heat_polys( *tGas )(0)->T_max(), 1000.0, tEpsilon );
 
     // test reference parameters
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mEnthalpyConstant, -5.198382730e4, tEpsilon );
-    EXPECT_NEAR( tGas->mHeatPolys(0)->mEntropyConstant, 8.532887803e-1, tEpsilon );
+    EXPECT_NEAR( TestAccess::stored_enthalpy_constant( *TestAccess::heat_polys( *tGas )(0) ), -5.198382730e4, tEpsilon );
+    EXPECT_NEAR( TestAccess::stored_entropy_constant( *TestAccess::heat_polys( *tGas )(0) ), 8.532887803e-1, tEpsilon );
 
     delete tGas;
 }
@@ -89,13 +86,13 @@ TEST( GASTABLES, input_thermo_ozone_entropy )
 
     tThermo.read_data( &tGas );
 
-    ASSERT_GE( int( tGas.mHeatPolys.size() ), 2 );
+    ASSERT_GE( int( TestAccess::heat_polys( tGas ).size() ), 2 );
 
-    const gastables::HeatPoly * tLow  = tGas.mHeatPolys( 0 );
-    const gastables::HeatPoly * tHigh = tGas.mHeatPolys( 1 );
+    const gastables::HeatPoly * tLow  = TestAccess::heat_polys( tGas )( 0 );
+    const gastables::HeatPoly * tHigh = TestAccess::heat_polys( tGas )( 1 );
 
-    ASSERT_EQ( tLow->mTmax, 1000.0 );
-    ASSERT_EQ( tHigh->mTmin, 1000.0 );
+    ASSERT_EQ( tLow->T_max(), 1000.0 );
+    ASSERT_EQ( tHigh->T_min(), 1000.0 );
 
     EXPECT_NEAR( tLow->S( 1000.0 ) / constant::Rm,
                  tHigh->S( 1000.0 ) / constant::Rm, 1.0e-4 );
@@ -115,13 +112,13 @@ TEST( GASTABLES, input_thermo_methylperoxy )
 
     tThermo.read_data( &tGas );
 
-    ASSERT_GE( int( tGas.mHeatPolys.size() ), 2 );
+    ASSERT_GE( int( TestAccess::heat_polys( tGas ).size() ), 2 );
 
-    const gastables::HeatPoly * tLow  = tGas.mHeatPolys( 0 );
-    const gastables::HeatPoly * tHigh = tGas.mHeatPolys( 1 );
+    const gastables::HeatPoly * tLow  = TestAccess::heat_polys( tGas )( 0 );
+    const gastables::HeatPoly * tHigh = TestAccess::heat_polys( tGas )( 1 );
 
-    ASSERT_EQ( tLow->mTmax, 1000.0 );
-    ASSERT_EQ( tHigh->mTmin, 1000.0 );
+    ASSERT_EQ( tLow->T_max(), 1000.0 );
+    ASSERT_EQ( tHigh->T_min(), 1000.0 );
 
     // T in K, cp and S in J/(mol K)
     const real tTable[ 4 ][ 3 ] = { { 300.0, 54.693, 262.914 }, { 500.0, 74.551, 295.750 },

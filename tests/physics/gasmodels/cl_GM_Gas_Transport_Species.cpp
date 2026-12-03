@@ -17,13 +17,11 @@
 #include "cl_Vector.hpp"
 #include "cl_Cell.hpp"
 
-#define protected public
-#define private   public
 #include "cl_Gas.hpp"
 #include "cl_GT_RefGas.hpp"
 #include "GT_globals.hpp"
-#undef protected
-#undef private
+#include "GT_TestAccess.hpp"
+#include "GM_TestAccess.hpp"
 
 using namespace belfem;
 
@@ -76,7 +74,7 @@ namespace
             const Cell< string > tSpecies = { "N2", "O2", "CO2", "H2O" };
             Vector< real > tX( 4, 0.25 );
             Gas tGas( tSpecies, tX );
-            tGas.mComponents( 2 )->mHaveConductivity = false;
+            gastables::TestAccess::have_conductivity( *tGas.component( 2 ) ) = false;
             tGas.remix( tX );
             tTake( tGas );
             tX( 0 ) = 0.5; tX( 1 ) = 0.0; tX( 2 ) = 0.25;
@@ -109,18 +107,18 @@ TEST( GASMODELS, Transport_SpeciesList )
 
     mixtures( [ & ]( Gas & aGas )
     {
-        const Vector< real > & tX = aGas.transport_fractions();
+        const Vector< real > & tX = gasmodels::TestAccess::transport_fractions( aGas );
         uint tNext = 0;
         for ( uint k = 0; k < aGas.number_of_components(); ++k )
         {
             if ( tX( k ) != 0.0 )
             {
-                ASSERT_LT( tNext, aGas.mTransportSpecies.size() ) << k << " missing after change " << tCalls;
-                EXPECT_EQ( aGas.mTransportSpecies( tNext ), k ) << "after change " << tCalls;
+                ASSERT_LT( tNext, gasmodels::TestAccess::transport_species( aGas ).size() ) << k << " missing after change " << tCalls;
+                EXPECT_EQ( gasmodels::TestAccess::transport_species( aGas )( tNext ), k ) << "after change " << tCalls;
                 ++tNext;
             }
         }
-        EXPECT_EQ( aGas.mTransportSpecies.size(), tNext ) << "after change " << tCalls;
+        EXPECT_EQ( gasmodels::TestAccess::transport_species( aGas ).size(), tNext ) << "after change " << tCalls;
         ++tCalls;
     } );
 
@@ -135,7 +133,7 @@ TEST( GASMODELS, Transport_SameBitsAsOverAllSpecies )
 
     mixtures( [ & ]( Gas & aGas )
     {
-        const Cell< index_t > tPresent( aGas.mTransportSpecies );
+        const Cell< index_t > tPresent( gasmodels::TestAccess::transport_species( aGas ) );
 
         Cell< index_t > tAll;
         for ( index_t k = 0; k < aGas.number_of_components(); ++k )
@@ -150,8 +148,8 @@ TEST( GASMODELS, Transport_SameBitsAsOverAllSpecies )
             real tValue[ 2 ][ 2 ];
             for ( uint l = 0; l < 2; ++l )
             {
-                aGas.mTransportSpecies = l == 0 ? tPresent : tAll;
-                aGas.mWorkTemperature = BELFEM_REAL_MAX;
+                gasmodels::TestAccess::transport_species( aGas ) = l == 0 ? tPresent : tAll;
+                gasmodels::TestAccess::work_temperature( aGas ) = BELFEM_REAL_MAX;
                 tValue[ l ][ 0 ] = aGas.cea_mu( T );
                 tValue[ l ][ 1 ] = aGas.cea_lambda( T );
             }
@@ -162,8 +160,8 @@ TEST( GASMODELS, Transport_SameBitsAsOverAllSpecies )
             ASSERT_EQ( bits( tValue[ 0 ][ 1 ] ), bits( tValue[ 1 ][ 1 ] ) ) << "lambda, change " << tCalls << " at " << T;
         }
 
-        aGas.mTransportSpecies = tPresent;
-        aGas.mWorkTemperature = BELFEM_REAL_MAX;
+        gasmodels::TestAccess::transport_species( aGas ) = tPresent;
+        gasmodels::TestAccess::work_temperature( aGas ) = BELFEM_REAL_MAX;
         ++tCalls;
     } );
 
@@ -177,16 +175,16 @@ TEST( GASMODELS, Transport_NoConductivityNoInteraction )
     const Cell< string > tSpecies = { "N2", "O2", "CO2", "H2O" };
     Vector< real > tX( 4, 0.25 );
     Gas tGas( tSpecies, tX );
-    tGas.mComponents( 2 )->mHaveConductivity = false;
+    gastables::TestAccess::have_conductivity( *tGas.component( 2 ) ) = false;
     tGas.remix( tX );
 
-    tGas.mWorkTemperature = BELFEM_REAL_MAX;
+    gasmodels::TestAccess::work_temperature( tGas ) = BELFEM_REAL_MAX;
     tGas.cea_lambda( 1000.0 );
 
     for ( uint k = 0; k < 4; ++k )
     {
-        EXPECT_EQ( tGas.mWorkMatrix( 2, k ), 0.0 ) << k;
-        EXPECT_EQ( tGas.mWorkMatrix( k, 2 ), 0.0 ) << k;
+        EXPECT_EQ( gasmodels::TestAccess::work_matrix( tGas )( 2, k ), 0.0 ) << k;
+        EXPECT_EQ( gasmodels::TestAccess::work_matrix( tGas )( k, 2 ), 0.0 ) << k;
     }
-    EXPECT_NE( tGas.mWorkMatrix( 0, 1 ), 0.0 );
+    EXPECT_NE( gasmodels::TestAccess::work_matrix( tGas )( 0, 1 ), 0.0 );
 }

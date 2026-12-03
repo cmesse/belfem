@@ -37,6 +37,9 @@ include_directories( ${BELFEM_SOURCE_DIR}/numerics/integration )
 include_directories( ${BELFEM_SOURCE_DIR}/physics )
 include_directories( ${BELFEM_SOURCE_DIR}/physics/gastables )
 include_directories( ${BELFEM_SOURCE_DIR}/physics/gasmodels )
+
+# GT_TestAccess.hpp
+include_directories( ${CMAKE_CURRENT_SOURCE_DIR}/../gastables )
 set ( LIBLIST
         integration
         gastables

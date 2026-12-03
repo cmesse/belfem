@@ -19,14 +19,11 @@
 #include "cl_Spline.hpp"
 #include "fn_r2.hpp"
 #include "fn_linspace.hpp"
-#define protected public
-#define private   public
 #include "cl_Gas.hpp"
 #include "GT_globals.hpp"
 #include "en_GM_GasModel.hpp"
 #include "cl_GM_EoS_Cubic.hpp"
-#undef protected
-#undef private
+#include "GM_TestAccess.hpp"
 
 
 using namespace belfem;
@@ -211,12 +208,12 @@ TEST( GASMODELS, DISABLED_Cubic_State )
         // see 10.1016/0009-2509(72)80096-4
         tExpectSRK( k ) =
                 tR * tT( k ) / ( tV( k ) - tB_srk )
-                    - tEoS_SRK->a( tT( k ) ) /
+                    - gasmodels::TestAccess::a( *tEoS_SRK, tT( k ) ) /
                       ( tV( k ) * ( tV( k ) + tB_srk ) );
 
         // see 10.1021/i160057a011
         tExpectPR( k ) = tR * tT( k ) / ( tV( k ) - tB_pr )
-                    - tEoS_PR->a( tT( k ) ) /
+                    - gasmodels::TestAccess::a( *tEoS_PR, tT( k ) ) /
                    ( tV( k ) * ( tV( k ) + tB_pr )
                     + tB_pr * ( tV( k ) - tB_pr ) );
 

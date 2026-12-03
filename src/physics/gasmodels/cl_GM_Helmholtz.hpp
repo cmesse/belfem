@@ -47,6 +47,7 @@ namespace belfem
     {
         // forward declaration for statevals
         class Statevals;
+        struct TestAccess ;
 
 //----------------------------------------------------------------------------
         /**
@@ -90,6 +91,9 @@ namespace belfem
             real mU0 = 0.0 ;
 
             friend void deriv_test( Helmholtz &, Vector< real > & aR2 );
+
+            //! the unit tests define this struct; whoever defines it reaches every member
+            friend struct TestAccess ;
 
 //----------------------------------------------------------------------------
         private:

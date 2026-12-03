@@ -43,6 +43,7 @@ namespace belfem
         class Statevals;
         class EoS;
         class HelmholtzTransport ;
+        struct TestAccess ;
     }
 
 //------------------------------------------------------------------------------
@@ -79,6 +80,9 @@ namespace belfem
      */
     class Gas
     {
+        //! the unit tests define this struct; whoever defines it reaches every member
+        friend struct gasmodels::TestAccess ;
+
     protected:
 
         //! size of components vector

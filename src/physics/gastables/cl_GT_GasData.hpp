@@ -28,6 +28,7 @@ namespace belfem
 
         class RefGas;
         class InputData;
+        struct TestAccess ;
         class InputAlpha;
 
 //------------------------------------------------------------------------------
@@ -118,6 +119,9 @@ namespace belfem
             friend InputData;
             friend InputAlpha;
             friend class gasmodels::Helmholtz ;
+
+            //! the unit tests define this struct; whoever defines it reaches every member
+            friend struct TestAccess ;
 
 //------------------------------------------------------------------------------
         public:

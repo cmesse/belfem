@@ -23,6 +23,7 @@ namespace belfem
     namespace gasmodels
     {
         class AlphaFunction;
+        struct TestAccess ;
 
 //----------------------------------------------------------------------------
 
@@ -36,6 +37,9 @@ namespace belfem
          */
         class EoS_Cubic : public EoS
         {
+            //! the unit tests define this struct; whoever defines it reaches every member
+            friend struct TestAccess ;
+
 //----------------------------------------------------------------------------
         private:
 //----------------------------------------------------------------------------

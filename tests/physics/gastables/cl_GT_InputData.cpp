@@ -11,14 +11,11 @@
 
 #include <gtest/gtest.h>
 
-#define protected public
-#define private   public
 #include "typedefs.hpp"
 #include "fn_GT_data_path.hpp"
 #include "cl_GT_GasData.hpp"
 #include "cl_GT_InputData.hpp"
-#undef protected
-#undef private
+#include "GT_TestAccess.hpp"
 
 using namespace belfem;
 using namespace belfem::gastables;
@@ -35,7 +32,7 @@ TEST( GASTABLES, input_data )
     auto tData = new GasData();
 
     // set the label of the gas
-    tData->set_label("BrF3");
+    TestAccess::set_label( *tData, "BrF3" );
 
     // make sure that entry exists
     EXPECT_TRUE( tInputData.entry_exists( tData ) );

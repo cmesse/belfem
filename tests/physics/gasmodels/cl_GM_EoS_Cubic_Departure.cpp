@@ -20,14 +20,11 @@
 #include "cl_Spline.hpp"
 #include "fn_r2.hpp"
 #include "fn_linspace.hpp"
-#define protected public
-#define private   public
 #include "cl_Gas.hpp"
 #include "GT_globals.hpp"
 #include "en_GM_GasModel.hpp"
 #include "cl_GM_EoS_Cubic.hpp"
-#undef protected
-#undef private
+#include "GM_TestAccess.hpp"
 
 
 using namespace belfem;
@@ -151,7 +148,7 @@ TEST( GASMODELS, DISABLED_Cubic_Departure )
         tValuesPR( k ) = tEoS_PR->hdep( tT( k ), tP );
 
         tExpectPR( k ) =      tR * tT( k ) * ( tZ - 1.0 ) +
-                              ( tT( k ) * tEoS_PR->dadT( tT( k ) ) - tEoS_PR->a( tT( k ) ) ) *
+                              ( tT( k ) * gasmodels::TestAccess::dadT( *tEoS_PR, tT( k ) ) - gasmodels::TestAccess::a( *tEoS_PR, tT( k ) ) ) *
                               std::log(  ( tZ +  2.414213562373095 * tB )
                               / ( tZ  - 0.414213562373095 * tB ) ) / ( 2.0 * std::sqrt( 2 ) * tB_pr );
 
@@ -162,7 +159,7 @@ TEST( GASMODELS, DISABLED_Cubic_Departure )
         tB = tP * tB_srk / ( tR * tT( k ) );
 
         tExpectSRK( k ) =  tR * tT( k ) * ( tZ - 1.0 ) +
-                           ( tT( k ) * tEoS_SRK->dadT( tT( k ) ) - tEoS_SRK->a( tT( k ) ) ) *
+                           ( tT( k ) * gasmodels::TestAccess::dadT( *tEoS_SRK, tT( k ) ) - gasmodels::TestAccess::a( *tEoS_SRK, tT( k ) ) ) *
                            std::log(  ( tZ + tB) / ( tZ  ) ) / tB_srk ;
 
     }
@@ -222,7 +219,7 @@ TEST( GASMODELS, DISABLED_Cubic_Departure )
 
         //  tR * std::log( tZ - tB ) +
         tExpectPR( k ) = tR * std::log( tZ - tB ) +
-                         tEoS_PR->dadT( tT( k ) ) * std::log(  ( tZ +  2.414213562373095 * tB )
+                         gasmodels::TestAccess::dadT( *tEoS_PR, tT( k ) ) * std::log(  ( tZ +  2.414213562373095 * tB )
                        / ( tZ  - 0.414213562373095 * tB ) ) / ( 2.0 * std::sqrt( 2 ) * tB_pr );
 
 
@@ -232,7 +229,7 @@ TEST( GASMODELS, DISABLED_Cubic_Departure )
         tValuesSRK( k ) = tEoS_SRK->sdep( tT( k ), tP );
 
         tExpectSRK( k ) = tR * std::log( tZ - tB ) +
-                          tEoS_SRK->dadT( tT( k ) ) *
+                          gasmodels::TestAccess::dadT( *tEoS_SRK, tT( k ) ) *
                           std::log(  ( tZ + tB) / ( tZ  ) ) / tB_srk ;
     }
 

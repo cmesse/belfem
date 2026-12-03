@@ -18,13 +18,9 @@
 #include "fn_linspace.hpp"
 #include "fn_r2.hpp"
 
-#define protected public
-#define private   public
 #include "GT_globals.hpp"
 #include "cl_GT_RefGasFactory.hpp"
 #include "cl_GT_RefGas.hpp"
-#undef protected
-#undef private
 
 using namespace belfem;
 using namespace belfem::gastables;
@@ -116,7 +112,7 @@ TEST( GASTABLES, RefGas_href_units )
     gastables::RefGasFactory tFactory;
     gastables::RefGas * tGas = tFactory.create_refgas( "N2" );
 
-    real tExpect = tGas->H_ref() / tGas->mData.M();
+    real tExpect = tGas->H_ref() / tGas->M();
 
     EXPECT_NEAR( tGas->h_ref(), tExpect,
                  std::abs( tExpect ) * 1e-9 + 1e-12 );

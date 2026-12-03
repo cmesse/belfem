@@ -31,6 +31,7 @@ namespace belfem
         class InputThermo;
         class InputTransport;
         class RefGasFactory;
+        struct TestAccess ;
 
         /**
          * how a RefGas evaluates its properties
@@ -162,6 +163,9 @@ namespace belfem
             friend InputThermo;
             friend InputTransport;
             friend RefGasFactory;
+
+            //! the unit tests define this struct; whoever defines it reaches every member
+            friend struct TestAccess ;
 
 //------------------------------------------------------------------------------
         public:

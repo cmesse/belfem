@@ -17,11 +17,8 @@
 #include "fn_r2.hpp"
 #include "cl_Gas.hpp"
 
-#define private public
-#define protected public
 #include "cl_GM_EoS_Hydrogen.hpp"
-#undef protected
-#undef private
+#include "GM_TestAccess.hpp"
 
 using namespace belfem;
 using namespace belfem::gastables;
@@ -118,7 +115,8 @@ TEST( GASMODELS, Hydrogen_Vapor )
         for ( uint k = 0; k < tNumPoints; ++k )
         {
             tY0( k ) = ( tH2.p_vap( tTvap( k ) + 0.01 ) - tH2.p_vap( tTvap( k ) - 0.01 )) / 0.02;
-            tY( k ) = tH2.dpvap_dT( tTvap( k ), tH2.p_vap( tTvap( k ) ) , tH2.pi_vap( tTvap( k ) ) );
+            tY( k ) = gasmodels::TestAccess::dpvap_dT( tH2, tTvap( k ), tH2.p_vap( tTvap( k ) ),
+                                           gasmodels::TestAccess::pi_vap( tH2, tTvap( k ) ) );
         }
         EXPECT_NEAR( r2( tY, tY0 ), 1.0, 1e-5 );
 

@@ -19,6 +19,8 @@ namespace belfem
 {
     namespace gastables
     {
+        struct TestAccess ;
+
         /**
          * One temperature interval of the caloric description of a species.
          *
@@ -63,6 +65,8 @@ namespace belfem
             // coefficients
             const Vector <real> mCoefficients;
 
+            //! the unit tests define this struct; whoever defines it reaches every member
+            friend struct TestAccess ;
 
 //------------------------------------------------------------------------------
         public:

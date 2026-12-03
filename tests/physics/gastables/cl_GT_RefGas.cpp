@@ -18,14 +18,11 @@
 #include "fn_r2.hpp"
 #include "fn_GT_create_glue_poly.hpp"
 
-#define protected public
-#define private   public
 #include "GT_globals.hpp"
 #include "cl_GT_RefGasFactory.hpp"
 #include "cl_GT_RefGas.hpp"
 #include "cl_GT_TransportPolyCustom.hpp"
-#undef protected
-#undef private
+#include "GT_TestAccess.hpp"
 
 using namespace belfem;
 using namespace belfem::gastables;
@@ -219,10 +216,10 @@ TEST( GASTABLES, RefGas_JoinsContinuous )
     {
         gastables::RefGas * tGas = tFactory.create_refgas( tLabel );
 
-        for ( uint k = 1; k < tGas->mHeatPolys.size(); ++k )
+        for ( uint k = 1; k < gastables::TestAccess::heat_polys( *tGas ).size(); ++k )
         {
-            const gastables::HeatPoly * a = tGas->mHeatPolys( k - 1 );
-            const gastables::HeatPoly * b = tGas->mHeatPolys( k );
+            const gastables::HeatPoly * a = gastables::TestAccess::heat_polys( *tGas )( k - 1 );
+            const gastables::HeatPoly * b = gastables::TestAccess::heat_polys( *tGas )( k );
             const real T = b->T_min();
 
             // 1e-7: below it a junction gets no joint; quartic joint entropy ~1e-8
@@ -233,7 +230,8 @@ TEST( GASTABLES, RefGas_JoinsContinuous )
                          2e-8 * std::abs( b->Cp( T ) ) / T ) << tLabel << " " << T;
         }
 
-        for ( const auto * tPolys : { &tGas->mViscosityPolys, &tGas->mConductivityPolys } )
+        for ( const auto * tPolys : { &gastables::TestAccess::viscosity_polys( *tGas ),
+                                     &gastables::TestAccess::conductivity_polys( *tGas ) } )
         {
             for ( uint k = 1; k < tPolys->size(); ++k )
             {
@@ -252,7 +250,7 @@ TEST( GASTABLES, RefGas_JoinsContinuous )
                 auto tIsJoint = []( const gastables::TransportPoly * q )
                 {
                     return dynamic_cast< const gastables::TransportPolyCustom * >( q ) != nullptr
-                        && q->mCoefficients.length() == 6;
+                        && gastables::TestAccess::coefficients( *q ).length() == 6;
                 };
                 if ( tIsJoint( a ) || tIsJoint( b ) )
                 {
