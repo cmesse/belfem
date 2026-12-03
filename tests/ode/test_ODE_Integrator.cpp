@@ -723,7 +723,51 @@ TEST( RK45, NonFiniteStartReturnsMaxit )
 
     EXPECT_EQ( tStatus, belfem::ode::Status::MAXIT );
     EXPECT_EQ( tT, 2.0 );
+    EXPECT_EQ( tY( 0 ), 0.0 );
+    EXPECT_EQ( tStep, 0.5 );
     EXPECT_EQ( tODE.mCalls, 1u );
+}
+
+// a stored step below ten units of round-off of t is not attempted: the first derivative only
+TEST( RK45, StepBelowResolutionReturnsMaxit )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::RK45_init( tODE, tWork );
+
+    belfem::real tT = 0.5;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 1e-16;
+
+    belfem::ode::Status tStatus = belfem::ode::RK45(
+        tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, true );
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::MAXIT );
+    EXPECT_EQ( tT, 0.5 );
+    EXPECT_EQ( tStep, 1e-16 );
+    EXPECT_EQ( tODE.mCalls, 1u );
+}
+
+// the last step up to the end time is taken whatever its length: 4.4e-16 is four units of round-off of 0.5
+TEST( RK45, TrappedSliverBelowResolutionIsTaken )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::RK45_init( tODE, tWork );
+
+    belfem::real tT = 0.5;
+    const belfem::real tEnd = 0.5 + 4.4e-16 ;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 0.1;
+
+    belfem::ode::Status tStatus = belfem::ode::RK45(
+        tODE, tT, tY, tStep, tWork, 1e-6, 1000, tEnd, true );
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::TRAPPED );
+    EXPECT_EQ( tT, tEnd );
+    EXPECT_EQ( tStep, 0.1 );
 }
 
 // the march towards the end of the domain ends with a status, not in steps of round-off size
@@ -788,5 +832,75 @@ TEST( DOP853, NonFiniteStartReturnsMaxit )
         tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, true );
 
     EXPECT_EQ( tStatus, belfem::ode::Status::MAXIT );
+    EXPECT_EQ( tT, 2.0 );
+    EXPECT_EQ( tY( 0 ), 0.0 );
+    EXPECT_EQ( tStep, 0.5 );
     EXPECT_EQ( tODE.mCalls, 1u );
+}
+
+// one attempt of eleven stages after the first derivative, and the state is untouched
+TEST( DOP853, NonFiniteStageFixedStepReturnsMaxit )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::DOP853_init( tODE, tWork );
+
+    belfem::real tT = 0.9;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 0.5;
+
+    belfem::ode::Status tStatus = belfem::ode::DOP853(
+        tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, false );
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::MAXIT );
+    EXPECT_EQ( tT, 0.9 );
+    EXPECT_EQ( tY( 0 ), 0.0 );
+    EXPECT_EQ( tStep, 0.5 );
+    EXPECT_EQ( tODE.mCalls, 12u );
+}
+
+TEST( DOP853, StepBelowResolutionReturnsMaxit )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::DOP853_init( tODE, tWork );
+
+    belfem::real tT = 0.5;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 1e-16;
+
+    belfem::ode::Status tStatus = belfem::ode::DOP853(
+        tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, true );
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::MAXIT );
+    EXPECT_EQ( tT, 0.5 );
+    EXPECT_EQ( tODE.mCalls, 1u );
+}
+
+TEST( DOP853, MarchToDomainEndReturnsMaxit )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::DOP853_init( tODE, tWork );
+
+    belfem::real tT = 0.9;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 0.5;
+
+    belfem::ode::Status tStatus = belfem::ode::Status::OK ;
+    belfem::uint tSteps = 0 ;
+
+    while( tStatus != belfem::ode::Status::MAXIT && tSteps < 10000 )
+    {
+        tStatus = belfem::ode::DOP853( tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, true );
+        ++tSteps ;
+    }
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::MAXIT );
+    EXPECT_LT( tSteps, 10000u );
+    EXPECT_LE( tT, 1.0 );
+    EXPECT_NEAR( tT, 1.0, 1e-12 );
 }

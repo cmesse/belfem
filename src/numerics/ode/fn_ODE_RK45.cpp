@@ -90,7 +90,9 @@ namespace belfem
                 }
             }
 
-            // smallest step the controller may ask for: ten units of round-off of t
+            // no step of this length or less is attempted, except the last one up to aTmax:
+            // ten units of round-off of t, below which the stages do not resolve t. the
+            // factor is a choice; a shorter step that would still advance t is given up
             const real tMinStep = 10.0 * std::numeric_limits< real >::epsilon() * std::abs( t0 );
 
             real tolb;
@@ -108,6 +110,11 @@ namespace belfem
                 {
                     h = aTmax - t0;
                     aStatus = Status::TRAPPED ;
+                }
+
+                if( aStatus != Status::TRAPPED && std::abs( h ) <= tMinStep )
+                {
+                    return Status::MAXIT ;
                 }
 
                 t1 = t0 + 0.25*h;
@@ -162,12 +169,6 @@ namespace belfem
                     }
 
                     h *= 0.5 ;
-
-                    if( std::abs( h ) <= tMinStep )
-                    {
-                        return Status::MAXIT ;
-                    }
-
                     continue ;
                 }
 
@@ -204,12 +205,6 @@ namespace belfem
                         aStep = h;
                     }
                     return aStatus;
-                }
-
-                // below this length the stages do not resolve t any more
-                if( std::abs( h ) <= tMinStep )
-                {
-                    return Status::MAXIT ;
                 }
 
             }
