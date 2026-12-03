@@ -20,7 +20,7 @@ namespace belfem
         {
             OK      = 0 , // all OK
             TRAPPED = 1,  // all OK, but step was trapped
-            MAXIT   = 2,  // too many iterations
+            MAXIT   = 2,  // no step accepted: too many iterations, or the right-hand side is not finite
         };
     }
 }

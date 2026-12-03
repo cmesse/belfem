@@ -9,6 +9,9 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
+#include <cmath>
+#include <limits>
+
 #include "fn_ODE_RK45.hpp"
 #include "assert.hpp"
 
@@ -78,6 +81,18 @@ namespace belfem
             // initial timestep
             aODE.compute( t0, y0, k0 );
 
+            // no step exists from a state where the right-hand side is not finite
+            for( uint k=0; k<k0.length(); ++k )
+            {
+                if( ! std::isfinite( k0( k ) ) )
+                {
+                    return Status::MAXIT ;
+                }
+            }
+
+            // smallest step the controller may ask for: ten units of round-off of t
+            const real tMinStep = 10.0 * std::numeric_limits< real >::epsilon() * std::abs( t0 );
+
             real tolb;
             Status aStatus = Status::OK ;
 
@@ -137,6 +152,25 @@ namespace belfem
 
                 tolb = std::sqrt( tolb ) / h;
 
+                // a stage outside the domain of the right-hand side gives no error
+                // estimate to size the step with: halve it
+                if( ! std::isfinite( tolb ) )
+                {
+                    if( ! aAutoTimestep )
+                    {
+                        return Status::MAXIT ;
+                    }
+
+                    h *= 0.5 ;
+
+                    if( std::abs( h ) <= tMinStep )
+                    {
+                        return Status::MAXIT ;
+                    }
+
+                    continue ;
+                }
+
                 /*
                  *  real tEvent1 = aODE.check_events( t1, yb );
                  *
@@ -170,6 +204,12 @@ namespace belfem
                         aStep = h;
                     }
                     return aStatus;
+                }
+
+                // below this length the stages do not resolve t any more
+                if( std::abs( h ) <= tMinStep )
+                {
+                    return Status::MAXIT ;
                 }
 
             }

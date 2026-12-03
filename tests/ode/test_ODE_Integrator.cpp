@@ -97,6 +97,24 @@ namespace
         }
     };
 
+    // y' = sqrt( 1 - t ): the right-hand side is not a number behind t = 1
+    class BoundedDomainODE : public belfem::ode::ODE
+    {
+    public:
+        belfem::uint mCalls = 0 ;
+
+        BoundedDomainODE() : ODE( 1 ) {}
+
+        void
+        compute( const belfem::real           & aT,
+                 const belfem::Vector< belfem::real > & aY,
+                       belfem::Vector< belfem::real > & adYdT ) override
+        {
+            ++mCalls ;
+            adYdT( 0 ) = std::sqrt( 1.0 - aT );
+        }
+    };
+
     // Helper: integrate to target time using Integrator, return final status
     belfem::ode::Status
     integrate_to( belfem::ode::Integrator & aIntegrator,
@@ -642,4 +660,133 @@ TEST( IntegratorError, UnknownTypeThrows )
             tODE,
             static_cast< belfem::ode::Type >( 99 ) ),
         std::runtime_error );
+}
+
+// --- right-hand side that is not finite ---
+
+// stages behind t = 1 are not a number: three halvings of 0.5 bring the step inside the domain
+TEST( RK45, NonFiniteStageShortensStep )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::RK45_init( tODE, tWork );
+
+    belfem::real tT = 0.9;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 0.5;
+
+    belfem::ode::Status tStatus = belfem::ode::RK45(
+        tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, true );
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::OK );
+    EXPECT_GT( tT, 0.9 );
+    EXPECT_LE( tT, 1.0 );
+    EXPECT_LT( tODE.mCalls, 100u );
+}
+
+// one attempt of five stages after the first derivative, and the state is untouched
+TEST( RK45, NonFiniteStageFixedStepReturnsMaxit )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::RK45_init( tODE, tWork );
+
+    belfem::real tT = 0.9;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 0.5;
+
+    belfem::ode::Status tStatus = belfem::ode::RK45(
+        tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, false );
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::MAXIT );
+    EXPECT_EQ( tT, 0.9 );
+    EXPECT_EQ( tY( 0 ), 0.0 );
+    EXPECT_EQ( tStep, 0.5 );
+    EXPECT_EQ( tODE.mCalls, 6u );
+}
+
+TEST( RK45, NonFiniteStartReturnsMaxit )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::RK45_init( tODE, tWork );
+
+    belfem::real tT = 2.0;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 0.5;
+
+    belfem::ode::Status tStatus = belfem::ode::RK45(
+        tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, true );
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::MAXIT );
+    EXPECT_EQ( tT, 2.0 );
+    EXPECT_EQ( tODE.mCalls, 1u );
+}
+
+// the march towards the end of the domain ends with a status, not in steps of round-off size
+TEST( RK45, MarchToDomainEndReturnsMaxit )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::RK45_init( tODE, tWork );
+
+    belfem::real tT = 0.9;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 0.5;
+
+    belfem::ode::Status tStatus = belfem::ode::Status::OK ;
+    belfem::uint tSteps = 0 ;
+
+    while( tStatus != belfem::ode::Status::MAXIT && tSteps < 10000 )
+    {
+        tStatus = belfem::ode::RK45( tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, true );
+        ++tSteps ;
+    }
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::MAXIT );
+    EXPECT_LT( tSteps, 10000u );
+    EXPECT_LE( tT, 1.0 );
+    EXPECT_NEAR( tT, 1.0, 1e-12 );
+}
+
+TEST( DOP853, NonFiniteStageShortensStep )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::DOP853_init( tODE, tWork );
+
+    belfem::real tT = 0.9;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 0.5;
+
+    belfem::ode::Status tStatus = belfem::ode::DOP853(
+        tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, true );
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::OK );
+    EXPECT_GT( tT, 0.9 );
+    EXPECT_LE( tT, 1.0 );
+    EXPECT_LT( tODE.mCalls, 200u );
+}
+
+TEST( DOP853, NonFiniteStartReturnsMaxit )
+{
+    BoundedDomainODE tODE;
+
+    belfem::Cell< belfem::Vector< belfem::real > > tWork;
+    belfem::ode::DOP853_init( tODE, tWork );
+
+    belfem::real tT = 2.0;
+    belfem::Vector< belfem::real > tY = { 0.0 };
+    belfem::real tStep = 0.5;
+
+    belfem::ode::Status tStatus = belfem::ode::DOP853(
+        tODE, tT, tY, tStep, tWork, 1e-6, 1000, 10.0, true );
+
+    EXPECT_EQ( tStatus, belfem::ode::Status::MAXIT );
+    EXPECT_EQ( tODE.mCalls, 1u );
 }
