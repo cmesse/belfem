@@ -348,6 +348,10 @@ Where:
 - **φ** = magnetic scalar potential [A] - **PRIMARY VARIABLE** (node DOFs)
 - μ = magnetic permeability [H/m] - μ₀ in air, μ(H,T) in ferro
 
+In a time-stepped run, the ferro mass matrix of both Picard (`phi_ferro_picard`) and Newton
+(`phi_ferro_newton`) uses the differential permeability μ_d = dB/dH = μ + H·dμ/dH, so that the
+matrix times an increment of φ approximates the increment of B.
+
 **Weak form (conductor):**
 
 ```

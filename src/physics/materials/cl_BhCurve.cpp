@@ -44,5 +44,11 @@ namespace belfem
             BELFEM_ERROR( false, "not implemented for baseclass" );
         }
 
+        void
+        BhCurve::d2mudH2( const real H, real & mu, real & dmudH, real & d2mudH2 ) const
+        {
+            BELFEM_ERROR( false, "not implemented for baseclass" );
+        }
+
     }
 }

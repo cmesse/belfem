@@ -416,6 +416,9 @@ namespace belfem
             void
             dmudH_bhcurve( const real H, real & mu, real & dmudH ) const override ;
 
+            void
+            d2mudH2_bhcurve( const real H, real & mu, real & dmudH, real & d2mudH2 ) const override ;
+
             const Vector< real > &
             lambda_coefficients() const ;
 
@@ -739,6 +742,12 @@ namespace belfem
         Metal::dmudH_bhcurve( const real H, real & mu, real & dmudH ) const
         {
             mBhCurve->dmudH( H, mu, dmudH );
+        }
+
+        inline void
+        Metal::d2mudH2_bhcurve( const real H, real & mu, real & dmudH, real & d2mudH2 ) const
+        {
+            mBhCurve->d2mudH2( H, mu, dmudH, d2mudH2 );
         }
 
         inline

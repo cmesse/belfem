@@ -78,6 +78,16 @@ namespace belfem
             void
             dmudH( const real H, real & mu, real & dmudH ) const override ;
 
+            /**
+             * @brief Permeability with its first and second derivative with respect to H
+             * @param H Magnetic field intensity magnitude [A/m]
+             * @param[out] mu Permeability μ(H) [T·m/A]
+             * @param[out] dmudH Derivative dμ/dH [T·m/A²]
+             * @param[out] d2mudH2 Second derivative d²μ/dH² [T·m/A³]
+             */
+            void
+            d2mudH2( const real H, real & mu, real & dmudH, real & d2mudH2 ) const override ;
+
 //------------------------------------------------------------------------------
         private:
 //------------------------------------------------------------------------------
@@ -136,6 +146,31 @@ namespace belfem
             {
                 mu    = ( mMsat + H ) / H * constant::mu0 ;
                 dmudH =  -mMsat * constant::mu0 / ( H * H );
+            }
+        }
+
+//------------------------------------------------------------------------------
+
+        inline void
+        BhSplineCurve::d2mudH2( const real H, real & mu, real & dmudH, real & d2mudH2 ) const
+        {
+            if ( H < mHsat )
+            {
+                // the spline holds f = 1/mu_r, so mu = mu0 / f
+                index_t k = mMuSpline->find_col( H );
+                real f   = mMuSpline->eval( H, k );
+                real df  = mMuSpline->deval( H, k );
+                real ddf = mMuSpline->ddeval( H, k );
+
+                mu      = constant::mu0 / f ;
+                dmudH   = - mu * df / f ;
+                d2mudH2 = mu * ( 2.0 * df * df - f * ddf ) / ( f * f ) ;
+            }
+            else
+            {
+                mu      = ( mMsat + H ) / H * constant::mu0 ;
+                dmudH   = -mMsat * constant::mu0 / ( H * H );
+                d2mudH2 = 2.0 * mMsat * constant::mu0 / ( H * H * H );
             }
         }
 

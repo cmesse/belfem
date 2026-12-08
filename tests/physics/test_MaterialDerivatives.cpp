@@ -787,3 +787,39 @@ TEST( HtsLaws, OverloadPairsAgree )
 
     delete tKim ;
 }
+
+// reference: Richardson central difference of the next lower derivative, on the three shipped curves
+TEST( MaterialDerivatives, PermeabilityFirstAndSecondDerivative )
+{
+    MaterialFactory tFactory ;
+
+    for ( const char * tCurve : { "RoxieIron", "SAE1010", "SAE310@4K" } )
+    {
+        Material * tIron = tFactory.create_material( "iron", 50.0, false ) ;
+        tIron->load_bh_curve( tFactory.create_bh_curve( "bhdata.hdf5", tCurve ) ) ;
+
+        auto tMu = [ tIron ]( const real H ) { real mu, d ; tIron->dmudH( H, mu, d ) ; return mu ; } ;
+        auto tDmu = [ tIron ]( const real H ) { real mu, d ; tIron->dmudH( H, mu, d ) ; return d ; } ;
+
+        int tChecked = 0 ;
+        for ( real H : { 13.7, 151.3, 1723.9, 2.11e4, 1.87e5, 9.3e5, 1.13e7, 4.7e7 } )
+        {
+            real mu, dmudH, d2mudH2, mu1, dmudH1 ;
+            tIron->d2mudH2( H, mu, dmudH, d2mudH2 ) ;
+            tIron->dmudH( H, mu1, dmudH1 ) ;
+            EXPECT_EQ( mu, mu1 ) << tCurve << " at H = " << H ;
+            EXPECT_EQ( dmudH, dmudH1 ) << tCurve << " at H = " << H ;
+
+            const FiniteDifference tFirst( tMu, H, 1e-3 * H ) ;
+            const FiniteDifference tSecond( tDmu, H, 1e-3 * H ) ;
+            if ( ! tFirst.admissible() || ! tSecond.admissible() ) continue ;
+
+            EXPECT_TRUE( tFirst.matches( dmudH ) ) << tCurve << " dmudH at H = " << H ;
+            EXPECT_TRUE( tSecond.matches( d2mudH2 ) ) << tCurve << " d2mudH2 at H = " << H ;
+            ++tChecked ;
+        }
+        EXPECT_GE( tChecked, 6 ) << tCurve ;
+
+        delete tIron ;
+    }
+}

@@ -356,6 +356,7 @@ namespace belfem
                 mFunctionH     = & Material::H_const ;
                 mFunctionMu    = & Material::mu_const ;
                 mFunctionDMuDH = & Material::dmudH_const ;
+                mFunctionD2MuDH2 = & Material::d2mudH2_const ;
                 break ;
             }
             case MaterialProperty::E :
@@ -972,6 +973,7 @@ namespace belfem
         mFunctionH     = & Material::H_bhcurve ;
         mFunctionMu    = & Material::mu_bhcurve ;
         mFunctionDMuDH = & Material::dmudH_bhcurve ;
+        mFunctionD2MuDH2 = & Material::d2mudH2_bhcurve ;
     }
 
     real
@@ -991,6 +993,12 @@ namespace belfem
 
     void
     Material::dmudH_bhcurve( const real H, real & mu, real & dmudH ) const
+    {
+        BELFEM_ERROR( false, "Not implemented for main material class" );
+    }
+
+    void
+    Material::d2mudH2_bhcurve( const real H, real & mu, real & dmudH, real & d2mudH2 ) const
     {
         BELFEM_ERROR( false, "Not implemented for main material class" );
     }

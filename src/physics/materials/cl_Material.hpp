@@ -398,6 +398,7 @@ namespace belfem
         real ( Material::*mFunctionH ) ( const real B ) const = nullptr ;
         real ( Material::*mFunctionMu ) ( const real H, const real T ) const = nullptr ;
         void ( Material::*mFunctionDMuDH )( double, double&, double& ) const = nullptr ;
+        void ( Material::*mFunctionD2MuDH2 )( double, double&, double&, double& ) const = nullptr ;
 
         // Function objects (material owns and deletes these)
 
@@ -983,6 +984,16 @@ namespace belfem
         virtual void
         dmudH( const real H, real & mu, real & dmudH ) const ;
 
+        /**
+         * @brief Magnetic permeability with its first and second derivative
+         * @param H Magnetic field strength [A/m]
+         * @param mu Output: magnetic permeability [H/m]
+         * @param dmudH Output: derivative dμ/dH
+         * @param d2mudH2 Output: second derivative d²μ/dH²
+         */
+        virtual void
+        d2mudH2( const real H, real & mu, real & dmudH, real & d2mudH2 ) const ;
+
 //------------------------------------------------------------------------------
 // Mechanical Properties
 //------------------------------------------------------------------------------
@@ -1508,6 +1519,12 @@ namespace belfem
 
         virtual void
         dmudH_bhcurve( const real H, real & mu, real & dmudH ) const ;
+
+        void
+        d2mudH2_const( const real H, real & mu, real & dmudH, real & d2mudH2 ) const ;
+
+        virtual void
+        d2mudH2_bhcurve( const real H, real & mu, real & dmudH, real & d2mudH2 ) const ;
 
         real
         E_const( const real T ) const ;
@@ -2064,6 +2081,22 @@ namespace belfem
     {
        mu = this->constant_property( MaterialProperty::mu );
        dmudH = 0.0 ;
+    }
+
+//------------------------------------------------------------------------------
+
+    inline void
+    Material::d2mudH2( const real H, real & mu, real & dmudH, real & d2mudH2 ) const
+    {
+       ( this->*mFunctionD2MuDH2 )( H, mu, dmudH, d2mudH2 );
+    }
+
+    inline void
+    Material::d2mudH2_const( const real H, real & mu, real & dmudH, real & d2mudH2 ) const
+    {
+       mu = this->constant_property( MaterialProperty::mu );
+       dmudH   = 0.0 ;
+       d2mudH2 = 0.0 ;
     }
 
 //------------------------------------------------------------------------------

@@ -94,6 +94,7 @@ namespace belfem
 
                 real mu = constant::mu0 ;
                 real dmudh = 0.0 ;
+                real d2mudh2 = 0.0 ;
 
                 const Vector< real > phi = aCalc->node_data( "phi") ;
 
@@ -124,12 +125,16 @@ namespace belfem
                     real h = norm( hvec );
 
                     // compute material properties and derivatives
-                    aCalc->material()->dmudH( h, mu, dmudh );
+                    aCalc->material()->d2mudH2( h, mu, dmudh, d2mudh2 );
+
+                    // differential permeability dB/dH, as in phi_ferro_picard, and its derivative
+                    const real mud    = mu + dmudh * h ;
+                    const real dmuddh = 2.0 * dmudh + d2mudh2 * h ;
 
                     // add to integration
-                    aMatrices->M() += w( k ) * trans( B ) * mu * B * aCalc->dV( k );
+                    aMatrices->M() += w( k ) * trans( B ) * mud * B * aCalc->dV( k );
 
-                    if ( std::abs( dmudh ) > BELFEM_EPSILON )
+                    if ( std::abs( dmuddh ) > BELFEM_EPSILON )
                     {
                         hvec_hist = B * phi_hist ;
 
@@ -146,8 +151,8 @@ namespace belfem
 
                         // isotropized nonlinear-mass tangent blocks; assembled as
                         // dJdx += alpha * dMdx_times_x - dMdx_times_h
-                        aMatrices->dMdx_times_x() += w( k ) * trans( B ) * (dmudh*h) * B * aCalc->dV( k );
-                        aMatrices->dMdx_times_h() += w( k ) * trans( B ) * (dmudh*h0) * B * aCalc->dV( k );
+                        aMatrices->dMdx_times_x() += w( k ) * trans( B ) * (dmuddh*h) * B * aCalc->dV( k );
+                        aMatrices->dMdx_times_h() += w( k ) * trans( B ) * (dmuddh*h0) * B * aCalc->dV( k );
                     }
                 }
             }

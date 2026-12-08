@@ -127,6 +127,16 @@ namespace belfem
             dmudH( const real H, real & mu, real & dmudH ) const ;
 
             /**
+             * @brief Permeability with its first and second derivative with respect to H
+             * @param H Magnetic field intensity magnitude [A/m]
+             * @param[out] mu Permeability μ(H) [T·m/A]
+             * @param[out] dmudH Derivative dμ/dH [T·m/A²]
+             * @param[out] d2mudH2 Second derivative d²μ/dH² [T·m/A³]
+             */
+            virtual void
+            d2mudH2( const real H, real & mu, real & dmudH, real & d2mudH2 ) const ;
+
+            /**
              * @brief Magnetic flux density from field intensity
              * @param H Magnetic field intensity magnitude [A/m]
              * @return Magnetic flux density B [T]
