@@ -5324,7 +5324,9 @@ namespace belfem
                 broadcast( mKernel->mesh()->time_step() );
                 broadcast( mKernel->mesh()->time_stamp() );
 
-                mMeshTimeStep = mKernel->mesh()->time_step();
+                // the dump stores the index of the Exodus frame just written
+                // ( the drivers dump right after save() ); resume at the next one
+                mMeshTimeStep = mKernel->mesh()->time_step() + 1 ;
                 mTime = mKernel->mesh()->time_stamp();
 
                 // slave the thermal clock to the restored magnetic time: a dump

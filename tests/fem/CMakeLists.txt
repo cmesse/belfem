@@ -72,6 +72,7 @@ if( USE_MAXWELL )
     list( APPEND SOURCES test_ThinShellTerminalCurves.cpp )
     list( APPEND SOURCES test_ThinShellAlignment.cpp )
     list( APPEND SOURCES test_AutoPinGauge.cpp )
+    list( APPEND SOURCES test_WarmRestartFrameIndex.cpp )
     list( APPEND LIBLIST maxwell )
 endif()
 

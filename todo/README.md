@@ -37,8 +37,9 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (20)
+## Active (21)
 
+- [warm_restart_exodus_index](warm_restart_exodus_index.md) — a warm restart rewrote the last Exodus frame; `load_memdump` now resumes the frame counter at the dumped index + 1; test, reproducer and `make check-fast` pass; kept active for the owed two-voice jury and the test's mutation check
 - [gas_active_species](gas_active_species.md) — viscosity and conductivity mixture rules loop over the species with a non-zero fraction (list of positions filled at each transport remix, same bits, nothing moves); implemented, code jury reconciled, `make check` owed
 - [gas_backend_alignment](gas_backend_alignment.md) — spline and joint coefficients solved in T/1024 instead of expanded in closed form: round-off up to 1e-5 removed, Armadillo and Blaze gas properties agree to 7e-15; implemented, two code jury rounds, `make check` owed
 - [ch3o2_thermo_record](ch3o2_thermo_record.md) — the 200-1000 K interval of `CH3O2` in `thermo.inp` disagrees with the cited table (`cp` +17.5 J/(mol K) at 900 K) and jumps at 1000 K; one coefficient fitted to that table and two constants; implemented, code jury reconciled, `make check` owed
