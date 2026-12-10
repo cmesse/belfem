@@ -5,7 +5,7 @@
 documentation sweep routed to Christian, after his ruling, with a plan jury and a code-diff jury;
 settle the publishing items P2 and P3
 **Module:** cross-cutting (core, containers, sparse, mesh, fem/kernel, fem/interpolation,
-physics/gasmodels, physics/gastables, scripts, examples)
+scripts, examples)
 
 Plan, both jury rounds, verification passes and reconciliation tables:
 `tmp/ai_exchange/dlist_code_fixes.md`. Rulings and boxes: `todo/doxygen_contradiction_sweep.md`.
@@ -19,7 +19,7 @@ Plan, both jury rounds, verification passes and reconciliation tables:
 | D3 | `constants.hpp` | `y2k` = 2451544.5 (2000-01-01 00:00 UT); it held 2030's JD. No consumer |
 | D4 | `random.hpp` | serial `random_seed()` now calls `std::srand`; the `/dev/urandom` read goes through `memcpy` with a short-read check instead of a `reinterpret_cast` of a `char[]` |
 | D5 | `cl_FEM_Controller.cpp/.hpp`, `input_file_reference.md` | `check_thermal_diagnostics()` emits the two no-MUMPS warnings its magnetic twin emits; the doc hedge "not yet emitted" removed |
-| D6 | five literals | `OldMaxwellFactory` → `MaxwellFactory` (2 sites + 2 guide quotes); `compute_surface` assert names itself, "parralell" fixed in both postproc files; "tape roller" → ThinShellFactory; `gastable` help heading; phantom `--verbose` lines dropped from both gas tools |
+| D6 | three literals | `OldMaxwellFactory` → `MaxwellFactory` (2 sites + 2 guide quotes); `compute_surface` assert names itself, "parralell" fixed in both postproc files; "tape roller" → ThinShellFactory |
 | D7a | `cl_Mesh.hpp` | `faces_are_finalized()` returns `mFacesAreFinalized` |
 | D7b | `cl_Mesh_VtkWriter.cpp` | stray `mNodeMap`/`mNumberOfNodes++` in the owner loop removed (latent; output byte-identical) |
 | D7c1 | `cl_Mesh_GmshReader.cpp` | `delete_unused_nodes_and_elements()` re-enabled, null-guarded, and clearing every reader container afterwards. Withdrawn on Christian's first reading, then reopened by him as a regression question ("there might be a reason why I commented that call out"): `git log -S` puts the comment-out in `173f3b31` (2026-03-02), the same hunk that replaced the vertex filter by an unconditional move of every vertex into the mesh, which the cleanup would then have freed; the filter returned on 2026-07-02, the cleanup did not. Codex SAFE and Grok SAFE-WITH-CONDITION (call site as proposed) on a dedicated regression brief; both walked every adoption path. Frees only isolated point elements and the nodes nothing flagged |
@@ -35,7 +35,7 @@ Plan, both jury rounds, verification passes and reconciliation tables:
 | D9e | `cl_FEM_Dof.hpp` | `set_field_index` declared with `index_t` (broke under `BELFEM_INT64`) |
 | D10a | `stringtools.cpp` | `MN` 1e3 → 1e6, `muV` 1e-3 → 1e-6. Tests for the force and volt families |
 | D10b | `stringtools.cpp` | `to_real( "" )` returns NaN as the header promises; test flipped |
-| D10c–e | `cl_DynamicBitset.cpp`, `fn_compute_permutation.hpp`, `cl_GM_Helmholtz.hpp` | `gNoIndex` sentinel; guard renamed; dead `check_parent()` declaration removed |
+| D10c–d | `cl_DynamicBitset.cpp`, `fn_compute_permutation.hpp` | `gNoIndex` sentinel; guard renamed |
 | D13 | `scripts/check_doc_claims.py` | library-kind probe sees `MODULE`, skips `tmp/`, `archive/`, `nonfree/`, `.claude/` and build trees; new row "plugin library kind". 38/38 |
 | D14 | `examples/disk_pulse/src/` | last maintainer home path (in `bgpulse.cpp`'s build comment) replaced; the override comment its siblings carry added |
 | P2 | `todo/handoff_for_gregory_20260831.md` | moved out of `src/homology/doc/`; nav and README follow |
@@ -104,11 +104,10 @@ below it, and that the delete loops were not null-safe on a short read — guard
 2. `mBoundaryEdges` are called "references" in `Mesh::memory()`; no block owns 1-D boundary edges
    and the element delete loop in `~Mesh` is commented out — likely leaked.
 3. `stringtools.cpp` second `cd` branch unreachable; ampere family has no `muA`.
-4. `gastables::Arguments` parses no verbosity flag; wiring one is a feature.
-5. `cl_FEM_Element.cpp` `compute_edge_directions_thinshell()` tests `physical_tag() == 1`, which
+4. `cl_FEM_Element.cpp` `compute_edge_directions_thinshell()` tests `physical_tag() == 1`, which
    after `MaxwellFactory::set_physical_tags_for_elements()` means "first material", not a
    direction flag. Single caller. Looks accidental.
-6. `more/gmsh/tet56.msh` (gmsh type 31) still has no BELFEM enumerator; the new error names it.
+5. `more/gmsh/tet56.msh` (gmsh type 31) still has no BELFEM enumerator; the new error names it.
 
 ## Follow-up: `Element::memory()` (same session, Christian: "let's fix the Element::memory() function")
 

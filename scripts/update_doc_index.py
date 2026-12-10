@@ -138,10 +138,8 @@ MODULE_GROUPS = [
     ("Physics and Circuits", [
         ("physics/materials",  "Materials",   "Material property framework (pure metals, HTS, alloys, user-defined)"),
         ("physics/database",   "Database",    "Precomputed lookup tables on tensor grids"),
-        ("physics/gasmodels",  "Gas Models",  "Equation-of-state and transport models"),
-        ("physics/gastables",  "Gas Tables",  "Tabulated thermophysical property data"),
         ("circuit",            "Circuit",     "Lumped-element circuit simulator coupled to the FEM problem"),
-        ("executables",        "Executables", "belfem and the material, gas and db2exo tools, with their command-line interface"),
+        ("executables",        "Executables", "belfem and the material and db2exo tools, with their command-line interface"),
     ]),
 ]
 

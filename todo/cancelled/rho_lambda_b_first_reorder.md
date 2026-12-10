@@ -47,11 +47,8 @@ need rework against the true family, and O2 (powerlaw) and O4 (freeze) are still
 > - **In scope:** the 3-arg `rho` / `drhodT` / `lambda` / `dlambdadT` family on
 >   `Material` and its two overriders, their four positional call sites, the Kohler
 >   function-pointer forward, and the documentation that teaches the order.
-> - **OUT of scope, and must not be touched — two traps for any mechanical sweep:**
->   (i) `Gas::rho( T, p )` and `Gas::lambda( T, p )` in `src/physics/gasmodels` and
->   `src/physics/gastables` — a different hierarchy under the frozen thermophysical symbol
->   table (`CLAUDE.md`, "Canonical thermophysical symbols"); a textual sweep on `rho(` /
->   `lambda(` hits ~15 of them. (ii) `Database::evaluate( theta, log10B, angle )` inside
+> - **OUT of scope, and must not be touched — a trap for any mechanical sweep:**
+>   `Database::evaluate( theta, log10B, angle )` inside
 >   `Alloy::rho` and `Metal::rho_table` — three `real`s in **lookup-table axis order**, which
 >   has nothing to do with the public API and must not be permuted to match it (D8).
 > - **OUT of scope:** all 1-argument forms (`rho(T)`, `lambda(T)`), which have no
@@ -233,11 +230,7 @@ What survives, and is real:
   the whole file self-consistent, which is a genuine argument *for* it that the plan had
   not noticed.
 
-**D — The gas hierarchy is a live trap for any mechanical sweep.** See the scope guard.
-`cl_Gas.cpp:1295,2674,2844,3518,3524`, `cl_GT_RefGas.cpp:1260`, and both module `main.cpp`
-files call `rho`/`lambda` with a different, frozen meaning.
-
-**E — The doc work inverts.** The 2026-08-25 three-AI overhaul rewrote all seven
+**D — The doc work inverts.** The 2026-08-25 three-AI overhaul rewrote all seven
 `src/physics/materials/doc/` files *to* `(T, B, beta)` — three days before this decision.
 Those seven become wrong on the day this lands; the two fem guides and the header comment
 become right. Net documentation effort is a revert of very recent work, which is worth
@@ -343,7 +336,7 @@ clean of any Grok-authored change, tool set was `read_file,grep,list_dir`. New f
   `Database::evaluate( theta, log10B, angle )` inside `Alloy::rho` and `Metal::rho_table`
   takes three `real`s in a **lookup-table** order that has nothing to do with the public API.
   A sweep that permutes "every 3-real call in the materials module" corrupts the table
-  lookup silently. Add to the scope guard beside the gas hierarchy.
+  lookup silently. Add to the scope guard.
 - [ ] **D9 (MEDIUM) — the plugin hazard is smaller than either D4 or Codex's finding F
   says.** Grok, verified in part: the 3-arg user callback path is **dead** — 3-arg
   registration only `set_custom`s, which wires the **1-arg** `mFunctionRho`/`mFunctionLambda`

@@ -119,10 +119,9 @@ The Blaze run exercises the padded-stride path end to end, which is the
 empirical confirmation that no copy is required.
 
 Two-translation-unit link check confirms the specializations are emitted as
-weak symbols, so the header is safe to include from multiple sources. All five
-existing `polyfit` consumers (`cl_Material_Copper/Lead/Silver.cpp`,
-`cl_GM_Helmholtz.cpp`, `cl_GM_EoS_Hydrogen.cpp`) compile unchanged on both
-backends.
+weak symbols, so the header is safe to include from multiple sources. All three
+existing `polyfit` consumers (`cl_Material_Copper/Lead/Silver.cpp`) compile
+unchanged on both backends.
 
 Not covered: `sgels` and `cgels` were compiled but never executed numerically,
 and no test was added to the repository test suite.

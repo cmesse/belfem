@@ -2,9 +2,8 @@
 
 **Date:** 2026-08-12
 **Purpose:** Record the `$BELFEM_DATA/material` fallback for material data files
-and the `fluidprop` → `fluid` / `matprop` → `material` rename of the shared data
-directories
-**Module:** `src/physics/materials`, `src/physics/gastables`
+and the `matprop` → `material` rename of the shared data directory
+**Module:** `src/physics/materials`
 
 ## Motivation
 
@@ -19,35 +18,20 @@ iron { builtin iron ; bhfile: MatData/bhdata.hdf5 ; curve: RoxieIron ; }
 Neither file was in the run directory: the databases live in the shared data
 tree, and the run directory's `MatData` is empty. Both paths therefore had to be
 copied into every run directory, or spelled as machine-specific absolute paths.
-The gas tables already solved this — `gastables::data_path()` resolves them
-through `gBelfemDataPath`, set from `$BELFEM_DATA` by
-`Communicator::set_globals()` — but the materials module had no equivalent and
-handed the input string straight to `HDF5` or `dlopen`.
+The materials module had no search path and handed the input string straight to
+`HDF5` or `dlopen`.
 
 ## Directory rename
 
-The shared data directories were renamed, so that the subdirectory names read as
-what they hold rather than as an abbreviation:
+The shared data directory was renamed, so that the subdirectory name reads as
+what it holds rather than as an abbreviation:
 
 | before | after |
 |---|---|
-| `$BELFEM_DATA/fluidprop` | `$BELFEM_DATA/fluid` |
 | `$BELFEM_DATA/matprop` | `$BELFEM_DATA/material` |
 
 `share/material` also absorbs the HDF5 databases that used to sit in the
 repository's `database/` directory (`bhdata.hdf5`, `sst-1.hdf5`, `sp-ap.hdf5`).
-
-`fluidprop` survived only inside the gastables module and the table-building
-scripts, and was converted in place:
-
-- `fn_GT_data_path.cpp` — `gGastablesSubdir` and the four relative fallbacks
-- `fn_GT_data_path.hpp`, `cl_GT_RefGasFactory.{hpp,cpp}` — doc and error text
-- `src/physics/CMakeLists.txt` — module comment
-- `scripts/fluidprop/{build_tables.py,README.md}` — `--out-dir` targets
-
-The script directory keeps its name; it is not part of `$BELFEM_DATA`. The
-`.gitignore` that documents the provenance of the four generated `.inp` files
-moved with them into `share/fluid`.
 
 ## The resolver
 

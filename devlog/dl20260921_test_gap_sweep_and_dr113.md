@@ -2,8 +2,8 @@
 
 **Date:** 2026-09-21
 **Purpose:** Spend the pre-reset budget on tests rather than a second documentation sweep:
-close DR-113's deliberate-stray gate with a permanent test, confirm DR-157's state, and turn the
-incident record into a ranked backlog of missing tests.
+close DR-113's deliberate-stray gate with a permanent test, and turn the incident record into a
+ranked backlog of missing tests.
 **AIs:** Claude Fable 5.1 (primary; five blind sweep agents), Claude Fable via web API (two
 pre-sweeps, Christian's dispatch), Codex `gpt-5.6-terra`/high and Grok `grok-4.6`/high (DR-113
 plan jury), Codex `gpt-5.6-terra`/high and Grok `grok-4.7`/high (DR-113 code jury, in flight at
@@ -18,14 +18,8 @@ the time of writing)
   did not grade itself (Ch. 13 "It Will Be Wrong", p. 287); intent must be stated twice, once as
   tests (Ch. 17 "Infancy", p. 324); coverage measures execution, not testing (Ch. 32, p. 529).
   The protocol's evidence ladder (§11) already ranks a focused regression second and reviewer
-  agreement last, while the practice has been the reverse. Decision (Christian): finish DR-113
-  and DR-157, then sweep the record for test gaps.
-- **DR-157** was already struck on 2026-09-18: the `-DUSE_GASMODELS=ON` token is on the
-  nightly's configure line. Only the observation is open, and the run is tonight. Two leftovers
-  wait on it: `CLAUDE.md` still says the gas tests "have never run there (DR-157)", and the
-  comment in `tests/physics/CMakeLists.txt` claims the gas tests skip themselves when the tables
-  cannot be found, which no test does (they call the data-path lookup and open the file; the
-  harness pins `BELFEM_DATA` to the source tree's `share/`, so CI is fine).
+  agreement last, while the practice has been the reverse. Decision (Christian): finish DR-113,
+  then sweep the record for test gaps.
 - **DR-113.** Two tests appended to `tests/comm/test_CommMPI.cpp`, registered through the
   existing `commmpi` suite at 2 and 4 ranks: `DrainCheck.CleanFabricIsSilent` (ordered pairwise
   exchange over both fabric tags, then `comm_drain_check` must not throw) and
@@ -121,8 +115,6 @@ the time of writing)
 - Code jury verdict on the DR-113 diff, then `make check` in `cmake-build-debug` (Blaze, debug)
   and `build` (Armadillo, release); prediction P2 (every rank catches within a handful of
   sweeps) is the one that can fail for a reason worth knowing.
-- Tonight's nightly: the ctest log must name `gastables` and `gasmodels` in all four matrix
-  jobs; then the two DR-157 leftovers above.
 - Rulings O1–O9 in the backlog, and whether L1–L6 get register rows this week.
 - Whether the depth table should wait for a measured 4.6-vs-4.7 comparison before naming 4.7.
 

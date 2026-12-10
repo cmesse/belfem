@@ -1,4 +1,4 @@
-# Usage-guide jury sweep: all 22 module usage guides audited against the source
+# Usage-guide jury sweep: all 20 module usage guides audited against the source
 
 **Date:** 2026-10-22
 **Purpose:** Overnight staleness sweep requested by Christian: run the blind two-auditor jury over
@@ -7,17 +7,17 @@ source before reporting. No guide edited; fixes await approval.
 **Module:** all modules with a usage guide (circuit, comm, containers, core, fem/interpolation,
 fem/iwg, fem/kernel (dof manager), fem/maxwell, homology, io, linalg (lapack, linalg),
 math/graph, math/quaternion, math/tensor, mesh, numerics/spline, physics/database,
-physics/gasmodels, physics/gastables, physics/materials, sparse)
+physics/materials, sparse)
 **AIs involved:** Claude Opus 5.5 (driver, mechanical pre-registration, verification and
 reconciliation via seven verification subagents, spot checks); Codex `gpt-5.6-terra`/high and
 Grok `grok-4.7`/high (blind jury, one round per guide)
-**Status:** COMPLETE — 22 of 22 guides audited, verified, and fixed (one commit per guide,
+**Status:** COMPLETE — 20 of 20 guides audited, verified, and fixed (one commit per guide,
 3ce9e6c … 31a5a64); source defects handed to a parallel session
 **Verification:** source trace for every finding (each citation re-opened at HEAD e9670bc /
 76918d0); one compile-only probe (`clang++ -fsyntax-only` against the real linalg headers, both
 `-DBELFEM_ARMADILLO` and `-DBELFEM_BLAZE`) for linalg F1/F3/F4; installed `cholmod.h` for sparse
 F21. No build, no test, no reproducer. Every finding below is **reviewed**, not verified
-**Exchange:** `tmp/ai_exchange/review_<stem>_usage_guide.md` (22 files: pre-registration, CODEX,
+**Exchange:** `tmp/ai_exchange/review_<stem>_usage_guide.md` (20 files: pre-registration, CODEX,
 GROK, verification, reconciliation); driver and subjects in `tmp/ai_exchange/usage_guide_sweep/`
 
 ## Summary
@@ -25,9 +25,9 @@ GROK, verification, reconciliation); driver and subjects in `tmp/ai_exchange/usa
 Every usage guide has drifted from the code, most of them badly. The common shape: the guides were
 written against an older API, so their examples call methods that no longer exist or have
 changed arity, and several examples have ownership errors (double free, use-after-free, leaks)
-or MPI recipes that deadlock. About 131 confirmed P1 findings (following the guide gives wrong
-behaviour, an abort, or code that does not compile) across 21 guides; `database` has none.
-Roughly 25 auditor claims were refuted outright, among them five auditor P1s. The sweep also
+or MPI recipes that deadlock. About 118 confirmed P1 findings (following the guide gives wrong
+behaviour, an abort, or code that does not compile) across 19 guides; `database` has none.
+Roughly 20 auditor claims were refuted outright, among them five auditor P1s. The sweep also
 surfaced about a dozen defects in the **source**, not the docs; those are routed to Christian.
 None of the fixes touches the cohomology core.
 
@@ -56,8 +56,6 @@ None of the fixes touches the cohomology core.
 | core | 32 | 30 | 1 | 9 |
 | database | 12 | 10 | 1 | 0 |
 | dof_manager | 27 | 26 | 1 | 13 |
-| gasmodels | 21 | 20 | 1 | 7 |
-| gastables | 23 | 19 | 4 | 6 |
 | graph | 28 | 24 | 2 | 8 |
 | homology | 26 | 25 | 1 | 18 |
 | interpolation | 34 | 32 | 1 | 5 |
@@ -92,13 +90,6 @@ Counts are greps over the tables, so they are approximate where a row carries a 
   `compute_jacobian(Element*)`, `owned_nodes`/`aura_nodes`, `InfoLevel::Info` do not exist; the
   `heat_flux_x` layout is interleaved; Pattern 1 use-after-free, Pattern 3 double free; the
   quick start is not a transient.
-- **gasmodels:** equilibrium example passes a fresh vector as the element inventory
-  (`cl_Gas.cpp:1896`); the formation table is normalized, not atom counts; `remix(x,false,false)`
-  leaves state stale; HELMHOLTZ aborts above `mPmax`; the Mach snippet redeclares `M`;
-  `dα_dδ`/`dα_dτ` do not exist; a cubic EoS never selects the liquid root.
-- **gastables:** reserve-only `Cell` indexed (twice) and `Cell::length()`; the missing-species
-  fallback is unreachable; Pattern 5 reaction enthalpy wrong under the per-species H shift;
-  `heat_spline->deval` is molar Cp; POLY mode zeroes synthesized transport.
 - **graph:** two-pass pattern dereferences null; one-argument `bfs` and the pseudo-peripheral
   search assume indices that are never set; `InfoLevel::Warning` and
   `DofManager::apply_permutation` do not exist; tagged `send`/`receive` arity; ordering wrappers
@@ -169,13 +160,10 @@ Confidence high for each unless stated; all are source traces.
    4 entries (`cl_TensorMeshFactory.cpp:1006-1017`).
 10. `cl_TensorMeshConfig.hpp:212-213` — `element_ijk` casts a possibly negative value to unsigned
     before clamping.
-11. gastables POLY mode — synthesized viscosity/conductivity evaluate to 0
-    (`cl_GT_TransportPolyEmpty.cpp:57-59`) while `has_viscosity()` stays true (medium: the
-    binding was spot-checked, the full chain was not).
-12. materials — `buffer` reservation enforced only for `usermat` (`cl_MaterialFactory.cpp:336`);
+11. materials — `buffer` reservation enforced only for `usermat` (`cl_MaterialFactory.cpp:336`);
     `UserDefinedMaterial::jc_custom`/`n_custom` call null slots; `have(lambda)` true with a null
     routing pointer; `mt_thermal_phi.cpp:28` ignores `density_correction`.
-13. graph — `metis_ndp(g,1)` reaches `METIS_NodeNDP` because the redirect at
+12. graph — `metis_ndp(g,1)` reaches `METIS_NodeNDP` because the redirect at
     `fn_Graph_METIS.cpp:111-115` is commented out (failure unproven); `Vertex` breaks the Rule of
     Five.
 
@@ -189,8 +177,6 @@ Confidence high for each unless stated; all are source traces.
 - homology: `CutSet::test`.
 - tensor: Poisson-ratio naming convention in `fn_compliance_matrix.hpp:37-42` (ν12/ν13 mean the
   textbook ν21/ν31, ν23 means ν23).
-- gasmodels: should a cubic `Gas` set its own liquid flag?; two-phase wording.
-- gastables: correct reaction-enthalpy recipe under the hybrid enthalpy convention.
 - materials: route Hastelloy χ?; iron ceiling 860 K; Debye-curve provenance.
 - sparse: keep, cite or drop the solver size bands, "50–90 %" BLR memory, "10–100×" fill numbers.
 - io: should mutable `line()` mark the buffer changed; should HDF5 in a no-HDF5 build refuse like
@@ -217,7 +203,7 @@ source, stated Christian-routed items as current behaviour without a ruling, ran
 backends for most guides), and ran a Codex `gpt-5.6-luna`/medium language sweep over the changed
 sections. Claude read every diff, spot-checked the load-bearing claims, and committed one guide per
 commit: 3ce9e6c quaternion, a63bf82 lapack, eeaec33 spline, 676f129 linalg, 3b441b3 tensor,
-c0056b8 database, e77300a materials, 32bc757 io, aff9a49 gasmodels, 6df029d gastables,
+c0056b8 database, e77300a materials, 32bc757 io,
 a7ade12 graph, a4b84fd container, d99ed12 comm, d4411ca circuit, 382506e core, b3c49cc sparse,
 183492a interpolation, 126d239 + 06da4bb mesh, 4df4d3a iwg, fc236d3 maxwell, 9d00f9d homology,
 31a5a64 dof_manager; plus 1b3d7de (mesh README and contracts) and 46e2e20/b433677 (homology
@@ -233,8 +219,6 @@ Verdicts the fix round overturned (each re-traced in source):
 - graph F17: `parmetis_nd`/`ptscotch_nd` unflag first; only the serial wrappers turn a flag into a
   self-loop.
 - container F12 (refuted as "UB"): a locked-bitset write runs in release and leaves the hash stale.
-- A fixer's new claim that Helmholtz `dcpdT()` returns entropy was refuted (central difference of
-  `cp`, at HEAD and in the tree).
 
 New source defects found while fixing, forwarded to belfem-46: `clean_string("")` calls
 `front()`/`back()` on an empty string (`stringtools.cpp:98`, confirmed); `CutFactory::cuts()` is
@@ -251,9 +235,7 @@ nothing in `src/` calls `Mesh::partition()`. `staticheat.cpp` is not built and d
 
 Follow-ups after belfem-46's first plan round (78a3455, f50317c): `metis_ndp( g, 1 )` works
 (standalone probe against SCLS libmetis: NodeNDP with npes = 1 returns the NodeND permutation), so
-the graph guide no longer only traces the path; a cubic-EoS `Gas` takes the liquid root only after
-`set_liquid_flag( true )`, and the flag is per object (per-point phase selection filed as a design
-change, `todo/cubic_eos_phase_selection.md`). **Christian ruled that the `cut_<n>` sidesets stay
+the graph guide no longer only traces the path. **Christian ruled that the `cut_<n>` sidesets stay
 `DomainType::Default`** so the Maxwell solver does not select them: the only reader of
 `DomainType::Cut` is `cl_Maxwell_FieldList.cpp:383` (thin-cut dof table), while thick cuts carry
 the jump through the abstract nodes. The fix round had added `set_domain_type( Cut )` to three
@@ -265,7 +247,7 @@ Christian's call); a pseudo-code block in the homology guide labelled as such.
 
 ## Guides brought in line with the defect fixes
 
-belfem-46 landed 28 one-defect commits (e55aee3..1109752). Ten fixer agents (brief: commit diff
+belfem-46 landed 27 one-defect commits (e55aee3..1109752). Ten fixer agents (brief: commit diff
 plus current source, Codex luna/medium sweep over changed passages) rewrote every passage those
 commits made false; each diff was reviewed against source before commit:
 1eebaf6 tensor (cyclic nu23/nu31/nu12, trap, example_udfiber numbers), 904879a sparse (rcond = SPD
@@ -277,8 +259,7 @@ both read-only modes), c1819d8 spline+database (bspline_cub used, test coverage 
 element_ijk clamps before converting, update_data resets extra mode), 82455a1 mesh (pyramid and
 quartic orders, OrderConverter refusal), 71e162d materials (have(lambda), buffer name, jc_custom),
 371547b maxwell (segregated loop outputs, Cut row), 5384f20 dof_manager (D stored as -K_fd, late
-use_jedi_force), 2192f84 graph (Vertex non-copyable), 8199d24 gastables (POLY reads synthesized
-spline). Reviewed, not verified; no probe needed (no example code changed beyond identifiers).
+use_jedi_force), 2192f84 graph (Vertex non-copyable). Reviewed, not verified; no probe needed (no example code changed beyond identifiers).
 
 Residuals the fixers reported (not acted on):
 - Terminology, for Christian: the homology guide calls the `cut_<n>` sidesets thick cuts, but they
@@ -302,6 +283,6 @@ Residuals the fixers reported (not acted on):
 
 ## Files Updated
 
-- All 22 `src/**/doc/*usage_guide*.md`, `src/mesh/doc/README.md`,
+- All 20 `src/**/doc/*usage_guide*.md`, `src/mesh/doc/README.md`,
   `src/mesh/doc/mesh_contracts_and_invariants.md`, `src/homology/doc/README.md` (commits above)
 - `devlog/dl20261022_usage_guide_jury_sweep.md` (this file), `devlog/README.md` index line

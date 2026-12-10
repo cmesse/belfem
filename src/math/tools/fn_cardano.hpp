@@ -34,7 +34,7 @@ namespace belfem
      * Caveats:
      * - the epsilon tests on the coefficients and the discriminant are
      *   ABSOLUTE; callers should scale the polynomial to O(1) coefficients
-     *   (the EoS and material solvers do).
+     *   (the material solvers do).
      * - the exact D == 0.0 repeated-root test only fires for exactly
      *   representable cases; NEAR-multiple roots take the D > 0 or D < 0
      *   branch and lose roughly half the working digits to cancellation —

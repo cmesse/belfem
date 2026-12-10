@@ -20,12 +20,12 @@ All notable changes to BELFEM are recorded here. The format follows
 ## [0.9.4] — 2026-11-14
 
 This is a maintenance release. It fixes about thirty defects found while checking every module
-usage guide against the source, brings the 22 usage guides in line with the code, hardens the
+usage guide against the source, brings the 20 usage guides in line with the code, hardens the
 linear algebra wrapper on both backends, and corrects the build so that tests and the solver
 compile against one HDF5. Results change where a defect was fixed: circuit terminal-current
 columns and `userdefined` circuit sources, the thermal mass in T-φ runs, orthotropic compliance,
-cubic tensor meshes, gas transport in `POLY` mode, `rcond`, and the largest-eigenvalue estimate
-on Blaze. Code that links against BELFEM must be recompiled.
+cubic tensor meshes, `rcond`, and the largest-eigenvalue estimate on Blaze. Code that links
+against BELFEM must be recompiled.
 
 ### Added
 
@@ -109,8 +109,6 @@ on Blaze. Code that links against BELFEM must be recompiled.
   any facet work, naming the block and type.
 - Materials: a pure metal without RRR no longer reports a thermal conductivity it cannot
   evaluate; the `jc_custom`/`n_custom` user-material overrides, which could only crash, are gone.
-- Gas models: in `POLY` mode, species with synthesized transport return their viscosity and
-  conductivity instead of 0.
 - `Ascii::save()` refuses the parallel read-only mode as well as the serial one.
 - `rand()` in serial builds returns [0, 1) as in MPI builds; the genetic-algorithm mutation
   index can no longer run one past the end.

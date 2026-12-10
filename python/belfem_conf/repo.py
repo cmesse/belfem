@@ -23,7 +23,7 @@ from functools import lru_cache
 from pathlib import Path
 
 # Files that read `input.conf` through input::Section. The code -> schema check
-# scans exactly these: widening it to all of src/ would sweep up XML, gas-table
+# scans exactly these: widening it to all of src/ would sweep up XML
 # and HDF5 readers, whose string keys are not input-deck keys.
 #
 # This list is transcribed, which is the failure mode the tool exists to kill —

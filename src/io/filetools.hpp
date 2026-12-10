@@ -76,11 +76,6 @@ namespace belfem
      * unset $BELFEM_DATA does not imply an empty root. A code may also set it
      * itself. An empty root skips both fallbacks; an empty aSubDirectory
      * searches the data directory itself.
-     *
-     * gastables::data_path() deliberately does NOT use this. It is a
-     * directory resolver with marker-file validation and a relative-path
-     * ladder, and it intentionally skips validation when the root is set
-     * (fn_GT_data_path.cpp:51-55). That is not duplication to be collapsed.
      */
     std::string
     search_data_file( const std::string & aFile,

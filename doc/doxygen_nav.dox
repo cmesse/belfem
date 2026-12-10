@@ -47,10 +47,8 @@ the navigation bar cover the generated API reference separately.
 
 - @subpage mod_physics_materials &mdash; Material property framework (pure metals, HTS, alloys, user-defined)
 - @subpage mod_physics_database &mdash; Precomputed lookup tables on tensor grids
-- @subpage mod_physics_gasmodels &mdash; Equation-of-state and transport models
-- @subpage mod_physics_gastables &mdash; Tabulated thermophysical property data
 - @subpage mod_circuit &mdash; Lumped-element circuit simulator coupled to the FEM problem
-- @subpage mod_executables &mdash; belfem and the material, gas and db2exo tools, with their command-line interface
+- @subpage mod_executables &mdash; belfem and the material and db2exo tools, with their command-line interface
 
 */
 
@@ -274,24 +272,6 @@ Module source: `src/physics/database`
 
 @subpage physics_database_index
 @subpage physics_database_database_usage_guide
-*/
-
-/**
-@page mod_physics_gasmodels Gas Models
-
-Module source: `src/physics/gasmodels`
-
-@subpage physics_gasmodels_index
-@subpage physics_gasmodels_gasmodels_usage_guide
-*/
-
-/**
-@page mod_physics_gastables Gas Tables
-
-Module source: `src/physics/gastables`
-
-@subpage physics_gastables_index
-@subpage physics_gastables_gastables_usage_guide
 */
 
 /**

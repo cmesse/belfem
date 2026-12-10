@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-12
 **Purpose:** GNU-style `-v/--verbose` across all executables; document the existing PETSc/STRUMPACK command-line pass-through
-**Modules:** core, executables, physics/gastables, physics/gasmodels, sparse (docs only)
+**Modules:** core, executables, sparse (docs only)
 
 ## Context
 
@@ -43,14 +43,9 @@ Both mechanisms are now documented in
 3. **Executables wired:** `hphirun`, `hphiTrun`, `electricalCircuit` now
    construct an `Arguments` right after `gComm.init()`, before any factory
    runs, so setup logging honors the level.
-4. **GNU-style consistency:** `gastables::Arguments` version flag flipped
-   `-v` → `-V` (`--version` unchanged) per the GNU pairing
-   `-v`=verbose / `-V`=version. Mildly breaking for anyone typing
-   `gastable -v`. Help texts of `gastable` and `gas` now list both flags
-   (they listed neither before).
-5. **Docs:** core usage guide (`Arguments` section: built-in flags table),
+4. **Docs:** core usage guide (`Arguments` section: built-in flags table),
    sparse usage guide (pass-through section as above).
-6. **New module doc directory `src/executables/doc/`** — README covering the
+5. **New module doc directory `src/executables/doc/`** — README covering the
    three solver applications and the full command-line interface (BELFEM
    flags, PETSc options, `--sp_*` flags, pitfalls). Registered in
    `doc/README.md` and in the CLAUDE.md module-doc list;
@@ -69,7 +64,6 @@ Both mechanisms are now documented in
 ## Verification
 
 Syntax-checked (g++ `-fsyntax-only` with the build tree's `flags.make` flags)
-for all six touched TUs: `cl_Arguments.cpp`, `cl_Logger.cpp`, `hphirun.cpp`,
-`hphiTrun.cpp`, `electricalCircuit.cpp`, `gastables/main.cpp` +
-`cl_GT_Arguments.cpp`, `gasmodels/main.cpp`. **Reviewed, not verified** — no
+for all five touched TUs: `cl_Arguments.cpp`, `cl_Logger.cpp`, `hphirun.cpp`,
+`hphiTrun.cpp`, `electricalCircuit.cpp`. **Reviewed, not verified** — no
 build or run was performed (user runs builds).

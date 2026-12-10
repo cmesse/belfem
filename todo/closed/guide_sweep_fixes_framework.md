@@ -10,8 +10,7 @@ vertex base of every mesh entity) that the 2026-10-22 usage-guide jury sweep fou
 
 > **Scope guards:**
 > - Only the defects listed here. The companion plan `todo/closed/guide_sweep_fixes_modules.md` holds the
->   non-framework items; the cubic-EoS phase question is a separate design plan
->   (`todo/cubic_eos_phase_selection.md`), not a fix.
+>   non-framework items.
 > - No change to any usage guide (`src/**/doc/*usage_guide*.md`), which another session is editing.
 > - Never touch the cohomology core (protocol §7.1).
 > - Evidence so far: source trace only, plus one standalone METIS probe (scratchpad, outside the build). Nothing is built.

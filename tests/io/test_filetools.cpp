@@ -29,9 +29,9 @@
 //   4. otherwise the argument, unchanged
 //
 // The root is gBelfemDataPath. Add_Test.cmake points it at the source tree's
-// share/ for every test in the suite, so share/material/bhdata.hdf5 and
-// share/fluid/gasdata.inp are the fixtures below -- real shipped files, so a
-// case cannot pass against a fixture it invented.
+// share/ for every test in the suite, so share/material/bhdata.hdf5 is the
+// fixture below -- a real shipped file, so a case cannot pass against a
+// fixture it invented.
 //
 // NOTE on the root: it cannot be moved through the environment. Add_Test
 // forces BELFEM_DATA into the test process, and Communicator::set_globals()
@@ -205,12 +205,12 @@ TEST( SearchDataFile, EmptyRootLeavesOnlyTheRunDirectory )
 // down and reached through step 2
 TEST( SearchDataFile, EmptySubdirectorySearchesTheRoot )
 {
-    const std::string tFluid = "fluid/gasdata.inp" ;
+    const std::string tFile = "material/bhdata.hdf5" ;
 
-    ASSERT_FALSE( belfem::file_exists( tFluid ) );
+    ASSERT_FALSE( belfem::file_exists( tFile ) );
 
-    EXPECT_EQ( belfem::search_data_file( tFluid, "" ),
-               belfem::gBelfemDataPath + "/" + tFluid );
+    EXPECT_EQ( belfem::search_data_file( tFile, "" ),
+               belfem::gBelfemDataPath + "/" + tFile );
 }
 
 //------------------------------------------------------------------------------

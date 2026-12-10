@@ -486,8 +486,7 @@ including third-party library output). The value is passed to
 `mArguments`. The
 verbosity arguments stay in `mArguments`, so a subclass that parses its own
 flags sees them and must skip them. Subclasses must not reuse `-v` or
-`--verbose`; a version flag follows the GNU convention `-V` / `--version`
-(see `gastables::Arguments`).
+`--verbose`; a version flag follows the GNU convention `-V` / `--version`.
 
 #### Implementation Details
 

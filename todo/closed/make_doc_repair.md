@@ -295,10 +295,10 @@ Fixes applied in the same session:
       `message(WARNING)`, so the site could ship with no custom navigation. Now `FATAL_ERROR`.
       *Fixed 2026-08-28.*
 - [x] **D4 (Grok, HIGH) — the re-baseline comment was false, and hid real defects.** It described the
-      20 non-`</tt>` warnings as unresolved `\ref`/`\includedoc` plus a stray `<module>`; the actual
-      composition was 9 coulomb-table lines, 1 `::Oxygen`, and 10 more from
+      19 non-`</tt>` warnings as unresolved `\ref`/`\includedoc` plus a stray `<module>`; the actual
+      composition was 9 coulomb-table lines and 10 more from
       `lessons_learned_evidence.md`. The fixable ones were **fixed rather than baselined** (`%`
-      no-link escape on three `EF_*::` table refs; `HelmholtzModel::Oxygen` spelled out), which is why
+      no-link escape on three `EF_*::` table refs), which is why
       the baseline is 90 and not 100, and why nothing outside one file now warns. *Fixed 2026-08-28.*
 - [x] **D5 (Codex, HIGH) — the idempotence guard was too loose.** It returned on any `<a href=`, so a
       stale or wrong URL bypassed both the rewrite and the loud failure. Replaced with one regex

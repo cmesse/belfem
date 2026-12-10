@@ -70,8 +70,8 @@ Every number below was measured or counted in this session; the grep scope is gi
    timing. (R2a) Audit the four classes' overload sets against the backends' expression overloads
    (constructor, `=`, `+=`, `-=`, `*=`) and close the gaps with *constrained* overloads, gated by
    **executed** allocation counters, not assembly inspection — the first recipe (restore the generic
-   Blaze `+=`) breaks `y += A.row(0)` and is withdrawn. (R2b, conditional on R2a) Retire the 109
-   escape-hatch lines in 12 editable files on the live paths, each with a named numerical test; the
+   Blaze `+=`) breaks `y += A.row(0)` and is withdrawn. (R2b, conditional on R2a) Retire the 96
+   escape-hatch lines in 9 editable files on the live paths, each with a named numerical test; the
    Crank–Nicolson/Galerkin lines sit behind a deliberate `BELFEM_ERROR` and stay. §5, §6.
 
 ---
@@ -267,7 +267,7 @@ integrator writes once per element per step, and they violate the no-temporary r
 `doc/coding_philosophy.md` §"No temporary `Vector`/`Matrix`" wherever the size exceeds 16 (Armadillo) or
 always (Blaze). **They are also why the escape hatches exist:** `cl_IWG_Timestep.cpp:851-866` writes
 `aJ.matrix_data() += mTimeStepMatrices->K().matrix_data() * mDeltaTime` — the hatch reaches the backend's
-allocation-free `operator+=`, which the wrapper denies it. So the 109 hatch lines of §5 are not only
+allocation-free `operator+=`, which the wrapper denies it. So the 96 hatch lines of §5 are not only
 friction; a share of them is a deliberate performance workaround, and removing them without first
 closing the gaps would *add* allocations. **The first R2a recipe — restore the commented-out generic
 Blaze `+=`/`-=` verbatim — is withdrawn:** probed in round 2, it makes `y += A.row(0)` fail to compile
@@ -327,8 +327,8 @@ stated. "Lines" are matching lines, not call sites; a line can hold two.
 | `.data()` lines (all containers) | 308 | `Cell::data()` not separated |
 | `.spacing()` outside linalg | 4 | all in `src/comm/commtools.hpp` (`:1534, :1593, :1751, :1815`) |
 | `.spacing()`/`.data()` inside `src/linalg/lapack` | 55 | the LAPACK wrappers (`lapacktools.hpp`, `fn_gesv.hpp`, …) consume the BELFEM API, not the backend |
-| **linalg escape-hatch lines** `matrix_data()`/`vector_data()` on `Matrix`/`Vector` | **110 in 13 files** (109 in the 12 editable files + 1 in the closed module) | `cl_IWG_Timestep.cpp` 79, `cl_FEM_Calculator.hpp` 9, `cl_Gas.cpp` 9, `cl_GM_EoS_Cubic.cpp` 3, `cl_Material_UserDefined.{hpp,cpp}` 3, `cl_Gradient.cpp` 1, `fn_Mesh_compute_edge_lengths.cpp` 1, `cl_FEM_DofMgr_EigenValues.cpp` 1, `cl_Cohomology.cpp` 1 (closed module), `fn_ODE_DOP853.cpp` 1, `fn_ODE_RK45.cpp` 1, one nonfree file 1 |
-| other `vector_data()`/`matrix_data()` lines outside linalg (`Cell`'s `std::vector` accessor, `Spline`, `ProtoMesh`) | 45 (= 155 total − 110) | **not** linalg; listed so the two are not confused |
+| **linalg escape-hatch lines** `matrix_data()`/`vector_data()` on `Matrix`/`Vector` | **97 in 10 files** (96 in the 9 editable files + 1 in the closed module) | `cl_IWG_Timestep.cpp` 79, `cl_FEM_Calculator.hpp` 9, `cl_Material_UserDefined.{hpp,cpp}` 3, `cl_Gradient.cpp` 1, `fn_Mesh_compute_edge_lengths.cpp` 1, `cl_FEM_DofMgr_EigenValues.cpp` 1, `cl_Cohomology.cpp` 1 (closed module), `fn_ODE_DOP853.cpp` 1, `fn_ODE_RK45.cpp` 1 |
+| other `vector_data()`/`matrix_data()` lines outside linalg (`Cell`'s `std::vector` accessor, `Spline`, `ProtoMesh`) | 45 (= 142 total − 97) | **not** linalg; listed so the two are not confused |
 | linalg module itself | 4 class headers, 8 operator headers, 26 `fn_*` dispatch headers + 18 backend `fn_*` + 6 backend `op_*`, 10 LAPACK files, 2 guides (1002 + 320 lines) | `src/linalg`, `src/linalg/doc` |
 | tests | `tests/linalg` 4184 lines (`test_Matrix` 920, `test_Vector` 845, `test_LinalgSolvers` 943, `test_lapack` 1434), label `fast` | `MatrixDataExposesBackend` (`test_Matrix.cpp:192`) pins the escape hatch |
 
@@ -342,7 +342,7 @@ refuted that: the `+=`/`-=` forms reach the backend's allocation-free compound a
 wrapper's overload set denies them (§3b). The `cl_Gradient.cpp` and `cl_FEM_Calculator.hpp` forms are
 plain assignments through the wrapper's `template< ET > operator=`; whether each is temporary-free
 was **not** probed (the Blaze `inv()` in the Gradient line is evaluated on purpose, `fn_BZ_inv.hpp:24`,
-and stays that way), so the split between workaround and convenience across the 110 lines is not
+and stays that way), so the split between workaround and convenience across the 97 lines is not
 counted here.
 
 Three radii follow, one per option in §6:
@@ -362,7 +362,7 @@ Three radii follow, one per option in §6:
   construction case whose path is untraced. Gate: **executed** allocation counters (not assembly
   sites) per expression shape, at sizes below and above 16 elements, with and without aliasing, both
   backends — wrapper form must allocate exactly what the backend form does — plus `make check`.
-- **R2b, retire the hatches (after R2a):** 12 editable files, 109 lines, plus 1 line in the closed
+- **R2b, retire the hatches (after R2a):** 9 editable files, 96 lines, plus 1 line in the closed
   cohomology core (report to Gregory, do not touch). Gate per replaced expression: the R2a counter
   **and** a named numerical test of the path. Today's coverage of the timestep paths is thin:
   `tests/fem/test_BdfTimestepMethod.cpp:25-27` records that nothing exercises BDF2–5 end to end;
@@ -416,7 +416,7 @@ the measurement that sizes R1's benefit and does not gate R2a.
   backends, **for `+=` and `-=` alike** (the §3b table measured `+=`; the `-=` twins at
   `cl_BZ_Vector.hpp:509-521` have the same shape and are not measured); compatibility tests for row and
   column views, scalars, wrapper operands and expressions; `make check`.
-- [ ] **R2b — retire the escape hatches** (after R2a). First an inventory of the 109 lines: operation,
+- [ ] **R2b — retire the escape hatches** (after R2a). First an inventory of the 96 lines: operation,
   operand shapes, live or dead path, workaround or convenience — the split §3b leaves uncounted. Then,
   for each live site, replace the hatch with the plain wrapper expression; gate each with the R2a counter and a
   named numerical test of the path — for `cl_IWG_Timestep.cpp` that means first adding the BDF2–5
