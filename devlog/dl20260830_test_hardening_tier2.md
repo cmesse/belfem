@@ -58,12 +58,14 @@ serial skips, and `sparse`'s are comments and enum names.
 
 ## What the process caught, which is the actual story
 
-**Fifteen defects were recorded, four of them mine, and none reached a build.**
+**Sixteen defects were recorded, four of them mine, and none reached a build.**
 
 - **D1** — the sealed pre-registration's second gap rested on INC-533, whose DR-73 had been
   **retracted the same day it was filed**: the 8-rank dof figure was magnetic + thermal combined.
   Both auditors caught it independently. The retraction record names the exact mechanism — a
   secondhand number placed in a brief's "established facts" section — and this round reproduced it.
+- **D2** — 94% of physics test code sits behind `USE_GASMODELS`, default OFF. Default-build physics
+  coverage is 0.7%, not the 10.5% first reported.
 - **D5/D6/D12** — three planned assertions would have failed against *correct* code or passed with
   their cited defect live. R5 asserted a post-restore Δt equal to a cold run, but restart
   deliberately caps that step and the cap *is* the INC-351 fix; the assertion tested for the bug.

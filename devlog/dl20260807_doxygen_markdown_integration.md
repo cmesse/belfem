@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-07
 **Purpose:** Record how the `*/doc/*.md` documentation was wired into the generated
-Doxygen site, and how the warning count was brought from 607 to 13
+Doxygen site, and how the warning count was brought from 607 to 16
 **Module:** build system, `doc/`, `scripts/`
 
 ---
@@ -55,7 +55,7 @@ The script is idempotent and has a `--check` mode for a hook or CI job. `make do
 it before invoking Doxygen, so a newly added document appears in the navigation without
 a manual step.
 
-## Warnings: 607 → 13
+## Warnings: 607 → 16
 
 Only 20 of the original 607 came from markdown; the rest were in C++ headers.
 
@@ -64,7 +64,7 @@ Only 20 of the original 607 came from markdown; the rest were in C++ headers.
 | `<number of dimensions>` etc. in `@param` text parsed as an HTML tag | 376 | escaped the angle brackets in 2 interpolation headers; `INHERIT_DOCS` was replicating 16 source lines across every derived class |
 | LaTeX continuation lines starting at column 0, dropping Doxygen out of the formula | ~40 | re-attached the lines to the comment block in 6 headers |
 | `INCLUDED_BY_GRAPH` exceeding `DOT_GRAPH_MAX_NODES` | 7 | disabled; the graph for `typedefs.hpp` has 362 nodes and is unreadable |
-| C++11 extended friend declarations | 3 | `HIDE_FRIEND_COMPOUNDS = YES` (partial) |
+| C++11 extended friend declarations | 4 | `HIDE_FRIEND_COMPOUNDS = YES` (partial) |
 | `@param` names not matching the signature | ~35 | corrected in 12 files (see below) |
 | partially documented parameter lists | 13 | filled in |
 | markdown link and markup defects | 20 | fixed (see below) |
@@ -99,21 +99,21 @@ cite todos; and one Doxygen 1.9.1 markdown quirk was tracked down by bisection �
 inline code span nested inside `**bold**` breaks its emphasis parser, which was leaving a
 `<strong>` open across 370 lines of `circuit_usage_guide.md`.
 
-## Remaining 13 warnings
+## Remaining 16 warnings
 
 All are Doxygen parser limitations on valid C++, not documentation defects:
 
-- 7 × doc comments on anonymous comparator structs (`op_Graph_Vertex_*`,
-  `op_Node_Index`, `op_Segment_Index`). Naming the structs
+- 9 × doc comments on anonymous comparator structs (`op_Graph_Vertex_*`,
+  `op_Node_Index`, `op_Segment_Index`, `cl_GT_ComparisonObjects`). Naming the structs
   would silence them.
-- 3 × C++11 extended friend declarations (`friend mesh::GmshReader;`) in `cl_Mesh.hpp`;
-  adding the `class` keyword would silence them.
+- 4 × C++11 extended friend declarations (`friend mesh::GmshReader;`) in `cl_Mesh.hpp`
+  and `cl_GT_GasData.hpp`; adding the `class` keyword would silence them.
 - 1 × pointer-to-member-function data member in `cl_MeshChecker.hpp`.
 - 2 × `@param` merged across same-named overloads of `rho_powerlaw` / `rho_piecewise`.
 
 They were left alone rather than churning headers for a tool artifact. The count is now
 a baseline: `WARN_LOGFILE` sends warnings to `<build>/doc/doxygen_warnings.log`, and
-`cmake/report_doxygen_warnings.cmake` compares against `13` after every `make doc`,
+`cmake/report_doxygen_warnings.cmake` compares against `16` after every `make doc`,
 warning only when the number grows. Silencing the first two groups would allow
 `WARN_AS_ERROR`.
 

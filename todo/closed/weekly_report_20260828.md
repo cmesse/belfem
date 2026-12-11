@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-28
 **Purpose:** what the project did in the seven days before the release date, distilled from the
-64 devlog entries of that window
+68 devlog entries of that window
 **Scope:** open-source tree only; `nonfree/` work is recorded in `nonfree/devlog`
 
 ---
@@ -12,14 +12,14 @@
 This was the week the release stopped being a target and became an object. BELFEM learned to
 build as one shared library and install itself, gained a unified solver executable, retired 40
 debt-register rows, and, in the same seven days, took delivery of a working ngspice parser, a
-gauge-operator battery one element from complete, and the root
+gauge-operator battery one element from complete, four new fluid property models, and the root
 cause of three defects that had been silently corrupting results in production.
 
 ## 2. By the numbers
 
 | | 21 Aug | 28 Aug |
 |---|---|---|
-| devlog entries in window | — | **64** |
+| devlog entries in window | — | **68** |
 | commits (all branches) | — | **45** |
 | debt register: live rows | 40 | **41** |
 | debt register: retired rows | 48 | **88** |
@@ -126,11 +126,19 @@ rectangular-only rule for QUAD and HEX edge elements was documented against Monk
 progress bar's one-burst behaviour was traced to *two* independent buffers, only one of which a
 plausible story would have caught.
 
-## 6. Materials and the circuit path
+## 6. Materials, gas physics and the circuit path
+
+The materials and gas side ran almost as a parallel project. The completed `EoS_Nitrogen` had six
+derivative defects fixed, and its saturated liquid density problem was traced to a single wrong
+digit in `mJ(19)`. Lemmon & Jacobsen transport for N2 and O2 arrived as one fluid-parameterized
+class. H2 viscosity came from Muzny 2013 **with** its 2022 erratum, and H2 conductivity from
+Assael 2011 with spin-isomer awareness. All reproduce the published verification tables to the
+printed digits.
 
 Elasticity data for pure metals arrived and was immediately jury-reviewed into a rebuild. The
 Callaway optical channel was found dimensionally dead, and the non-metal thermal expansion branch
-was refitted (α at 20 K fell by 300×, 7× and 15× for magnesia, Hastelloy and YBCO). All seven materials documentation
+was refitted (α at 20 K fell by 300×, 7× and 15× for magnesia, Hastelloy and YBCO). Both gastables
+and gasmodels went const-correct, with the compiler as oracle. All seven materials documentation
 files were rewritten from a fact sheet, passed through blind audits, and received a prose sweep,
 with every `file:line` citation now generated from anchors.
 
@@ -185,7 +193,7 @@ is expected to fail. All of them are still owed.
 
 ---
 
-*Sources: `devlog/dl20260822_*.md` through `devlog/dl20260828_*.md` (64 entries),
+*Sources: `devlog/dl20260822_*.md` through `devlog/dl20260828_*.md` (68 entries),
 `todo/debt_register.md`, `todo/debt_register_closed.md`, git log. Codex ran the prose sweep;
 Grok ran a fact and completeness audit, which refuted four claims in the first draft (the live-row
 count, the DR-87 drift direction, the driver-collapse count, and the section 1 summary) and

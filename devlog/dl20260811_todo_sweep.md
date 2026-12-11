@@ -41,10 +41,11 @@ not be a way of losing its open questions.
 
 ## 3. The finding worth reading: DR-45(a) was worse than recorded
 
-Every prior correction in this directory went one direction. DR-19 listed items already ticked in
-the plan it points at. B6 sat done-but-unticked for four weeks. DR-52 was written up as an open
-P0 straight from a jury devlog and found already fixed when someone checked the tree. Three for
-three: **the debt was already paid and the register had not noticed.**
+Every prior correction in this directory went one direction. DR-43 carried four open gasmodels
+defects; all four were already fixed. DR-19 listed items already ticked in the plan it points at.
+B6 sat done-but-unticked for four weeks. DR-52 was written up as an open P0 straight from a jury
+devlog and found already fixed when someone checked the tree. Four for four: **the debt was already
+paid and the register had not noticed.**
 
 That quietly builds an expectation — a stale row is a *pessimistic* row. This sweep found the
 counter-example.

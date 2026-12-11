@@ -103,7 +103,7 @@ All evaluation functions are in `cl_Spline.hpp`:
 | `entropy(x)` / `dentropy(x)`, also with `col` | entropy mode (see below) |
 | `integrate(x)` / `integrate(x0,x1)` | antiderivative (integral mode) |
 
-The `col` overloads let callers evaluating several quantities at the same `x` find the interval once (`find_col( x )`) and reuse it.
+The `col` overloads let callers evaluating several quantities at the same `x` find the interval once (`find_col( x )`) and reuse it. The gas models use this pattern.
 
 ```cpp
 real f   = tSpline.eval(   1.5 );

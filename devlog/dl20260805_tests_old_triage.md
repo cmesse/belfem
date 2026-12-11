@@ -7,10 +7,12 @@
 ## Starting point
 
 `tests/old/` held 47 files across `core`, `linalg`, `sparse`, `spline`,
-`math/{tools,tensor}`, `fem` and `maxwell`. None of it was being
+`math/{tools,tensor}`, `fem`, `maxwell` and `physics`. None of it was being
 built: `tests/CMakeLists.txt` never had an `add_subdirectory( old )`, and
 `tests/old/maxwell` was additionally commented out inside
-`tests/old/CMakeLists.txt`.
+`tests/old/CMakeLists.txt`. The `physics/` subtree (gasmodels, gastables) was
+out of scope here — a concurrent session owns it under
+`todo/gasmodels_open_source_migration.md`.
 
 ## Verdicts
 
@@ -105,7 +107,8 @@ CMake target — that build is Christian's to drive.
 
 - `tests/old/CMakeLists.txt` survives as the only file under `tests/old/`, still
   listing the seven now-deleted subdirectories. It is inert (nothing includes
-  it).
+  it). Deleting it and the directory waits on the gasmodels session finishing
+  with `tests/old/physics`.
 - `todo/test_normals_and_pipette_coverage.md` — R1-R5 for the normals/pipette
   rebuild. R1 (confirming the outward-normal sign convention against the stored
   reference columns) is a physics call, not a test-style call.

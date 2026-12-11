@@ -1,7 +1,7 @@
 # Documentation Currentness Fixes
 
 **Date:** 2026-08-31
-**Purpose:** Fix list from the three-AI sweep of all 92 markdown files in `doc/` and `src/*/doc/`
+**Purpose:** Fix list from the three-AI sweep of all 96 markdown files in `doc/` and `src/*/doc/`
 **Module:** cross-cutting (documentation)
 
 > **Source:** `devlog/dl20260831_doc_currentness_sweep.md`. Every `Dn` below was re-derived
@@ -12,7 +12,7 @@
 **Status:** **R1–R7 COMPLETE, 2026-08-31.** Executed as approved — documentation and comments only,
 plan+audit → correct → audit, batched. 89 files, 1295 insertions, 16 auditor rounds (Codex
 `gpt-5.6-terra`/high + Grok `grok-4.6`/high on the plan and on every batch). Every D-group verified
-closed against the tree at session close; 98 boxes ticked.
+closed against the tree at session close; 120 boxes ticked.
 
 **Reviewed, not verified.** No build and no `make check`. One real compile gate ran
 (`-fsyntax-only -std=gnu++17 -Wall -Werror` on `tests/math/test_GraphVertex.cpp`, clean) plus two
@@ -70,7 +70,7 @@ These bound what any session working this plan may touch. They are not advisory.
 | Gap | Today | After |
 |---|---|---|
 | Newcomer run instructions name an executable that is not built | 6 documents | 0 |
-| Taught code examples that do not compile or silently misbehave | 3 | 0 |
+| Taught code examples that do not compile or silently misbehave | 4 | 0 |
 | Documented defaults that are backwards | 2 (`USE_DEBUG`, coulomb `chi`) | 0 |
 | Countable claims drifted (line counts, card counts, incident counts, module counts) | 6 | 0, and mechanically guarded |
 | `check_doc_claims.py` blind spots that let all of the above through | 3 classes | probed |
@@ -86,7 +86,7 @@ while the list below enumerated more — corrected 2026-08-31 after Codex flagge
 
 `src/executables/CMakeLists.txt:40-47` comments out both `Add_Executable` blocks. Confirmed
 against `cmake-build-debug/bin/` (built 2026-08-31 02:56): `belfem`, `electricalCircuit`,
-`material`, `db2exo` present; neither `hphirun` nor `hphiTrun`.
+`material`, `gas`, `db2exo` present; neither `hphirun` nor `hphiTrun`.
 
 The `.cpp` sources still exist, so **citations to `hphirun.cpp` as source stay correct** and must
 not be swept up in this fix.
@@ -234,20 +234,20 @@ not be swept up in this fix.
       (`lessons_learned.md` 19→219)
 - [x] `doc/README.md:12` "18 operating rules" and `lessons_learned.md:221` "18 cards" → **21**
       (L-01..L-21)
-- [x] `doc/README.md:12,13` "523 catalogued incidents" and `lessons_learned_evidence.md:10,36`
-      "521" → **542** distinct IDs on 576 row lines, 34 IDs spanning more
+- [x] `doc/README.md:12,13` "539 catalogued incidents" and `lessons_learned_evidence.md:10,36`
+      "537" → **558** distinct IDs (INC-001..INC-558) on 593 row lines, 35 IDs spanning more
       than one row. Decide which number the prose means and say which
-- [x] `CLAUDE.md:520-523` lists 21 modules with a `doc/` directory; there are **24** — add
-      `fem/postproc`, `fem/thermal`, `visualizer`. `CLAUDE.md:529` "only one of the 21" → 24;
+- [x] `CLAUDE.md:520-523` lists 23 modules with a `doc/` directory; there are **26** — add
+      `fem/postproc`, `fem/thermal`, `visualizer`. `CLAUDE.md:529` "only one of the 23" → 26;
       the DOI substance is still true (`src/homology/doc/README.md`)
 - [x] `doc/README.md` does not link `src/fem/doc/README.md` — the only module doc README missing
       from the master index (no broken links in the other direction)
-- [x] `doc/README.md` "Executables" line omits `belfem`, `material`, `db2exo`
+- [x] `doc/README.md` "Executables" line omits `belfem`, `material`, `gas`, `db2exo`
       (`config/globals.cmake:19`)
 
 ### D11 Drifted `file:line` anchors — **LOW**
 
-Citation sweep over all 92 docs: 564 of 580 resolve. Of the 16 flagged, 9 were an artifact of my
+Citation sweep over all 96 docs: 564 of 580 resolve. Of the 16 flagged, 9 were an artifact of my
 own resolver preferring `src/CMakeLists.txt` (22 lines) over root (590) among 35 same-named
 candidates. Real drift, 7 anchors, 5 of them in `lessons_learned_evidence.md` where dated records
 are kept as written.
@@ -280,8 +280,17 @@ are kept as written.
 - [ ] `examples/Tape_Quench_obsolete_deleteme` ships in the examples tree and is named in no
       README. Delete it or name it
 
-### D14 Physics-module API and semantics defects — **LOW**
+### D14 Physics-module API and semantics defects — **CRITICAL / HIGH**
 
+- [x] **`heat_spline()` is documented one derivative off, throughout — CRITICAL, silent wrong
+      answer.** `src/physics/gastables/doc/gastables_usage_guide.md:349-351` and
+      `src/physics/gastables/doc/README.md:363-364` teach
+      `real cp = heat_spline->eval(T); real dcp_dT = heat_spline->deval(T);`.
+      The spline is filled with **enthalpy** — `cl_GT_RefGas.cpp:1227` stores `this->H( T(k) )` —
+      and the accessors say so unambiguously: `RefGas::spline_Cp` returns `mHeatSpline.deval(T)`
+      (`:1122-1124`), `spline_dCpdT` returns `ddeval` (`:1130-1132`), `spline_H` returns `eval`
+      (`:1138-1140`). So the documented `eval` gives H, and the documented `deval` gives cp.
+      Every line in that block is shifted by one differentiation
 - [x] ~~**`mu` documented as ∂B/∂H, implemented as B/H.** `materials_usage_guide.md:614`~~
       **MIS-STATED (retracted 2026-08-31).** The claim mixed two different APIs, and the proposed
       relabel would have been wrong. `:614` is the **`MaterialProperty` constant table** — slot 5
@@ -291,6 +300,32 @@ are kept as written.
       The secant-vs-differential split is real but belongs to `BhCurve::mu(H) = B/H`
       (`cl_BhCurve.hpp:31`) with `dmudH` alongside. **The fix is at `:650`, which already names
       the split — sharpen that sentence and leave slot 5 alone.** Caught by Grok; re-derived here
+- [x] `src/physics/gastables/doc/README.md:194,198,235` calls `has_cryo_thermo()` /
+      `has_cryo_transport()`. **Neither exists** — the only hits in the whole tree are those doc
+      lines. The real accessors are `has_thermo()` (`cl_GT_RefGas.hpp:370`), `has_conductivity()`
+      (`:375`), `has_viscosity()` (`:380`)
+- [x] `src/physics/gasmodels/doc/gasmodels_usage_guide.md:123` and `README.md:131` use
+      `HelmholtzModel::HYDROGEN` / `::METHANE`. The enum is CamelCase and has no generic
+      hydrogen — `ParaHydrogen`, `NormalHydrogen`, `OrthoHydrogen`, `Oxygen`, …
+      (`en_Helmholtz.hpp:17-20`). Does not compile
+- [x] `src/physics/gasmodels/doc/gasmodels_usage_guide.md:57` and `README.md:79` show
+      `Gas air("air", GasModel::IDGAS)`; per Codex there is no `air` entry in the shipped
+      `share/fluid/*.inp` data and `Gas::initialize()` errors without thermodynamic data
+      (`cl_Gas.cpp:274`). *Not re-derived by me — carries Codex's confidence only*
+- [x] `src/physics/gasmodels/doc/gasmodels_usage_guide.md:79` — "All property methods are const
+      (thread-safe for read-only access)". `cl_Gas.hpp:75` carries the opposite warning: const
+      evaluators write a shared cache and must not be called concurrently on one `Gas`. This also
+      contradicts BELFEM's stated not-thread-safe-by-design posture. *Not re-derived by me*
+- [x] Gas input-file names. **The cited line was wrong** (Grok, plan audit):
+      `gastables_usage_guide.md:494-496` already says `thermo.inp` and is **correct** — an editor
+      sent there would "fix" a right heading. The wrong names live at
+      `gastables_usage_guide.md:529,542` and `gastables/doc/README.md:502-519`. The factory reads
+      `thermo.inp`, `trans.inp`, `gasdata.inp`, `cubicalpha.inp` (`cl_GT_RefGasFactory.cpp:39-49`),
+      which is exactly what `share/fluid/` contains (verified)
+- [x] `gastables_usage_guide.md:218` / `README.md:85` say polynomial mode is the default and
+      spline mode costs setup; the factory leaves gases in **spline** mode
+      (`cl_GT_RefGasFactory.cpp:117`) and `set_mode()` only rebinds pointers. Guidance reversed.
+      *Not re-derived by me*
 - [x] Stale anchors, physics modules: `thermal_expansion_from_heat_capacity.md:102` (points at a
       base spline error path, not `SplineLookupTable::create_low_temperature_alpha()`),
       `callaway_thermal_conductivity.md:35,192` (point into `YBCO::test_callaway()`, not
@@ -301,10 +336,52 @@ are kept as written.
       *Not re-derived by me*
 
 
+### D15 Two thermophysical correlations documented in the wrong functional form — **HIGH (theory)**
+
+Both found by Grok, both re-derived here against the kernel headers.
+
+> **Two corrections to this row from the plan audit (Grok), both applied below.** First, the
+> **H and S** expressions at `gastables/doc/README.md:253-260` are NASA-7 as well, and the kernel
+> computes both in NASA-9 (`cl_GT_HeatPoly.cpp:52-78`); fixing only `Cp/R` leaves the page a
+> chimera. Second, `gastables_usage_guide.md:498-514` is **not** a second copy of the formula — it
+> is a CEA *record layout* showing an N2 data record. **Do not turn a data record into a
+> polynomial.** The wrong-formula target is `README.md:250-260` only.
+
+- [x] **NASA-7 formula printed under a "NASA-9" heading.** `src/physics/gastables/doc/README.md:244`
+      is headed "NASA CEA 9-Coefficient Format" and prints, six lines below at `:250`,
+      `Cp/R = a1 + a2·T + a3·T² + a4·T³ + a5·T⁴` — the **7**-coefficient form. The kernel
+      evaluates NASA-9, RP-1311 Eqs. (4.9)–(4.11):
+      `cp/R = a1 T^-2 + a2 T^-1 + a3 + a4 T + a5 T² + a6 T³ + a7 T⁴` (`cl_GT_HeatPoly.hpp:27`).
+      The document contradicts itself within four lines, and the shipped `thermo.inp` records are
+      NASA-9. **Fix `Cp/R` at `:250` *and* the H and S expressions at `:253-260` in the same
+      edit** — the kernel's H and S are NASA-9 too (`cl_GT_HeatPoly.cpp:52-78`)
+- [x] **log₁₀ documented where the code uses ln.** `src/physics/gastables/doc/README.md:272`
+      gives `log₁₀(property) = a1·log₁₀(T) + a2/T + a3/T² + a4`. The kernel evaluates CEA
+      RP-1311 Eq. (5.1), `ln(X) = A ln T + B/T + C/T² + D` (`cl_GT_TransportPoly.hpp:48`), and
+      the coefficients in `trans.inp` are for the natural log. Anyone re-deriving viscosity or
+      conductivity from the documented form is wrong by factors of ln 10. Same at
+      `gastables_usage_guide.md:518`
+
 ### D16 Further physics-doc defects — **MEDIUM**
 
+- [x] `src/physics/gastables/doc/README.md:316-321` writes `Cell<RefGas*> gases(species.length());`
+      then assigns `gases(i)`. Two errors in one line: `Cell` has `size()`, not `length()`
+      (the accessor split CLAUDE.md documents), and the single-argument `Cell(n)` constructor
+      only **reserves** — sizing needs `Cell(n, value)`. Does not compile
 - [x] `src/physics/materials/doc/README.md:108-109` says "the eight superconductor tables";
       `share/material/` holds **six** jc/n files, and `share/material/README.md:13-25` says six
+- [x] Broken link in three files — `src/numerics/doc/spline_usage_guide.md`
+      (`gastables/doc/README.md:532`, `gasmodels/doc/README.md:829`,
+      `gasmodels_usage_guide.md:1160`). `src/numerics/doc/` does not exist; the file is
+      `src/numerics/spline/doc/spline_usage_guide.md`
+- [x] `src/physics/gasmodels/doc/README.md:64` names `cl_GM_AlphaFunction.{hpp,cpp}`; the files
+      are `cl_GM_EoS_AlphaFunction.*` and `cl_GM_EoS_AlphaFunctionFactory.*`
+- [x] `gasmodels/doc/README.md:25,234-237` says Helmholtz covers "H2, CH4, O2 only";
+      `HelmholtzModel::Nitrogen` is live (`en_Helmholtz.hpp:24`)
+- [x] `gasmodels_usage_guide.md:190,201-202` works examples on `R134a`, `C3H8`, `C4H10`, none of
+      which are in the shipped `share/fluid/thermo.inp`. *Grok's search; not re-derived by me*
+- [x] The gastables/gasmodels README "Location" tables cite class-at-line anchors that now land
+      on comments and `#define`s. *Grok's list; not re-derived by me*
 
 
 ### D17 `src/homology/doc/homology_usage_guide.md` is stale across its whole API surface — **CRITICAL**
@@ -417,7 +494,7 @@ and confirmed above; the rest carry Codex's confidence and need a pass before ed
       "the mode does not exist"** — scope the correction to HDF5 (Grok, plan audit)
 - [x] `container_usage_guide.md:78,793-827` — `Genome<4,3> genome;` (no default constructor) and
       `Cell<Genome*> population(POP_SIZE)` then indexed (the one-argument `Cell` ctor **reserves**,
-      it does not size)
+      it does not size — the same trap as D16)
 - [x] `linalg_usage_guide.md:489,787` — `Vector<real> x = posv(A, b);`. `posv` mutates its RHS and
       returns `int_t` status (`fn_posv.hpp:218-227`)
 - [x] `mesh/doc/README.md:208-213` + two more files — `Distributor::create_local_mesh()`; the API
@@ -463,7 +540,7 @@ and confirmed above; the rest carry Codex's confidence and need a pass before ed
       `belfem.cpp:163-204` builds the circuit, and `cl_NetlistParser.hpp` exists
 - [x] `fem/thermal/doc/README.md:16-17,48-49` — thermal backs "only `hphiTrun`"; `belfem`
       conditionally builds the thermal kernel (`belfem.cpp:180-200`)
-- [x] `executables/doc/README.md:14-19` — table omits `material`, `db2exo`
+- [x] `executables/doc/README.md:14-19` — table omits `material`, `gas`, `db2exo`
 - [x] `bearing_gauge_eigenmode.md:16-22,81` — "silent no-op" for an unresolved bearing (now a
       `BELFEM_ERROR`, `cl_FEM_Bearing.cpp:96-120`) and "`absolute tolerance` parsed but
       deliberately unconsumed" (it participates in convergence, `cl_FEM_Controller.cpp:1681+`)
@@ -686,10 +763,10 @@ Round ≥2 or a split verdict escalates effort to `xhigh`, model unchanged.
 | Batch | Theme | Defects | Files | Why here |
 |---|---|---|---|---|
 | R1 | The newcomer path | D1, D5, D10 (index rows) | ~11 | Every one is read before anything else in the project |
-| R2 | Snippets that fail silently | D2, D3, D18, D14 (mu) | ~7 | Compile clean, return wrong numbers or hang |
+| R2 | Snippets that fail silently | D2, D3, D18, D14 (heat_spline, mu) | ~7 | Compile clean, return wrong numbers or hang |
 | R3 | Infrastructure API snippets | D19 (io, containers, linalg, mesh, sparse) | ~12 | Compile-breaking; tedious but mechanical |
 | R4 | FEM, interpolation, circuit, thermal | D4, D6, D19 (B6 rows) | ~10 | Mixed API and stale-status text |
-| R5 | Physics: materials | D14, D16 | ~4 | Stale anchors and one count |
+| R5 | Physics: gas and materials | D14, D15, D16 | ~8 | Includes two wrong functional forms |
 | R6 | Topology and graph | D7, D8, D9, D17 (partial) | ~8 | D8 is a real math error; D17 waits for its owner |
 | R7 | Counts, anchors, housekeeping | D10, D11, D12, D13 | ~10 | Cheap, and R8 depends on the counts being right |
 | R8 | Mechanical guards | — | `check_doc_claims.py` | Stops the same drift recurring |
@@ -706,7 +783,7 @@ in the repository are among them.
 - [x] R1b `doc/getting_started.md:24-27` defaults, `:45-46` both run commands, `:52` the
       "`hphirun` solves magnetic decks" sentence
 - [x] R1c `doc/parallel_execution.md:12` production command line
-- [x] R1d `doc/README.md:17,49,59` index prose; add `belfem`, `material`, `db2exo`; link
+- [x] R1d `doc/README.md:17,49,59` index prose; add `belfem`, `material`, `gas`, `db2exo`; link
       `src/fem/doc/README.md`
 - [x] R1e `examples/README.md:38-40` — the false "still exist and still work" sentence
 - [x] R1f `src/executables/doc/README.md:14-19,17-35,96` — the table, the availability claim, and
@@ -738,6 +815,8 @@ Also fixed from the two rounds:
 
 - `USE_DEBUG` "defaults OFF" was stated universally in three places; it is OFF only without
   `$SCLS`. All three now carry the qualifier **in the same sentence**, not a paragraph later
+- "`make install` deploys all five" — `USE_GASMODELS` defaults **OFF** (`CMakeLists.txt:105`), so
+  a default install is four binaries. Rewritten to describe the gating
 - "the configure summary prints the flavor" — only `if( BELFEM_SCLS_FLAVOR )`
   (`config/summary.cmake:30-32`)
 - **A two-artifact rule violation of my own:** I rewrote the `t`/`temp`/`temperature` prose in
@@ -782,7 +861,7 @@ not a doc change. Raise it with Christian separately.
 
 ### R2 Snippets that fail silently *(after R1)*
 
-The three defects that compile clean and then hang or lie. Highest value per line in the plan.
+The four defects that compile clean and then hang or lie. Highest value per line in the plan.
 
 - [x] R2a `src/comm/doc/comm_usage_guide.md` — **D18 in full**: `share` `:881-890`,
       `distribute` `:698-709`, `collect` `:807-813,982-996`, the self-refuting pitfall
@@ -802,6 +881,12 @@ The three defects that compile clean and then hang or lie. Highest value per lin
 - [x] R2c `src/fem/maxwell/doc/maxwell_usage_guide.md:945,951` — `rho( T, B, beta )` argument order
 - [x] R2d `src/fem/kernel/doc/dof_manager_usage_guide.md:2332-2337` — replace the invented
       `comm.*` object API with the free functions; drop `sum_all` entirely
+- [x] R2e `src/physics/gastables/doc/gastables_usage_guide.md:349-351` and
+      `gastables/doc/README.md:363-364` — `heat_spline` holds **enthalpy**: `eval`→H,
+      `deval`→cp, `ddeval`→dcp/dT. **Also kill `d2eval`** — the `Spline` API is `ddeval`
+      (`cl_Spline.hpp:177`), so `:351` will not compile even after the ladder is fixed (Grok).
+      Prefer naming the accessors `spline_H` / `spline_Cp` / `spline_dCpdT`, which cannot be
+      mis-ordered
 - [x] R2f `src/physics/materials/doc/materials_usage_guide.md` — **edit `:650`, not `:614`.**
       Slot 5 of the constant table is a constant permeability where B/H and ∂B/∂H coincide, so
       "∂B/∂H" there is defensible; the secant-vs-differential split belongs to `BhCurve::mu(H)`.
@@ -1026,20 +1111,100 @@ the in-plane field does not fully penetrate the tape and AC losses are underesti
 transport current**, converging onto h-φ as N grows. Both bibliography bullets now carry that
 condition and reason instead of a bare "requirement".
 
-### R5 Physics: materials *(after R4)*
+### R5 Physics: gas and materials *(after R4)*
 
-- [x] R5e "eight superconductor tables" → six
+- [x] R5a **D15, both**: `gastables/doc/README.md:250` NASA-7 formula under a NASA-9 heading →
+      the NASA-9 form from `cl_GT_HeatPoly.hpp:27`; `:272` `log₁₀` → `ln`, per
+      `cl_GT_TransportPoly.hpp:48`. Same corrections at `gastables_usage_guide.md:498-514,518`
+- [x] R5b `has_cryo_thermo`/`has_cryo_transport` → `has_thermo`/`has_conductivity`/`has_viscosity`.
+      **More sites than the D-row lists** (Grok): `gastables/doc/README.md:194,198,235,437` and
+      `gastables_usage_guide.md:384,390,396,668`. Replace with the live predicates — do **not**
+      invent a `has_cryo_*` accessor; the cryo polys are synthesised in `finalize()` whenever the
+      live predicates hold (`cl_GT_RefGas.cpp:243,290,306,646`)
+- [x] R5c `HelmholtzModel` enum spellings; the "H2, CH4, O2 only" claim (Nitrogen is live);
+      `cl_GM_AlphaFunction` filenames
+- [x] R5d The `Gas air("air", …)` example and the `R134a`/`C3H8`/`C4H10` examples — **verify the
+      shipped `share/fluid/*.inp` species list first**; both rows are single-auditor
+- [x] R5e Spline-vs-polynomial default (the factory leaves gases in spline mode); the input-file
+      names and the `$BELFEM_DATA/fluid` resolver ladder; the `Cell(n)`/`length()` snippet;
+      "eight superconductor tables" → six; the `src/numerics/doc/spline_usage_guide.md` broken link
+      in three files
+- [x] R5f The thread-safety claim: `Gas` const evaluators write a shared cache
+      (`cl_Gas.hpp:75`). Correct it toward BELFEM's stated not-thread-safe-by-design posture
+- [x] R5f-bis `gastables/doc/README.md:35-39` and `gasmodels/doc/README.md:35-43` — the "Location"
+      tables cite class-at-line anchors that now land on comments and `#define`s (**D16**;
+      unassigned in the first draft, caught by Codex)
 - [x] R5g Materials anchors: `thermal_expansion_from_heat_capacity.md:102,304`,
       `callaway_thermal_conductivity.md:35,192`, `materials_contracts_and_invariants.md:84`
-- [x] R5h Audit round **COMPLETE**. Codex **REJECT**, Grok **ACCEPT WITH CHANGES**
+- [x] R5h Audit round **COMPLETE**. Codex **REJECT**, Grok **ACCEPT WITH CHANGES**. Every formula
+      accepted; the fallout was not
 
-**R5 applied, and its audit round found a defect the batch had left in place.**
+**R5 applied. Both auditors accepted every formula — deriving from the kernels worked — and both
+rejected the fallout around them. The corrections I made created four new defects.**
 
 | what I broke | how |
 |---|---|
+| `gasmodels/doc/README.md:194` | I renamed the declaration `propane` → `methane` and **left `propane.v(...)` on the next line**. A non-compiling snippet, created by my own rename — the same failure I have been finding in these documents |
+| The SRK "good for" list | Substituting `CO2` produced a **duplicate `CH4` entry** and a direct contradiction with the "near critical — use PR instead" line four rows below. Replaced with `C2H6`/`C2H4`, which are shipped and keep the original LPG/petrochemical intent |
+| Three more `Gas("air")` sites | My exact-string replace matched `Gas air("air", …)` and missed `air_combustion`, `idgas`, `fast_air`. Re-done with a pattern over the variable name |
 | Three `make_path_parallel` + `HDF5(path, …)` pairs | Left teaching the hand-rolled form that R3 established leaves non-root ranks with no open file |
 
-Also: the six-not-eight table count, and a "thread-safe for read-only" claim in
+**The cryo rewrite was incomplete, and both auditors said so.** I rewrote the code examples and two
+sections but left the feature bullet ("via supplemental data files"), a "NIST cryogenic property
+data" source line, and a whole "Cryogenic Extensions" section still promising a per-species
+dataset. **Rewriting the examples is not rewriting the claim** — the prose that framed them
+survived and contradicted the fix.
+
+Also corrected: the `HelmholtzModel` enum table still listed `HYDROGEN, METHANE, OXYGEN`; four
+places said Helmholtz covers "H2, CH4, O2 only" when `Nitrogen` is wired
+(`cl_Gas.cpp:108,143,842`); and my "wrong by factors of ln 10" was mathematically sloppy — a
+base-10 form needs every coefficient divided by `ln 10`, and feeding the shipped coefficients to a
+`10^f` form gives a temperature-dependent error, not a constant factor. `$BELFEM_DATA` is also
+returned **unchecked**, so the marker-file rule applies to the fallback ladder only.
+
+**The formula work itself stood.** Both auditors independently re-derived all three caloric forms
+against `cl_GT_HeatPoly.cpp:38,52,69` — including the signs and divisors — and the transport
+correlation against `rawpoly`, and confirmed the rewritten file-format sections against
+`share/fluid/thermo.inp:44-48` and `trans.inp:51-53`, the unit conversions, the 14 class anchors,
+and that the default `Gas` constructor really builds the 14-species mixture.
+
+**The original R5 findings, for the record:**
+
+**The three caloric forms were all NASA-7 under a "9-Coefficient" heading**, not just `Cp/R`. I
+transcribed all three from `HeatPoly::Cp/H/S` (`cl_GT_HeatPoly.cpp:36-78`) and checked each against
+RP-1311: `Cp/R = a1 T⁻² + a2 T⁻¹ + a3 + a4 T + a5 T² + a6 T³ + a7 T⁴`, with H and S following by
+integration and `b1`/`b2` as the constants. Grok's warning held — `gastables_usage_guide.md:498-514`
+is a **data record**, not a second copy of the formula, and was not turned into one.
+
+**Both data-format sections were fabricated.** Checking the record layout against the shipped file
+showed the "example (N2)" was a **CHEMKIN `therm.dat` block**, not this format at all. Rewritten
+from `share/fluid/thermo.inp:44-48` and `trans.inp:51-55`. The real record carries an explicit
+exponent row — `-2.0 -1.0 0.0 1.0 2.0 3.0 4.0` — which is independent confirmation of the NASA-9
+powers, and the `D` exponent marker and fixed-column spacing are now noted because the readers
+depend on them.
+
+**`data.inp`, `alpha.inp`, `crthermo.inp`, `crtrans.inp` do not exist.** The factory opens
+`thermo.inp`, `trans.inp`, `gasdata.inp`, `cubicalpha.inp` (`cl_GT_RefGasFactory.cpp:39-49`), which
+is exactly what `share/fluid/` contains. The `gasdata.inp` columns were documented in the **stored**
+units rather than the file's: the reader converts g/mol → kg/mol and **bar** → Pa
+(`cl_GT_InputData.cpp:110,115`). The data path was `${BELFEM_SOURCE}/data/gastables/`; it is
+resolved at run time from `$BELFEM_DATA/fluid` or a CWD ladder, keyed on the marker file
+`gasdata.inp` (`fn_GT_data_path.cpp`).
+
+**The cryogenic sections described a capability that does not exist as described.** There is no
+cryo dataset and no `has_cryo_*` predicate: `RefGasFactory` *synthesizes* the range below the
+lowest interval as an extrapolation at construction, along with glue polynomials and Lucas-correlation
+viscosity (`cl_GT_RefGas.hpp:55-61`, `cl_GT_RefGas.cpp:243,290,306`). A mechanical rename of the
+predicates would have left prose still promising a cryo/non-cryo distinction — the sections were
+rewritten instead, which is the R3 lesson applied.
+
+**`Gas air;` replaces the broken string form in 14 places.** The default constructor builds a real
+14-species mixture (`cl_Gas.cpp:46-70`). `R134a`, `C3H8` and `C4H10` are absent from `thermo.inp`
+(`C3H8` is in `gasdata.inp` only, so `create_refgas` still fails) and were swapped for species that
+are actually shipped.
+
+Also: 14 stale class-at-line anchors across the two Location tables, the six-not-eight table count,
+the three broken spline links, and one more "thread-safe for read-only" claim in
 `io_usage_guide.md:811` that the grep-back caught outside this batch's own files.
 
 ### R6 Topology and graph *(after R5)* — **partial by design, and now under §7.1**
@@ -1161,19 +1326,19 @@ docs are **correct** (UMFPACK genuinely comes from SuiteSparse) and were left al
 
 ### R7 Counts, anchors, housekeeping *(after R6)*
 
-- [x] R7a **D10**: Layer 1 is 200 lines; Layer 2 has 21 cards; 542 distinct incident IDs on 576
+- [x] R7a **D10**: Layer 1 is 200 lines; Layer 2 has 21 cards; 558 distinct incident IDs on 593
       rows. Fix `doc/README.md:12,13`, `lessons_learned.md:221`, `CLAUDE.md:53`, **and the two
-      sites the first draft missed** (Grok): the `lessons_learned.md:7-8` preamble ("523 … 20
-      clusters") and `lessons_learned_evidence.md:10,36` ("521"). Decide and state
+      sites the first draft missed** (Grok): the `lessons_learned.md:7-8` preamble ("539 … 20
+      clusters") and `lessons_learned_evidence.md:10,36` ("537"). Decide and state
       which number the prose means — "distinct incidents" or "table rows" — rather than swapping
       one bare figure for another
 - [x] R7b `CLAUDE.md:520-523` module list → add `fem/postproc`, `fem/thermal`, `visualizer`;
-      `:529` "21" → 24, keeping the DOI substance, which is still true
+      `:529` "23" → 26, keeping the DOI substance, which is still true
 - [x] R7c **D11** remaining anchors: `coding_philosophy.md:59,61,245,302,504`;
       `ai_collaboration_protocol.md:194,403-404`; `documentation_guidelines.md:91-94`
 - [x] R7d `documentation_guidelines.md:200-201,269` — the README required-vs-Optional
       contradiction. Note `update_doc_index.py:194-202` **warns**, it does not fail — say that
-      precisely. **Also `:273`**, which repeats the stale "21 module READMEs" (Grok)
+      precisely. **Also `:273`**, which repeats the stale "23 module READMEs" (Grok)
 - [x] R7e **D12**: document `src/numerics/opt` — at minimum an entry in `doc/README.md` and
       CLAUDE.md's architecture list. A `doc/README.md` for the module is better. Note the
       undocumented `numerics/{integration,ode,bezier,sources}` and `math/tools` as follow-on
@@ -1194,12 +1359,12 @@ docs are **correct** (UMFPACK genuinely comes from SuiteSparse) and were left al
 
 **The split is worth recording, because Codex was wrong and acting on it would have broken correct
 prose.** Codex held that `lessons_learned.md:8` and `lessons_learned_evidence.md:873` are "wrong to
-call 523 rows", since the table has 582 rows and 548 ids. Grok held that the peer's framing is
+call 539 rows", since the table has 599 rows and 564 ids. Grok held that the peer's framing is
 exact. **Grok is right, verified by tracing the spans myself:** the main table runs `INC-001`
 (`:93`) through `INC-537` (`:629`), `INC-538`/`INC-539` sit separately at `:870-871`, and the
-addenda `INC-540`…`INC-564` at `:920-949`. The 34 surplus `^| INC-` hits are **re-listings in
+addenda `INC-540`…`INC-564` at `:920-949`. The 35 surplus `^| INC-` hits are **re-listings in
 checkpoint tables** — `INC-024` appears at `:116` as its row and again at `:739` as
-`| INC-024 | 13 | middle |` in a sampling table. So 523 is the **locked catalogue**, exactly as
+`| INC-024 | 13 | middle |` in a sampling table. So 539 is the **locked catalogue**, exactly as
 written. Left untouched; a caveat naming the addenda range was added where the number appears
 without one.
 
@@ -1208,7 +1373,7 @@ without one.
 - **The `opt` example did not compile.** `Objective` has a required `Objective( uint )`
   constructor and a **non-virtual** `uint dimension() const` (`cl_Objective.hpp:40,68-75`), so my
   `index_t dimension() const override` was invalid twice over.
-- **The module count went 24 → 25 because of the README I added in this batch.** The list is now
+- **The module count went 26 → 27 because of the README I added in this batch.** The list is now
   **generated from the tree** rather than hand-maintained, which is the only version that survives
   the next module.
 - **A descending line range**, `cl_AR_Matrix.hpp:224-219`, produced by my blanket replace of `216`
@@ -1236,7 +1401,7 @@ A peer session has been editing those files throughout the day. Reusing my own e
 would have written six fresh errors into the fix that was supposed to remove them.
 
 **The peer had already fixed most of it.** `lessons_learned.md:7-12` now carries a precise
-521-clustered / 523-rows / INC-540…564-addenda reconciliation, `:247` says 22 cards, and
+537-clustered / 539-rows / INC-540…564-addenda reconciliation, `:247` says 22 cards, and
 `CLAUDE.md:53` says ~220 lines. I fixed only what they had not touched — `doc/README.md:12-13` and
 `CLAUDE.md:520-532` — and **phrased `doc/README.md` to point at the source rather than restate
 brittle numbers**, since these counts demonstrably rot within hours.

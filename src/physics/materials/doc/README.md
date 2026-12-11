@@ -102,7 +102,9 @@ step 1 in a build-tree run, but not necessarily in an installed one. Since 2026-
 forwarder that supplies the `material` subdirectory. The move was made so that
 a **user-defined source function's** `.so` — loaded from `numerics/sources`,
 which sits below `physics` and cannot include this module — resolves the same
-way.
+way. `gastables::data_path()` deliberately does *not* share it: it is a
+directory resolver with marker-file validation and its own relative-path
+ladder.
 
 What the shipped files contain — the six critical-current
 tables and the B-H curves — is indexed in

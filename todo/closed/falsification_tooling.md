@@ -33,7 +33,7 @@ satisfied, and both day-one defects are closed:**
   line stays — it belongs to item (1) below, not to DR-47.
 - **DR-48 was closed 2026-08-05** (already reflected in the register).
 - Items (1) EXPECTED sign-off, (3) correction pass on the campaign pages + register, and
-  (4) commit slicing are still open. Note that (3) has grown: the five campaign pages under
+  (4) commit slicing are still open. Note that (3) has grown: the six campaign pages under
   `devlog/campaigns/` were seeded 2026-08-05 and at least
   `controller_anderson.md` is now factually stale (it still says the Anderson bundle is
   UNCOMMITTED; it was committed in `6b2a2b98`).
@@ -164,7 +164,7 @@ Recorded with the exact commands in the devlog. Never committed.
 
 1. `devlog/campaigns/<name>.md`, ACTIVE campaigns only. Proposed list (→ O3):
    `side_coating_wall_element`, `2d_thinshell_validation`, `controller_anderson`,
-   `bfm_persistence`, `release_1.0`. Each ≤1 page: current
+   `bfm_persistence`, `gasmodels_migration`, `release_1.0`. Each ≤1 page: current
    accepted design, branch, last passing reproducer, open P0/P1, superseded approaches,
    links to dated entries. Seeded from June+ devlogs; every seeded claim tagged
    `[seeded — confirm]` for Christian's correction pass before commit.
@@ -211,7 +211,7 @@ Recorded with the exact commands in the devlog. Never committed.
 - [◐] R8 — D2 edits in place (protocol §11, template Verification field, cross-review
       evidence column + stop condition); diffs presented for approval — Codex/Grok
       wording audit deferred until after Christian's approval
-- [◐] R9 — Five campaign pages seeded, all claims `[seeded — confirm]`; awaiting
+- [◐] R9 — Six campaign pages seeded, all claims `[seeded — confirm]`; awaiting
       Christian's correction pass (NOT committed)
 - [◐] R10 — Register seeded (DR-01…DR-48) in ONE pass over the 56 June+ Open-items
       sections (timebox held); blocking-1.0 proposals await the correction pass
@@ -240,7 +240,7 @@ Recorded with the exact commands in the devlog. Never committed.
 - O2 — RESOLVED 2026-08-05 (Christian): module list approved as SEED only; the criterion
   is per-test wall time — label individual tests FAST (<~10 s each, whole set <~3 min).
   A slow test in a fast module stays out.
-- O3 — RESOLVED 2026-08-05 (Christian): periodic and
+- O3 — RESOLVED 2026-08-05 (Christian): add `gasmodels_migration`. Periodic and
   double-corc are dormant as campaigns — fold their remaining open items into the
   `release_1.0` page as validation/debt rows, no standalone pages.
 - O4 — RESOLVED 2026-08-05 (Christian): approved — battery covers the current

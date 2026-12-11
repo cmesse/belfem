@@ -113,6 +113,8 @@ option( USE_TEST "Build Tests" ON )
 option( USE_SHARED_LIBS "Build the project library libbelfem as a shared library" OFF )
 option( USE_EXAMPLES "Build Coding Examples" OFF )
 option( USE_MAXWELL "Use Maxwell Modules" ON )
+option( USE_GASMODELS "Build Gas Library" OFF )
+option( USE_COMBUSTION "Build finite-rate combustion (nonfree; needs USE_NONFREE and USE_GASMODELS)" OFF )
 option( USE_STRUMPACK "Link against STRUMPACK" ON )
 option( USE_STRUMPACK_CUDA "Link against STRUMPACK with CUDA" OFF )
 option( USE_STRUMPACK_ZFP "Link against STRUMPACK with ZFP" ON )
@@ -212,6 +214,24 @@ include( ${BELFEM_CONFIG_DIR}/linalg/config_scotch.cmake )
 include( ${BELFEM_CONFIG_DIR}/io/config_hdf5.cmake )
 include( ${BELFEM_CONFIG_DIR}/io/config_exodus.cmake )
 include( ${BELFEM_CONFIG_DIR}/io/config_tinyxml2.cmake )
+
+if( USE_GASMODELS )
+    list( APPEND BELFEM_DEFS "BELFEM_GASMODELS" )
+endif()
+
+# Finite-rate combustion is nonfree and builds on the gas models, so it needs
+# both trees. The gas models themselves no longer do.
+if( USE_COMBUSTION )
+    if( NOT USE_NONFREE )
+        message( FATAL_ERROR
+                 "USE_COMBUSTION requires USE_NONFREE: combustion lives in nonfree/physics" )
+    endif()
+    if( NOT USE_GASMODELS )
+        message( FATAL_ERROR
+                 "USE_COMBUSTION requires USE_GASMODELS: combustion links gastables and gasmodels" )
+    endif()
+    list( APPEND BELFEM_DEFS "BELFEM_COMBUSTION" )
+endif()
 
 
 if( USE_VTK )
@@ -443,8 +463,9 @@ if( USE_TEST )
             VERBATIM
             )
 
-    # The TARGET guard makes optional suites safe to list: absent targets are
-    # skipped, not errors.
+    # The TARGET guard makes optional suites safe to list: gastables and
+    # gasmodels only exist under USE_GASMODELS (tests/physics/CMakeLists.txt),
+    # and absent targets are skipped, not errors.
     # commmpi and sparsempi are Tier 2 ( multi-rank ) binaries rather than
     # directories: they live in tests/comm and tests/sparse beside the serial
     # suites. They are listed here and NOT in check-fast below, so `make check`
@@ -455,7 +476,7 @@ if( USE_TEST )
     # A Tier 2 binary that is registered with ctest but missing from THIS list
     # fails as "Could not find executable" - measured 2026-09-04 with sparsempi.
     foreach( TESTDIR core containers linalg comm commmpi math sparse sparsempi mesh fem io ode
-                     physics homology circuit )
+                     physics gastables gasmodels homology circuit )
         if( TARGET test_${TESTDIR} )
             add_dependencies( check test_${TESTDIR} )
         endif()
@@ -482,7 +503,8 @@ if( USE_TEST )
             VERBATIM
             )
 
-    foreach( TESTDIR core containers linalg math mesh fem homology circuit )
+    foreach( TESTDIR core containers linalg math mesh fem gastables gasmodels
+                     homology circuit )
         if( TARGET test_${TESTDIR} )
             add_dependencies( check-fast test_${TESTDIR} )
         endif()

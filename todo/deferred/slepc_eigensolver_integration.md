@@ -106,7 +106,7 @@ new TPL. The justification is the *capability* (small end, and later generalized
 ### Verified environment facts (2026-08-10, re-verified against the correct SCLS flavor)
 
 > **Flavor trap — read this first.** Three SCLS trees are installed: `/opt/scls/gcc`,
-> `/opt/scls/mkl`, `/opt/scls/debug`. BELFEM links **`/opt/scls/mkl`** —
+> `/opt/scls/mkl`, `/opt/scls/debug` (plus `/opt/scls/cea`). BELFEM links **`/opt/scls/mkl`** —
 > confirmed by the build's own include flags (`-I/opt/scls/mkl/include`, `flags.make`). The trees
 > differ in real ways: the `gcc` flavor's `libarpack.so` links OpenBLAS and has no FEAST, the `mkl`
 > flavor links MKL and does. Any capability check run against `/opt/scls/gcc` is about a library

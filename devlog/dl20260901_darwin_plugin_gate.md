@@ -27,8 +27,8 @@ gate was finally available.
 Full rebuild of the shared `build/` tree (exit 0, zero errors; CMake had re-run since 2026-08-27,
 so this was effectively cold), then `cmake --install build --prefix /tmp/belfem`, which avoids
 touching the tree's cached `CMAKE_INSTALL_PREFIX`. The prefix carries
-`bin/{belfem,db2exo,electricalCircuit,material}`, `lib/libbelfem.0.9.0.dylib` + symlinks,
-629 headers, and `share/belfem/{examples,templates,material,python}`.
+`bin/{belfem,db2exo,electricalCircuit,gas,material}`, `lib/libbelfem.0.9.0.dylib` + symlinks,
+629 headers, and `share/belfem/{examples,templates,material,fluid,python}`.
 `scripts/check_doc_claims.py`: 37/37.
 
 One stale entry noticed on the way: `config/globals.cmake:19` still lists `hphirun hphiTrun` in

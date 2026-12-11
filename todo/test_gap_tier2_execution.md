@@ -1,7 +1,7 @@
-# Test-Gap Tier 2 Execution: 47 Triage Rows Plus the Six Reopened Exclusions
+# Test-Gap Tier 2 Execution: 48 Triage Rows Plus the Six Reopened Exclusions
 
 **Date:** 2026-09-22
-**Purpose:** Run Tier 2 of `tmp/devlog_sweep/triage.md` (§2, 47 rows) plus N-49 … N-53 reopened by
+**Purpose:** Run Tier 2 of `tmp/devlog_sweep/triage.md` (§2, 48 rows) plus N-49 … N-53 reopened by
 the exclusion re-read (`todo/test_gap_backlog.md` §3b; N-54 stays Tier 3) through the standing
 loop, batched by suite: one plan per batch (a section per row), one plan jury per batch, Opus
 implementation, gates in both trees, one code jury per batch diff, one commit per row. Consumer
@@ -29,7 +29,7 @@ B4 (mesh) waits on the peer's live `src/mesh` edits.
 | B3 | sparse | T-09, T-17, T-18, T-20, T-41, T-42, T-57, T-76 (MKL lane), N-22, N-28, N-29 | `review_tgap2_b3` |
 | B4 | mesh | T-03, T-39, T-45, T-46 (mesh half), T-48, T-55, N-03, N-08 | `review_tgap2_b4` |
 | B5 | fem, circuit, interpolation | T-15, T-21, T-31, T-35, T-37, T-46 (fem half), T-50, T-59, N-01, N-04, N-06, N-07, N-20, N-21, N-25, N-26, N-27, N-30, N-49, N-50, N-51, N-53 | `review_tgap2_b5a` / `_b5b` |
-| B6 | physics | T-16, T-22, T-29, T-30 (O3), T-58, N-24 | `review_tgap2_b6` |
+| B6 | physics, gasmodels | T-16, T-22, T-27, T-29, T-30 (O3), T-58, N-24 | `review_tgap2_b6` |
 | B7 | comm | T-40, N-28 (comm half), T-53 (commmpi half) | `review_tgap2_b7` |
 
 ## 2. Ledger
@@ -278,9 +278,10 @@ Christian is reloading the session on Opus 5.5. State at handoff:
 |---|---|---|
 | T-16 | **CONTRACT** (planner said LIVE; Claude re-read and downgraded) | the six rho/lambda field-dependency flags are set inside `populate_rho_database` (`cl_Material_Alloy.cpp:509-515`), reached only under `mComputeTables`; the comment at `:504-508` says that is deliberate — the flags advertise that the database exists, and an alloy without it has no field-dependent path, unlike a metal whose Kohler flags are analytic. Today's T-51 test builds alloys with tables off and is therefore not pinning a defect |
 | T-22 | **LIVE (physics half)** | the window guard is `cl_JcFunction_Database.hpp:124-130` and is a coverage test, not a width test; nothing constructs a `JcFunctionDatabase` today. The `bn_angle` identity needs a `Calculator` and moves to the fem batch |
+| T-27 | **BLOCKED** | `tests/physics/CMakeLists.txt:60-64` gates the gas suites on `USE_GASMODELS`, OFF in both trees (DR-157) |
 | T-29 | **LIVE, cheap** | `share/material/sp-ap.hdf5` ships and resolves through `material::data_file()` with `gBelfemDataPath` set by `Add_Test.cmake:41`; axes T 3→91 K, log10 B −2→1.6, angle 0→π in 1° steps, so `mBmin` really is 10 mT |
 | T-30 | **LIVE, ruling-gated** | the two λ(300 K) magnitudes land as `DISABLED_` pins printing measured / reference / deviation; the Ni magnetization half is plannable now (`cl_Material_Nickel.cpp:58-67` cites Crangle & Goodman 1971, 10.1098/rspa.1971.0044) |
-| T-58 | **WRONG as written; covered** | `≤ ρₙ` holds for Riva and Piecewise — the latter already covered by `HtsLaws.PiecewiseNormalRegimeAndAboveTcrit` — while `rho_powerlaw` is unbounded by design and clamped in `MaxwellData::compute_rho()` |
+| T-58 | **WRONG as written; half covered, half blocked** | `≤ ρₙ` holds for Riva and Piecewise — the latter already covered by `HtsLaws.PiecewiseNormalRegimeAndAboveTcrit` — while `rho_powerlaw` is unbounded by design and clamped in `MaxwellData::compute_rho()`. The `share/fluid` half is gastables, blocked with T-27 |
 | N-24 | **ALREADY COVERED**, one-line residue | `tests/io/test_filetools.cpp` pins the precedence ladder; its own comment names the residue — `tests/io` cannot include `physics/materials`, so the `"material"` forwarder is inspection-only. One physics case closes it |
 
 B6 totals 16 tests across one new file and three existing ones; five rulings, two of them physics

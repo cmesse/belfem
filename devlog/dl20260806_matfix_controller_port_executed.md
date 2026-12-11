@@ -84,11 +84,21 @@ correctness-critical refactors); plan + Codex audit were prior sessions.
   (CLAUDE.md's `make tests` is a stale target name — the target is `check`.)
   **Port-relevant suites all pass:** containers, linalg, comm, math, sparse,
   mesh, fem (incl. all 5 AndersonMixing tests, run explicitly), ode, physics,
-  core. Not port-related: io and the two nonfree suites don't compile (see below +
-  nonfree `typedefs.hpp` include paths).
+  core, gastables (needs `BELFEM_DATA=<repo>/share` — `data_path()` appends
+  `/fluidprop`, and the relative fallback misses ctest's working directory by
+  one level). Not port-related: io and the two nonfree suites don't compile (see below +
+  nonfree `typedefs.hpp` include paths), gasmodels has 6 failing Cubic/Methane
+  tests — consistent with the staged gas migration (share/ data excluded,
+  `f6babfb0`; Methane critical-region tables live only in
+  `nonfree/physics/tables`), and the module didn't compile at all before the
+  `aResult` fix below, so these tests have never run on this tree.
 
 ## Out-of-scope findings (pre-existing, exposed by enabling tests)
 
+- `src/physics/gasmodels/cl_GM_EoS_Cubic.cpp:431` returned undeclared `aResult`
+  (function computes `tResult`) — compile error whenever tests are enabled (the
+  gasmodels lib is not in the default target). **Fixed in place** (1 line) to
+  unblock `make check`.
 - `tests/io/test_HDF5.cpp` (`78c1692e` "more tests") calls a 2-arg
   `HDF5::create_group( label, parent )` that exists on neither branch — test_io
   does not compile; the tests were committed against an API that never landed.

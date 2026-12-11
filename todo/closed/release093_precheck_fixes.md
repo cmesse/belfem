@@ -7,7 +7,7 @@ the law it samples, a double free on the `create_field` refusal path, and an abs
 that refuses a rounded μ0.
 **Module:** `src/physics/materials`, `src/fem/kernel` (DofData), `src/fem/maxwell` (MaxwellFactory); tests in `tests/physics`, `tests/fem`
 **AIs involved:** Claude Opus 5.5 (plan, implementation); Codex `gpt-6-astra`/high + Grok `grok-4.7`/high (plan and code juries; the critical-code row, because DofData and the Maxwell factory are on it)
-**Status:** COMPLETE — R1–R7 landed 2026-10-04 and committed the same day; code jury closed (Codex astra/high on the pre-P3 diff, Grok 4.7/high re-run after a credit top-up on the post-P3 diff; no P0/P1, three P3s fixed); gates: `make check` 17/17 debug/reference-BLAS and 17/17 release/MKL in private trees, positive control red on HEAD (SIGSEGV), valgrind 0 errors on every new test. CHANGELOG and devlog written; CITATION with the tag; R4b filed as test_gap_followups R13
+**Status:** COMPLETE — R1–R7 landed 2026-10-04 and committed the same day; code jury closed (Codex astra/high on the pre-P3 diff, Grok 4.7/high re-run after a credit top-up on the post-P3 diff; no P0/P1, three P3s fixed); gates: `make check` 17/17 debug/reference-BLAS and 19/19 release/MKL/gasmodels in private trees, positive control red on HEAD (SIGSEGV), valgrind 0 errors on every new test. CHANGELOG and devlog written; CITATION with the tag; R4b filed as test_gap_followups R13
 
 > **Scope guards:**
 > - Out of scope: the alloy's 4 K cp grid, the exact-equality μ0 test in `cl_FEM_Calculator.cpp:100-101`,

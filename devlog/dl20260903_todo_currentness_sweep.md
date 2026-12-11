@@ -1,11 +1,11 @@
 # Devlog — `todo/` Currentness Sweep and Relocation
 
 **Date:** 2026-09-03
-**Topic:** triage of all 56 active `todo/` plans against the debt register and the tree;
-relocation of the non-current ones; repair of three false Status lines
+**Topic:** triage of all 57 active `todo/` plans against the debt register and the tree;
+relocation of the non-current ones; repair of four false Status lines
 **Module:** `todo/` (documentation only — no `src/` file touched)
 **AIs involved:** Claude (triage + reconciliation + edits), Codex `gpt-5.6-terra`/medium
-(batch A, 29 files), Grok `grok-4.6`/high (batch B, 27 files)
+(batch A, 29 files), Grok `grok-4.6`/high (batch B, 28 files)
 **Verification:** **Reviewed, not verified.** Nothing was compiled or run. The tree checks
 below are `grep`/`ls`/`sed` reads at named `file:line`, which is the evidence ladder's static
 rung. The one thing that would raise it — a build — was neither needed nor attempted.
@@ -20,10 +20,10 @@ postponed or abandoned; then move the non-current ones into `closed/`, `deferred
 
 Pre-registered in `tmp/ai_exchange/todo_currentness_sweep.md` before either auditor ran, with a
 stated falsifier: if the auditors merely echoed each file's own Status line, the round added
-nothing and the Status lines are self-certifying. **The falsifier did not fire** — three Status
+nothing and the Status lines are self-certifying. **The falsifier did not fire** — four Status
 lines turned out to be factually wrong, and that was the round's yield.
 
-Batches were disjoint (Codex 29, Grok 27) so neither could anchor on the other. Claude's own
+Batches were disjoint (Codex 29, Grok 28) so neither could anchor on the other. Claude's own
 verdicts were sealed to `scratchpad/claude_verdicts.md` before the auditors returned.
 Agreement was 24/29 with Codex; the disagreements were bucket-boundary
 (`SPLIT` vs `CLOSE?`), not factual.
@@ -32,7 +32,7 @@ Context that made the triage cheap: the debt register carries only **10 open row
 DR-39, DR-71, DR-105, DR-113, DR-119, DR-122, DR-131, DR-133, DR-155), so "does this plan
 still have a live register link" is a ten-way check.
 
-## Outcome — nine relocated, 47 active
+## Outcome — nine relocated, 48 active
 
 To `closed/`: `dr106_dr144_joint_session`, `dr144_mumps_lifecycle_plan`, `doc_currentness_fixes`,
 `handoff_20260831_open_defects`, `weekly_report_20260828`, `mumps_workspace_cap_raise`.
@@ -43,22 +43,34 @@ To `deferred/`: `cut_representative_options`, `side_edge_fusing_cut_aware_plan`,
 and its own successor plan, `mumps_memory_budget_plan.md:285`, instructs the move to `closed/`.
 A third bucket holding a single document costs more in lookup than it saves.
 
-## The three false Status lines
+## The four false Status lines
 
 These are the findings that justify the round. Each was verified at its named site.
 
-1. **`mumps_error_analysis_opt_in.md` — self-contradictory within one file.** Header said "only
+1. **`nitrogen_eos_completion.md` — comprehensively false** (Grok found it). Status said "six of
+   nine functions correct on disk; three outstanding. Not wired; `EoS_Nitrogen` is unreachable
+   from `Gas` today", and a re-verification paragraph named three specific syntax defects.
+   Tree: the file is **13691 bytes** (Status said 7050), all three bodies are implemented
+   (`cl_GM_EoS_Nitrogen.cpp:246,304,338`), the stray `* *` is gone (zero matches), `kk` is
+   declared at `:232`, the file **is** in `SOURCES` (`src/physics/gasmodels/CMakeLists.txt:14` —
+   the Status asserted the opposite as a warning to future readers), and `Gas` constructs it at
+   `cl_Gas.cpp:845`. The work was evidently completed during the gasmodels migration and never
+   recorded. Its "reconstruction insurance" framing is now inverted: the bodies in the plan are
+   the *older* text and must not be pasted over the source. What is genuinely owed — and never
+   existed — is a numerical gate against Span et al. 2000.
+
+2. **`mumps_error_analysis_opt_in.md` — self-contradictory within one file.** Header said "only
    R8b remains, blocked on O3"; R8b is `[x]` landed at `:343` and O3 is RESOLVED at `:463`,
    explicitly "R8b UNBLOCKED". All 16 steps are done; what remains is the G3–G5 gate matrix.
    This matters beyond tidiness: it is the difference between a one-gate `CLOSE?` and six owed
    gates. The definition-of-done line at `:524` is stale the same way and is flagged in place.
 
-2. **`powerlaw_jc_n_field_derivatives.md` — dangling gate.** The β channel was "gated on DR-69's
+3. **`powerlaw_jc_n_field_derivatives.md` — dangling gate.** The β channel was "gated on DR-69's
    signed-angle work"; **DR-69 is struck** (zero occurrences in `debt_register.md`, struck in
    `debt_register_closed.md`). β is unblocked but unscheduled — the one state it should not
    stay in.
 
-3. **`gauge_newton_tangent_plan.md` — records a reversed ruling.** O3 records Christian's
+4. **`gauge_newton_tangent_plan.md` — records a reversed ruling.** O3 records Christian's
    2026-08-27 decision to default `chi = 1e-4`. That was **reversed to opt-in on 2026-09-01**:
    the Controller's absent-block branch now writes `set_penalty( 0.0, 2 )`
    (`cl_FEM_Controller.cpp:4454-4461`, whose comment states the reversal and its reason). The
@@ -104,7 +116,7 @@ many more", then added `ngspice_parser` and `thermal_matrices_cleanup_and_newton
 He was right, and the error was **methodological, not clerical**. Round 1 asked each plan *what
 does your text say is left?* A plan is written when work is planned and is rarely updated when the
 work lands, so both of its signals — unchecked `- [ ]` boxes and an OPEN/IN PROGRESS Status line —
-are biased in one direction: they **overstate** remaining work. Round 1 found the three cases where
+are biased in one direction: they **overstate** remaining work. Round 1 found the four cases where
 the bias ran the other way (Status understating completion) precisely because those are the ones a
 text read *can* catch. It was structurally blind to the common case.
 
@@ -119,17 +131,18 @@ built**, kept deliberately as a record. Box-counting inverted the answer.
 One question per plan: **is the work already in the tree?** Verdicts required a grep result, never
 a quotation. Both auditors were briefed with the `matvec_csc` failure as a worked example and told
 that a `LIVE` verdict needs a *negative* tree result naming what was searched for. Disjoint batches
-of 24 and 23 (Codex `gpt-5.6-terra`/high, Grok `grok-4.6`/high).
+of 24 (Codex `gpt-5.6-terra`/high, Grok `grok-4.6`/high).
 
 **Disposition rule, now recorded in `todo/README.md`:** a plan stays in `todo/` only while code or
 tests are genuinely missing. Once the substance has landed and the sole remnant is a run gate, a
 build or a sign-off, it moves to `closed/` with that gate named in its Status — an owed gate is
 tracked in the debt register, not by keeping a finished plan on the active list.
 
-## Result: 18 more moved, 56 → 29 active
+## Result: 19 more moved, 57 → 29 active
 
-To `closed/` (16, remnant = gate or sign-off only): `matvec_csc_omp_stack_overflow`,
-`current_sign_2d_fix`, `dr111_quad4ts_winding`, `nedelec_edge_function_defects`, `pid_timestep_controller_plan`, `mumps_error_analysis_opt_in`,
+To `closed/` (17, remnant = gate or sign-off only): `matvec_csc_omp_stack_overflow`,
+`nitrogen_eos_completion`, `current_sign_2d_fix`, `dr111_quad4ts_winding`,
+`nedelec_edge_function_defects`, `pid_timestep_controller_plan`, `mumps_error_analysis_opt_in`,
 `thermal_matrices_cleanup_and_newton_plan`, `ngspice_parser_plan`, `maxwell_kernel_collapse_plan`,
 `hex8tb_phase2_fem_wiring`, `falsification_tooling`, `make_doc_repair`, `gauge_newton_tangent_plan`,
 `ferro_undulator_mu_and_interface_bugs`, `dr128_spap_low_field_axis`,
@@ -152,6 +165,7 @@ The yield box-counting could not reach. Each verified at the cited site:
 |---|---|---|
 | `nedelec_edge_function_defects` | "OPEN … **No source modified.** no numeric probe has run" | Both fixes in `cl_EF_TET4.cpp` / TET10, plus a 22/22 circulation battery `tests/fem/test_EdgeFunctions.cpp` wired into CMake — and its own R1/R2 boxes are `[x]` |
 | `dr128_spap_low_field_axis` | framed as unimplemented | Transition at `cl_JcFunction_Database.hpp:440-480`, applied by `eval`/`deval_dB` at `:580-671` |
+| `nitrogen_eos_completion` | three unwritten bodies, file absent from `SOURCES`, unreachable from `Gas` | All nine written; `CMakeLists.txt:14`; `cl_Gas.cpp:845`. Grok found this understated even by round 1's correction — `Nitrogen_Caloric` already FD-checks `phir_dd` |
 | `thermal_matrices_cleanup_and_newton_plan` | awaiting `T_h_newton` | 77 lines at `mt_thermal_h.cpp:57`, dispatched from `cl_IWG_MaxwellThermal.cpp` |
 | `maxwell_kernel_collapse_plan` | "no doc mentions the kernels" | False — Grok found the documentation |
 | `ngspice_parser_plan` | Phase 4 `circuitrun` + shared `CircuitSolver` pending | 0 hits under `src/`; design absent and rejected, residue owned by open DR-39 |
@@ -167,14 +181,14 @@ still-built `src/executables/electricalCircuit.cpp` that DR-39 exists to delete.
 
 ## Honest limits of round 2
 
-- **Nothing was compiled or run.** Every verdict is a static tree read. For the 16 moved to
+- **Nothing was compiled or run.** Every verdict is a static tree read. For the 17 moved to
   `closed/`, "the code is present" is verified; "the code is correct" is not, and each owed gate
   is named in its Status line rather than waived.
 - **The gate-vs-code boundary is a judgement.** `mumps_error_analysis_opt_in` (16/16 steps, gates
   only) was moved while `mumps_memory_budget_plan` (R12 owed, two days old, actively being worked)
   was kept, though both are "code landed, gates owed". Age and campaign activity broke the tie, and
   that is a defensible call rather than a derived one.
-- **Round 1's three in-place Status corrections stand** and were not re-litigated.
+- **Round 1's four in-place Status corrections stand** and were not re-litigated.
 
 ---
 

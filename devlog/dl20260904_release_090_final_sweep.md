@@ -3,7 +3,7 @@
 **Date:** 2026-09-04
 **Purpose:** Three-voice read-only sweep answering one question — is there a roadblock to
 publishing 0.9.0 tonight — before Christian archives the repository, deletes `.git`, and starts
-a clean public history
+a clean public history (the old history carries the combustion module, now in `./nonfree/`)
 **AIs involved:** Claude (Fable, sweep + reconciliation), Codex `gpt-5.6-terra`/high, Grok
 `grok-4.6`/high (blind jury, `tmp/ai_exchange/release_090_final_sweep.md`)
 **Status:** reviewed, not verified — nothing built or run except the python and doc gates

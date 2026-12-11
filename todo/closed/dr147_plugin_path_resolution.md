@@ -33,7 +33,7 @@ change did not introduce.
 
 > **Scope guards (Christian's ruling, 2026-08-31 — scope B):**
 > - The source plugin searches the **`material` subdirectory**, same as the other two `.so` keys.
-> - `embed_python_guide()` is **explicitly OUT of scope** — see O1.
+> - `gastables::data_path()` and `embed_python_guide()` are **explicitly OUT of scope** — see O1.
 > - By-catch defects in the same subsystem ARE in scope (D1–D3), per extend-don't-branch.
 > - **No `src/**/CMakeLists.txt` changes and no `config/scripts` include-path changes.** If the
 >   implementation needs one, the design is wrong. *Qualified twice:* (i) both auditors flagged the
@@ -100,7 +100,7 @@ column is now dead and must be struck when the row is updated** (both auditors).
 | 5 | source loader handle lifetime (D1) | **no** | (c) | O2 — RESOLVED |
 | 6 | `dlsym` error names resolved file (D2) | **no** | (c) | `cl_Material.cpp:774` |
 | 7 | defect loader handle lifetime (D3) | **no** | (c) | `cl_Material.cpp:762-777` |
-| 8 | python-guide resolver | separately, deliberately | (b) | O1 — out of scope |
+| 8 | `gastables` / python-guide resolvers | separately, deliberately | (b) | O1 — out of scope |
 | 9 | contract in both input artifacts | material only | (c) | `input_file_reference.md:492-508`; schema `:1573` has **no** `resolution:` |
 | 10 | plugin-author-facing contract | silent on search order | (c) | `UserLibraryTemplate.cmake:13-17` — Grok blocks on this |
 | 11 | directory-hit and empty-string quirks | yes, incidentally | (c) | §3.3 — must be preserved, not "cleaned up" |
@@ -172,7 +172,7 @@ behaviour change with its own gap row — it is not DR-147.
 
 - [x] **R1** — `src/io/filetools.hpp`: declare `search_data_file( aFile, aSubDirectory )`. Doc block
       states the search order, the join rule from §3.2, the return-unchanged clause and *why* it is
-      load-bearing, and names
+      load-bearing, the O1 note that `gastables` deliberately does not use this, and names
       **`gBelfemDataPath`** — not `$BELFEM_DATA` — as the source of truth (see D4).
 - [x] **R2** — `src/io/filetools.cpp` (after: R1): define it, preserving §3.3's quirks and
       implementing §3.2's join rule. Add `#include "globals.hpp"`.
@@ -246,7 +246,7 @@ both auditors' corrections applied:
    done via the environment: `Add_Test.cmake:35` force-sets `BELFEM_DATA`, and
    `test_io_main.cpp:22` runs `gComm.init()` once before any test. Describe it as "empty
    `gBelfemDataPath`", never as "`$BELFEM_DATA` unset" (see D4).
-6. empty `aSubDirectory` — needs an explicit fixture; `share/` root holds only
+6. empty `aSubDirectory` — needs an explicit fixture; `share/` root holds only `fluid/`,
    `material/`, `python/`, so there is nothing there to find as written.
 7. §3.3 quirk cases: `""`, trailing slash, missing absolute.
 
@@ -260,9 +260,16 @@ the OBJECT library at `tests/physics/backendfree/CMakeLists.txt:26`. That cost i
 
 ## 5. Open Design Questions
 
-- **O1 — should `embed_python_guide` adopt the primitive?**
-  **RESOLVED 2026-08-31 → no (Christian, scope B).** It is not a near-duplicate:
-  `embed_python_guide` is a fixed subpath with no search (`fn_embed_python_guide.cpp:30,42-52`).
+- **O1 — should `gastables` and `embed_python_guide` adopt the primitive?**
+  **RESOLVED 2026-08-31 → no (Christian, scope B).** They are not near-duplicates.
+  `gastables::data_path()` is a *directory* resolver with marker-file validation (`gasdata.inp`)
+  and a four-deep `../share/fluid` ladder (`fn_GT_data_path.cpp:26,63-66`); `embed_python_guide` is
+  a fixed subpath with no search (`fn_embed_python_guide.cpp:30,42-52`). Two further reasons:
+  `data_path()` **deliberately skips validation** when `$BELFEM_DATA` is set and says why at
+  `:51-55` — a unification that tidies that away is a silent regression that reads like a
+  simplification in a diff. And one caller is `nonfree/physics/combustion/main.cpp:48`, in the
+  proprietary repo, where the protocol suppresses the exchange — an audit could not see half the
+  blast radius. R1's header carries this note so the next duplication sweep does not refile it.
 
 - **O2 — source plugin handle lifetime. RESOLVED 2026-08-31 → (a) store-and-close, hardened.**
   All three of Claude, Codex and Grok converged independently. Evidence:
@@ -321,6 +328,10 @@ the OBJECT library at `tests/physics/backendfree/CMakeLists.txt:26`. That cost i
  * from BELFEM_INSTALL_DATADIR when the environment is silent. An empty
  * gBelfemDataPath skips the two fallbacks. An empty aSubDirectory searches
  * the data directory itself.
+ *
+ * Note: gastables::data_path() deliberately does NOT use this. It is a
+ * directory resolver with marker-file validation and a relative-path
+ * ladder, and it intentionally skips validation when the root is set.
  */
 std::string
 search_data_file( const std::string & aFile, const std::string & aSubDirectory );

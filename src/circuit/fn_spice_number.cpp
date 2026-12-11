@@ -85,7 +85,7 @@ namespace belfem
             }
 
             // convert only the validated prefix with the locale-independent
-            // std::from_chars, so
+            // std::from_chars ( precedent: gastables fn_GT_parse.hpp ), so
             // neither a non-C LC_NUMERIC nor strtod's extra grammars ( inf,
             // nan, hex floats ) can be reached. from_chars accepts a leading
             // '-' but not a leading '+', which the scanner already consumed

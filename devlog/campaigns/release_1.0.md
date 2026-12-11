@@ -7,8 +7,9 @@ correction pass. This page aggregates; the row-level truth is
 
 ## What 1.0 means `[seeded — confirm]`
 
-Open-source release of the framework (literature/ and nonfree/ stay out).
-METHODOLOGY.md + cross-review + falsification tooling are part of the public story.
+Open-source release of the framework (literature/ and nonfree/ stay out; gasmodels
+migrates in via its own campaign). METHODOLOGY.md + cross-review + falsification
+tooling are part of the public story.
 
 ## Blocking rows — refreshed 2026-08-10 against the register
 

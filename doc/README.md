@@ -59,8 +59,10 @@ Index of general project documentation.
 
 - [Materials](../src/physics/materials/doc/README.md) - Material properties framework (pure metals, HTS, alloys, user-defined materials)
 - [Database](../src/physics/database/doc/README.md) - Precomputed lookup tables on tensor grids (projection, interpolation, HDF5 persistence)
+- [Gas Models](../src/physics/gasmodels/doc/README.md) - Equation-of-state and transport models
+- [Gas Tables](../src/physics/gastables/doc/README.md) - Tabulated thermophysical property data
 - [Circuit](../src/circuit/doc/README.md) - Lumped-element circuit simulator coupled to the FEM problem
-- [Executables](../src/executables/doc/README.md) - Solver application (`belfem`) and the supporting tools (`material`, `db2exo`, `msh2exo`), with their command-line interface
+- [Executables](../src/executables/doc/README.md) - Solver application (`belfem`) and the supporting tools (`material`, `gas`, `db2exo`, `msh2exo`), with their command-line interface
 
 ---
 

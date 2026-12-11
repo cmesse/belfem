@@ -10,7 +10,7 @@ This module builds the solver application. `belfem` reads its problem
 definition from `input.conf` in the working directory (see
 `doc/input_file_reference.md`), and its command line controls the runtime
 environment, not the physics. The other listed executables do not read a
-deck. `material` is a property evaluation tool driven by its own
+deck. `material` and `gas` are property evaluation tools driven by their own
 arguments; `db2exo` converts a property database to Exodus; `msh2exo` is a
 mesh converter that takes its input file on the command line.
 
@@ -18,11 +18,13 @@ mesh converter that takes its input file on the command line.
 |---|---|---|
 | `belfem` | `belfem.cpp` | h-ɸ simulation, magnetic-only or coupled h-ɸ/T — the deck decides |
 | `material` | `../physics/materials/` | material-property evaluation and table tooling |
+| `gas` | `../physics/gasmodels/` | gas-model evaluation |
 | `db2exo` | `../physics/database/` | converts a property database to Exodus (needs HDF5 and Exodus) |
 | `msh2exo` | `../mesh/` | converts a Gmsh file to an Exodus file of the same name (needs Exodus) |
 
 `belfem` is built here; the rest come from the physics and mesh modules and
-are gated: `material` always builds, `db2exo` needs HDF5 and Exodus, and `msh2exo` needs Exodus.
+are gated: `material` always builds, `gas` needs `USE_GASMODELS=ON`
+(default OFF), `db2exo` needs HDF5 and Exodus, and `msh2exo` needs Exodus.
 `make install` deploys whichever executables the configuration actually built —
 `BELFEM_INSTALL_EXECUTABLES`
 (`config/globals.cmake`) is a filter over existing targets, not a build list.

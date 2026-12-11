@@ -5,7 +5,7 @@
 **Module:** `src/fem/kernel`, `src/fem/iwg`, `src/fem/maxwell`, `src/fem/thermal`, `src/mesh`, `src/math/graph`, `src/sparse`, `src/physics/materials`, `src/io`; `tests/` read; `CHANGELOG.md`, `CITATION.cff`, `CMakeLists.txt`
 **AIs involved:** Claude Opus 5.5 (pre-registration, verification, reconciliation); Codex `gpt-6-astra`/high (kernel), Codex `gpt-5.6-terra`/high (physics, io+release); Grok `grok-4.7`/high (all three). All three Codex legs of the 23:45 dispatch failed on the ChatGPT usage limit (cause only in `_cross_review.log`); they were re-run with identical prompts after the 00:03 reset by a detached runner (`review_rel093_codex_rerun.sh`), so each exchange file carries one "Audit FAILED" Codex entry beside the real one
 **Status:** COMPLETE — no P0. Three P1s (stale rho cache, create_field double free, release records), all three closed the same day (§Fixes) together with the ruled μ0 band and committed in one commit
-**Verification:** reviewed, not verified, for the findings. Executed this session: `make check` **17/17** on HEAD `aaee5ad` in a private tree (release, SCLS `mkl`, Armadillo, shared libs); the debug/MKL/Blaze private-tree run of 2026-10-03 (17/17 on `b01911f`, `src/` byte-identical to HEAD) stands. `check_doc_claims.py` 38/38, `check_wrapper_policy.py` clean, `check_practice_drift.py --strict` exit 0 (P2 notes only), `check_citations.py` exit 1 on the known "Amazon Linux 2023" false positive.
+**Verification:** reviewed, not verified, for the findings. Executed this session: `make check` **19/19** on HEAD `aaee5ad` in a private tree (release, SCLS `mkl`, Armadillo, `-DUSE_GASMODELS=ON`, shared libs) — the first run of the gastables/gasmodels suites on this state, which the nightly CI never configures (DR-157); the debug/MKL/Blaze private-tree run of 2026-10-03 (17/17 on `b01911f`, `src/` byte-identical to HEAD) stands. `check_doc_claims.py` 38/38, `check_wrapper_policy.py` clean, `check_practice_drift.py --strict` exit 0 (P2 notes only), `check_citations.py` exit 1 on the known "Amazon Linux 2023" false positive. Release build: two `-Wfloat-conversion` warnings, both pre-0.9.2 (`cl_GM_EoS_Hydrogen.cpp:182` `mNab` is a `real` count; `gasmodels/main.cpp:109`)
 **Exchange:** `tmp/ai_exchange/review_rel093_kernel.md`, `review_rel093_physics.md`, `review_rel093_io.md` (frozen pre-registration, both auditor entries, verification, reconciliation); subjects `review_rel093_*.subject.md`
 
 ## Summary
@@ -126,7 +126,7 @@ HTTP 402 "Grok Build usage balance exhausted", reported at once; Christian toppe
 leg re-ran on the post-P3 diff: one P3, a stale "roundoff band" comment, fixed. No P0/P1 in code.
 
 **Gates (executed, Claude's private trees).** `make check` 17/17 (debug, SCLS `debug`, reference
-BLAS, Armadillo) and 17/17 (release, SCLS `mkl`, Armadillo), zero warnings, after the
+BLAS, Armadillo) and 19/19 (release, SCLS `mkl`, Armadillo, gas models), zero warnings, after the
 P3 fixes; valgrind 0 errors on `DofDataReset.*`, `Mu0Band.*`, `RhoDatabase.*` (debug tree).
 `check_doc_claims` 38/38, `check_wrapper_policy` clean, `check_citations` the known false positive.
 

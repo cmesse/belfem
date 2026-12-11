@@ -28,8 +28,8 @@ the debug tree, commit own files. Findings that need a ruling or a wider fix go 
 
 | fact | value |
 |---|---|
-| debug tree | `cmake-build-debug` (`USE_DEBUG=ON`, MKL ON, tests ON) |
-| release tree | `build` (`USE_DEBUG=OFF`, MKL ON, tests ON) |
+| debug tree | `cmake-build-debug` (`USE_DEBUG=ON`, MKL ON, gasmodels OFF, tests ON) |
+| release tree | `build` (`USE_DEBUG=OFF`, MKL ON, gasmodels OFF, tests ON) |
 | cores | 1 (serial builds; Tier 2 MPI runs oversubscribed) |
 | next free register id | DR-183 (DR-161..182 filed this run, appended unstaged to the peer-edited register; its `[P]`/`[W]` recount line is owed) |
 | peer WIP not to stage | see `git status` list of 2026-09-21 23:58 (18 modified, 11 untracked); notably `tests/comm/test_CommMPI.cpp`, `todo/debt_register.md`, `todo/README.md`, `devlog/README.md`; **plus** `src/physics/materials/cl_Material_Silver.cpp` and `.../doc/material_property_sources.md`, modified 00:06 by a peer (Gerritsen 1952→1956 citation year), not by this run |

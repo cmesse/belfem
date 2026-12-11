@@ -7,7 +7,7 @@ ruled on the same day. One change, and one commit, per defect.
 **Module:** `src/circuit`, `src/numerics`, `src/homology`, `src/sparse`, `src/io`, `src/physics`,
 `src/core`, `src/fem/iwg`, `src/fem/thermal`, `src/math/tensor`
 **AIs involved:** Claude (trace + plan), Codex `gpt-5.6-terra` (audit), Grok `grok-4.7` (audit)
-**Status:** ✅ COMPLETE (2026-10-22), B11 deferred — B1 4a9bd57, B2 c908dc1, B3 7b0af9d, B4 dca88b4, B5 473b910, B6 d996b87, B7a 0373ed5, B7b 344fb76, B7c 3225f01, B7d c0bc009, B9 ef6d45a, B10 dc72f59, B12 635ba53; rulings C1 14c8f60 (segregated Exodus name), C2 1109752 (cuts() removed). Reviewed, not verified: plan jury, code jury and three follow-up rounds (Codex gpt-5.6-terra/high|medium, Grok grok-4.7/high), `-fsyntax-only`. **Owed gate (Christian):** `make check` (io and physics are not in `check-fast`), `example_udfiber` unchanged output, `test_MaterialFactoryDeck` (BufferLabel.*).
+**Status:** ✅ COMPLETE (2026-10-22), B11 deferred — B1 4a9bd57, B2 c908dc1, B3 7b0af9d, B4 dca88b4, B5 473b910, B6 d996b87, B7a 0373ed5, B7b 344fb76, B7c 3225f01, B7d c0bc009, B8 fedd37a, B9 ef6d45a, B10 dc72f59, B12 635ba53; rulings C1 14c8f60 (segregated Exodus name), C2 1109752 (cuts() removed). Reviewed, not verified: plan jury, code jury and three follow-up rounds (Codex gpt-5.6-terra/high|medium, Grok grok-4.7/high), `-fsyntax-only`. **Owed gate (Christian):** `make check` (io and physics are not in `check-fast`), with `-DUSE_GASMODELS=ON` for B8, `example_udfiber` unchanged output, `test_MaterialFactoryDeck` (BufferLabel.*).
 
 > **Scope guards:**
 > - Only the defects listed here; framework items are in `todo/closed/guide_sweep_fixes_framework.md`.
@@ -71,7 +71,8 @@ ruled on the same day. One change, and one commit, per defect.
 - [x] **B6 — `Spline` keeps a stale extra mode.** Both `create_coeffs` overloads
   (`cl_Spline.cpp:≈560`, `:594-626`) shrink `mData` to 4 rows but leave `mExtraMode`, so after an
   `update_data` on a spline that had an `Integral` table, `integrate()` reads row 4 of a 4-row matrix
-  (`cl_Spline.hpp:597-606`). No current caller does this. Fix: `mExtraMode = spline::ExtraMode::None;` in both `create_coeffs`.
+  (`cl_Spline.hpp:597-606`). No current caller does this (`cl_Gas.cpp:877-878`,
+  `cl_GM_EoS_Cubic.cpp:631`). Fix: `mExtraMode = spline::ExtraMode::None;` in both `create_coeffs`.
   `create_entropy` and `create_integral` set it again afterwards. This also makes the header comment
   at `cl_Spline.hpp:223` true. **Gate:** compile + `make check-fast`.
 - [x] **B7 — materials, four defects (one commit each).**
@@ -100,6 +101,17 @@ ruled on the same day. One change, and one commit, per defect.
     × density_correction), computed once before the integration loop. B11 needs the same rule; if
     the jury prefers it, factor it into one helper beside the calculator's.
   **Gate:** compile + `make check-fast` (`test_MaterialFactoryDeck`, `test_MaterialDerivatives`).
+- [x] **B8 — gastables POLY mode returns zero for synthesized transport.** Chain (source trace,
+  high): with no transport data but critical data, `create_tables` synthesizes μ and λ into the
+  splines and raises `mHaveViscosity`/`mHaveConductivity` (`cl_GT_RefGas.cpp:1242-1251`,
+  `:1261-1276`). The polynomial lists hold only the `TransportPolyEmpty` placeholder (`:297`, `:313`),
+  whose `eval` returns 0 (`cl_GT_TransportPolyEmpty.cpp:57-59`). `set_mode( POLY )` binds
+  `poly_Mu`/`poly_Lambda` unconditionally (`:841-846`), so a user who switches to POLY gets μ = λ = 0
+  while `has_viscosity()` is true. Fix: two members, `mViscositySynthesized` and
+  `mConductivitySynthesized`, set in the synthesis branches. `set_mode( POLY )` binds the spline
+  functions for a synthesized property (there is no polynomial to be exact about).
+  **Gate:** requires `-DUSE_GASMODELS=ON`; a species without transport data reports the same μ(T)
+  in POLY and SPLINE modes.
 - [x] **B9 — `clean_string("")` calls `front()`/`back()` on an empty string** (`stringtools.cpp:98`).
   The `front()/back() != ' '` test never decides anything: a space is ≤ 32, so the scan loop has
   already set `needs_cleaning`. Fix: `if ( !needs_cleaning ) return aString;`. The empty string
@@ -166,6 +178,8 @@ after a max-turns failure (it saw the Codex entry, so that seat is less independ
   `have( lambda ) == false`, and calling `lambda()` on it throws under `throw_on_error`.
 - **B7d:** if a helper is factored it keeps the NaN guard; B11 is deferred, so `T_phi` uses the
   rule inline.
+- **B8:** also rebind the derivative slots (`dMudT`, `d2MudT2`, `dLambdadT`, `d2LambdadT2`). The
+  internal `set_mode( POLY )` at `:1217` runs before the synthesis flags are set, so it is unaffected.
 - **B11 DEFERRED — needs Christian.** Both auditors: the IWG sets no matrix flags, so `M` and `K` are
   never sized in production. `tests/fem/test_Pipette.cpp:408-439` calls `compute_mkf` with no
   material and asserts `Σ M = area`, which holds only for the unit coefficient. Doing it properly

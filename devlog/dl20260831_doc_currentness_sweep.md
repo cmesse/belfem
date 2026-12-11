@@ -30,7 +30,7 @@ least six documents still instruct users to run them — including the root `REA
 `src/executables/CMakeLists.txt:40-47` comments out both `Add_Executable` blocks under the note
 "the old executables are obsolete and will eventually be retiredI" (sic). Only `belfem` and
 `electricalCircuit` are built. `cmake-build-debug/bin/`, built 2026-08-31 02:56, contains
-`belfem`, `electricalCircuit`, `material`, `db2exo`, and no `hphirun` or `hphiTrun`.
+`belfem`, `electricalCircuit`, `material`, `gas`, `db2exo`, and no `hphirun` or `hphiTrun`.
 
 The `.cpp` sources still exist, so documentation citing `hphirun.cpp` **as source** stays valid.
 Only *run* instructions break — a distinction that keeps the severity honest.

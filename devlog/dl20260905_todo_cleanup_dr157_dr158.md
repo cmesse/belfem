@@ -1,8 +1,8 @@
-# Todo cleanup after three files left the published tree; DR-158 filed
+# Todo cleanup after three files left the published tree; DR-157 and DR-158 filed
 
 **Date:** 2026-09-05
 **Purpose:** Remove every dangling reference to three todo files Christian deleted, salvage the
-still-open findings of one of them, and record one non-test finding in the debt register.
+still-open findings of one of them, and record two non-test findings in the debt register.
 **Module:** todo, tests/doc, CLAUDE.md, src/homology/doc
 
 ## What happened
@@ -39,18 +39,24 @@ defect class), the SuperLU solver test (INC-409 residue), O5 (no prescribed-part
 
 ## Filed
 
+- **DR-157 `[MIXED][P]` P2** — the nightly GitLab job never configures `-DUSE_GASMODELS=ON`.
+  Christian ruled it should on 2026-08-30 and the plan recorded O2 as resolved, but all four
+  matrix jobs in `.gitlab-ci.yml` still configure without it, so `test_gastables`/`test_gasmodels`
+  never exist and the TARGET guard skips them silently. About 4,650 of ~4,975 physics test lines
+  have never run in CI. One token in Christian's CI file, then observe the ctest log.
 - **DR-158 `[CODE][W]` P3** — the Tier 2 `mpirun` is found via `find_program` (hints, then PATH)
   and never checked against the MPI the binary was linked with; `find_mpi.cmake` identifies the
   compiler's `mpi.h`, not the launcher. Crash-not-silent (the sentinel and verdict fold catch a
   singleton launch), so watch only. Was recorded only in the removed plan.
 
-`check_doc_claims.py` 38/38 after the recount (`[P]` 7, `[W]` 3).
+`check_doc_claims.py` 38/38 after the recount (`[P]` 8, `[W]` 3).
 
 ## Documentation fixed
 
 - `CLAUDE.md` "Honest testing posture": "runs the **full** test suite" replaced by what the job
   does (a debug/release × Armadillo/Blaze matrix of `make check`, Tier 2 suites at 2 and 4 ranks,
-  4-rank cases oversubscribed on the two-core runner). This was R7's documentation half, never written.
+  4-rank cases oversubscribed on the two-core runner), and the gas-model gap named as the fourth
+  limit. This was R7's documentation half, never written.
 - `tests/doc/tests_06_comm.md`: binary name corrected (`test_commmpi`, not `test_comm_mpi`),
   main file, ctest registration and the sentinel described, suite table refreshed from the source
   (35 tests in 8 suites; `CommReduce` and `ShareReceive` were missing, `CommSendRecv` had 9 of 16).

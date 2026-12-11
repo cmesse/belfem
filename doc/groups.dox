@@ -242,6 +242,24 @@ Source: `src/physics/database`. Hand-written documentation: @ref physics_databas
 */
 
 /**
+@defgroup grp_physics_gasmodels Gas Models
+@ingroup physics_and_circuits
+
+Equation-of-state and transport models.
+
+Source: `src/physics/gasmodels`. Hand-written documentation: @ref physics_gasmodels_index
+*/
+
+/**
+@defgroup grp_physics_gastables Gas Tables
+@ingroup physics_and_circuits
+
+Tabulated thermophysical property data.
+
+Source: `src/physics/gastables`. Hand-written documentation: @ref physics_gastables_index
+*/
+
+/**
 @defgroup grp_circuit Circuit
 @ingroup physics_and_circuits
 
@@ -254,7 +272,7 @@ Source: `src/circuit`. Hand-written documentation: @ref circuit_index
 @defgroup grp_executables Executables
 @ingroup physics_and_circuits
 
-belfem and the material and db2exo tools, with their command-line interface.
+belfem and the material, gas and db2exo tools, with their command-line interface.
 
 Source: `src/executables`. Hand-written documentation: @ref executables_index
 */

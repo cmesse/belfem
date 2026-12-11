@@ -1,25 +1,25 @@
-# Doxygen Warning Elimination: 17 → 0
+# Doxygen Warning Elimination: 20 → 0
 
 **Date:** 2026-08-14
-**Purpose:** Eliminate all 17 warnings in the `make doc` log at the source and lock the improvement in with a zero baseline.
-**Scope:** 12 source/doc files + `cmake/report_doxygen_warnings.cmake`. No runtime behavior change.
+**Purpose:** Eliminate all 20 warnings in the `make doc` log at the source and lock the improvement in with a zero baseline.
+**Scope:** 14 source/doc files + `cmake/report_doxygen_warnings.cmake`. No runtime behavior change.
 
 ## What was done
 
-`cmake-build-debug/doc/doxygen_warnings.log` carried 17 warnings, previously
-accepted as a 13-warning "parser limitation" baseline plus 4 markdown warnings.
-All 17 turned out to be fixable at the source without changing behavior:
+`cmake-build-debug/doc/doxygen_warnings.log` carried 20 warnings, previously
+accepted as a 16-warning "parser limitation" baseline plus 4 markdown warnings.
+All 20 turned out to be fixable at the source without changing behavior:
 
 | root cause | count | fix |
 |---|---|---|
-| Anonymous comparator structs (`belfem::@N` unmatched `operator()`) | 7 | name the struct types (`OpVertexDegree`, `OpVertexID`, `OpVertexIndex`, `OpVertexLevel`, `OpVertexOwner`, `OpNodeIndex`, `OpSegmentIndex`) |
-| C++11 extended friend declarations misparsed | 3 | `friend mesh::GmshReader;` → `friend class mesh::GmshReader;` (cl_Mesh.hpp ×3) |
+| Anonymous comparator structs (`belfem::@N` unmatched `operator()`) | 9 | name the struct types (`OpVertexDegree`, `OpVertexID`, `OpVertexIndex`, `OpVertexLevel`, `OpVertexOwner`, `OpNodeIndex`, `OpSegmentIndex`, `OpHeatPoly`, `OpTransportPoly`) |
+| C++11 extended friend declarations misparsed | 4 | `friend mesh::GmshReader;` → `friend class mesh::GmshReader;` (cl_Mesh.hpp ×3, cl_GT_GasData.hpp ×1) |
 | `**Author, *Title***` nested-emphasis cascade in `doc/coding_philosophy.md` | 3 | inner italics switched to `_…_` on the Ousterhout and Lakos lines (798-799); the warnings surfaced 30 lines downstream (828/830/841) |
 | `` `Cell<T>::operator()` `` parsed as unresolvable explicit link | 1 | reworded to `` `Cell<T>`'s `operator()` `` (coding_philosophy.md:587) |
 | Duplicate `@param normJ`/`@return` merged across declaration + definition | 2 | dropped the header duplicates in `cl_Material.hpp`; the richer `powerlaws.hpp` blocks (formula, Rhyner 1993 / Messe 2023 citations) survive |
 | Pointer-to-member-function member unparseable by doxygen 1.9.1 | 1+1 | `using SwapFunction = void ( MeshChecker::* )( mesh::Element * );` alias — applied to **both** `cl_MeshChecker.hpp` copies (see below) |
 
-`cmake/report_doxygen_warnings.cmake`: `BELFEM_DOXYGEN_WARNING_BASELINE` 13 → 0;
+`cmake/report_doxygen_warnings.cmake`: `BELFEM_DOXYGEN_WARNING_BASELINE` 16 → 0;
 the stale artifact list in its header comment replaced. Every future doxygen
 warning is now a regression by definition.
 
@@ -30,7 +30,8 @@ internal to external linkage. A 2-TU reproducer confirmed that naming without
 `inline` breaks the link (`multiple definition`), so the three comparators that
 lacked it (`op_Graph_Vertex_Degree.hpp`, `op_Node_Index.hpp`,
 `op_Segment_Index.hpp`) gained C++17 `inline`, matching the four graph headers
-that already carried it. All comparators are empty and stateless and nothing in the tree
+that already carried it. The `static` gastables pair keeps internal linkage
+unchanged. All comparators are empty and stateless and nothing in the tree
 observes their address, so runtime behavior is identical; only mangled names
 change (`belfem::@N` → named), which a normal incremental rebuild absorbs.
 
@@ -43,10 +44,10 @@ Codex: safe to apply as-is (high). Grok: every hunk behavior-safe, but refused
    only `src/fem/kernel/cl_MeshChecker.cpp` is in a library
    (`src/fem/kernel/CMakeLists.txt`), and `src/fem/kernel/cl_MeshChecker.hpp`
    carried the identical unparseable member. Both copies now have the alias.
-2. **The warning baseline would have silently stayed at 13.** Now 0.
+2. **The warning baseline would have silently stayed at 16.** Now 0.
 
 Both auditors also caught the pre-registration miscounting the anonymous-struct
-bucket (7, not 9 — two friend warnings were misallocated), and Grok correctly
+bucket (9, not 11 — two friend warnings were misallocated), and Grok correctly
 downgraded an over-read `nm` evidence bullet; the 2-TU reproducer is the
 load-bearing linkage evidence.
 

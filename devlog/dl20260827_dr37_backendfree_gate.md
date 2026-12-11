@@ -38,7 +38,8 @@ silently.
   doing it in `tests/physics/` would strip `test_physics`, whose YBCO/Jc tests need the backend.
   Explicit `include_directories` for `core`, `containers`, `physics/materials`; OBJECT library
   over the gate TU and the example; `add_dependencies( test_physics ... )`.
-- **`tests/physics/CMakeLists.txt`**: `add_subdirectory( backendfree )`.
+- **`tests/physics/CMakeLists.txt`**: `add_subdirectory( backendfree )` after the
+  `USE_GASMODELS` block, so the gate exists with gas models off.
 - **`CMakeLists.txt`**: `TARGET`-guarded `add_dependencies( check-fast
   test_material_backendfree )` after the check-fast foreach — that foreach omits `physics`, so
   without the hook the documented fast loop would never build the gate.

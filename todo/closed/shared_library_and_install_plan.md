@@ -52,7 +52,7 @@ and test against all of them inside `-Wl,--start-group` / `--end-group`
 | `.so`/`.dylib` land outside `lib/`, survive `make reset` | only `RUNTIME` and `ARCHIVE` output dirs are set | `CMakeLists.txt:262-263`, `:289-295` |
 | No shared-library link interface | `target_link_libraries` for the library targets is commented out | `config/scripts/Add_Library.cmake:36` |
 | `make install` does nothing | no `install()`, no `GNUInstallDirs` | whole tree |
-| Installed binaries find no data files | data lookup is `$BELFEM_DATA` or CWD-relative only | `src/comm/cl_Communicator.cpp:71-76`, `fn_material_data_path.cpp:28-32` |
+| Installed binaries find no data files | data lookup is `$BELFEM_DATA` or CWD-relative only | `src/comm/cl_Communicator.cpp:71-76`, `fn_GT_data_path.cpp:56-70`, `fn_material_data_path.cpp:28-32` |
 | Plugin authors cannot build against an install | the template probes `${BELFEM_DIR}/include`, which no rule ever creates | `src/physics/materials/UserMaterialTemplate.cmake:58-60` |
 | Binaries need `LD_LIBRARY_PATH` even in the build tree | `BELFEM_RPATH` is collected but never emitted as `-Wl,-rpath` | `config/compiler/finalize_compiler.cmake:61-62,74-77` |
 
@@ -135,15 +135,15 @@ executable.
 | G9 | No `install(TARGETS)` | anything installed at all | no | (c) | — |
 | G10 | No header install | the plugin workflow, which already assumes `include/` | no | (c) | `UserMaterialTemplate.cmake:58-60`, `UserLibraryTemplate.cmake` |
 | G11 | Generated `belfem_version.hpp` not installed | headers that include it | no | (c) | `src/core/CMakeLists.txt:31` |
-| G12 | `share/` not installed | material DBs at `$prefix/share/belfem` | no | (a) — `install(DIRECTORY)` globs at install time | §6 |
+| G12 | `share/` not installed | gas tables + material DBs at `$prefix/share/belfem` | no | (a) — `install(DIRECTORY)` globs at install time | §6 |
 | G13 | `examples/` not installed | decks at `$prefix/share/belfem/examples` | no | (a) — same | §6, O1 |
-| G14 | Installed binaries cannot find `share/` | a usable install | no | (c) | `cl_Communicator.cpp:71-76`; materials returns `""` outright (`fn_material_data_path.cpp:30-31`) |
+| G14 | Installed binaries cannot find `share/` | a usable install | no | (c) | `cl_Communicator.cpp:71-76`; gastables searches CWD-relative only (`fn_GT_data_path.cpp:63-67`), materials returns `""` outright (`fn_material_data_path.cpp:30-31`) |
 | G15 | No RPATH emitted anywhere | running without `LD_LIBRARY_PATH` | no | (c) | §1.2 |
 | G16 | No `@rpath`/`@loader_path` handling | Darwin | no | (c) | — |
 | G17 | Ad-hoc codesign happens pre-install | Darwin: install rewrites load commands and voids the signature | no | (b/c) | `Add_Executable.cmake:68-77`; O3 |
 | G18 | Stale `-L` baked into `CMAKE_EXE_LINKER_FLAGS` | points at the build tree | harmless but wrong for an install | (c) | `CMakeLists.txt:264-267` |
 | G19 | No CMake package config | downstream `find_package(belfem)` | no | (b) | O4 — nice-to-have, not release-blocking |
-| G20 | `make check` cannot find `share/` | materials tests actually running | no — they self-skip | (c) | §3.2 |
+| G20 | `make check` cannot find `share/` | gastables / materials tests actually running | no — they self-skip | (c) | §3.2 |
 
 ### 3.1 Cross-cutting findings
 
@@ -169,7 +169,9 @@ A test run cannot assume `$BELFEM_DATA` is set in the environment, and in this t
 do not cover for it:
 
 - `config/scripts/Add_Test.cmake:22` calls `add_test` with **no `WORKING_DIRECTORY`**, so ctest runs
-  each test with CWD = its own build directory — e.g. `cmake-build-debug/tests/physics`.
+  each test with CWD = its own build directory — e.g. `cmake-build-debug/tests/physics/gastables`.
+- `fn_GT_data_path.cpp:63-67` climbs at most three levels (`../../../share/fluid`), which from there
+  resolves to `<build>/share/fluid`. That does not exist, and cannot, for any out-of-source build.
 - `fn_material_data_path.cpp:30-31` has no CWD fallback at all: it returns `""` unless
   `gBelfemDataPath` is set.
 
@@ -182,6 +184,10 @@ is (`${CMAKE_SOURCE_DIR}/share`). See R8b. Note this is a *test-harness* fix and
 library one: compiling the configuring machine's source path into `libbelfem` would ship
 `/home/christian/codes/belfem/share` inside a distributed binary. Only `BELFEM_INSTALL_DATADIR`
 (R8) belongs in the library.
+
+*Incidental, fixed 2026-08-27:* the comment at `tests/physics/CMakeLists.txt:30` said the data
+lives in `share/fluidprop`; the directory has been `share/fluid` since the 2026-08-12 rename. It was
+the only stale `fluidprop` reference left in a live source or config file.
 
 ---
 
@@ -255,7 +261,7 @@ library one: compiling the configuring machine's source path into `libbelfem` wo
       `set_tests_properties( ${TESTNAME} PROPERTIES ENVIRONMENT
       "BELFEM_DATA=${CMAKE_SOURCE_DIR}/share" )`. Uses the path CMake already knows, so no test
       depends on the developer's environment. Keep it in the ctest property, **not** in a compiled
-      define — see §3.2. *Gate:* with `BELFEM_DATA` unset in the shell, the materials tests execute
+      define — see §3.2. *Gate:* with `BELFEM_DATA` unset in the shell, the gastables tests execute
       instead of skipping. Expect this to turn currently-skipped tests into running ones, so budget
       for real failures surfacing on the first run; that is the step working, not a regression.
 
@@ -414,12 +420,13 @@ library one: compiling the configuring machine's source path into `libbelfem` wo
 ```
 $CMAKE_INSTALL_PREFIX/
 ├── bin/                     belfem, hphirun, hphiTrun, electricalCircuit,
-│                            material, db2exo
+│                            material, gas, db2exo
 │                            (banner dropped 2026-08-31, superseded by
 │                            `belfem --version`)
 ├── lib64/                   libbelfem.so.0.9.0 → .so.0 → .so     (lib/ on non-multilib)
 ├── include/belfem/          public headers, module layout preserved, + belfem_version.hpp
 └── share/belfem/
+    ├── fluid/               from ./share/fluid
     ├── material/            from ./share/material
     └── examples/            from ./examples
 ```
