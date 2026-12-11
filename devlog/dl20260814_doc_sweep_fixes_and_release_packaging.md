@@ -1,7 +1,7 @@
 # Devlog 2026-08-14 — Documentation Sweep Fixes + Release Packaging + FVM Move
 
 **Date:** 2026-08-14
-**Topic:** Implementation of the doxygen-sweep plan (same-day jury round, `dl20260814_doxygen_documentation_sweep.md`) under Christian's rulings: `USE_TEST=ON` is the release default, and FVM moves to `./nonfree`.
+**Topic:** Implementation of the doxygen-sweep plan (same-day jury round, `dl20260814_doxygen_documentation_sweep.md`) under Christian's rulings: `USE_TEST=ON` is the release default, and FVM leaves the open tree.
 **AIs involved:** Claude (implementation); Codex + Grok jury sweep of the result (separate exchange thread)
 **Claude Confidence:** high — every corrected claim was verified against the source before the doc was changed
 **Literature References:** Messe et al. 2023 (DOI 10.1088/1361-6668/acf7f9, now in CITATION.cff and README)
@@ -9,7 +9,7 @@
 
 ## Summary
 
-Three work streams in one session. **(1) FVM left the open tree** for `nonfree/fvm` (ruling: unfinishable before release); build hooks, CLAUDE.md, the doxygen nav and the one citation into `fvmtest.cpp` were cleaned up, and the claim checker retired its build-status probe automatically. **(2) The false documentation found by the sweep was corrected against the source**: the Maxwell guides' XML input fiction is replaced by real `input.conf` decks and the real `hphirun` driver pattern; the invented factory/postprocessor APIs (`formulation()`, `create_postprocessor()`, `process_recovery()`, `set_current()`, `kernel->set_solver()`) are gone in favor of the verified interfaces; the four fixed-bug banners ("CONFIRMED BUG" accessor, "CRITICAL BUG line 3515" weight, `is_maxwell` gap, factory switch) are rewritten as verified-historical records; the mesh I/O table names `BfmFile` instead of the nonexistent `HDF5Reader/Writer`; the sparse README's `-DBELFEM_*` flags became the real `USE_*` options with their actual defaults; `examples/README.md` names the real `tapestack3d.geo`; stale line citations in the theory docs were converted to searchable anchors. **(3) Release packaging**: root `README.md` is now a real front door (description, build, first run, `make doc`, citation, license — LBNL notice kept below), `CITATION.cff` added, `PROJECT_NUMBER = @PROJECT_VERSION@`, and a new published `doc/getting_started.md` becomes the user entry point, linked first from the mainpage.
+Three work streams in one session. **(1) FVM left the open tree** (ruling: unfinishable before release); build hooks, CLAUDE.md, the doxygen nav and the one citation into `fvmtest.cpp` were cleaned up, and the claim checker retired its build-status probe automatically. **(2) The false documentation found by the sweep was corrected against the source**: the Maxwell guides' XML input fiction is replaced by real `input.conf` decks and the real `hphirun` driver pattern; the invented factory/postprocessor APIs (`formulation()`, `create_postprocessor()`, `process_recovery()`, `set_current()`, `kernel->set_solver()`) are gone in favor of the verified interfaces; the four fixed-bug banners ("CONFIRMED BUG" accessor, "CRITICAL BUG line 3515" weight, `is_maxwell` gap, factory switch) are rewritten as verified-historical records; the mesh I/O table names `BfmFile` instead of the nonexistent `HDF5Reader/Writer`; the sparse README's `-DBELFEM_*` flags became the real `USE_*` options with their actual defaults; `examples/README.md` names the real `tapestack3d.geo`; stale line citations in the theory docs were converted to searchable anchors. **(3) Release packaging**: root `README.md` is now a real front door (description, build, first run, `make doc`, citation, license — LBNL notice kept below), `CITATION.cff` added, `PROJECT_NUMBER = @PROJECT_VERSION@`, and a new published `doc/getting_started.md` becomes the user entry point, linked first from the mainpage.
 
 ## Key Findings (made during implementation)
 
@@ -20,7 +20,7 @@ Three work streams in one session. **(1) FVM left the open tree** for `nonfree/f
 
 ## Changes Made
 
-- Moved: `src/fvm/` → `nonfree/fvm/` (open-repo `git rm`; nonfree devlog `dl20260814_fvm_module_arrival.md`); `src/CMakeLists.txt`, `nonfree/CMakeLists.txt` adjusted.
+- Removed: `src/fvm/` (open-repo `git rm`; the module's record continues in the nonfree devlog); `src/CMakeLists.txt` adjusted.
 - New: `README.md` (rewritten), `CITATION.cff`, `doc/getting_started.md`.
 - Docs corrected: `src/fem/maxwell/doc/{maxwell_usage_guide,README,contact_impedance_theory,ghost_penalty_stabilization,postprocessor_recovery_theory}.md`, `src/fem/kernel/doc/{dof_manager_usage_guide,README,hanging_dofs_static_condensation}.md`, `src/fem/iwg/doc/{iwg_usage_guide,README}.md`, `src/mesh/doc/README.md`, `src/sparse/doc/README.md`, `src/comm/doc/README.md`, `src/io/doc/io_usage_guide.md`, `src/fem/interpolation/doc/nedelec.md`, `src/homology/doc/{cohomology_theory_and_implementation,thick_thin_cuts_and_conjugate_edges}.md`, `examples/README.md`, `doc/{README,mainpage,coding_philosophy}.md`, `CLAUDE.md`, `todo/instruction_doc_currency.md`.
 - Tooling: `scripts/check_doc_claims.py` bidirectional USE_TEST probe; `Doxyfile.in` `PROJECT_NUMBER`; `doc/doxygen_nav.dox` regenerated.

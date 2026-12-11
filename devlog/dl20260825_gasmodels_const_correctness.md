@@ -105,8 +105,7 @@ Not "verified" in the executable-gate sense — no test was run.
 - Adding `const` cannot break a caller — a non-const object still calls a const method — and
   nothing outside `src/physics/gasmodels/` derives from these classes or takes a
   `Gas::*` member pointer. The only hits for those patterns are in
-  `nonfree/physics/gasmodels/`, an untracked stale copy from 2026-07-21 that the live
-  build does not use.
+  an untracked stale copy outside the open tree that the live build does not use.
 
 ## Open
 
@@ -116,6 +115,6 @@ Not "verified" in the executable-gate sense — no test was run.
   `mutable`. `mComponents` was nevertheless kept as `Cell< RefGas * >` by choice.
 - `EoS::parent()` returns a non-const `Gas *`; left non-const since nothing in the module
   calls it.
-- `nonfree/physics/gasmodels/` and `src/physics/gasmodels/` both define a CMake target named
-  `gasmodels`, and `nonfree/physics/CMakeLists.txt` still adds its copy. Only reachable with
+- A stale copy of the gas models outside the open tree defines a second CMake target named
+  `gasmodels`. Only reachable with
   `USE_NONFREE` and `USE_GASMODELS` both on; not investigated.

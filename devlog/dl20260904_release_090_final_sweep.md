@@ -3,7 +3,7 @@
 **Date:** 2026-09-04
 **Purpose:** Three-voice read-only sweep answering one question — is there a roadblock to
 publishing 0.9.0 tonight — before Christian archives the repository, deletes `.git`, and starts
-a clean public history (the old history carries the combustion module, now in `./nonfree/`)
+a clean public history (the old history carries modules that are now proprietary)
 **AIs involved:** Claude (Fable, sweep + reconciliation), Codex `gpt-5.6-terra`/high, Grok
 `grok-4.6`/high (blind jury, `tmp/ai_exchange/release_090_final_sweep.md`)
 **Status:** reviewed, not verified — nothing built or run except the python and doc gates
@@ -37,7 +37,7 @@ not re-added. Simulated with `git ls-files -i -c --exclude-per-directory=.gitign
 
 ## Open, cheap, not blocking
 
-- `src/visualizer/visualize.cpp:51` defaults to `/home/christian/codes/belfem/nonfree/share/spacecraft.msh`
+- `src/visualizer/visualize.cpp:51` defaults to a mesh path outside the open tree
   (only built under `USE_VTK`); `scripts/scls_env.sh:17` and `.claude/hooks/ai_exchange_delta.sh:16-17`
   carry personal absolute paths.
 - `belfem-conf drift`: `custom` parsed at `cl_MaterialFactory.cpp:265` but not in the schema;

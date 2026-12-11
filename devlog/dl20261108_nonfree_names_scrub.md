@@ -19,7 +19,7 @@ The inventory found the three module names in 17 committed open-source files, in
 one source comment (`src/visualizer/cl_VTK_Curve.hpp`), the devlog index and nine devlogs, two
 evidence rows in `doc/lessons_learned_evidence.md`, two closed todo plans and the live debt register
 row DR-201. Every mention is reworded to "the nonfree suites", "a nonfree module", "the proprietary
-spacecraft-thermal application" or "the nonfree Python extension", keeping the fact each sentence
+application" or "the nonfree Python extension", keeping the fact each sentence
 carried. The DR-201 plan that triggered the ruling moved to `nonfree/todo/closed/`, and the DR-201
 devlog was split by the session that wrote it, its nonfree half going to `nonfree/devlog/`.
 

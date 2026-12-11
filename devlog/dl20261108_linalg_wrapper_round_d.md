@@ -72,7 +72,7 @@ factor; P2 (`inv` materialization on Blaze) was not. P3 (no P0/P1) held both tim
   to the second session (belfem-5e) with the gate and jury instructions; it is holding until Christian
   approves source edits in that session. It also corrected me: the tooling fixes (`cross_review.sh` mktemp
   template, `ask_copilot.sh` under bash 3.2) owe a round-1 jury under the 2026-09-22 ruling, not an exemption.
-- R4.4 (`nonfree/cl_CN_Reaction.cpp:101`, a nonfree session) and R4.5 (`cl_Cohomology.cpp:1143`, report to
+- R4.4 (one line in a nonfree module, a nonfree session) and R4.5 (`cl_Cohomology.cpp:1143`, report to
   Gregory).
 - No numerical test for `fn_Mesh_compute_edge_lengths` or the eigenvalue power iteration (Appendix D gap).
 - The unchecked `operator*( const A&, const Vector& )` catch-all (round E).

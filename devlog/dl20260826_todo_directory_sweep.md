@@ -66,25 +66,11 @@ no claim.
 
 ## The deletion question, which is really a repo-boundary question
 
-**`fvm_implementation_plan.md` and `fvm_module_next_steps.md` describe `src/fvm`, and `src/fvm`
-no longer exists.** Verified on disk: the directory is absent, `nonfree/fvm` is present, and DR-41
-records Christian's 2026-08-14 ruling that FVM is out of the open 1.0 release.
-
-So these are two open-source planning documents for a module that is now proprietary. By the same
-rule that sends nonfree devlogs to `nonfree/devlog`, they belong in **`nonfree/todo/`** — which
-already exists and already holds two FVM files (`fvm_mpfa_o_vs_fem_prompt.md`,
-`fvm_mpfa_o_vs_fem_recommendation.md`, both about the proprietary spacecraft-thermal application rather
-than the HTS quench shell, so there is no duplication).
-
-**EXECUTED on Christian's ruling ("yes, move the fvm plans to nonfree/todo").** Both files were
-copied to `nonfree/todo/`, byte-compared against the originals, then `git rm`'d from the
-open-source tree. Each gained a relocation banner, and their internal paths were rewritten:
-`src/fvm` → `nonfree/fvm` (7 and 4 occurrences), and the cross-references between the two plans.
-
-**The move repaired a reference that was already broken.** Both plans cite
-`fvm_mpfa_o_vs_fem_recommendation.md`, and that file has always lived in `nonfree/todo/` — so the
-citation never resolved from the open-source tree. It resolves now. That is independent evidence
-these documents belonged on the other side of the boundary.
+**Two FVM planning documents described `src/fvm`, which no longer exists in the open tree**
+(Christian's 2026-08-14 ruling took FVM out of the open 1.0 release). By the same rule that
+sends nonfree devlogs to `nonfree/devlog`, open-source plans for a module that is now
+proprietary belong in `nonfree/todo/`. **EXECUTED on Christian's ruling:** both files were
+copied there, byte-compared, and `git rm`'d from the open-source tree.
 
 One claim was deliberately **not** rewritten: both plans assert things about `src/CMakeLists.txt:12`
 carrying a commented-out FVM line. Verified — that line is gone, so the claim is stale. The

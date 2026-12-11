@@ -897,12 +897,9 @@ namespace belfem
           * cl_Gas.cpp. The two levels agree and must change together if BELFEM changes
           * this convention.
           *
-          * The finite rate combustion solver uses these functions. It takes its
-          * chemistry from the ideal gas Gibbs energy of the thermo tables. Holding
-          * component enthalpies at the ideal gas value at the reference pressure keeps
-          * the energy equation on the same footing as the equilibrium constants. For
-          * combustion at moderate pressure, the ideal gas assumption is a reasonable
-          * engineering approximation.
+          * Holding component enthalpies at the ideal gas value at the reference
+          * pressure keeps an energy equation on the same footing as equilibrium
+          * constants taken from the ideal gas Gibbs energy of the thermo tables.
           *
           * @param aIndex component index
           * @param T     temperature in K

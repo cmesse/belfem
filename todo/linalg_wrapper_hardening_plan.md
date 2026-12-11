@@ -302,7 +302,7 @@ Sub-rounds, each with its own code jury:
 - [x] **R4.3 — `src/physics`, `src/numerics`, `src/mesh`** *(8 lines replaced 2026-11-08 by belfem-5e; compile gate 16/16; juried, no findings; `make check` green 2026-11-08, run by belfem-5e at Christian's request: Blaze release 22/22 and Armadillo debug 19/19, both with `USE_GASMODELS=ON`, fresh scratch trees)* (`cl_Gas.cpp`, `cl_GM_EoS_Cubic.cpp`,
   `cl_Material_UserDefined.*`, `fn_ODE_RK45.cpp`, `fn_ODE_DOP853.cpp`, …). Gas-model tests are in
   the `check` fan-out under `-DUSE_GASMODELS=ON` (CI since 2026-09-18).
-- [x] **R4.4** `nonfree` site — separate `nonfree/` session (gap #23). *(done 2026-11-08 in the nonfree tree, approved by Christian; compile gate both backends × both modes from a scratch `USE_COMBUSTION=ON` configure; no combustion test exists — reviewed, not verified; record in `nonfree/devlog/`)*
+- [x] **R4.4** `nonfree` site — separate `nonfree/` session (gap #23). *(done 2026-11-08 in the nonfree tree, approved by Christian; compile gate both backends × both modes from a scratch configure with the nonfree module enabled; no test exists — reviewed, not verified; record in `nonfree/devlog/`)*
 - [x] ~~**R4.5** `cl_Cohomology.cpp` — report to Gregory (gap #22).~~ *(ruling 2026-11-08, Christian: the cohomology core is not touched; the line stays as the one documented hatch)*
 - **Gate per sub-round (Christian):** named numerical test of the path + R3.2 counter + `make check`
   both backends.
@@ -429,7 +429,7 @@ compile gate 16/16 (4 TUs × both backends × both modes under a scratch `USE_GA
 jury Codex `gpt-6-astra`/high + Grok `grok-4.7`/high, no defect; Grok's test gap: the compound-assignment value tests use `M * s`, `remix()` uses
 `s * M` — same overload, untested twin (round E). **`make check` with `USE_GASMODELS=ON` green 2026-11-08 in two scratch trees (belfem-5e, at Christian's request): Blaze release with nonfree and
 Python 22/22 (2461 cases, 18 min 52 s), Armadillo debug 19/19 (14 min 9 s) — R4.3 VERIFIED; commit is Christian's call.**
-R4.4: the nonfree line is done (2026-11-08, Christian's approval; compile gate only, no combustion test — its record lives in the nonfree devlog). R4.5: not done by ruling — the cohomology core stays closed, the line remains and is listed as such in Appendix D.
+R4.4: the nonfree line is done (2026-11-08, Christian's approval; compile gate only, no test — its record lives in the nonfree devlog). R4.5: not done by ruling — the cohomology core stays closed, the line remains and is listed as such in Appendix D.
 - R3.0: `tests/fem/test_BdfTimestepMethod.cpp` §7 — `SyntheticMkfIwg` (synthetic M, K, f) + `AssemblyProblem`; `Bdf1ToBdf5MatchTheHandFormula`
   and `RampRunsTheOrderTheHistorySupports` check `compute_jacobian_and_rhs` against `J = alpha M + h K`, `b = h f + M Σ(−1)^k beta_k q_k` with
   the IWG's own coefficients (§4 pins those). Compiles in both modes.
@@ -751,7 +751,7 @@ Grep of `.matrix_data()`/`.vector_data()` outside `src/linalg`, minus the `Cell`
 hatches** and stay (incl. `cl_Material_UserDefined.*` ×3, `Cell` polynomials): `Cell::vector_data()` moves (`tetsplit.cpp:93`, `cl_CurveFactory.cpp:442`, `cl_FEM_DofMgr_DofData.cpp:3646`,
 `commtools.hpp:1282`, `cl_ThinShellFactory.cpp:284`, `cl_CutFactory.cpp:437`, `:1496`), the HDF5 string-group accessor (`hdf5_tools.hpp:191`),
 and `Spline::matrix_data()` (`cl_Spline.hpp:213`; `cl_Gas.cpp:245`, `:817`, `cl_GM_EoS_Cubic.cpp:94`, `:638`). The cohomology line
-(`cl_Cohomology.cpp:1143`) is closed to AI and reported to Gregory; the nonfree line (`cl_CN_Reaction.cpp:101`) is a `nonfree/` session's.
+(`cl_Cohomology.cpp:1143`) is closed to AI and reported to Gregory; the nonfree line is a `nonfree/` session's.
 
 **Sub-round R4.1 — `cl_IWG_Timestep.cpp`, 79 lines (Claude).** By method: `collect_qhist` 15, `bdf2`–`bdf5` 5 each, `bdf2_nok`–`bdf5_nok` 4
 each, `bdf1` 4, `bdf1_nok` 3, `explicit_euler` 3, `euler_no_stiffness` 3, `derivative` 2, `static_subfield` 2, `mass_matrix_only` 1,
@@ -821,5 +821,5 @@ inventoried.
 | `fn_ODE_RK45.cpp`, `fn_ODE_DOP853.cpp` | `:166`, `:286` | `aY = ya` | live | convenience | ODE tests |
 | `cl_Material_UserDefined.*` | `:432`, `:444`, `:276` | — | — | not linalg (`Cell` accessor, own `polyval( std::vector )`) | keep |
 | `cl_Cohomology.cpp` | `:1143` | — | — | closed to AI | report to Gregory |
-| `cl_CN_Reaction.cpp` (nonfree) | `:101` | `aS += s * ( … )` | live | workaround | done 2026-11-08, compile gate only (no combustion test) |
+| (nonfree module) | — | `aS += s * ( … )` | live | workaround | done 2026-11-08, compile gate only (no test) |
 | `Cell`/`Spline`/HDF5 accessors | 38 lines | — | — | not linalg | keep |

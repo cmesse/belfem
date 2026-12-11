@@ -44,7 +44,7 @@ making since R2.
 `.gitignore`. This repository ignores `archive/`, `nonfree/`, `literature/` and `tmp/`. Every
 `grep -r … .` from the repository root therefore returned a **false negative** for those trees.
 
-Codex found it by locating `archive/graph/fn_Graph_tarjan.{hpp,cpp}` — a real Tarjan
+Codex found it by locating an unpublished prototype outside the open tree — a real Tarjan
 articulation-point pocket detector — after I had asserted in a module document *and in a handoff to
 the module owner* that no such implementation existed anywhere. A stored memory said it did. I
 trusted the empty search over the note and did not investigate the discrepancy.

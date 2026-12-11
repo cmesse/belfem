@@ -41,7 +41,7 @@ documents already used, so the module speaks with one voice; the design text was
 deleted**, on the standing assumption that it may be the plan of record.
 
 One claim inside the tracker was itself wrong and is corrected: D6 asserted the Tarjan phases had
-"zero hits, `archive/` included". Tarjan **does** exist — `archive/graph/fn_Graph_tarjan.{hpp,cpp}`,
+"zero hits, `archive/` included". Tarjan **does** exist — as an unpublished prototype outside the open tree,
 outside the build. That was the `ugrep --ignore-files` false negative (F5) reaching one more
 artifact than F5's audit had found. The glossary row now says "archived prototype" rather than
 implying it ships.

@@ -178,7 +178,7 @@ not be swept up in this fix.
       `homology_usage_guide.md:1329`, `README.md:260` describe a cleanup workflow built on
       `manifold_filter_3d()`, `check_surface()` and Tarjan articulation detection.
       `manifold_filter_3d()` and `check_surface()` exist nowhere. **Tarjan does exist**, as an
-      archived prototype — `archive/graph/fn_Graph_tarjan.{hpp,cpp}`, outside the build. (The
+      unpublished prototype, outside the open tree. (The
       earlier "zero hits, `archive/` included" claim here was wrong: shell `grep` wraps
       `ugrep --ignore-files` and had silently skipped `archive/`.) The implemented path is
       `Cohomology::clean_spfa()` → `remove_cut_pockets()` (`cl_Cohomology.hpp:135,145`,
@@ -1269,7 +1269,7 @@ the three broken spline links, and one more "thread-safe for read-only" claim in
 were structurally unreliable.** `grep` in this shell is a **function** wrapping
 `ugrep --ignore-files`, which honours `.gitignore` — and this repository ignores `archive/`,
 `nonfree/`, `literature/` and `tmp/`. Every `grep -r … .` from the root silently skipped those
-four trees. Codex caught it by finding `archive/graph/fn_Graph_tarjan.{hpp,cpp}`, a real Tarjan
+four trees. Codex caught it by finding an unpublished prototype, a real Tarjan
 articulation-point pocket detector, after I had asserted in a document **and in the handoff to the
 module owner** that none existed. A stored memory said it did; I trusted the empty search over the
 note. I re-ran every load-bearing negative from R2–R6 with `command grep`: **all of them hold** —

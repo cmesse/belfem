@@ -51,10 +51,9 @@ For a concrete worked example of this push — thick cut, thin cut, conjugate ed
 > **Design note — partly prototyped, not wired in.** Of the manifold-filtering scheme described
 > below, `manifold_filter_3d()` and `check_surface()` do **not** exist anywhere in the tree
 > (searched `*.{cpp,hpp,f90,cmake}` across the repository with the ignore-file behavior disabled).
-> **Tarjan articulation detection does exist, as an archived prototype**:
-> `archive/graph/fn_Graph_tarjan.{hpp,cpp}` implements pocket detection by articulation point,
-> with the size / cycle-density / compactness scoring the paragraph describes. `archive/` is
-> outside the build — nothing in `CMakeLists.txt` references it — so none of it runs today.
+> **Tarjan articulation detection exists only as an unpublished prototype** outside the
+> repository, with the size / cycle-density / compactness scoring the paragraph describes; none
+> of it runs today.
 > What the code does today is `Cohomology::remove_cut_pockets()` after SPFA rectification.
 >
 > The description is kept because it may be the design of record; it is marked so that no reader

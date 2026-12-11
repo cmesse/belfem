@@ -20,7 +20,7 @@ both awaiting Christian, neither a code defect.** D2b (the MLSG scaled-EoS windo
 (the deuterium reference state) are both scope/physics decisions. The two gates named in the
 status line — the Codex+Grok jury review and Christian's build/test run — have not been
 recorded anywhere since, so treat them as still outstanding. Sibling files:
-`../gasmodels_open_source_migration.md` (the move itself) and `../nitrogen_eos_completion.md`
+the migration plan (the move itself) and `../nitrogen_eos_completion.md`
 (explicitly out of scope here).
 
 > **Scope guards:**
@@ -63,7 +63,7 @@ recorded anywhere since, so treat them as still outstanding. Sibling files:
       S = −6.098, W = −1.401, Γ = 0.0801, a = 3.352, b = 0.732, E = 0.287, R = 0.535,
       β = 0.355; Eq. 26 Γ·|T\*|^(−γ) on the critical isochore), else the enhancement carries
       the mean-field divergence instead of the fitted γ = 1.190. Only matters in that small
-      window; decide whether BELFEM needs it (cryo methane use sits below, combustion above).
+      window; decide whether BELFEM needs it (cryo methane use sits below, high-temperature use above).
       Full fix spec is in the devlog's round-2 section.
 
 - [x] **D3 (HIGH) — Methane pc repeats the paper's own front-matter typo.**

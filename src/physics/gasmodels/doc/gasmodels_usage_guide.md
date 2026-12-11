@@ -255,7 +255,7 @@ Gas oxygen_storage("O2", GasModel::PR);      // Compressed gas storage
 // Best for:
 Gas liquid_H2(HelmholtzModel::NormalHydrogen);     // Cryogenic H2 storage
 Gas LNG(HelmholtzModel::Methane);            // Liquefied natural gas
-Gas liquid_O2(HelmholtzModel::Oxygen);       // Rocket propellant (LOX)
+Gas liquid_O2(HelmholtzModel::Oxygen);       // Liquid oxygen
 
 // Available fluids: ParaHydrogen, NormalHydrogen, OrthoHydrogen, Oxygen, Methane, Nitrogen
 // For other cryogenic fluids, use PR

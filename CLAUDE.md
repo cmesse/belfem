@@ -126,7 +126,7 @@ The project has extensive configuration options in `CMakeLists.txt`:
 - Matrix libraries: Armadillo (default everywhere except Apple) or Blaze (default on Apple)
 - Linear algebra: SuperLU, MUMPS, STRUMPACK, PETSc, ARPACK on by default; MKL, SuiteSparse, PARDISO opt-in
 - I/O: HDF5, Exodus formats
-- Optional: Maxwell modules (ON), gas models and combustion (OFF), tests (ON), coding examples (OFF)
+- Optional: Maxwell modules (ON), gas models (OFF), tests (ON), coding examples (OFF)
 
 ## Architecture
 
@@ -160,7 +160,7 @@ BELFEM is a finite element framework with modular architecture. All paths below 
 ### Applications
 - **executables/**: Solver application (`belfem`); `hphirun` and `hphiTrun` are retired and no longer built
 
-The `nonfree/` directory is a separate, non-open-source repository (boundary layer, combustion, and other proprietary extensions) that plugs into the build when present. Its devlogs belong in `./nonfree/devlog`, never in the open-source `./devlog`.
+The `nonfree/` directory is a separate, non-open-source repository (proprietary extensions) that plugs into the build when present. Its devlogs belong in `./nonfree/devlog`, never in the open-source `./devlog`.
 
 ## Key Design Patterns
 

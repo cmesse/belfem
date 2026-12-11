@@ -80,7 +80,7 @@ namespace belfem
          *
          * Source-agnostic: it knows nothing about what the mesh represents.
          * A consumer collects the actors via actors() and, when the mesh is
-         * placed in a larger scene (e.g. a spacecraft in an orbit viewer),
+         * placed in a larger scene (e.g. a part in an assembly view),
          * moves the whole view as a rigid body via set_user_transform().
          *
          * @ingroup grp_visualizer

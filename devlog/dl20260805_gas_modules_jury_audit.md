@@ -51,13 +51,13 @@ follow-up entry in the exchange file):**
   is pinned by the Glue/Custom/spline siblings and the `dGibbsdT` chain
   rule; no consumer adds the missing terms. **P0 → P1 latent**: the
   factory leaves every RefGas in SPLINE mode (`create_splines` →
-  `set_mode(SPLINE)`), so production/combustion consumed the correct
+  `set_mode(SPLINE)`), so production consumers took the correct
   spline path; the broken base-poly path needs an explicit
   `set_mode(POLY)`.
 - **`RefGas::h_ref()` unit inversion** (`cl_GT_RefGas.cpp:866`, 3/3) —
   defect confirmed (`Href·M` is J·kg/mol² under any reading), but its only
   consumer in the tree is the mass-specific table branch of the `gastable`
-  CLI (`main.cpp:102`); all gasmodels/combustion consumers use the molar
+  CLI (`main.cpp:102`); all other consumers use the molar
   `H_ref()` family consistently. **P0 → P2.**
 
 ## P1 highlights
@@ -121,7 +121,7 @@ follow-up entry in the exchange file):**
 
 - Reference-pressure convention of the real-gas caloric assembly — already
   documented as unsettled in the big comment above `Gas::realgas_cp`
-  (`cl_Gas.cpp:1008-1045`) and in `todo/gasmodels_open_source_migration.md`;
+  (`cl_Gas.cpp:1008-1045`) and in the migration plan;
   the `mSref` probe belongs to this complex.
 - MPI semantics of `remix_transport` (rank-0-only spline update vs
   `remix_heat`'s all-rank write).

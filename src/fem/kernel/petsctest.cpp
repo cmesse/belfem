@@ -9,8 +9,6 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
-// thermostructural analysis of rocked engines and spacecraft
-
 #include <iostream>
 
 #include "typedefs.hpp"

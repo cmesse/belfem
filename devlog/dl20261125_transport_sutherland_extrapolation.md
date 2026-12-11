@@ -1,7 +1,7 @@
 # Transport extrapolation below the lowest interval: Sutherland's law instead of the tangent of ln X
 
 **Date:** 2026-11-25
-**Purpose:** The rocket project's 1976-standard-atmosphere gas tables need μ and λ of atomic O and H between 187 K
+**Purpose:** Gas tables for the 1976 standard atmosphere need μ and λ of atomic O and H between 187 K
 and 1000 K, below their trans.inp records (both start at 1000 K). Christian asked which extrapolation BELFEM uses
 and whether a Sutherland-shaped law fitted to the high-temperature data would be more accurate; after the
 comparison he approved replacing it ("Approved. Make that fix in the BELFEM code").
@@ -42,7 +42,7 @@ ln X = ln β + 3/2 ln T − ln(T + S).
   floor went in.
 - **Interval choice:** the match now uses the interval with the smallest T_min, not element 0 of the unsorted list.
 
-## Evidence (probes in the rocket session's scratch; numbers recorded here)
+## Evidence (probes in a scratch tree; numbers recorded here)
 
 **1. Nine gases whose records reach 200 K** (Ar, He, Ne, Kr, Xe, N₂, O₂, H₂, CO₂). Built from the ≥ 1000 K
 coefficients only, each form is compared with the record's own low-temperature fit at 200 K:
@@ -74,12 +74,12 @@ form worse.
 
 - **At 200 K** μ is low by 4–27 %, at 100 K by 18–50 %.
 
-**3. Christian's NIST fits** (`nonfree/physics/tables/crtrans.inp`, shareable with auditors by his ruling) agree
+**3. Christian's NIST fits** (kept outside the open tree, shareable with auditors by his ruling) agree
 with the live NIST data within about 2 % at 200–300 K. At 100 K the gap is 7.6 % for N₂ λ.
 
 **4. Atomic O and H** (no NIST data). By analogy, O (mass 16) is probably 10–20 % low at 200 K and H about 25 % low.
 - **μ_O in µP at 186.9 / 300 / 500 K:** tangent 260 / 284 / 334; Sutherland 93 / 160 / 271.
-- **Effect in the rocket's standard atmosphere** (Wilke mixing, estimate): the tangent overstated the mixture μ by
+- **Effect in the 1976 standard atmosphere** (Wilke mixing, estimate): the tangent overstated the mixture μ by
   2 % at 100 km and 6 % at 110–120 km.
 
 ## Code jury (round 1)

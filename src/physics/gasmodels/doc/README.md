@@ -269,7 +269,7 @@ At 1 bar the two departure terms cancel, so **SRK and PR reduce exactly to the i
 Two consequences matter:
 
 - At pressures other than 1 bar, the result differs from the true real gas property by the departure at 1 bar. For nitrogen that is about 6 % in cp near 80 K, falling below 0.2 % above 250 K, so it matters for cryogenic work and is negligible at ambient conditions.
-- The per-component functions `Gas::cp( aIndex, ... )` and `Gas::h( aIndex, ... )` apply the same convention, carried inside the indexed departure functions. The finite rate combustion solver depends on this because it pairs those enthalpies with the ideal gas Gibbs energy.
+- The per-component functions `Gas::cp( aIndex, ... )` and `Gas::h( aIndex, ... )` apply the same convention, carried inside the indexed departure functions. A consumer that pairs those enthalpies with the ideal gas Gibbs energy depends on this.
 
 BELFEM has not settled whether to keep this continuity convention or instead store real gas values at 1 bar and drop the subtraction. Both choices are self consistent. The current code combines the ideal gas spline with the reference pressure subtraction. See the note on `Gas::realgas_cp` in `cl_Gas.cpp`.
 

@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-30
 **Purpose:** `Gas::h( aIndex, T, p )` returned the species enthalpy divided by the molar mass twice, too large by a
-factor of 1/M (31 to 990 for the species of the test). A finite-rate combustion solver outside the open tree takes
+factor of 1/M (31 to 990 for the species of the test). A consumer outside the open tree takes
 its energy equation from it; Christian approved the correction (relayed).
 **Module:** `src/physics/gasmodels` (`cl_Gas.cpp`, docs), `tests/physics/gasmodels`
 **AIs involved:** Claude (tracing, change, test); code jury: Codex `gpt-6.1-terra`/high, Grok `grok-4.7`/high

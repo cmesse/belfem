@@ -12,7 +12,7 @@ built: `tests/CMakeLists.txt` never had an `add_subdirectory( old )`, and
 `tests/old/maxwell` was additionally commented out inside
 `tests/old/CMakeLists.txt`. The `physics/` subtree (gasmodels, gastables) was
 out of scope here — a concurrent session owns it under
-`todo/gasmodels_open_source_migration.md`.
+the gas migration plan.
 
 ## Verdicts
 

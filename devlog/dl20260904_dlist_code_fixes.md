@@ -157,8 +157,8 @@ like sources and dofs. `increment_*_counter()` on a `Vertex` are debug asserts, 
 wrap in release before the new width check sees it.
 
 Deleted on Christian's ruling: `src/fem/postproc/cl_Surface.{cpp,hpp}` was in no CMake list,
-nothing in `src/`, `tests/`, `examples/`, `nonfree/` or `archive/` included it or named
-`fem::Surface` (the `Surface` classes in the nonfree tree and `archive/satellite` are their own),
+nothing in `src/`, `tests/`, `examples/` or the trees outside the open repository included it or
+named `fem::Surface` (the `Surface` classes outside the open tree are their own),
 and it named a header that does not exist (`cl_Element_Penta6TS.hpp`). Last touched 2025-03-19.
 Relayed, not touched: `Element::reset_control_point_container()` frees
 the array without nulling the pointer (Grok); the destructor then frees it again if the count

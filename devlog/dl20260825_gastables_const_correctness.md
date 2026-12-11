@@ -2,21 +2,21 @@
 
 **Date:** 2026-08-25
 **Topic:** The const-correctness exercise carried one level down from `gasmodels` into
-`gastables`, plus a read-only audit of the archived channel/combustion/engine code for
+`gastables`, plus a read-only check of the downstream consumers outside the open tree for
 callers that depend on `Gas::M()` / `Gas::R()` returning a live reference
 **Module:** `src/physics/gastables`
 **AIs involved:** Claude
 **Claude Confidence:** high on the gastables change (compiler-proven, no `mutable` needed),
-high on the archive audit being a true negative (search terms recorded below)
+high on the consumer check being a true negative (search record kept in the nonfree devlog)
 **Related:** `dl20260825_gasmodels_const_correctness.md`
 
 ## Summary
 
 `RefGas` is now const-correct, 100 signatures across `cl_GT_RefGas.{hpp,cpp}`. The
 module needs **no `mutable` whatsoever** — see below, this is the interesting result.
-Separately, the archived combustion-era code was searched for the one usage pattern that a
-future `M()`/`R()` change would silently break. None was found, and the search terms are
-recorded here so the negative can be trusted later without redoing the work.
+Separately, the downstream consumers outside the open tree were searched for the one usage
+pattern that a future `M()`/`R()` change would silently break. None was found; the search
+record is kept in the nonfree devlog.
 
 ## gastables needed no `mutable`
 
@@ -63,75 +63,11 @@ What stays non-const is exactly the build-time surface: `add_*`, `create_*`, `de
 
 ## The M() / R() reference audit
 
-`Gas::M( T, p )` and `Gas::R( T, p )` return `const real &` into the state cache. We are
-considering returning `real` by value instead. Christian recalled deliberately wanting a
-reference somewhere in the combustion-era channel model, so that M and R would track a
-remix automatically — the binding
-
-```cpp
-const real & tR = mGas->R( T, p );   // bound once, follows later remixes
-```
-
-which a by-value return would silently freeze into a snapshot. That is the one pattern the
-change could break, and it would break quietly.
-
-**Result: the pattern does not occur.** `archive/channel`, `archive/combustion`,
-`archive/boundarylayer` and `archive/engine` contain no reference or pointer binding to
-`Gas::M()`/`Gas::R()` that outlives its statement.
-
-| Directory | `Gas::R(T,p)` sites | `Gas::M(T,p)` sites | live-ref bindings |
-|---|---|---|---|
-| `archive/channel` | 9 | 4 (+1 commented out) | 0 |
-| `archive/combustion` | 0 | 0 | 0 |
-| `archive/boundarylayer` | 0 | 0 | 0 — uses `h`, `Pr`, `hd`, `shock`, `total`, `isen_T`, never `M`/`R` |
-| `archive/engine` | 3 | 1 | 0 |
-
-Every site consumes the value immediately in arithmetic, copies it into a `real`, streams
-it, or passes it to a setter. The closest thing to caching is a **value** copy, at
-`archive/engine/cl_EN_State.cpp:48-49`:
-
-```cpp
-this->value( BELFEM_ENGINE_STATE_R ) = mCombgas.R( aT, aP );
-this->value( BELFEM_ENGINE_STATE_M ) = mCombgas.M( aT, aP );
-```
-
-which already freezes a snapshot and is therefore unaffected.
-
-### What was searched, so the negative can be trusted
-
-Over every `.cpp`/`.hpp` in the four directories:
-
-- `(->|\.)(M|R)\s*\(` — full call-site inventory, each hit classified by hand as
-  `Gas` / `RefGas` / geometry
-- `const real\s*&\s*<ident>\s*=` and the non-const `real &` variant
-- `const real\s*&\s*m[A-Z]` — reference **data members**: there are none in any header
-  under these four directories
-- member-initialiser lists `^\s*[,:]\s*m<ident>\(` filtered for `.M(` / `->M(` / `.R(` / `->R(`
-- multi-line bindings (`real & x =` with the call on the next line)
-- `=\s*&...(\.|->)(M|R)\s*\(` and `real\s*\*\s*<ident>\s*=\s*&` — address-of / pointer capture
-- `\bauto\b` — deduced reference bindings; the only `auto` tokens in these directories are
-  inside comments in `archive/boundarylayer/fn_BL_VanDirest.cpp:237,344`
-
-**False positives that had to be excluded**, recorded so a future search does not trip on
-them again:
-
-- `belfem::channel::Geometry::R( const real & aX )` — a nozzle *radius*, unrelated to the
-  gas constant. Hits in the archived channel geometry classes.
-- `gastables::RefGas::M()` — the zero-argument molar mass (`cl_GT_RefGas.hpp:189`). It does
-  return `const real &`, but it is constant per species, so it carries no remix hazard.
-  Used in archived sources only — all value uses.
-
-### The one reference binding that does exist
-
-`archive/channel/cl_CH_Boundarylayer.cpp:1645`:
-
-```cpp
-const real & pc = mGas.component( 0 )->data()->p_crit() ;
-```
-
-`GasData::p_crit()` returns `const real &` (`cl_GT_GasData.hpp:213`), but it is an immutable
-per-species table constant, not a remix-dependent cache, and it is used inside the same
-function body. Different, non-hazard class.
+`Gas::M( T, p )` and `Gas::R( T, p )` return `const real &` into the state cache. Returning
+`real` by value instead would silently freeze any caller that binds the reference once and
+expects it to follow a later remix. The downstream consumers outside the open tree were
+searched for such a binding: **none exists**. Every call site consumes the value at once.
+The search terms and the per-site record are kept in the nonfree devlog.
 
 ## Correction to the gasmodels session
 
@@ -212,7 +148,7 @@ decoration.
   the writable `Cell`, with no const twin. Same family as `data()`; not touched because
   nothing needed it yet.
 - `EoS::parent()` returns a non-const `Gas *`; left as is, nothing in the module calls it.
-- `nonfree/physics/gasmodels/` and `src/physics/gasmodels/` both define a CMake target named
+- A stale copy of the gas models outside the open tree defines a second CMake target named
   `gasmodels`. Only reachable with `USE_NONFREE` and `USE_GASMODELS` both on; not investigated.
 - `cl_GM_EoS_Nitrogen.cpp` is still unbuildable and still absent from `CMakeLists.txt`
   ( see the companion devlog ).

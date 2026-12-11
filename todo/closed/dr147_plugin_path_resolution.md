@@ -267,7 +267,7 @@ the OBJECT library at `tests/physics/backendfree/CMakeLists.txt:26`. That cost i
   a fixed subpath with no search (`fn_embed_python_guide.cpp:30,42-52`). Two further reasons:
   `data_path()` **deliberately skips validation** when `$BELFEM_DATA` is set and says why at
   `:51-55` — a unification that tidies that away is a silent regression that reads like a
-  simplification in a diff. And one caller is `nonfree/physics/combustion/main.cpp:48`, in the
+  simplification in a diff. And one caller is in the
   proprietary repo, where the protocol suppresses the exchange — an audit could not see half the
   blast radius. R1's header carries this note so the next duplication sweep does not refile it.
 

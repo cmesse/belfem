@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-16
 **Purpose:** Agree on the rules for a pocket-removal / representative-canonicalization post-pass on rectified cohomology generators, before any code is written. The pass removes closed, support-only cut fragments by firing exact quotient-node coboundaries through the already-audited `cohomology::fire_node_coboundary()`.
-**Module:** `src/homology` (+ flood-fill primitive from `src/math/graph` / revived `./archive/graph`)
+**Module:** `src/homology` (+ flood-fill primitive from `src/math/graph` / a revived unpublished prototype)
 **AIs involved:** Claude (draft), Codex (audit + prose), Christian (rule decisions)
 **Status:** ✅ IMPLEMENTED 2026-07-16 (`Cohomology::remove_cut_pockets`, census + Tier-A
 firing live in `clean_spfa()`; conservative O1 predicate = any-sideset node contact;
@@ -73,7 +73,7 @@ All statements below live on the quotient graph used by `clean_spfa()` and `fire
 - [x] **O1 — Code predicate for Tier A/B.** Define the exact source-level predicate for the changed cut footprint: interfaces, thin-shell sidesets, generated cut/terminal sidesets, outer boundaries, periodic cap sidesets, and other-generator overlap. File:line citations required during implementation.
 - [x] **O2 — Outer-boundary pockets.** Draft recommendation: Tier B initially, because boundary sidesets carry BCs and cut motion against Dirichlet/symmetry surfaces touches BC handling. Revisit only with a validation case.
 - [x] **O3 — Partial improvers.** ~~Allow flips that shrink but do not erase?~~ COLLAPSED by Codex audit: under the current zero-component + unit-preserving rules, admissible support-reducing flips are exactly pure pockets — partial improvers do not exist in this formulation. Any generalized mode (arbitrary subsets, weighted gains) is a separate future design with its own tie-break and validation, not a switch on this pass.
-- [x] **O4 — Primitive reuse from `./archive/graph`.** The pass needs deterministic connected components on an edge-filtered quotient graph and a component-boundary scan. **Update 2026-07-15/16:** the parallel Fable session has rewritten and verified the archived Tarjan pockets algorithm (see memory `project_archive_graph_algorithms`; MV matching has pre-existing `find_path` aborts and is not needed here). Evaluate the revived primitive first; otherwise a small local BFS. Either way, components are rebuilt after each accepted flip (Rule 5).
+- [x] **O4 — Primitive reuse from the unpublished graph prototype.** The pass needs deterministic connected components on an edge-filtered quotient graph and a component-boundary scan. **Update 2026-07-15/16:** the parallel Fable session has rewritten and verified the archived Tarjan pockets algorithm (see memory `project_archive_graph_algorithms`; MV matching has pre-existing `find_path` aborts and is not needed here). Evaluate the revived primitive first; otherwise a small local BFS. Either way, components are rebuilt after each accepted flip (Rule 5).
 
 ## §4 Audit trail
 

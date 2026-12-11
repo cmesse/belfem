@@ -50,8 +50,8 @@ to `closed/`.
 
 Christian: running the gas models on the nightly is an easy patch, and the default stays off.
 `.gitlab-ci.yml` now appends `-DUSE_GASMODELS=ON` to the nightly's configure line, with a comment
-stating that `USE_GASMODELS` stays OFF in `CMakeLists.txt` for users. `USE_COMBUSTION` is untouched
-and still OFF; it is the only gas-side option with a nonfree dependency. DR-157 retagged
+stating that `USE_GASMODELS` stays OFF in `CMakeLists.txt` for users. The one gas-side option with a nonfree dependency is untouched
+and still OFF. DR-157 retagged
 `[MIXED]` → `[RUN]`; the strike waits on the next scheduled pipeline, whose ctest logs must name
 `gastables` and `gasmodels` in all four matrix jobs. Risk noted in the row: the job's 1 h timeout at
 `-j2` has never been measured against the two gas suites.

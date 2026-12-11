@@ -308,25 +308,14 @@ subtraction is removed from both branches (`main.cpp`); tables now print the
 internal 0 K-anchored scale (N2 shows h(298.15) ≈ +8.67 kJ/mol, h → 0 toward
 0 K).
 
-**Physics flag raised, then RESOLVED against the consumers (Christian's
-instruction to check combustion and the channel model).** The concern was that
+**Physics flag raised, then RESOLVED against the consumers.** The concern was that
 the internal scale attaches ΔfH°(298.15) at 0 K — a hybrid of CEA's convention
 (H(298.15) = ΔfH(298.15)) and a true 0 K scale — so that Σν·H_i would differ
 from the reaction enthalpy by Σν·[H°(298)−H°(0)]_i, ≈ −2.9 kJ/mol for
-H2 + ½O2 → H2O. **It does not propagate.** Both consumers are immune, for
-different reasons:
-
-- **Combustion re-references explicitly.** `cl_CN_Scheme.cpp:88-91` builds
-  `mH0(k) = Hf(k)/M(k) − h_k(gTref)` and `:315` returns
-  `mH(k) = h(k,T,p) + mH0(k)`, i.e. ΔfH°(298.15) + [h(T) − h(298.15)] — the
-  CEA convention, assembled from the difference only, so the table's own zero
-  cancels identically. This is what feeds the energy Jacobian (`:433`), the
-  temperature rate (`:472`) and the heat release (`:539`), which are exactly
-  the Σ h·rate sums the flag was about.
-- **The channel model only takes differences.** Wall heat is
-  `h(T,p) − h(T_wall,p)` (`cl_CH_ChannelODE.cpp:506-507`) and the total-state
-  residual is `h(T,p) + ½u² − h_total` (`cl_Channel.cpp:189`); a constant
-  offset cancels in both.
+H2 + ½O2 → H2O. **It does not propagate.** The downstream consumers either
+re-reference explicitly to ΔfH°(298.15) + [h(T) − h(298.15)] or take only enthalpy
+differences, so the table's own zero cancels in both cases. The per-consumer record is kept
+in the nonfree devlog.
 
 So the convention is unobservable to everything in the tree, which makes it a
 documentation matter rather than a physics defect. It is now stated precisely

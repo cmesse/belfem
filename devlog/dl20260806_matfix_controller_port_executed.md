@@ -89,8 +89,8 @@ correctness-critical refactors); plan + Codex audit were prior sessions.
   one level). Not port-related: io and the two nonfree suites don't compile (see below +
   nonfree `typedefs.hpp` include paths), gasmodels has 6 failing Cubic/Methane
   tests — consistent with the staged gas migration (share/ data excluded,
-  `f6babfb0`; Methane critical-region tables live only in
-  `nonfree/physics/tables`), and the module didn't compile at all before the
+  `f6babfb0`; Methane critical-region tables live only
+  outside the open tree), and the module didn't compile at all before the
   `aResult` fix below, so these tests have never run on this tree.
 
 ## Out-of-scope findings (pre-existing, exposed by enabling tests)

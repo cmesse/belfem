@@ -47,7 +47,7 @@ Anderson residual fix, PID controller, material first-run repair — is in histo
 
 - Merge order: sideconnectors → main vs feature-gated; periodic branches' fate.
 - ~~FVM module in or out of 1.0 (DR-41 assumes out).~~ **Ruled 2026-08-14: out —
-  moved to `nonfree/fvm` (unfinishable before release).**
+  removed from the open tree (unfinishable before release).**
 - Umbrella naming question (dl20260615_architecture_structure_review).
 - Version at tag time: CMake says 0.9.0; bump to 1.0.0 (README/banner/doxygen inherit).
 - CITATION.cff co-author list to be completed from the SUST DOI record.

@@ -125,7 +125,7 @@ Two things stated during the campaign were **overstated and are corrected here**
 > Two corrections to what this section asserted:
 > - the guide's residue was **four** sites, not two
 > - "a three-phase Tarjan ... cleanup that no shipped code applies" is right about the pipeline,
->   but Tarjan itself is not fictional — `archive/graph/fn_Graph_tarjan.{hpp,cpp}` implements it,
+>   but Tarjan itself is not fictional — an unpublished prototype implements it,
 >   outside the build. The glossary now says so rather than implying it ships.
 >
 > **Found in the same pass, and also fixed:** the advertised debug outputs `thick_cut_*.vtk`,
@@ -163,7 +163,7 @@ files — but the content decision is Gregory's.
 Shell `grep` in this environment is a function wrapping `ugrep --ignore-files`, which honours
 `.gitignore` — so every repository-root search silently excluded `archive/`, `nonfree/`, `literature/`
 and `tmp/`. It caused one wrong claim this session: that no Tarjan implementation existed, when
-`archive/graph/fn_Graph_tarjan.{hpp,cpp}` does. That claim reached a module document *and* the handoff
+an unpublished prototype does. That claim reached a module document *and* the handoff
 to the module owner before Codex caught it. Both are corrected, the archive file is now cited by path,
 and the mechanism is saved as a memory.
 
