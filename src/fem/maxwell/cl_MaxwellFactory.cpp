@@ -9,8 +9,10 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -1129,6 +1131,8 @@ namespace belfem
                         mCutAlgorithm != mesh::CutAlgorithm::UNDEFINED,
                         "Invalid cut algorithm" );
 
+                    this->refuse_uncoupled_conductor_facets();
+
                     this->fix_facet_masters();
 
                     // deck-signed sideset flips must run AFTER the master
@@ -1435,6 +1439,174 @@ namespace belfem
                     tNumConditions++;
                 }
             }
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        MaxwellFactory::refuse_uncoupled_conductor_facets()
+        {
+            BELFEM_ASSERT( mCommRank == 0, "This function should only be called on rank 0" );
+
+            constexpr index_t tStride = 6 ;
+            constexpr uint8_t tSlot   = 1 ;
+
+            const index_t tNumElements = mMesh->elements().size();
+
+            BELFEM_ERROR( tNumElements <= ( std::numeric_limits< index_t >::max() - 63 ) / tStride,
+                "Too many elements ( %lu ) to check the conductor boundaries",
+                ( long unsigned int ) tNumElements );
+
+            auto tIsCoupled = []( const DomainType aType )
+            {
+                return aType == DomainType::InterfaceCondAir
+                    || aType == DomainType::InterfaceCondFerro
+                    || aType == DomainType::ThinShell ;
+            };
+
+            DynamicBitset tCoupled( tNumElements * tStride );
+
+            for ( mesh::SideSet * tSideSet : mMesh->sidesets() )
+            {
+                if ( ! tIsCoupled( tSideSet->domain_type() ) ) continue ;
+
+                for ( mesh::Facet * tFacet : tSideSet->facets() )
+                {
+                    // a tape may lie on the outer boundary, an interface may not
+                    BELFEM_ERROR( ( tFacet->has_master() && tFacet->has_slave() )
+                                  || tSideSet->domain_type() == DomainType::ThinShell,
+                        "Sideset %lu is an interface of a conductor, but its facet %lu has an element on one side only",
+                        ( long unsigned int ) tSideSet->id(), ( long unsigned int ) tFacet->id() );
+
+                    if ( tFacet->has_master() )
+                    {
+                        tCoupled.set( tFacet->master()->index() * tStride + tFacet->index_on_master() );
+                    }
+                    if ( tFacet->has_slave() )
+                    {
+                        tCoupled.set( tFacet->slave()->index() * tStride + tFacet->index_on_slave() );
+                    }
+                }
+            }
+
+            auto tIsPhi = [ this ]( const mesh::Element * aElement )
+            {
+                const DomainType tType = mMesh->block( aElement->block_id() )->domain_type();
+                return tType == DomainType::Air || tType == DomainType::Buffer || tType == DomainType::Ferro ;
+            };
+
+            mMesh->unflag_all_nodes( tSlot );
+
+            for ( mesh::Block * tBlock : mMesh->blocks() )
+            {
+                if ( tBlock->number_of_elements() == 0 || ! tIsPhi( tBlock->element( 0 ) ) ) continue ;
+
+                for ( mesh::Element * tElement : tBlock->elements() )
+                {
+                    tElement->flag_nodes( tSlot );
+                }
+            }
+
+            Cell< mesh::Node * > tNodes ;
+            Cell< mesh::Node * > tOthers ;
+
+            // the phi element across this facet, or nullptr; a quadrangle also holds the corners of its
+            // diagonal, so facets are compared
+            auto tNeighbor = [ & ]() -> mesh::Element *
+            {
+                for ( uint e = 0; e < tNodes( 0 )->number_of_elements(); ++e )
+                {
+                    mesh::Element * tElement = tNodes( 0 )->element( e );
+                    if ( ! tIsPhi( tElement ) ) continue ;
+
+                    for ( uint f = 0; f < tElement->number_of_facets(); ++f )
+                    {
+                        tElement->get_corner_nodes_of_facet( f, tOthers );
+                        if ( tOthers.size() != tNodes.size() ) continue ;
+
+                        if ( std::is_permutation( tNodes.begin(), tNodes.end(), tOthers.begin() ) )
+                        {
+                            return tElement ;
+                        }
+                    }
+                }
+                return nullptr ;
+            };
+
+            index_t         tCount    = 0 ;
+            mesh::Element * tFirst    = nullptr ;
+            mesh::Element * tFirstPhi = nullptr ;
+            uint            tFirstFacet = 0 ;
+
+            for ( mesh::Block * tBlock : mMesh->blocks() )
+            {
+                if ( tBlock->domain_type() != DomainType::Conductor ) continue ;
+
+                for ( mesh::Element * tElement : tBlock->elements() )
+                {
+                    BELFEM_ERROR( tElement->number_of_facets() <= tStride,
+                        "Element %lu has more than %u facets",
+                        ( long unsigned int ) tElement->id(), ( unsigned int ) tStride );
+
+                    for ( uint f = 0; f < tElement->number_of_facets(); ++f )
+                    {
+                        if ( tCoupled.test( tElement->index() * tStride + f ) ) continue ;
+
+                        tElement->get_corner_nodes_of_facet( f, tNodes );
+
+                        bool tCandidate = true ;
+                        for ( mesh::Node * tNode : tNodes )
+                        {
+                            tCandidate = tCandidate && tNode->is_flagged( tSlot );
+                        }
+                        if ( ! tCandidate ) continue ;
+
+                        mesh::Element * tPhi = tNeighbor();
+                        if ( tPhi == nullptr ) continue ;
+
+                        if ( tCount++ == 0 )
+                        {
+                            tFirst      = tElement ;
+                            tFirstPhi   = tPhi ;
+                            tFirstFacet = f ;
+                        }
+                    }
+                }
+            }
+
+            mMesh->unflag_all_nodes( tSlot );
+
+            if ( tCount == 0 ) return ;
+
+            for ( mesh::SideSet * tSideSet : mMesh->sidesets() )
+            {
+                for ( mesh::Facet * tFacet : tSideSet->facets() )
+                {
+                    const bool tIsFirst =
+                           ( tFacet->has_master() && tFacet->master() == tFirst && tFacet->index_on_master() == tFirstFacet )
+                        || ( tFacet->has_slave()  && tFacet->slave()  == tFirst && tFacet->index_on_slave()  == tFirstFacet );
+
+                    BELFEM_ERROR( ! tIsFirst,
+                        "%lu facets of conductors would not be coupled to their neighbors. The first, on element %lu between "
+                        "conductor block %lu and block %lu, is in sideset %lu of type '%s', which does not couple. Do not "
+                        "give an interface sideset a type of its own in the deck.",
+                        ( long unsigned int ) tCount,
+                        ( long unsigned int ) tFirst->id(),
+                        ( long unsigned int ) tFirst->block_id(),
+                        ( long unsigned int ) tFirstPhi->block_id(),
+                        ( long unsigned int ) tSideSet->id(),
+                        to_string( tSideSet->domain_type() ).c_str() );
+                }
+            }
+
+            BELFEM_ERROR( false,
+                "%lu facets of conductors would not be coupled to their neighbors. The first, on element %lu between "
+                "conductor block %lu and block %lu, has no element in the mesh file. Gmsh leaves these elements out if "
+                "the .geo file has Physical groups for the blocks only: set Mesh.SaveAll = 1, or remove the groups.",
+                ( long unsigned int ) tCount,
+                ( long unsigned int ) tFirst->id(),
+                ( long unsigned int ) tFirst->block_id(),
+                ( long unsigned int ) tFirstPhi->block_id() );
         }
 
 //------------------------------------------------------------------------------

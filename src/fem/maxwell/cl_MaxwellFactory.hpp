@@ -217,6 +217,13 @@ namespace belfem
             set_block_types_in_magnetic_equation();
 
 //------------------------------------------------------------------------------
+
+            //! Refuses a conductor facet against air, buffer or ferro that lies in no interface or
+            //! thin-shell sideset. Rank 0 only, call before the cuts.
+            void
+            refuse_uncoupled_conductor_facets();
+
+//------------------------------------------------------------------------------
             //! orient the facets for the cut, rank 0 only; the master follows the
             //! DomainType enum order unless a 3D thin-shell patch vote overrides it.
             //! Refuses a sideset with one block on both sides

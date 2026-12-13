@@ -1283,6 +1283,9 @@ sections:
         - {spellings: ["conductor antisymmetry"], maps_to: DomainType::ConductorAntiSymmetry, groups: sidesets, material: not read}
         - {spellings: [thinshell, tape, shell],   maps_to: DomainType::ThinShell,            groups: sidesets, material: "from `layers`",
            note: "tape and shell became true aliases on 2026-08-11 — see history"}
+        #    A symmetry, antisymmetry or background sideset may not lie between a
+        #    conductor and an air, buffer or ferro block: setup stops, because only
+        #    the detected interface types couple the two
         # -- special sections: they carry a DomainType so that constructing a
         #    Domain over them does not abort, but their content is read by a
         #    dedicated path, not by the domain machinery

@@ -181,6 +181,8 @@ namespace
         {
             tLine( 1, 24, { tNodeID( 0, j ), tNodeID( 0, j + 1 ) } );
             tLine( 1, 25, { tNodeID( gNx, j ), tNodeID( gNx, j + 1 ) } );
+            tLine( 1, 26, { tNodeID( 2, j ), tNodeID( 2, j + 1 ) } );
+            tLine( 1, 27, { tNodeID( 3, j ), tNodeID( 3, j + 1 ) } );
         }
         tLine( 15, 11, { tNodeID( 4, 1 ) } );
 

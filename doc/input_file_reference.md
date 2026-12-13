@@ -740,6 +740,15 @@ geometric entity, so its facets do not differ in kind. A reused `.bfm` next to t
 whose checksum and configuration tag match) skips the check and replays the numbering stored
 in that file; delete it to apply the check.
 
+**A conductor's boundary must have elements in the mesh file.** A conductor is coupled to the
+adjacent air, buffer or ferro through line elements (2-D) or surface elements (3-D) on their
+common boundary. Gmsh includes these elements when it writes a mesh from a `.geo` file without
+Physical groups. If the file defines Physical groups only for the blocks, Gmsh leaves out the
+boundary elements: set `Mesh.SaveAll = 1` or remove the groups. Setup stops if any boundary
+element is missing, or if the deck assigns its sideset a type that does not couple, such as
+`conductor symmetry`. A reused `.bfm` also skips this check, and its checksum does not include
+the boundary elements. Delete the `.bfm` after repairing the mesh.
+
 **`coil` and `air` blocks are magnetically inert, and that is deliberate.** They
 take no `material` key, and if one is supplied it is silently ignored:
 `MaxwellFactory::collect_material_labels_from_domains` gives `air` the label

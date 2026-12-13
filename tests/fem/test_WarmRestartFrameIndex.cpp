@@ -193,6 +193,8 @@ namespace
         {
             tMesh.add( 1, 24, { tMesh.node( 0, j ), tMesh.node( 0, j + 1 ) } );
             tMesh.add( 1, 25, { tMesh.node( 5, j ), tMesh.node( 5, j + 1 ) } );
+            tMesh.add( 1, 26, { tMesh.node( 2, j ), tMesh.node( 2, j + 1 ) } );
+            tMesh.add( 1, 27, { tMesh.node( 3, j ), tMesh.node( 3, j + 1 ) } );
         }
         tMesh.add( 15, 11, { tMesh.node( 4, 1 ) } );
         return tMesh.text();

@@ -100,6 +100,7 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ## Closed (137) — [`closed/`](closed/)
 
+- [conductor_without_boundary_elements](closed/conductor_without_boundary_elements.md) — DONE 2026-12-13 (DR-212): setup refuses a conductor facet against air, buffer or ferro that has no element in the mesh file or lies in a sideset of a type that does not couple
 - [pyramid_conforming_shape_functions](closed/pyramid_conforming_shape_functions.md) — DONE 2026-12-13 (DR-211): rational Lagrange functions for PYRA5 / PYRA13 / PYRA14 (spaces of Gillette 2016) that are the TRI3 / TRI6 functions on the triangular faces; generated and zero-tested with Maxima; facet-trace and apex tests; `inside_pyra` tests the pyramid, not the box
 - [autoreview_quick_lock](closed/autoreview_quick_lock.md) — DONE 2026-12-12 (DR-204): `cross_review.sh --quick` takes the jury merge's `mkdir` lock instead of `flock(1)`; P0 flag before the lock; a failure keeps the receipt and returns 3
 - [practice_drift_retired_ids](closed/practice_drift_retired_ids.md) — DONE 2026-12-12 (DR-205): retired model ids on their own anchored line of protocol §9.1; probe P2f reports one that is back in use
