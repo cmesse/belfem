@@ -1,7 +1,6 @@
 /*
  * BELFEM -- The Berkeley Lab Finite Element Framework
- * Thermal expansion of the builtin Hastelloy C-276 against measured data, and the specific heat
- * that depends on it through the dilation term.
+ * Thermal expansion and specific heat of the builtin Hastelloy C-276 against measured data.
  */
 
 #include <array>
@@ -21,6 +20,7 @@ namespace
     {
         using belfem::material::HastelloyC276::alpha_custom ;
         using belfem::material::HastelloyC276::alpha_switch_temperature ;
+        using belfem::material::HastelloyC276::cp_custom ;
     };
 
     // L( T1 ) / L( T0 ) - 1 from the public alpha, trapezoidal rule on steps of at most 0.25 K
@@ -112,19 +112,55 @@ TEST( HastelloyExpansion, TheBranchesMeet )
     }
 }
 
-// 427 J/(kg K): Haynes C-276 data sheet, the value the Debye tail is fitted to
-TEST( HastelloyExpansion, SpecificHeatKeepsItsRoomTemperatureValueAndRises )
+// Lu et al. 2008, read from the replot in Lu et al. 2017 ( arXiv 1704.04275 ), Fig. 3; the curve lies within 3.4 %
+TEST( HastelloySpecificHeat, FollowsTheMeasurement )
+{
+    const std::array< std::array< real, 2 >, 12 > tData = { {
+        {  24.70,  12.13 }, {  31.15,  22.29 }, {  39.21,  41.3 }, {  49.47,  72.1 },
+        {  62.40, 115.7  }, {  78.70, 168.7  }, {  99.22, 224.0 }, { 125.16, 275.5 },
+        { 157.84, 318.7  }, { 199.17, 351.7  }, { 248.80, 378.1 }, { 300.00, 391.9 } } } ;
+
+    const Probe tHastelloy ;
+
+    for ( const auto & tPoint : tData )
+    {
+        EXPECT_NEAR( tHastelloy.cp( tPoint[ 0 ] ), tPoint[ 1 ], 0.04 * tPoint[ 1 ] )
+            << "cp at T = " << tPoint[ 0 ] << " K" ;
+    }
+}
+
+// the Debye temperature is fitted to this value; 300 K is a knot of the spline
+TEST( HastelloySpecificHeat, MeetsTheAnchor )
+{
+    const Probe tHastelloy ;
+    EXPECT_NEAR( tHastelloy.cp( 300.0 ), 392.0, 1e-6 ) ;
+}
+
+// a walk over the raw law, across all its pieces; the curvature alone changes the slope by 0.008 per step at most
+TEST( HastelloySpecificHeat, ThePiecesMeetInValueAndSlope )
+{
+    const Probe tHastelloy ;
+    const real h = 0.05 ;
+
+    real tSlope = ( tHastelloy.cp_custom( 1.0 + h ) - tHastelloy.cp_custom( 1.0 ) ) / h ;
+    for ( uint k = 1; k < 8000; ++k )
+    {
+        const real T = 1.0 + k * h ;
+        const real tNext = ( tHastelloy.cp_custom( T + h ) - tHastelloy.cp_custom( T ) ) / h ;
+        ASSERT_NEAR( tNext, tSlope, 0.02 ) << "cp or its slope jumps near T = " << T << " K" ;
+        tSlope = tNext ;
+    }
+}
+
+TEST( HastelloySpecificHeat, RisesWithTemperature )
 {
     const Probe tHastelloy ;
 
-    // the public value is a spline of the raw law
-    EXPECT_NEAR( tHastelloy.cp( 293.15 ), 427.0, 0.01 ) ;
-
-    real tLast = tHastelloy.cp( 20.0 ) ;
+    real tLast = tHastelloy.cp( 4.0 ) ;
     ASSERT_GT( tLast, 0.0 ) ;
 
-    // the steepest slope is 3.2 J/(kg K) per kelvin, near 56 K
-    for ( real T = 20.5; T <= 1600.0; T += 0.5 )
+    // the steepest slope is 3.4 J/(kg K) per kelvin, near 50 K
+    for ( real T = 4.5; T <= 1600.0; T += 0.5 )
     {
         const real tCp = tHastelloy.cp( T ) ;
         ASSERT_GT( tCp, tLast ) << "cp at T = " << T << " K" ;

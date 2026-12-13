@@ -49,7 +49,7 @@ dynamic Hill average, and is the one exception where Blanke sets a level.
 | Iron | Touloukian TPRC | Touloukian TPRC (Curie anomaly smoothed) | White-Woods 1959 (T < 295 K, RRR 40..104), Arajs-Colvin 1964 (300..1300 K), magnetization: Crangle-Goodman 1971; Kohler: Klaffky-Coleman 1974, Luethi 1960; valid to 860 K | Rayne-Chandrasekhar 1961 (single-crystal data, zero field, Hill average); quasi-harmonic fit | Rayne-Chandrasekhar 1961 (isothermal nu flat) |
 | Nickel | Touloukian TPRC | Touloukian TPRC; gamma/beta: TPPM | White-Woods 1959, Farrell-Greig 1968; magnetization: Crangle-Goodman 1971; Kohler: Luethi 1960 | Alers-Neighbours-Sato 1960 (single-crystal data at 10 kOe, Hill average); quasi-harmonic fit; the demagnetized Delta-E dip is not represented | Alers-Neighbours-Sato 1960 |
 | Magnesia (MgO) | Simon 1994, Durand 1936 | Touloukian TPRC curve 4 + Simon 1994 | n/a (insulator) | Blanke 1989 (Simon 1994 judged too low for HTS tapes) | Simon 1994 |
-| Hastelloy C-276 | Radcliff 2019 (4..273 K), Haynes C-276 data sheet (24..600 °C) | Lu 2008 (15..120 K); RT Debye tail anchored at cp = 427 from the Haynes C-276 data sheet | Lu 2008 (log-log above 10.73 K) | Cryogenics 2006 + MATWEB | Cryogenics 2006 + MATWEB |
+| Hastelloy C-276 | Radcliff 2019 (4..273 K), Haynes C-276 data sheet (24..600 °C) | Lu 2008 (one formula for 15..40 K, one for 40..120 K that is used from 56 K, a cubic between them); Debye tail starting at 300 K, anchored at cp(300 K) = 392 (Lu 2008, read from Lu 2017) | Lu 2008 (log-log above 10.73 K) | Cryogenics 2006 + MATWEB | Cryogenics 2006 + MATWEB |
 | YBCO | Salomons 1987 | Baak 1989 (T < 20 K), Lang 1988 (50..350 K) | Sommerfeld 2003 (Bloch-Grueneisen, RRR ~ 50) | Lei-Ledbetter 1991 (normalized curve, user-scaled) | Lei-Ledbetter 1991 |
 | Alloy (homogenized) | see alloy_homogenization.md | see alloy_homogenization.md | see alloy_homogenization.md (Nordheim, Bruggeman, Hust-Lankford) | see alloy_homogenization.md (Eshelby, Hill, Voigt/Reuss) | see alloy_homogenization.md |
 
@@ -59,8 +59,8 @@ Hust-Lankford 1984. Silver is fitted to Mendelssohn 1952, Gerritsen 1956, and
 Li 2015; the class header notes that the RRR data are sparse. Indium, White
 tin, Lead, Magnesia, and Nickel follow Touloukian TPRC. YBCO uses the Callaway
 model fitted to Sommerfeld 2003, which the code flags as a degenerate interim
-fit. Hastelloy has no lambda source and uses only the Wiedemann-Franz
-construction.
+fit. For Hastelloy, a polynomial for the phonon part is
+added to the Wiedemann-Franz term. Its source is not recorded.
 
 ## Bibliography
 
@@ -116,10 +116,11 @@ construction.
 | Simon 1994 | N. J. Simon | 1994 | NISTIR 5030 | report |
 | Durand 1936 | M. A. Durand | 1936 | Physics 7 | 10.1063/1.1745396 |
 | Lu 2008 | J. Lu, E. S. Choi, H. D. Zhou | 2008 | J. Appl. Phys. 103 (Hastelloy C-276 at cryogenic temperatures) | 10.1063/1.2899058 |
+| Lu 2017 | J. Lu, V. J. Toplosky, R. E. Goddard, K. Han | 2017 | Low temperature physical properties of Co-35Ni-20Mo-10Cr alloy MP35N (Fig. 3 replots the specific heat from Lu 2008; the 300 K value was read from that figure) | arXiv 1704.04275 |
 | Lu 2020 | J. Lu, E. S. Choi, H. D. Zhou | 2020 | J. Appl. Phys. 127, 039901 (erratum to Lu 2008: retracts Fig. 2, the thermal expansion) | 10.1063/1.5141940 |
 | Radcliff 2019 | K. Radcliff, R. P. Walsh, R. P. Reed | 2019 | CEC-ICMC 2019, presentation M2Or1C-08, slide 15 (dilatometer, C-276 rod; points read from the slide by the Project-Rat materials library) | https://indico.cern.ch/event/760666/contributions/3391069/ |
 | Clark 1968 | A. F. Clark | 1968 | Cryogenics 8, 282 (Hastelloy C; only the value quoted in Lu 2020 was used, as a check) | 10.1016/S0011-2275(68)80003-7 |
-| Haynes C-276 data sheet | Haynes International | n/a | HASTELLOY C-276 alloy (mean expansion 24..600 °C, specific heat at room temperature) | https://haynesintl.com/wp-content/uploads/2024/05/c-276.pdf |
+| Haynes C-276 data sheet | Haynes International | n/a | HASTELLOY C-276 alloy (mean expansion 24..600 °C) | https://haynesintl.com/wp-content/uploads/2024/05/c-276.pdf |
 | Cryogenics 2006 | (Hastelloy mechanical dataset) | 2006 | Cryogenics 46 | 10.1016/j.cryogenics.2006.01.014 |
 | Cryogenics 2023 | (Hastelloy composition) | 2023 | Cryogenics | 10.1016/j.cryogenics.2023.103776 |
 | Salomons 1987 | E. Salomons et al. | 1987 | Physica B+C | 10.1016/0378-4363(87)90092-1 |
@@ -136,8 +137,10 @@ construction.
 
 - The mass density `ref_density` is an uncited literal for every material
   except Silver, which cites Smith-Fickett 1995.
-- Hastelloy C-276 has no data source for `lambda`; it uses only the
-  Wiedemann-Franz construction.
+- The phonon part of `lambda` for Hastelloy C-276 has no recorded source.
+- Hastelloy C-276 has no c_p data above 300 K, so the Debye tail extrapolates.
+  The Haynes data sheet lists a typical room-temperature value of 427 J/(kg·K),
+  which is 9 % above the Lu 2008 measurement.
 - The `Alloy` class contains no in-code citations; its sources are documented
   exclusively in `alloy_homogenization.md`.
 - The iron and nickel spin-disorder resistivity amplitudes are described as

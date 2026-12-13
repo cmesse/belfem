@@ -313,7 +313,7 @@ namespace belfem
             // from 40 < T < 120
             p4 = { -1.16634965E-04, + 1.96837543E-02, + 2.10987137E+00, - 6.34829196E+01 };
 
-            T2 = 19.0 ;
+            T2 = 40.0 ;
 
             real y0 = polyval( p0, T0*T0 );
             real dy0 = dpolyval( p0, T0*T0 ) * 2.0 * T0 * T0 + y0 ;
@@ -322,77 +322,38 @@ namespace belfem
             create_beam_poly( T0, y0, dy0,
                 T1, polyval( p2, T1 ), dpolyval( p2, T1 ), p1 );
 
-            // use turning point to connect
+            // the bridge ends at the inflection point of p4; it matches value and slope, not curvature
             T3 = -p4(1)/(3.*p4(0));
 
-            real x0 = 18 ;
             create_beam_poly(
-              x0, polyval( p2, x0 ), dpolyval( p2, x0 ),
-              T3, polyval( p4, T3 ), dpolyval( p4, T3 ), p3 );
+                T2, polyval( p2, T2 ), dpolyval( p2, T2 ),
+                T3, polyval( p4, T3 ), dpolyval( p4, T3 ), p3 );
 
-            real f0 = T3 +p3(1)/(3.*p3(0));
+            T4 = 120.0 ;
+            T5 = 300.0 ;
 
-            real x1 = 19 ;
-            create_beam_poly(
-                          x1, polyval( p2, x1 ), dpolyval( p2, x1 ),
-                          T3, polyval( p4, T3 ), dpolyval( p4, T3 ), p3 );
-            real f1 = T3 + p3(1)/(3.*p3(0));
-
-            real x = x0 ;
-            real f = f0 ;
-
-            uint tCount = 0 ;
-
-            while ( std::abs( f ) > 1e-12 && tCount++ < 100 )
-            {
-                x -= 0.95 * f0 *( x1-x0)/( f1-f0 );
-                if ( x < x0 || x > x1 )
-                {
-                    x = 0.5 * ( x0 + x1 );
-                }
-
-                create_beam_poly(
-                          x, polyval( p2, x ), dpolyval( p2, x ),
-                          T3, polyval( p4, T3 ), dpolyval( p4, T3 ), p3 );
-                f = T3 + p3(1)/(3.*p3(0));
-                if ( f0 * f > 0.0 )
-                {
-                    x0 = x ;
-                    f0 = f ;
-                }
-                else
-                {
-                    x1 = x ;
-                    f1 = f ;
-                }
-            }
-            T2 = x ;
-
-            BELFEM_ERROR( tCount < 100, "Couldn't detect cp interval" );
-
-
-            // cp at room temperature from the Haynes C-276 data sheet
-            real T = 293.15 ;
-            real cp = 427 ;
+            // measured by Lu et al. 2008 ( 10.1063/1.2899058 ), read from Fig. 3 of Lu et al. 2017,
+            // arXiv 1704.04275; the typical value 427 of the Haynes data sheet is 9 % higher
+            const real cp = 392.0 ;
 
             // The Debye temperature here is a fitting parameter that makes the
-            // Debye cv model reproduce the literature cp at room temperature; it
+            // Debye cv model reproduce the measured cp at T5; it
             // is not the same as the Debye temperature derived from rho or from
             // the low-T T³ heat capacity, so do not interpret it physically.
-            // cp( 293.15, θ ) is decreasing in θ, so one sign change means one root.
-            x0 = 200.0 ;
-            f0 = this->cp_from_debye( T, x0 ) - cp ;
-            x1 = 700.0 ;
-            f1 = this->cp_from_debye( T, x1 ) - cp ;
+            // cp( T5, θ ) is decreasing in θ, so one sign change means one root.
+            real x0 = 200.0 ;
+            real f0 = this->cp_from_debye( T5, x0 ) - cp ;
+            real x1 = 700.0 ;
+            real f1 = this->cp_from_debye( T5, x1 ) - cp ;
 
             BELFEM_ERROR( f0 > 0.0 && f1 < 0.0,
                 "%s: no Debye temperature between %g and %g K gives cp = %g J/(kg K) at %g K",
-                this->label().c_str(), ( double ) x0, ( double ) x1, ( double ) cp, ( double ) T );
+                this->label().c_str(), ( double ) x0, ( double ) x1, ( double ) cp, ( double ) T5 );
 
-            x = x0 ;
-            f = -f0 ;
+            real x = x0 ;
+            real f = -f0 ;
 
-            tCount = 0 ;
+            uint tCount = 0 ;
             while ( std::abs( f ) > 1e-12 && tCount++ < 100 )
             {
                 x -= 0.95 * f0 *( x1-x0)/( f1-f0 );
@@ -401,7 +362,7 @@ namespace belfem
                     x = 0.5 * ( x0 + x1 );
                 }
 
-                f = this->cp_from_debye( T, x ) - cp ;
+                f = this->cp_from_debye( T5, x ) - cp ;
                 if ( f0 * f > 0.0 )
                 {
                     x0 = x ;
@@ -416,15 +377,12 @@ namespace belfem
 
             BELFEM_ERROR( std::abs( f ) < 1e-9,
                 "%s: the Debye temperature did not converge, cp at %g K is off by %g J/(kg K)",
-                this->label().c_str(), ( double ) T, ( double ) f );
+                this->label().c_str(), ( double ) T5, ( double ) f );
 
             this->set_constant( MaterialProperty::debye, x );
-            T4 = 100.0 ;
-            T5 = 250.0 ;
 
             real dT = 1e-3 ;
 
-            cp = this->cp_from_debye( T5, x ) ;
             real dcpdT = (this->cp_from_debye( T5+dT, x )
                 - this->cp_from_debye( T5-dT, x )) / (2.0*dT);
 

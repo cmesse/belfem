@@ -40,7 +40,7 @@ namespace belfem
          * Data sources:
          * - Mechanical: 10.1016/j.cryogenics.2006.01.014, MATWEB
          * - Electrical: 10.1063/1.2899058
-         * - Specific heat: 10.1063/1.2899058, Haynes C-276 data sheet at room temperature
+         * - Specific heat: 10.1063/1.2899058, the value at 300 K read from arXiv 1704.04275, Fig. 3
          * - Thermal expansion: Radcliff 2019, Haynes C-276 data sheet
          * - Magnetic susceptibility: χ(T) fit prepared in create_mu() but NOT
          *   routed — the material currently reports mu = mu0 ( see create_mu() )

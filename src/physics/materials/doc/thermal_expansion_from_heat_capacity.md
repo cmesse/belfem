@@ -274,7 +274,7 @@ Values before and after (α in 10⁻⁶/K):
 | Magnesia, before | 1.26 | 3.59 | 5.37 | 6.31 | 6.93 | 8.00 | 10.32 |
 | Magnesia, after | 0.0001 | 0.011 | 0.24 | 1.03 | 2.23 | 5.39 | 10.32 |
 | Hastelloy, line alone | 10.55 | 10.63 | 10.78 | 10.92 | 11.03 | 11.28 | 12.0 |
-| Hastelloy, with the branch | 0.037 | 0.22 | 2.24 | 4.74 | 6.64 | 9.54 | 12.0 |
+| Hastelloy, with the branch | 0.041 | 0.24 | 2.43 | 5.20 | 7.28 | 10.07 | 12.0 |
 | YBCO, before (polynomial) | 0.31 | 1.51 | 3.58 | 5.1 | 6.51 | 8.78 | 12.0 |
 | YBCO, after | 0.0016 | 0.10 | 2.10 | 4.12 | 5.59 | 8.03 | 11.95 |
 
@@ -290,8 +290,8 @@ law on 4 K knots, so the corner there is rounded. The two coefficients were fitt
 
 | quantity | BELFEM | data |
 |---|---|---|
-| contraction 293 → 4 K | 0.228 % | 0.239 % (Radcliff 2019, dilatometer, C-276 rod) |
-| expansion 10 → 273 K | 0.204 % | 0.219 % (Radcliff 2019); 0.194 % (Clark 1968, Hastelloy C) |
+| contraction 293 → 4 K | 0.236 % | 0.239 % (Radcliff 2019, dilatometer, C-276 rod) |
+| expansion 10 → 273 K | 0.212 % | 0.219 % (Radcliff 2019); 0.194 % (Clark 1968, Hastelloy C) |
 | mean α, 24 to 100 °C | 12.2×10⁻⁶ | 11.2×10⁻⁶ (Haynes C-276 data sheet) |
 | mean α, 24 to 600 °C | 13.5×10⁻⁶ | 13.8×10⁻⁶ (Haynes C-276 data sheet) |
 
@@ -300,10 +300,11 @@ were read from a smoothed curve on a slide. Its total contraction is usable, but
 not. Do not use Fig. 2 of Lu 2008: it gives 0.297 % between 10 and 273 K. The authors retracted the figure
 (10.1063/1.5141940) because they did not measure a reference sample. The rest of the paper stands.
 
-α also affects Hastelloy's c_p through the dilation term. It enters directly from 250 K upward, and between
-100 and 250 K because the polynomial there is matched to the Debye tail at 250 K. The tail's Debye
-temperature is fitted to c_p(293.15 K) = 427 J/(kg·K). A new expansion curve therefore changes c_p near
-room temperature, but not at room temperature.
+α also affects Hastelloy's c_p through the dilation term. It enters directly from 300 K upward, and between
+120 and 300 K because the polynomial there is matched to the Debye tail at 300 K. The tail's Debye
+temperature is fitted to c_p(300 K) = 392 J/(kg·K). A new expansion curve therefore changes c_p above
+300 K, and slightly between 120 and 300 K, but leaves it unchanged at 300 K. Conversely, a new c_p changes
+α below the split at 231 K, because the branch is tied to c_p there.
 
 The 0 K Debye temperature these three need is derived from β with the atom count q per
 formula unit (§3): Magnesia sets M and q = 2, YBCO q = 13, Hastelloy runs with q = 1.
