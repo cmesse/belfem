@@ -27,11 +27,13 @@
 #include "commtools.hpp"
 #include "cl_Cell.hpp"
 #include "cl_Vector.hpp"
+#include "cl_Matrix.hpp"
 #include "cl_Mesh.hpp"
 #include "cl_MaxwellFactory.hpp"
 #include "cl_FEM_Kernel.hpp"
 #include "cl_FEM_DofManager.hpp"
 #include "cl_FEM_Controller.hpp"
+#include "cl_IWG_Maxwell.hpp"
 
 using namespace belfem;
 
@@ -119,63 +121,111 @@ namespace
         return tBody.str();
     }
 
-    const uint gNx = 5 ;
-    const uint gNy = 2 ;
-
-    //! test_AutoPinGauge.cpp's strip: air blocks 1 and 3, copper block 2, point element 11
-    std::string
-    strip_mesh()
+    //! .msh 2.2 text; both element tags are the group id
+    class GridMesh
     {
-        auto tNodeID = []( const uint aI, const uint aJ ) -> id_t
-        {
-            return 1 + aI + ( gNx + 1 ) * aJ ;
-        };
+        const uint mNx ;
+        const uint mNy ;
+        id_t mCount = 0 ;
+        std::string mElements ;
 
-        std::string tNodes ;
-        for ( uint j = 0; j <= gNy; ++j )
+    public:
+
+        GridMesh( const uint aNx, const uint aNy ) : mNx( aNx ), mNy( aNy ) {}
+
+        id_t
+        node( const uint aI, const uint aJ ) const
         {
-            for ( uint i = 0; i <= gNx; ++i )
-            {
-                tNodes += std::to_string( tNodeID( i, j ) ) + " "
-                        + std::to_string( i ) + " " + std::to_string( j ) + " 0\n" ;
-            }
+            return 1 + aI + ( mNx + 1 ) * aJ ;
         }
 
-        // one .msh 2.2 element line; both tags are the group id
-        id_t tID = 1 ;
-        std::string tElements ;
-        auto tLine = [ & ]( const uint aGmshType, const id_t aTag, const Cell< id_t > & aNodes )
+        void
+        add( const uint aGmshType, const id_t aTag, const Cell< id_t > & aNodes )
         {
-            tElements += std::to_string( tID++ ) + " " + std::to_string( aGmshType ) + " 2 "
+            mElements += std::to_string( ++mCount ) + " " + std::to_string( aGmshType ) + " 2 "
                        + std::to_string( aTag ) + " " + std::to_string( aTag );
             for ( id_t tNode : aNodes )
             {
-                tElements += " " + std::to_string( tNode );
+                mElements += " " + std::to_string( tNode );
             }
-            tElements += "\n" ;
-        };
+            mElements += "\n" ;
+        }
 
-        for ( uint j = 0; j < gNy; ++j )
+        void
+        add_cell( const uint aI, const uint aJ, const id_t aBlock )
         {
-            for ( uint i = 0; i < gNx; ++i )
+            this->add( 2, aBlock, { node( aI, aJ ), node( aI + 1, aJ ), node( aI + 1, aJ + 1 ) } );
+            this->add( 2, aBlock, { node( aI, aJ ), node( aI + 1, aJ + 1 ), node( aI, aJ + 1 ) } );
+        }
+
+        std::string
+        text() const
+        {
+            std::string tNodes ;
+            for ( uint j = 0; j <= mNy; ++j )
             {
-                const id_t tBlock = i < 2 ? 1 : ( i == 2 ? 2 : 3 );
-                tLine( 2, tBlock, { tNodeID( i, j ), tNodeID( i + 1, j ), tNodeID( i + 1, j + 1 ) } );
-                tLine( 2, tBlock, { tNodeID( i, j ), tNodeID( i + 1, j + 1 ), tNodeID( i, j + 1 ) } );
+                for ( uint i = 0; i <= mNx; ++i )
+                {
+                    tNodes += std::to_string( node( i, j ) ) + " "
+                            + std::to_string( i ) + " " + std::to_string( j ) + " 0\n" ;
+                }
+            }
+            return "$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$Nodes\n"
+                 + std::to_string( ( mNx + 1 ) * ( mNy + 1 ) ) + "\n" + tNodes
+                 + "$EndNodes\n$Elements\n" + std::to_string( mCount ) + "\n" + mElements
+                 + "$EndElements\n" ;
+        }
+    };
+
+    //! copper block 2 between the air blocks 1 and 3
+    std::string
+    strip_mesh()
+    {
+        GridMesh tMesh( 5, 2 );
+        for ( uint j = 0; j < 2; ++j )
+        {
+            for ( uint i = 0; i < 5; ++i )
+            {
+                tMesh.add_cell( i, j, i < 2 ? 1 : ( i == 2 ? 2 : 3 ) );
             }
         }
-        for ( uint j = 0; j < gNy; ++j )
+        for ( uint j = 0; j < 2; ++j )
         {
-            tLine( 1, 24, { tNodeID( 0, j ), tNodeID( 0, j + 1 ) } );
-            tLine( 1, 25, { tNodeID( gNx, j ), tNodeID( gNx, j + 1 ) } );
+            tMesh.add( 1, 24, { tMesh.node( 0, j ), tMesh.node( 0, j + 1 ) } );
+            tMesh.add( 1, 25, { tMesh.node( 5, j ), tMesh.node( 5, j + 1 ) } );
         }
-        tLine( 15, 11, { tNodeID( 4, 1 ) } );
+        tMesh.add( 15, 11, { tMesh.node( 4, 1 ) } );
+        return tMesh.text();
+    }
 
-        return "$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$Nodes\n"
-             + std::to_string( ( gNx + 1 ) * ( gNy + 1 ) ) + "\n" + tNodes
-             + "$EndNodes\n$Elements\n"
-             + std::to_string( tID - 1 ) + "\n" + tElements
-             + "$EndElements\n" ;
+    //! copper block 2 inside the air block 1
+    std::string
+    wire_mesh()
+    {
+        GridMesh tMesh( 5, 5 );
+        for ( uint j = 0; j < 5; ++j )
+        {
+            for ( uint i = 0; i < 5; ++i )
+            {
+                tMesh.add_cell( i, j, i == 2 && j == 2 ? 2 : 1 );
+            }
+        }
+        for ( uint k = 0; k < 5; ++k )
+        {
+            tMesh.add( 1, 24, { tMesh.node( k, 0 ), tMesh.node( k + 1, 0 ) } );
+            tMesh.add( 1, 25, { tMesh.node( 5, k ), tMesh.node( 5, k + 1 ) } );
+            tMesh.add( 1, 26, { tMesh.node( k, 5 ), tMesh.node( k + 1, 5 ) } );
+            tMesh.add( 1, 27, { tMesh.node( 0, k ), tMesh.node( 0, k + 1 ) } );
+        }
+
+        // these line elements couple the copper to the air
+        tMesh.add( 1, 28, { tMesh.node( 2, 2 ), tMesh.node( 3, 2 ) } );
+        tMesh.add( 1, 28, { tMesh.node( 3, 2 ), tMesh.node( 3, 3 ) } );
+        tMesh.add( 1, 28, { tMesh.node( 3, 3 ), tMesh.node( 2, 3 ) } );
+        tMesh.add( 1, 28, { tMesh.node( 2, 3 ), tMesh.node( 2, 2 ) } );
+
+        tMesh.add( 15, 11, { tMesh.node( 1, 1 ) } );
+        return tMesh.text();
     }
 
     //! test_AutoPinGauge.cpp's deck with its constant gauge, plus the controller's solver keys
@@ -198,6 +248,23 @@ namespace
                "boundary conditions\n{\n"
                "    gauge\n    {\n        nodes     : 11 ;\n        type      : constant ;\n        amplitude : 0 ;\n    }\n"
                "}\n" ;
+    }
+
+    std::string
+    wire_deck( const std::string & aMeshPath )
+    {
+        return "mesh\n{\n    file : " + aMeshPath + " ;\n    unit : mm ;\n}\n\n"
+               "solver\n{\n    linear\n    {\n        library : mumps ;\n    }\n"
+               "    nonlinear\n    {\n        tolerance : 1e-10 ;\n        algorithm : Newton ;\n    }\n"
+               "    timestep\n    {\n        initial timestep : 1 ms ;\n        maximum timestep : 1 ms ;\n"
+               "        adapt timestep : false ;\n        simulation time : 1 s ;\n    }\n}\n\n"
+               "materials\n{\n    copper\n    {\n        builtin : copper ;\n        RRR : 50 ;\n    }\n}\n\n"
+               "homology\n{\n    algorithm : generalized pellikka ;\n}\n\n"
+               "topology\n{\n    air\n    {\n        blocks : 1 ;\n    }\n"
+               "    conductor\n    {\n        blocks : 2 ;\n        material : copper ;\n    }\n}\n\n"
+               "boundary conditions\n{\n    current\n    {\n        input terminal : 2 ;\n        type : sine ;\n"
+               "        amplitude : 100 A ;\n        period : 20 ms ;\n    }\n"
+               "    gauge\n    {\n        nodes : 11 ;\n        type : constant ;\n        amplitude : 0 ;\n    }\n}\n" ;
     }
 
     // isolate the fixture from the global bulk temperature of other tests
@@ -350,4 +417,73 @@ TEST( WarmRestart, SaveIVContinuesTheTraceOfTheDumpedRun )
     EXPECT_EQ( tFinal.substr( 0, tAtTheDump.size() ), tAtTheDump );
     EXPECT_EQ( std::count( tFinal.begin(), tFinal.end(), '\n' ),
                std::count( tAtTheDump.begin(), tAtTheDump.end(), '\n' ) + 2 );
+}
+
+//------------------------------------------------------------------------------
+
+TEST( WarmRestart, VoltageOfTheFirstStepHasItsInductivePart )
+{
+#ifndef BELFEM_MUMPS
+    GTEST_SKIP() << "the deck asks for MUMPS" ;
+#endif
+    if ( comm_size() != 1 )
+    {
+        GTEST_SKIP() << "serial-only fixture" ;
+    }
+
+    ScratchDir tDir( "warm_restart_voltage" );
+    tDir.write( "wire.msh", wire_mesh() );
+    const std::string tDeck = tDir.write( "input.conf", wire_deck( tDir.path() + "wire.msh" ) );
+    const std::string tDump = tDir.path() + "memdump.hdf5" ;
+
+    WorkingDir tWorkingDir( tDir.path() );
+
+    // returns I and U by row; a nonzero aDumpAt is the step to dump
+    auto tRunSteps = [ & ]( const uint aSteps, const uint aDumpAt )
+    {
+        Solve tRun( tDeck );
+        auto * tIWG = static_cast< fem::IWG_Maxwell * >( tRun.mKernel->dofmgr()->iwg() );
+        Vector< real > tCurrent( 1, BELFEM_EPS );
+        tIWG->set_currents( tCurrent );
+        tRun.mControl->load_memdump( tDump );
+
+        Matrix< real > tIU( 2, aSteps );
+        for ( uint k = 0; k < aSteps; ++k )
+        {
+            tRun.mControl->initialize_timestep();
+            tCurrent( 0 ) = tRun.mFactory->current_BCs()( 0 )->value();
+            tIWG->set_currents( tCurrent );
+            tRun.mControl->solve_coupled();
+            if ( tRun.mControl->reset() )
+            {
+                throw std::runtime_error( "the timestep was rejected" );
+            }
+            tRun.mControl->finalize( true );
+            tRun.mControl->save_IV( "" );
+
+            tIU( 0, k ) = tRun.mKernel->mesh()->global_variable( "I_1" )->value();
+            tIU( 1, k ) = tRun.mKernel->mesh()->global_variable( "U_1" )->value();
+
+            if ( k + 1 == aDumpAt )
+            {
+                tRun.mControl->save_memdump( tDump );
+            }
+        }
+        return tIU ;
+    };
+
+    const Matrix< real > tFull = tRunSteps( 4, 3 );
+    const Matrix< real > tRestarted = tRunSteps( 1, 0 );
+
+    EXPECT_NEAR( tRestarted( 1, 0 ), tFull( 1, 3 ), 1e-9 * tFull( 1, 3 ) );
+
+    // fit U = R I + L dI on steps 2 and 3 to predict step 1
+    const real d1 = tFull( 0, 0 );
+    const real d2 = tFull( 0, 1 ) - tFull( 0, 0 );
+    const real d3 = tFull( 0, 2 ) - tFull( 0, 1 );
+    const real tDet = tFull( 0, 1 ) * d3 - tFull( 0, 2 ) * d2 ;
+    const real R = ( tFull( 1, 1 ) * d3 - tFull( 1, 2 ) * d2 ) / tDet ;
+    const real L = ( tFull( 0, 1 ) * tFull( 1, 2 ) - tFull( 0, 2 ) * tFull( 1, 1 ) ) / tDet ;
+    EXPECT_GT( L * d1, 0.1 * tFull( 1, 0 ) );
+    EXPECT_NEAR( tFull( 1, 0 ), R * tFull( 0, 0 ) + L * d1, 1e-3 * tFull( 1, 0 ) );
 }

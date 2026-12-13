@@ -603,6 +603,11 @@ namespace belfem
 
         private:
 
+            //! Seeds the previous solution for the first save_IV.
+            //! Call after shift_fields() and before the boundary conditions of the step.
+            void
+            init_full_lhs();
+
             // imposes the voltage/current boundary conditions on the RHS ( rank 0 only,
             // after assembly and before the solve ); shared by the magnetic iterate paths
             //! the per-trip bodies and the old outer predicates are

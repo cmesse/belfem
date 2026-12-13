@@ -1446,6 +1446,22 @@ namespace belfem
             }
         }
 
+//-----------------------------------------------------------------------------
+
+        void
+        DofManager::full_lhs_from_fields( Vector< real > & aLHS )
+        {
+            Cell< Dof * > & tDofs = mDofData->dofs();
+
+            aLHS.set_size( tDofs.size() );
+
+            index_t tCount = 0 ;
+            for ( Dof * tDof : tDofs )
+            {
+                aLHS( tCount++ ) = mMesh->field( tDof->field_index() )->data()( tDof->dof_index_on_field() );
+            }
+        }
+
     }
 
 //-----------------------------------------------------------------------------

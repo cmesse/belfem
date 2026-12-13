@@ -236,6 +236,7 @@ namespace belfem
             }
 
             mEquation->shift_fields() ;
+            this->init_full_lhs() ;
 
             mTime0 = mTime ;
 
@@ -361,6 +362,7 @@ namespace belfem
             }
 
             mEquation->shift_fields() ;
+            this->init_full_lhs() ;
 
             mTime0 = mTime ;
 
@@ -3044,11 +3046,8 @@ namespace belfem
                 // Get the full LHS of current time step
                 mKernel->dofmgr()->full_lhs( mLHS );
 
-                // Initialize mLHS0 if this is the first call
-                if ( mLHS0.length() == 0 )
-                {
-                    mLHS0 = mLHS ;
-                }
+                BELFEM_ASSERT( mLHS0.length() == mLHS.length(),
+                    "init_full_lhs() must run before the first finalize()" );
             }
 
             // a completed timestep clears the consecutive-solver-failure
@@ -4061,6 +4060,17 @@ namespace belfem
                 }
             }
         }
+
+        void
+        Controller::init_full_lhs()
+        {
+            if ( mCommRank == 0 && mLHS.length() == 0 )
+            {
+                mKernel->dofmgr()->full_lhs_from_fields( mLHS );
+            }
+        }
+
+//------------------------------------------------------------------------------
 
         void
         Controller::save_IV( const string & aFilename )

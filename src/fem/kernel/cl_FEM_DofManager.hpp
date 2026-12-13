@@ -414,6 +414,10 @@ namespace belfem
             void
             full_lhs( Vector< real > & aLHS );
 
+            //! Same order as full_lhs, read from the fields: after a restart, fixed dofs hold stale values.
+            void
+            full_lhs_from_fields( Vector< real > & aLHS );
+
 //-----------------------------------------------------------------------------
 
             /** Rank-local entries on the workers, the collected global vector on the master. */
