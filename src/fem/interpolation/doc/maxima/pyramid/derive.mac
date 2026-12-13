@@ -1,0 +1,27 @@
+/* Conforming nodal functions of the pyramid. Reference element: base [-1,1]^2 at z = 0, apex ( 0, 0, 1 ).
+   Input:  nodes.mac, the node coordinates X5, X13, X14 as cl_IF_PYRA*.hpp::param_coords states them.
+   Space:  P_p plus rational terms in r = x*y/(1-z):
+             5 nodes: P1 + { r };  13 nodes: P2 + { r, r*x, r*y };  14 nodes: P2 + { r, r*x, r*y, r^2 }.
+   Output: one line per entry, "<element> <N|dN|d2N> <row> <node> | <expression>", zero based, written in the
+           collapsed coordinates a = x/t, b = y/t, t = 1-z. Rows of d2N: xx, yy, zz, yz, xz, xy. */
+display2d:false$ linel:10000$
+load("nodes.mac")$
+r:x*y/(1-z)$
+p1:[1,x,y,z]$
+p2:[1,x,y,z,x^2,y^2,z^2,x*y,x*z,y*z]$
+B5:append(p1,[r])$
+B13:append(p2,[r,r*x,r*y])$
+B14:append(B13,[r^2])$
+collapsed(e):=ratsimp(subst([x=a*t,y=b*t,z=1-t],e))$
+/* the apex is the limit t -> 0; every basis function has one, the same for all a, b */
+at_node(e,p):=if p[3]=1 then subst(t=0,collapsed(e)) else subst([x=p[1],y=p[2],z=p[3]],e)$
+nodal(B,X):=block([V],V:apply(matrix,makelist(makelist(at_node(e,p),e,B),p,X)),ratsimp(B.invert(V))[1])$
+out(tag,e):=print(tag,"|",string(factor(collapsed(e))))$
+second:[[x,x],[y,y],[z,z],[y,z],[x,z],[x,y]]$
+emit(name,B,X):=block([N:nodal(B,X),n:length(X)],
+  for i:1 thru n do out(concat(name," N 0 ",i-1),N[i]),
+  for i:1 thru n do for d:1 thru 3 do out(concat(name," dN ",d-1," ",i-1),diff(N[i],[x,y,z][d])),
+  for i:1 thru n do for k:1 thru 6 do out(concat(name," d2N ",k-1," ",i-1),diff(diff(N[i],second[k][1]),second[k][2])))$
+emit("PYRA5",B5,X5)$
+emit("PYRA13",B13,X13)$
+emit("PYRA14",B14,X14)$

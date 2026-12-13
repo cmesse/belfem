@@ -109,6 +109,7 @@ second authoritative table.
 | Boffi 2013 | Boffi et al. 2013, Ch. 3 | D. Boffi, F. Brezzi, M. Fortin, *Mixed Finite Element Methods and Applications*, Springer Series in Computational Mathematics 44. Springer, 2013 | 10.1007/978-3-642-36519-5 |
 | Monk 2003 | Monk 2003, §6.1 | P. Monk, *Finite Element Methods for Maxwell's Equations*. Oxford University Press, 2003 | ISBN not captured in the local extraction |
 | Arnold 2018 | Arnold 2018 | D. N. Arnold, *Finite Element Exterior Calculus*, CBMS-NSF Regional Conference Series in Applied Mathematics 93. SIAM, 2018 — **single author**; Falk and Winther are co-authors of the Acta Numerica articles, not of this book | ISBN 978-1-61197-553-6 |
+| Gillette 2016 | Gillette 2016, eq. (3.1) | A. Gillette, "Serendipity and Tensor Product Affine Pyramid Finite Elements", SMAI J. Comput. Math. 2:215-228, 2016 — open access; not in `literature/` | 10.5802/smai-jcm.14 |
 | Bronshtein 2015 | Bronshtein | I. N. Bronshtein, K. A. Semendyayev, G. Musiol, H. Mühlig, *Handbook of Mathematics*, 6th ed. Springer, 2015 | ISBN 978-3-662-46220-1 |
 | Cormen 2009 | Cormen et al. (CLRS), Ch. 26 | T. H. Cormen, C. E. Leiserson, R. L. Rivest, C. Stein, *Introduction to Algorithms*, 3rd ed. MIT Press, 2009 | ISBN 978-0-262-03384-8 |
 | Gross & Kotiuga 2004; Gross 2004 | Gross & Kotiuga, §3 | P. W. Gross, P. R. Kotiuga, *Electromagnetic Theory and Computation: A Topological Approach*, MSRI Publications 48. Cambridge University Press, 2004 | ISBN 0-521-80160-5 |

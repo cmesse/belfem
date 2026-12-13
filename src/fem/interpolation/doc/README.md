@@ -61,6 +61,12 @@ The `interpolation` module provides shape functions, integration point managemen
   - `matlab/facets/` - PENTA6 slave-face parameter maps and outward-normal notebooks
   - `matlab/compare_tables.py` - the MATLAB transcriptions checked against the C++ files (sympy)
 
+### Maxima Derivation Scripts
+
+- **[maxima/pyramid/README.md](maxima/pyramid/README.md)** - The rational Lagrange functions of PYRA5, PYRA13 and PYRA14 (not API; not built)
+  - `derive.mac` - nodal basis of P_p plus the rational terms that make the traces on the triangular faces polynomial
+  - `conditions.mac`, `pyramid.py check` - zero-test of the entries of `cl_IF_PYRA*.hpp` against nodality, reproduction, face traces and derivative consistency
+
 ---
 
 ## Quick Reference

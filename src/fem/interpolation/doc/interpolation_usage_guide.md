@@ -1378,6 +1378,8 @@ Bubble functions are facet-attached enrichment functions (one per edge in 2D, on
 
 Every element the factory can create implements `d2NdXi2` (LINE, TRI, QUAD, TET, PENTA, PYRA, HEX, plus the Hermite, Bernstein and bubble specializations). The `BELFEM_ERROR` in `InterpolationFunctionTemplate` is reached only for a template combination without a specialization, which the factory never instantiates.
 
+The pyramid functions are rational (see `maxima/pyramid/README.md`): on the triangular faces they are the TRI3 / TRI6 functions, on the base the QUAD4 / QUAD8 / QUAD9 functions. At the apex `N` returns the nodal values, `dNdXi` the limit along the axis of the pyramid, and `d2NdXi2` raises an error because the second derivatives are unbounded there. No Gauss point of the pyramid lies on the apex.
+
 ---
 
 ## Integration Point System

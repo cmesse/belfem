@@ -14,6 +14,7 @@
 
 
 #include "cl_IF_InterpolationFunctionTemplate.hpp"
+#include "fn_IF_pyramid_collapse.hpp"
 
 namespace belfem
 {
@@ -78,23 +79,21 @@ namespace belfem
         void
         InterpolationFunctionTemplate<
                 GeometryType::PYRA, InterpolationType::LAGRANGE, 3, 5 >
-                ::N(
+        ::N(
                 const Vector< real > & aXi,
-                Matrix< real > & aN  ) const
+                Matrix< real > & aN ) const
         {
-            const real   xi = aXi( 0 );
-            const real  eta = aXi( 1 );
-            const real zeta = aXi( 2 );
-                  real xieta = xi*eta ;
-                  real tau = 1.0 - zeta ;
+            // Gillette 2016, eq. (3.1), r = 1: P1 + { xi * eta / t }; TRI3 on the triangular faces, QUAD4 on the base
+            real a, b, t ;
+            pyramid_collapse( aXi, a, b, t );
 
             aN.set_size( 1, 5 );
 
-            aN( 0, 0 ) = 0.25 * ( tau + xieta - xi - eta );
-            aN( 0, 1 ) = 0.25 * ( tau - xieta + xi - eta );
-            aN( 0, 2 ) = 0.25 * ( tau + xieta + xi + eta );
-            aN( 0, 3 ) = 0.25 * ( tau - xieta - xi + eta );
-            aN( 0, 4 ) = zeta ;
+            aN( 0, 0 ) = 0.25 * ( a - 1.0 ) * ( b - 1.0 ) * t ;
+            aN( 0, 1 ) = -0.25 * ( a + 1.0 ) * ( b - 1.0 ) * t ;
+            aN( 0, 2 ) = 0.25 * ( a + 1.0 ) * ( b + 1.0 ) * t ;
+            aN( 0, 3 ) = -0.25 * ( a - 1.0 ) * ( b + 1.0 ) * t ;
+            aN( 0, 4 ) = 1.0 - t ;
         }
 
 //------------------------------------------------------------------------------
@@ -103,30 +102,30 @@ namespace belfem
         void
         InterpolationFunctionTemplate<
                 GeometryType::PYRA, InterpolationType::LAGRANGE, 3, 5 >
-                ::dNdXi(
+        ::dNdXi(
                 const Vector< real > & aXi,
-                Matrix< real > & adNdXi  ) const
+                Matrix< real > & adNdXi ) const
         {
-            const real   xi = aXi( 0 );
-            const real  eta = aXi( 1 );
+            real a, b, t ;
+            pyramid_collapse( aXi, a, b, t );
 
             adNdXi.set_size( 3, 5 );
 
-            adNdXi( 0, 0 ) = 0.25*eta - 0.25;
-            adNdXi( 1, 0 ) = 0.25*xi - 0.25 ;
-            adNdXi( 2, 0 ) = -0.25 ;
+            adNdXi( 0, 0 ) = 0.25 * ( b - 1.0 ) ;
+            adNdXi( 1, 0 ) = 0.25 * ( a - 1.0 ) ;
+            adNdXi( 2, 0 ) = 0.25 * ( a * b - 1.0 ) ;
 
-            adNdXi( 0, 1 ) =  0.25 - 0.25*eta ;
-            adNdXi( 1, 1 ) = -0.25*xi - 0.25 ;
-            adNdXi( 2, 1 ) = -0.25 ;
+            adNdXi( 0, 1 ) = -0.25 * ( b - 1.0 ) ;
+            adNdXi( 1, 1 ) = -0.25 * ( a + 1.0 ) ;
+            adNdXi( 2, 1 ) = -0.25 * ( a * b + 1.0 ) ;
 
-            adNdXi( 0, 2 ) = 0.25*eta + 0.25 ;
-            adNdXi( 1, 2 ) = 0.25*xi + 0.250 ;
-            adNdXi( 2, 2 ) = -0.25 ;
+            adNdXi( 0, 2 ) = 0.25 * ( b + 1.0 ) ;
+            adNdXi( 1, 2 ) = 0.25 * ( a + 1.0 ) ;
+            adNdXi( 2, 2 ) = 0.25 * ( a * b - 1.0 ) ;
 
-            adNdXi( 0, 3 ) = -0.25*eta - 0.25 ;
-            adNdXi( 1, 3 ) = 0.25 - 0.25*xi ;
-            adNdXi( 2, 3 ) = -0.25 ;
+            adNdXi( 0, 3 ) = -0.25 * ( b + 1.0 ) ;
+            adNdXi( 1, 3 ) = -0.25 * ( a - 1.0 ) ;
+            adNdXi( 2, 3 ) = -0.25 * ( a * b + 1.0 ) ;
 
             adNdXi( 0, 4 ) = 0.0 ;
             adNdXi( 1, 4 ) = 0.0 ;
@@ -138,18 +137,52 @@ namespace belfem
         template<>
         void
         InterpolationFunctionTemplate<
-                GeometryType::PYRA, InterpolationType::LAGRANGE, 3, 5 >::d2NdXi2(
+                GeometryType::PYRA, InterpolationType::LAGRANGE, 3, 5 >
+        ::d2NdXi2(
                 const Vector< real > & aXi,
-                Matrix< real > & ad2NdXi2  ) const
+                Matrix< real > & ad2NdXi2 ) const
         {
-            // xi2 eta2 zeta2 eta*zeta xi*zeta xi*eta
+            real a, b, t ;
+            pyramid_collapse( aXi, a, b, t );
 
-            ad2NdXi2.set_size( 6, 5, 0.0 );
+            BELFEM_ERROR( t != 0.0, "the second derivatives of the pyramid functions are unbounded at the apex" );
 
-            ad2NdXi2( 5, 0 ) =  0.25 ;
-            ad2NdXi2( 5, 1 ) = -0.25 ;
-            ad2NdXi2( 5, 2 ) =  0.25 ;
-            ad2NdXi2( 5, 3 ) = -0.25 ;
+            ad2NdXi2.set_size( 6, 5 );
+
+            ad2NdXi2( 0, 0 ) = 0.0 ;
+            ad2NdXi2( 1, 0 ) = 0.0 ;
+            ad2NdXi2( 2, 0 ) = 0.5 * a * b / t ;
+            ad2NdXi2( 3, 0 ) = 0.25 * a / t ;
+            ad2NdXi2( 4, 0 ) = 0.25 * b / t ;
+            ad2NdXi2( 5, 0 ) = 0.25 / t ;
+
+            ad2NdXi2( 0, 1 ) = 0.0 ;
+            ad2NdXi2( 1, 1 ) = 0.0 ;
+            ad2NdXi2( 2, 1 ) = -0.5 * a * b / t ;
+            ad2NdXi2( 3, 1 ) = -0.25 * a / t ;
+            ad2NdXi2( 4, 1 ) = -0.25 * b / t ;
+            ad2NdXi2( 5, 1 ) = -0.25 / t ;
+
+            ad2NdXi2( 0, 2 ) = 0.0 ;
+            ad2NdXi2( 1, 2 ) = 0.0 ;
+            ad2NdXi2( 2, 2 ) = 0.5 * a * b / t ;
+            ad2NdXi2( 3, 2 ) = 0.25 * a / t ;
+            ad2NdXi2( 4, 2 ) = 0.25 * b / t ;
+            ad2NdXi2( 5, 2 ) = 0.25 / t ;
+
+            ad2NdXi2( 0, 3 ) = 0.0 ;
+            ad2NdXi2( 1, 3 ) = 0.0 ;
+            ad2NdXi2( 2, 3 ) = -0.5 * a * b / t ;
+            ad2NdXi2( 3, 3 ) = -0.25 * a / t ;
+            ad2NdXi2( 4, 3 ) = -0.25 * b / t ;
+            ad2NdXi2( 5, 3 ) = -0.25 / t ;
+
+            ad2NdXi2( 0, 4 ) = 0.0 ;
+            ad2NdXi2( 1, 4 ) = 0.0 ;
+            ad2NdXi2( 2, 4 ) = 0.0 ;
+            ad2NdXi2( 3, 4 ) = 0.0 ;
+            ad2NdXi2( 4, 4 ) = 0.0 ;
+            ad2NdXi2( 5, 4 ) = 0.0 ;
         }
 
 //------------------------------------------------------------------------------

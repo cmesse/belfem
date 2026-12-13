@@ -1,0 +1,59 @@
+/* Zero-test of the pyramid functions as the C++ states them.
+   Input:  nodes.mac ( X5, X13, X14 from param_coords ) and table.mac ( the entries of N, dNdXi and d2NdXi2 of
+           cl_IF_PYRA*.hpp, as expressions in a = x/t, b = y/t, t = 1-z ).
+   Each printed line ends in "true"; pyramid.py fails on any other. Nothing here uses how the entries were made. */
+display2d:false$ linel:10000$
+load("nodes.mac")$ load("table.mac")$
+zero(e):=is(ratsimp(e)=0)$
+holds(l):=every(lambda([q],is(q=true)),l)$
+at_node(e,p):=if p[3]=1 then ratsimp(subst(t=0,e)) else ratsimp(subst([a=p[1]/(1-p[3]),b=p[2]/(1-p[3]),t=1-p[3]],e))$
+/* d/dx, d/dy, d/dz of a function given in a, b, t */
+dx(e):=diff(e,a)/t$
+dy(e):=diff(e,b)/t$
+dz(e):=-diff(e,t)+(a/t)*diff(e,a)+(b/t)*diff(e,b)$
+/* the triangular faces: [ plane in a, b; node on the plane?; coordinate along the base edge ] */
+faces:[[b=-1,lambda([p],is(p[2]=-(1-p[3]))),a],
+       [a= 1,lambda([p],is(p[1]=  1-p[3] )),b],
+       [b= 1,lambda([p],is(p[2]=  1-p[3] )),a],
+       [a=-1,lambda([p],is(p[1]=-(1-p[3]))),b]]$
+total_degree(e,v):=block([q],hipow(expand(subst(makelist(s=q*s,s,v),e)),q))$
+/* Gillette 2016, eq. (3.1) and (3.6), carried to these coordinates by eq. (2.5) and the affine map of the README:
+   a^i b^j t^c with i, j <= c <= order; the serendipity space of 13 nodes leaves out i = j = 2 */
+in_space(p,order,serendipity):=block([q:expand(p),good:polynomialp(expand(p),[a,b,t])],
+  if good then for i:0 thru hipow(q,a) do for j:0 thru hipow(q,b) do for c:0 thru hipow(q,t) do
+    if coeff(coeff(coeff(q,a,i),b,j),t,c)#0
+       and not (i<=c and j<=c and c<=order and not (serendipity and i=2 and j=2)) then good:false,
+  good)$
+check(name,N,dN,d2N,X,order):=block([n:length(X),mono,off:0,rational:0,deg:0],
+  mono:if order=1 then [1,x,y,z] else [1,x,y,z,x^2,y^2,z^2,x*y,x*z,y*z],
+  print(name,"N_i( x_j ) = delta_ij:",
+        holds(makelist(holds(makelist(is(at_node(N[0,i-1],X[j])=(if i=j then 1 else 0)),i,1,n)),j,1,n))),
+  print(name,"every N_i lies in the space of Gillette 2016:",
+        holds(makelist(in_space(N[0,i-1],order,is(n=13)),i,1,n))),
+  print(name,"polynomials up to the order are reproduced:",
+        holds(makelist(zero(sum(subst([x=X[i][1],y=X[i][2],z=X[i][3]],m)*N[0,i-1],i,1,n)-subst([x=a*t,y=b*t,z=1-t],m)),m,mono))),
+  for f in faces do for i:1 thru n do block([tr:ratsimp(subst(f[1],N[0,i-1])),pt],
+     if not f[2](X[i]) then (if tr#0 then off:off+1)
+     else (pt:ratsimp(subst([f[3]=s/(1-z),t=1-z],tr)),
+           if polynomialp(pt,[s,z]) then deg:max(deg,total_degree(pt,[s,z])) else rational:rational+1)),
+  print(name,"on a triangular face the functions of the other nodes vanish:",is(off=0)),
+  print(name,"on a triangular face the remaining traces are polynomials of the order:",is(rational=0 and deg=order)),
+  print(name,"on the base the functions of the other nodes vanish:",
+        holds(makelist(is(X[i][3]=0) or zero(subst(t=1,N[0,i-1])),i,1,n))),
+  /* Q1 for 4 base nodes, the serendipity space P2 + { x^2 y, x y^2 } for 8, Q2 for 9 */
+  print(name,"on the base the remaining traces lie in the space of the QUAD with these nodes:",
+        block([nb:length(sublist(X,lambda([p],is(p[3]=0)))),q],
+          holds(makelist(is(X[i][3]#0) or (q:expand(subst([t=1,a=x,b=y],N[0,i-1])),
+                  polynomialp(q,[x,y]) and hipow(q,x)<=order and hipow(q,y)<=order
+                  and (nb#8 or total_degree(q,[x,y])<=3)),i,1,n)))),
+  print(name,"dNdXi is the gradient of N:",
+        holds(makelist(zero(dN[0,i-1]-dx(N[0,i-1])) and zero(dN[1,i-1]-dy(N[0,i-1])) and zero(dN[2,i-1]-dz(N[0,i-1])),i,1,n))),
+  print(name,"dNdXi is a polynomial in a, b, t, hence bounded in the element:",
+        holds(makelist(holds(makelist(polynomialp(ratsimp(dN[d,i-1]),[a,b,t]),d,0,2)),i,1,n))),
+  print(name,"d2NdXi2 is the Hessian of N, rows xx yy zz yz xz xy:",
+        holds(makelist(
+          zero(d2N[0,i-1]-dx(dN[0,i-1])) and zero(d2N[1,i-1]-dy(dN[1,i-1])) and zero(d2N[2,i-1]-dz(dN[2,i-1]))
+          and zero(d2N[3,i-1]-dz(dN[1,i-1])) and zero(d2N[4,i-1]-dz(dN[0,i-1])) and zero(d2N[5,i-1]-dy(dN[0,i-1])),i,1,n))))$
+check("PYRA5",PYRA5_N,PYRA5_dN,PYRA5_d2N,X5,1)$
+check("PYRA13",PYRA13_N,PYRA13_dN,PYRA13_d2N,X13,2)$
+check("PYRA14",PYRA14_N,PYRA14_dN,PYRA14_d2N,X14,2)$

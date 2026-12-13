@@ -9,6 +9,10 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
+#include <cmath>
+#include <memory>
+#include <stdexcept>
+
 #include <gtest/gtest.h>
 
 #include "typedefs.hpp"
@@ -17,6 +21,7 @@
 #include "cl_IF_InterpolationFunctionFactory.hpp"
 #include "fn_intpoints.hpp"
 #include "en_IntegrationScheme.hpp"
+#include "meshtools.hpp"
 #include "fn_dot.hpp"
 #include "fn_norm.hpp"
 
@@ -222,6 +227,160 @@ namespace
         delete tFun ;
         delete tRef ;
     }
+
+    // on a facet, its nodes carry the facet type's Lagrange functions in the mesh's node order; the others vanish
+    void
+    test_pyramid_facet_traces( const ElementType aType )
+    {
+        mesh::ElementFactory              tElFactory ;
+        fem::InterpolationFunctionFactory tIfFactory ;
+
+        std::unique_ptr< mesh::ReferenceElement > tRef( tElFactory.create_reference_element( aType ) );
+        std::unique_ptr< fem::InterpolationFunction > tFun( tIfFactory.create_lagrange_function( aType ) );
+
+        mesh::Element * tElement = tRef->element();
+        const uint tNumNodes = tElement->number_of_nodes();
+
+        Matrix< real > Xi ;
+        tFun->param_coords( Xi );
+
+        for ( uint f = 0; f < tElement->number_of_facets(); ++f )
+        {
+            const ElementType tFacetType = mesh::element_type_of_facet( aType, f );
+            std::unique_ptr< fem::InterpolationFunction > tFacetFun(
+                    tIfFactory.create_lagrange_function( tFacetType ) );
+
+            Cell< mesh::Node * > tFacetNodes ;
+            tElement->get_nodes_of_facet( f, tFacetNodes );
+            const uint tNumFacetNodes = tFacetNodes.size();
+            ASSERT_EQ( tNumFacetNodes, mesh::number_of_nodes( tFacetType ) ) << "facet " << f ;
+
+            // position of each facet node in the pyramid
+            Cell< uint > tIndex( tNumFacetNodes, tNumNodes );
+            for ( uint k = 0; k < tNumFacetNodes; ++k )
+            {
+                for ( uint i = 0; i < tNumNodes; ++i )
+                {
+                    if ( tElement->node( i ) == tFacetNodes( k ) ) tIndex( k ) = i ;
+                }
+                ASSERT_LT( tIndex( k ), tNumNodes ) << "facet " << f << " node " << k ;
+            }
+
+            Vector< real > w ;
+            Matrix< real > XiFacet ;
+            intpoints( IntegrationScheme::GAUSS, mesh::geometry_type( tFacetType ), 5, w, XiFacet );
+
+            Matrix< real > NFacet ;
+            Matrix< real > N ;
+
+            for ( uint p = 0; p < w.length(); ++p )
+            {
+                tFacetFun->N( XiFacet.col( p ), NFacet );
+
+                Vector< real > tXi( 3, 0.0 );
+                Vector< real > tExpect( tNumNodes, 0.0 );
+                for ( uint k = 0; k < tNumFacetNodes; ++k )
+                {
+                    for ( uint d = 0; d < 3; ++d )
+                    {
+                        tXi( d ) += NFacet( 0, k ) * Xi( d, tIndex( k ) );
+                    }
+                    tExpect( tIndex( k ) ) = NFacet( 0, k );
+                }
+
+                tFun->N( tXi, N );
+                for ( uint i = 0; i < tNumNodes; ++i )
+                {
+                    EXPECT_NEAR( N( 0, i ), tExpect( i ), tEpsilon )
+                        << "facet " << f << " point " << p << " function " << i ;
+                }
+            }
+        }
+    }
+
+    // up to the apex N tends to the nodal values and dNdXi maps the reference element onto itself
+    void
+    test_pyramid_apex( const ElementType aType )
+    {
+        fem::InterpolationFunctionFactory tIfFactory ;
+        std::unique_ptr< fem::InterpolationFunction > tFun( tIfFactory.create_lagrange_function( aType ) );
+
+        Matrix< real > Xi ;
+        tFun->param_coords( Xi );
+        const uint tNumNodes = Xi.n_cols();
+        const uint tApex = 4 ;
+        ASSERT_EQ( Xi( 2, tApex ), 1.0 );
+
+        // approach along xi = a * t, eta = b * t, zeta = 1 - t; the last distance is the apex itself
+        const real tDirections[ 5 ][ 2 ] = { { 0.0, 0.0 }, { 0.5, -0.3 }, { 1.0, 1.0 }, { -1.0, 1.0 }, { 1.0, -1.0 } };
+        const real tDistances[ 5 ] = { 1.0e-3, 1.0e-6, 1.0e-9, 1.0e-12, 0.0 };
+
+        Matrix< real > N ;
+        Matrix< real > dNdXi ;
+        Vector< real > tXi( 3 );
+
+        for ( const real t : tDistances )
+        {
+            for ( const auto & tDirection : tDirections )
+            {
+                // the distance as zeta represents it, so that the point stays in the element
+                tXi( 2 ) = 1.0 - t ;
+                const real tT = 1.0 - tXi( 2 );
+                tXi( 0 ) = tDirection[ 0 ] * tT ;
+                tXi( 1 ) = tDirection[ 1 ] * tT ;
+
+                tFun->N( tXi, N );
+                real tSum = 0.0 ;
+                for ( uint i = 0; i < tNumNodes; ++i )
+                {
+                    // the functions leave their nodal value at the rate 4 t at most
+                    EXPECT_NEAR( N( 0, i ), static_cast< real >( i == tApex ), 4.0 * tT + tEpsilon )
+                        << "N(" << i << ") at distance " << t ;
+                    tSum += N( 0, i );
+                }
+                EXPECT_NEAR( tSum, 1.0, tEpsilon ) << "partition of unity at distance " << t ;
+
+                // the reference element maps onto itself: sum_i dN_i/dxi_d * xi_e,i = delta_de
+                tFun->dNdXi( tXi, dNdXi );
+                for ( uint d = 0; d < 3; ++d )
+                {
+                    for ( uint e = 0; e < 3; ++e )
+                    {
+                        real tJ = 0.0 ;
+                        for ( uint i = 0; i < tNumNodes; ++i )
+                        {
+                            EXPECT_TRUE( std::isfinite( dNdXi( d, i ) ) )
+                                << "dNdXi(" << d << "," << i << ") at distance " << t ;
+                            tJ += dNdXi( d, i ) * Xi( e, i );
+                        }
+                        EXPECT_NEAR( tJ, static_cast< real >( d == e ), 1.0e-9 )
+                            << "J(" << d << "," << e << ") at distance " << t ;
+                    }
+                }
+            }
+        }
+
+        // at the apex dNdXi is the limit along the axis
+        Matrix< real > dNdXiAxis ;
+        tXi( 0 ) = 0.0 ;
+        tXi( 1 ) = 0.0 ;
+        tXi( 2 ) = 1.0 ;
+        tFun->dNdXi( tXi, dNdXi );
+        tXi( 2 ) = 1.0 - 1.0e-8 ;
+        tFun->dNdXi( tXi, dNdXiAxis );
+        for ( uint d = 0; d < 3; ++d )
+        {
+            for ( uint i = 0; i < tNumNodes; ++i )
+            {
+                EXPECT_NEAR( dNdXi( d, i ), dNdXiAxis( d, i ), 1.0e-6 )
+                    << "dNdXi(" << d << "," << i << ") at the apex" ;
+            }
+        }
+
+        // the second derivatives are unbounded at the apex
+        Matrix< real > d2NdXi2 ;
+        EXPECT_THROW( tFun->d2NdXi2( Xi.col( tApex ), d2NdXi2 ), std::runtime_error );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -282,3 +441,11 @@ TEST( LagrangeInterpolation, PENTA18 ) { test_lagrange_interpolation( ElementTyp
 TEST( LagrangeInterpolation, PYRA5  )  { test_lagrange_interpolation( ElementType::PYRA5  ); }
 TEST( LagrangeInterpolation, PYRA13 )  { test_lagrange_interpolation( ElementType::PYRA13 ); }
 TEST( LagrangeInterpolation, PYRA14 )  { test_lagrange_interpolation( ElementType::PYRA14 ); }
+
+TEST( LagrangeInterpolation, PYRA5FacetTraces  ) { test_pyramid_facet_traces( ElementType::PYRA5  ); }
+TEST( LagrangeInterpolation, PYRA13FacetTraces ) { test_pyramid_facet_traces( ElementType::PYRA13 ); }
+TEST( LagrangeInterpolation, PYRA14FacetTraces ) { test_pyramid_facet_traces( ElementType::PYRA14 ); }
+
+TEST( LagrangeInterpolation, PYRA5Apex  ) { test_pyramid_apex( ElementType::PYRA5  ); }
+TEST( LagrangeInterpolation, PYRA13Apex ) { test_pyramid_apex( ElementType::PYRA13 ); }
+TEST( LagrangeInterpolation, PYRA14Apex ) { test_pyramid_apex( ElementType::PYRA14 ); }

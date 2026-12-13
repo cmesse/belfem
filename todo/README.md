@@ -98,8 +98,9 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 - [timestep_collapse_mitigation_design](cancelled/timestep_collapse_mitigation_design.md) — Concrete, code-level mitigation design for the Δt-collapse failure analysed in `todo/timestep_collapse_residual_floor_plan.md` (the `sidecoatings` t = 13.8762 ms abort and the `greg5` regression). Mechanism being fixed …
 - [timestep_collapse_residual_floor_plan](cancelled/timestep_collapse_residual_floor_plan.md) — Both `greg5` (2D tapestack, magnetic-only Picard) and `sidecoatings` (3D coated conductor, coupled Newton) ratchet Δt down to the deck minimum and abort. The mechanism, in one sentence: **the controller's promote/demote …
 
-## Closed (136) — [`closed/`](closed/)
+## Closed (137) — [`closed/`](closed/)
 
+- [pyramid_conforming_shape_functions](closed/pyramid_conforming_shape_functions.md) — DONE 2026-12-13 (DR-211): rational Lagrange functions for PYRA5 / PYRA13 / PYRA14 (spaces of Gillette 2016) that are the TRI3 / TRI6 functions on the triangular faces; generated and zero-tested with Maxima; facet-trace and apex tests; `inside_pyra` tests the pyramid, not the box
 - [autoreview_quick_lock](closed/autoreview_quick_lock.md) — DONE 2026-12-12 (DR-204): `cross_review.sh --quick` takes the jury merge's `mkdir` lock instead of `flock(1)`; P0 flag before the lock; a failure keeps the receipt and returns 3
 - [practice_drift_retired_ids](closed/practice_drift_retired_ids.md) — DONE 2026-12-12 (DR-205): retired model ids on their own anchored line of protocol §9.1; probe P2f reports one that is back in use
 - [warm_restart_exodus_index](closed/warm_restart_exodus_index.md) — DONE 2026-12-12 (DR-206): `load_memdump` resumes the frame counter at the dumped index + 1; mutation check and two-voice jury done; `iv_results.csv` truncation fixed as DR-209
