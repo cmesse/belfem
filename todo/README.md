@@ -37,7 +37,7 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (20)
+## Active (21)
 
 - [gas_active_species](gas_active_species.md) — viscosity and conductivity mixture rules loop over the species with a non-zero fraction (list of positions filled at each transport remix, same bits, nothing moves); implemented, code jury reconciled, `make check` owed
 - [gas_backend_alignment](gas_backend_alignment.md) — spline and joint coefficients solved in T/1024 instead of expanded in closed form: round-off up to 1e-5 removed, Armadillo and Blaze gas properties agree to 7e-15; implemented, two code jury rounds, `make check` owed
@@ -59,6 +59,7 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 - [test_gap_followups](test_gap_followups.md) — the rulings of the Tier 1 test-gap run turned into twelve small rows
 - [test_gap_tier2_execution](test_gap_tier2_execution.md) — Run Tier 2 of `tmp/devlog_sweep/triage.md` (§2, 48 rows) plus N-49 … N-53 reopened by the exclusion re-read (`todo/test_gap_backlog.md` §3b; N-54 stays Tier 3) through the standing loop, batched by suite: one plan per …
 - [transient_heat_conduction_iwg](transient_heat_conduction_iwg.md) — `IWG_TransientHeatConduction` has placeholder coefficients (1.0, 111.0), never sizes M/K, and `test_Pipette` relies on the unit mass; deferred by Christian 2026-10-22
+- [cut_pipeline_review_fixes](cut_pipeline_review_fixes.md) — PLAN, audited once, **not implemented** (DR-207, files open to AI): buffer symmetry in the cut factory's list, equal size of input and output terminal groups in both parsers, element types of the φ blocks tested before the complex is built, two thin-shell orientation checks after the deck-signed flip, one guard; the 2D cancellation rule stays open. Decisions of 2026-12-13 recorded; the code steps need an approval of the edits
 
 ## Deferred (21) — [`deferred/`](deferred/)
 
