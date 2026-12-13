@@ -23,6 +23,9 @@
 .claude/first-run
 # hook bookmark for the ai_exchange delta reader (per machine)
 .claude/ai_exchange_pos.txt
+# skills linked in from another repository; no trailing slash, they are symlinks
+.claude/skills/lean-with-jury
+.claude/skills/log-improvement
 
 .codex
 
@@ -77,6 +80,10 @@ belfem_version.hpp
 
 # … except the per-element-type gmsh fixtures, which are part of the tree
 !more/gmsh/*.msh
+
+# editor swap files
+*.swp
+*.swo
 
 # profiler dumps, patch leftovers
 perf.data
