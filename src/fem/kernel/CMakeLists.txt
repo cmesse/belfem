@@ -11,6 +11,7 @@ set( SOURCES
         cl_FEM_SideSet.cpp
         cl_FEM_Bearing.cpp
         cl_FEM_Controller.cpp
+        fn_FEM_resume_iv_trace.cpp
         cl_FEM_DofManagerBase.cpp
         cl_FEM_DofMgr_Parameters.cpp
         cl_FEM_DofMgr_DofData.cpp

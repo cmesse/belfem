@@ -13,16 +13,15 @@ consumers in every module
 jury, six findings, all confirmed and folded in); **Grok `grok-4.7`/high: seat FAILED** (the `grok` CLI
 is not signed in on this machine and no `XAI_API_KEY` is set) — the reserve seat Copilot (`auto` →
 `gpt-5.6-luna`, protocol §9.2) substituted; round 2 at `xhigh` on this revised document; **Grok `grok-4.7`/xhigh, round 3** (seat restored 2026-11-07): ten findings, all CONFIRMED against source — one premise (that Apple builds use Clang) refuted for this machine — folded into v6
-**Status:** v6, final for discussion — revised 2026-11-07 after round 3 (Grok `xhigh`, the first non-OpenAI voice: the Blaze `Matrix` expression `+=`/`-=`/`*=` exist only under `BELFEM_GCC`, so the overload set is compiler-dependent (P1); the Armadillo `Vector` has the `Matrix`'s constructor hole; `Vector::operator() const` is not virtual; the backend's compound assignment allocates on alias; two §9 rows lowered) — the implementation plan is `todo/linalg_wrapper_hardening_plan.md`; after round 1 (Codex: the "only runtime cost" claim and the
+**Status:** v6, final for discussion — revised 2026-11-07 after round 3 (Grok `xhigh`, the first non-OpenAI voice: the Blaze `Matrix` expression `+=`/`-=`/`*=` exist only under `BELFEM_GCC`, so the overload set is compiler-dependent (P1); the Armadillo `Vector` has the `Matrix`'s constructor hole; `Vector::operator() const` is not virtual; the backend's compound assignment allocates on alias; two §9 rows lowered) — the implementation plan is `todo/closed/linalg_wrapper_hardening_plan.md`; after round 1 (Codex: the "only runtime cost" claim and the
 Armadillo benchmark column refuted; Copilot: R1 is a downstream API break) and round 2 (Codex `xhigh`:
 a third overload gap in construction, a regression in the first R2a recipe, static call-site counts are
 not executed allocation counts, six count and scope corrections; Copilot: the `final` break needs an
 explicit decision (O5), `linalg_usage_guide.md:98` names the wrong Armadillo macro, `-=` coverage and a
 per-site inventory before R2b). Round 2 was owed under the stop condition; a round 3 is not — the next
-step is the executable gate. Decision pending Christian. **No source modified; read-only session.**
+step is the executable gate. **Decided and implemented: rounds A–D of the hardening plan, 2026-11-07/08;
+closed 2026-12-12.** The session of this report was read-only.
 Every number below was measured or counted in this session; the grep scope is given with each count.
-**The Grok voice is missing from this round**; a Grok pass should run once the CLI is signed in
-(`grok login --device-code`) before the design is settled.
 
 > **Scope guards:**
 > - No source edits. Artifacts: this file, `tmp/ai_exchange/review_linalg_wrapper_design.md`, a devlog.

@@ -23,6 +23,7 @@
 
 #include "cl_FEM_Controller.hpp"
 #include "fn_FEM_ghost_switch.hpp"
+#include "fn_FEM_resume_iv_trace.hpp"
 #include "cl_Map.hpp"
 #include "constants.hpp"
 #include "cl_Mesh.hpp"
@@ -4102,24 +4103,30 @@ namespace belfem
 
                 if ( aFilename.size() > 0 )
                 {
-                    // first call overwrites any existing file, later ones append
-                    tFile.open( aFilename, mFirstIVSave ? std::ios::trunc
-                                                        : std::ios::app );
+                    string tHeader ;
+                    if ( mFirstIVSave )
+                    {
+                        tHeader = "time" ;
+                        for ( uint k = 0; k < tAbstractDofs.size(); ++k )
+                        {
+                            tHeader += " " + mIVNamesI( k ) + " " + mIVNamesU( k );
+                        }
+                    }
+
+                    const bool tAppend = ! mFirstIVSave
+                        || ( mWarmStarted && resume_iv_trace( aFilename, tHeader, mRestartTime ) );
+
+                    tFile.open( aFilename, tAppend ? std::ios::app : std::ios::trunc );
 
                     BELFEM_ERROR( tFile.is_open(),
                         "Failed to open IV file %s", aFilename.c_str() );
 
-                    tFile << std::setprecision( 16 );
-                }
+                    tFile << std::setprecision( gIVTracePrecision );
 
-                if ( mFirstIVSave && tFile.is_open() )
-                {
-                    tFile << "time";
-                    for ( uint k = 0; k < tAbstractDofs.size(); ++k )
+                    if ( ! tAppend )
                     {
-                        tFile << " " << mIVNamesI( k ) << " " << mIVNamesU( k ) ;
+                        tFile << tHeader << std::endl ;
                     }
-                    tFile << std::endl ;
                     mFirstIVSave = false ;
                 }
 
@@ -5468,6 +5475,9 @@ namespace belfem
                         // without them never reaches this banner
                     }
                 }
+
+                mWarmStarted = true ;
+                mRestartTime = mTime ;
 
                 // a warm restart must be VISIBLE: say where the run resumes
                 if ( mCommRank == 0 && gLog.info_level() > 0 )

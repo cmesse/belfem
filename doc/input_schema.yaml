@@ -869,6 +869,10 @@ sections:
               integrator history is restored and before dof-manager init;
               fields and circuit state are already read by then. Escape with
               restart : false.
+
+              iv_results.csv is continued: rows later than the restart time are
+              removed. A file whose columns differ from the deck is moved to
+              iv_results.csv.<n>. With restart : false it is replaced.
           floor retries:    {type: int, default: 20, default_member: mMaxFloorRetries, anchor: '"floor retries"'}
 
   # -------------------------------------------------------------------------

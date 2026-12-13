@@ -18,6 +18,10 @@ plugins:
   current of 80 A against 137 A transport;
 - `src/current.cpp` reads the waveform from `data/I_vs_t_regular_smooth.txt`.
 
+The tables contain cryogenic data and end at different temperatures; the shortest ends at 199 K. Above
+a table's endpoint, the plugin holds its last value. The hot spot passes 199 K after about 47 ms, so
+results computed later in the run are not physical.
+
 The material plugin is `usermat.so`; the defect and current source are compiled into
 `userdefect.so`. `plot_iv.py` plots the current and voltage traces the run writes to
 `iv_results.csv`. The annotated templates in `src/physics/materials/example_user_*.cpp` and

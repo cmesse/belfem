@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-07
 **Purpose:** Remove the two measured costs of BELFEM's `Matrix`/`Vector` wrapper found in
-`todo/linalg_wrapper_design_investigation.md` — six `virtual` members nothing derives from, and
+`todo/closed/linalg_wrapper_design_investigation.md` — six `virtual` members nothing derives from, and
 overload-set gaps that force temporaries — and align the backend size/bounds checks with the build
 mode (on in debug, off in release). Mechanism: rounds A–C edit the four backend class headers, one backend configuration header and
 `tests/linalg`; round D edits the consumers that bypass the wrapper. **Four implementation rounds**
@@ -12,14 +12,10 @@ gate, on **both** backends.
 `src/physics`, `src/numerics`, `src/mesh` (round D, consumers)
 **AIs involved:** Claude (plan), Codex `gpt-6-astra` (plan + code audits), Grok `grok-4.7` (third
 voice; restored 2026-11-07 after two rounds on the report without it)
-**Status:** IN PROGRESS — **rounds A, B and C VERIFIED (Christian's `make check`, Blaze and Armadillo, 2026-11-08) and committed; round D: R4.0 inventory done, R4.1 (Timestep, 70 lines) and R4.2 (kernel, postproc, eigen, 12 lines) implemented, code-juried and VERIFIED 2026-11-08 (Christian's `make check`, Blaze and Armadillo), committed; R4.3 (physics, numerics, 8 lines) done by belfem-5e 2026-11-08, compile-gated 16/16, juried clean and VERIFIED (`make check` with `USE_GASMODELS=ON` in two scratch trees, run by belfem-5e at Christian's request: Blaze release 22/22 incl. nonfree and Python, Armadillo debug 19/19), source in the tree awaiting Christian's commit; R4.4 (the one nonfree line) done 2026-11-08, compile-gated, no test exists; R4.5 settled by ruling — the cohomology line stays. Round D complete except for the commits.** O-decisions as recorded below. Plan jury record: **round 2 at `xhigh` done** (Codex: 5 findings, 3 P1 — eigen status discarded, complex transpose
-semantics, stale §6 counter sketch; Grok: 4 P1 + 8 P2 — one-TU tripwire, API wording, row-view add is a transpose-add not UB, …; all
-CONFIRMED, two by run probe) and folded in (gaps #36–#37, R2.0, R3.0, O12–O13). O2a, O2b, O4, O5 **decided 2026-11-07 by Christian**
-(below). Drafted 2026-11-07, **plan jury round 1 done the same day** (Codex `gpt-6-astra`/high:
-8 findings; Grok `grok-4.7`/high: 13 findings + open risks; all CONFIRMED except one REFUTED by probe; three P1s
-folded in as gaps #32–#34 and the rewritten #18). **No source modified**; source edits begin only after round 2 is
-reconciled and Christian approves. Grok's blind audit of the investigation report (round 3 of that thread, `grok-4.7`/xhigh, 2026-11-07)
-is **folded in**: gaps #16, #27–#30 and step R3.7 come from it.
+**Status:** CLOSED 2026-12-12. Rounds A–D are committed and verified by `make check` on both backends
+(2026-11-08); round E closed the plan (§4, "Round E"). Owed by nobody but recorded: the nonfree line of
+R4.4 is reviewed, not verified; T-76 and T-77 in `todo/test_gap_backlog.md` are unwritten tests.
+Earlier status text is in git.
 
 > **Scope guards (from the task brief, 2026-11-07, Christian):**
 > - **Both backends.** Every step is specified for Armadillo (`src/linalg/armadillo/`) and Blaze
@@ -155,7 +151,7 @@ step, never inside the round that raised them.
 
 ### Round 0 — baseline (optional, Christian, no change to the tree)
 
-- [ ] **R0** In an isolated build tree (mode named by `USE_DEBUG`, gap #31), time one `examples/` deck
+- [x] ~~**R0**~~ (dropped, R5.7) In an isolated build tree (mode named by `USE_DEBUG`, gap #31), time one `examples/` deck
   whose assembly path reads element matrices through `const Matrix &` (inspect first: the transient
   Timestep path goes through `matrix_data()` and never calls the virtual accessor, so a transient deck
   can show nothing) as-is and with the round-A header edit, both backends, release. Record wall time and `make check-fast`. Falsifier: < 2 % difference means round
@@ -311,15 +307,48 @@ Sub-rounds, each with its own code jury:
   numerical test catches the value. Replacements in `collect_qhist` change nothing in the math, but
   the BDF2–5 paths have **no** end-to-end test today, which is why R4.1 starts with the tests.
 
-### Round E — close-out
+### Round E — close-out (re-planned 2026-12-12, Claude Opus 5.5)
 
-- [ ] **R5.1** Devlog per round (`devlog/dlYYYYMMDD_linalg_wrapper_round_<X>.md`) + index line.
-- [ ] **R5.2** Debt-register row updated per round (gap #26); plan Status line refreshed; boxes ticked
-  in the same session.
-- [ ] **R5.3** Guides swept (Codex language pass, user-facing sections only); `check_doc_claims.py`
-  after any edit to `CLAUDE.md`/`coding_philosophy.md`; `check_wrapper_policy.py` after round D (the
-  hatch retirement must not introduce a direct backend call outside `src/linalg`).
-- [ ] **R5.4** Move the investigation report and this plan to `todo/closed/` with DONE summaries.
+State checked against the tree on 2026-12-12: rounds A–D are committed (3a6a2e6, 7d5d403, 270c0f5,
+75365be, 96b27bd); outside `src/linalg` the only reachable linalg hatch line is the ruled one in
+`cl_Cohomology.cpp`. The nine in Crank–Nicolson/Galerkin are dead: the setter refuses both methods
+(gap #21). No production change is left to make.
+
+- [x] **R5.1** Devlogs: rounds A–C in `dl20261107_linalg_wrapper_design_investigation.md`, round D in
+  `dl20261108_linalg_wrapper_round_d.md` and `dl20261108_linalg_r43_gas_ode.md`.
+- [x] **R5.5** The round-D candidate, "the `operator*( const A &, const Vector & )` catch-all carries no
+  size assert" (`op_VectorTimes.hpp:35`): **no code.** The backend checks the product. Probe
+  2026-12-12, `y += ( A - K*0.5 )*x` with a 3×3 matrix and a 4-vector: Armadillo debug throws, Blaze
+  debug throws, Blaze release throws, Armadillo release does not. That is the policy of O2 and the
+  `*` entry of the guide's table (pitfall 5). The probe covers one expression shape, the one the live
+  caller (`explicit_euler`) uses.
+- [x] **R5.6** O11 (Blaze runs OpenMP): the statement that was wrong is corrected in the tree
+  (`coding_philosophy.md`, "BELFEM's compiled objects nevertheless contain OpenMP";
+  `parallel_execution.md`, "That does not make BELFEM's objects OpenMP-free"). **Ruling 2026-12-12
+  (Christian): the behaviour is kept.**
+- [x] **R5.3** Codex language sweep of the guide's changed parts: Key Features 3, 6 and 7, pitfall 5,
+  the `dot` section. Read-only for Codex; facts, identifiers and table values must not change.
+- [x] **R5.7** R0 (the optional baseline timing) is dropped: it gated nothing, and the tree it would
+  compare against is gone.
+- [x] **R5.8** `todo/linalg_small_matrix_kernels.md` stays active as its own plan. It is a performance
+  proposal waiting for Christian's R1 profile, not a defect of the wrapper, so its R4 no longer widens
+  DR-200; it opens a row of its own if R1 says the kernel pays.
+- [x] **R5.9** The value test of `M += s * N` (scalar on the left, the form of `cl_GM_EoS_Cubic.cpp:115`):
+  `OverloadSets.MatrixCompoundAssignmentFromScalarTimesMatrix`. Gate: `test_linalg`, Blaze and
+  Armadillo, scratch debug trees, passed 2026-12-12; juried, no findings.
+- [x] **R5.10** The untested consumer paths go to `todo/test_gap_backlog.md` as T-76 (eigenvalue power
+  iteration) and T-77 (`compute_edge_lengths`, which nothing in `src/` calls). **Ruling 2026-12-12
+  (Christian): they do not hold DR-200 open.**
+- [x] **R5.11** The deck comparison named in the gate of R4.1 has no record. **Waived 2026-12-12
+  (Christian):** `BdfAssembly.Bdf1ToBdf5MatchTheHandFormula` checks J and RHS of every live method
+  against the hand formula on both backends.
+- [x] **R5.2** DR-200 struck and moved to `debt_register_closed.md`; Status line refreshed. (after: R5.9)
+- [x] **R5.4** This plan and the investigation report move to `todo/closed/`; links in `todo/README.md`
+  and in the small-matrix plan follow. (after: R5.2)
+
+The jury round of this close-out (2026-12-12, Codex `gpt-6.1-terra`/high, Grok `grok-4.7`/high) found
+the unrecorded deck gate, the missing `s * N` test, the unstamped O-items and the stale status
+paragraphs. All confirmed and handled above.
 
 ### 4.0 Implementation Progress (updated 2026-11-07, evening: round C probes)
 
@@ -459,7 +488,7 @@ R4.4: the nonfree line is done (2026-11-08, Christian's approval; compile gate o
   `fn_IF_initialize_integration_points_on_facet.cpp`, `cl_TensorMeshFactory.cpp`, `cl_Maxwell_TMatrix.cpp`, `fn_ODE_DOP853.cpp` — all clean.
   Nothing built or run beyond the two scratchpad probes.
 
-**Still unimplemented:** round D R4.3 (second session), R4.4 (nonfree), R4.5 (Gregory); round E; R0 (optional); the Codex sweep of the guide's user-facing changes (items 3, 6, pitfall 5, `dot`).
+**Nothing is unimplemented:** rounds A–D are done, R0 is dropped (R5.7), round E closes the plan.
 
 ## 5. Open Design Questions (logged, not silently decided)
 
@@ -498,14 +527,15 @@ R4.4: the nonfree line is done (2026-11-08, Christian's approval; compile gate o
   2026-11-07 → the break is accepted (Christian); recorded here as the compatibility decision.**
 - **O6 — jury granularity for round D.** Proposal: one code jury per sub-round (R4.1, R4.2, R4.3),
   since R4.1 alone is 79 lines plus new tests. Alternative: one jury for all of D — cheaper,
-  weaker. **Recommendation: per sub-round.**
+  weaker. **Recommendation: per sub-round.** **RESOLVED: done per sub-round.**
 - **O7 — when R0 runs.** Proposal: in parallel with round A's jury, in an isolated tree; it never
-  gates. Christian decides whether to run it at all.
+  gates. Christian decides whether to run it at all. **RESOLVED 2026-12-12: dropped (R5.7).**
 - **O8 — delete `arma::Op<ET,OP>` ctor (`cl_AR_Matrix.hpp:80-81`) once the `arma::Base` ctor
-  exists?** Decided in R3.3 by probe + counter, logged here when decided.
+  exists?** Decided in R3.3 by probe + counter, logged here when decided. **RESOLVED in round C: deleted,
+  because it beat the `Base` constructor for `Vector( trans(x) )` (D13).**
 - **O10 — add `belfem::trans( const Vector<T> & )`?** `fn_trans.hpp:72-88` has `Matrix` only, so
   `trans(x)` on a wrapper vector is ill-formed today (gap #28). Not needed by rounds A–C; decided when
-  round D's inventory shows whether any consumer wants it. Default: no.
+  round D's inventory shows whether any consumer wants it. Default: no. **RESOLVED: default taken; no consumer needed it.**
 - **O12 — Armadillo row *expressions* in `Vector::operator+=`/`-=` (gap #32).** Row **views**
   (`A.row(i)`) get a non-template overload and transpose on both backends. For a 1×n *expression*
   (`trans(x)*s`, `A.row(0)*s`) Armadillo cannot select by type (probed: the unconstrained template wins
@@ -519,17 +549,19 @@ R4.4: the nonfree line is done (2026-11-08, Christian's approval; compile gate o
   `Matrix<real> C = B*dt` becomes legal on Armadillo; it is already legal on Blaze
   (`cl_BZ_Matrix.hpp:80-82` is a non-explicit template — expected, probed in R3.3). **Recommendation:
   implicit, for backend parity**; the existing `Matrix(const MatrixType&)` (`:75`) is implicit already.
-  Logged, default taken unless Christian objects.
+  Logged, default taken unless Christian objects. **RESOLVED: default taken.**
 - **O14 — the flat `dot( Matrix, Vector )` overloads exist on Armadillo only** (Appendix E, E5). **RESOLVED
   2026-11-07 → retire on both backends in round C, with the doc (Christian).**
 - **O11 — Blaze OpenMP mode (gap #35).** Blaze parallelizes large assignments with OpenMP whenever
   `-fopenmp` is on, which BELFEM's `USE_OPENMP=ON` guarantees. Keep (free speed on large dense vectors,
   thread count already pinned by `Allrun`'s `OMP_NUM_THREADS`), or set `BLAZE_USE_SHARED_MEMORY_PARALLELIZATION 0`
   in `blaze_config.hpp` to make the "MPI only" statement literally true? Out of this plan's scope; the
-  documentation statement is the thing that is wrong today. **Needs Christian.**
+  documentation statement is the thing that is wrong today. **RESOLVED 2026-12-12 → keep (Christian).**
 - **O9 — review-script repairs** (`ask_copilot.sh` under bash 3.2, `cross_review.sh` reporting a
   Grok auth failure only as "Audit FAILED"). Out of scope; their own tooling round. Until then the
-  scripts are run with `/opt/bash/bin/bash` (bash 5.3).
+  scripts are run with `/opt/bash/bin/bash` (bash 5.3). **State 2026-12-12:** the bash 3.2 half is fixed
+  (`todo/closed/jury_wrapper_portability.md`); an auth failure still appears as "Audit FAILED" with the
+  path of the log that names the cause, which is accepted.
 
 ## 6. Interface Design — the exact edits, for audit
 
@@ -664,7 +696,7 @@ assignment thresholds (gap #35) are far above these sizes, so the thread-local c
 - [ ] Each gap is backed by a citation re-opened on 2026-11-07, not by the report alone.
 - [ ] Rounds ordered with dependencies; each has a named gate Christian runs.
 - [x] Open questions logged, not silently decided — O1, O2, O2a, O2b, O4, O5 resolved by Christian on
-  2026-11-07 and recorded in place; O3, O6, O7, O8, O9, O10 open.
+  2026-11-07 and recorded in place; the others settled in place in round E.
 - [ ] The plan-jury P1s (counter design #18, orientation contract #32, numerical gate #33, discarded
   status #36, complex transpose #37) are closed by tests that exist before the header they concern
   changes; the BDF baseline (R3.0) exists before any overload is added.

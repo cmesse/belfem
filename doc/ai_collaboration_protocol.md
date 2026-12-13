@@ -470,17 +470,18 @@ this repository can check; if the vendor config drifts, the wrapper defaults sta
 | Critical framework code — `src/mesh`, `src/fem/kernel`, dof manager, sidesets, blocks, calculator, basis, distributor, `src/fem/maxwell` factories | `gpt-6.3-astra`, `high` (`xhigh` for round ≥ 2) | `high` |
 | Unattended post-commit `--quick` | `gpt-6-luna`, `medium` | `grok-4.7`, `medium` |
 
-**Allowlisted but named by no row (by design):** `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.6-sol`
+**Allowlisted but named by no row (by design):** `gpt-6.2-sol`
 
-That line is the *only* declaration of a deliberate exception, and it is anchored so a checker can
-read it without interpreting prose. Everything else in this section is free to describe a defect,
-name a stale model, or quote a wrapper — a model mentioned in the discussion below is not thereby
-excused. Add to the line when a model is deliberately withheld from the tiers; never infer an
-exception from a sentence. A model a row has retired goes on the line too: the `gpt-5.6` ids left
-the tiers on 2026-11-15 and stay allowlisted only so an earlier round can be reproduced. Unlike an
-older grok, which the checker excuses in a record but flags in a row or a default, an id on this line
-is excused everywhere, so nothing mechanical stops a row from naming a retired Codex model again.
-Do not.
+**Retired, allowlisted only to reproduce an earlier round:** `gpt-6.2-astra`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.6-sol`
+
+Those two lines are the *only* declarations of a deliberate exception, and they are anchored so a checker
+can read them without interpreting prose. Each must stay on one line and hold nothing but the ids.
+Everything else in this section is free to describe a defect, name a stale model, or quote a wrapper — a
+model mentioned in the discussion below is not thereby excused. The first line holds escape hatches:
+models deliberately withheld from the tiers. The second holds retired models: an id goes there when no row
+names it any more. `check_practice_drift.py` excuses a retired id in a devlog header, as it
+does an older grok, and reports it as drift in a row, as a wrapper default, or on the first line. Never
+infer an exception from a sentence.
 
 **The Grok seat is always the latest allowlisted `grok`** — today `grok-4.7`. That is why most rows
 above carry an effort and no model: the model follows a standing policy, not the subject, and naming

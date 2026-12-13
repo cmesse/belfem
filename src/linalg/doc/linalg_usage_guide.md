@@ -20,11 +20,11 @@ The abstraction allows switching backends at **compile time** without changing u
 
 1. **Backend Independence**: Write once, compile with either Armadillo or Blaze
 2. **Expression Templates**: Lazy evaluation for complex expressions (e.g., `A*B + C*D`)
-3. **Bounds and Shape Checking**: `BELFEM_ASSERT` and the backends' own checks follow the build mode together — on in debug, off in release — except Blaze's shape exceptions, which stay on everywhere (see pitfall 5 for the table)
+3. **Bounds and Shape Checking**: `BELFEM_ASSERT` and the backends' own checks are on in debug and off in release. Blaze's shape exceptions stay on in every build; see pitfall 5 for the table
 4. **Operator Overloading**: Natural mathematical syntax (`+`, `-`, `*`, `/`)
 5. **Direct Backend Access**: Escape hatch via `vector_data()` / `matrix_data()`
-6. **Expression operands**: a backend expression (`B * dt`, `trans( B )`, `A * x`, `A.col( k )`, …) can construct a `Matrix` or `Vector` and can be the right-hand side of `=`, `+=`, `-=` and `*=` on both backends; the wrapper adds no materialization beyond the backend's own (pinned by `tests/linalg/test_LinalgAllocations.cpp`, values by `test_OverloadSets.cpp`). A row operand given to a `Vector` is transposed into the column as a plain transpose (complex entries are not conjugated) when it is a row view (`A.row( k )`), an element-wise expression (`A.row( k ) * s`) or a transpose (`trans( x )`); a product (`trans( x ) * A`), a raw `arma::Row` or a `submat` view is handed to the backend as it is, and a debug build asserts if an assignment leaves a row behind. The flat `dot( Matrix, Vector )` form does not exist on either backend
-7. **Value types, not base classes**: `Matrix` and `Vector` are `final` and have no virtual members. Each adds no object-size overhead over the backend object it wraps (pinned by `static_assert`s in `tests/linalg`); pass them by reference, never derive from them, and never reinterpret one as its backend type — use `matrix_data()` / `vector_data()`
+6. **Expression operands**: On both backends, an expression such as `B * dt`, `trans( B )`, `A * x` or `A.col( k )` can construct a `Matrix` or `Vector`. It can also be the right-hand side of `=`, `+=`, `-=` and `*=`. The wrapper adds no materialization beyond the backend's own; this is pinned by `tests/linalg/test_LinalgAllocations.cpp`, with values pinned by `test_OverloadSets.cpp`. A row operand given to a `Vector` is transposed into the column as a plain transpose; complex entries are not conjugated. This applies to a row view (`A.row( k )`), an element-wise expression (`A.row( k ) * s`) or a transpose (`trans( x )`). A product (`trans( x ) * A`), a raw `arma::Row` or a `submat` view is handed to the backend as it is. A debug build asserts if an assignment leaves a row behind. The flat `dot( Matrix, Vector )` form does not exist on either backend
+7. **Value types, not base classes**: Pass `Matrix` and `Vector` by reference and never derive from them. They are `final` and have no virtual members. Each adds no object-size overhead over the backend object it wraps, as pinned by `static_assert`s in `tests/linalg`. Never reinterpret one as its backend type; use `matrix_data()` / `vector_data()`
 
 > **Critical: Backend Selection**
 > Backend is chosen at **compile time**. The CMake cache options are
@@ -95,16 +95,21 @@ real x = v(10);  // Debug: BELFEM_ASSERT fails
                  // Release, either backend: undefined behavior
 ```
 
-`BELFEM_ASSERT` is compiled out of release builds, and so are the backends' own bounds and
-size-conformance checks: `armadillo.hpp` defines `ARMA_DONT_CHECK_CONFORMANCE` (and
-`ARMA_WARN_LEVEL 1`, which also drops Armadillo's level-2 runtime warnings) on the release side of the
-same predicate that drives `BELFEM_ASSERT`, and `blaze_config.hpp` sets `BLAZE_USER_ASSERTION 0` there.
-Two asymmetries remain: Blaze's size-conformance checks are exceptions, not assertions, and stay on in
-every build; and Armadillo's non-finite-input check (`ARMA_CHECK_NONFINITE`) stays on too, so release
-Armadillo still rejects a NaN matrix inside `eig_gen` while Blaze would compute on it — which is why
-`eigen()` checks finiteness itself before calling either backend. `tests/linalg/test_CheckPolicy.cpp`
-pins the switch at compile time and samples the rows below (one shape mismatch, `eigen` on a NaN and on a
-non-square matrix, the `dot`/`det`/`inv` asserts, the mixed `cross` overloads):
+`BELFEM_ASSERT` and the backends' own bounds and size-conformance checks are compiled out
+of release builds, with two exceptions noted below. On the release side of the same predicate
+that drives `BELFEM_ASSERT`, `armadillo.hpp` defines `ARMA_DONT_CHECK_CONFORMANCE` and
+`ARMA_WARN_LEVEL 1`. The latter also drops Armadillo's level-2 runtime warnings.
+`blaze_config.hpp` sets `BLAZE_USER_ASSERTION 0` there.
+
+Two asymmetries remain. Blaze's size-conformance checks are exceptions, not assertions, and
+stay on in every build. Armadillo's non-finite-input check (`ARMA_CHECK_NONFINITE`) also
+stays on. Release Armadillo therefore still rejects a NaN matrix inside `eig_gen`, while
+Blaze would compute on it. For this reason, `eigen()` checks finiteness itself before calling
+either backend.
+
+`tests/linalg/test_CheckPolicy.cpp` pins the switch at compile time and samples the rows
+below: one shape mismatch, `eigen` on a NaN and on a non-square matrix, the
+`dot`/`det`/`inv` asserts, and the mixed `cross` overloads.
 
 | check | debug, Armadillo | debug, Blaze | release, Armadillo | release, Blaze |
 |---|---|---|---|---|
@@ -403,8 +408,8 @@ Vector<real> b = {4, 5, 6};
 real result = dot(a, b);    // 1*4 + 2*5 + 3*6 = 32
 ```
 
-`dot` takes two vectors, or two backend vector expressions such as `A.col( 0 )` and
-`A.col( 1 )`. There is no `dot(Matrix, Vector)` on either backend; use `A * x` for a
+Use `dot` with two vectors or two backend vector expressions, such as `A.col( 0 )` and
+`A.col( 1 )`. Neither backend provides `dot(Matrix, Vector)`. Use `A * x` for a
 matrix-vector product.
 
 **File:** `fn_dot.hpp`

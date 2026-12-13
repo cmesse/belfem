@@ -6,7 +6,7 @@ the previous run's last frame, so that frame is lost. Fix: the loader resumes th
 the dumped index + 1.
 **Module:** `src/fem/kernel` (`Controller::load_memdump`)
 **AIs involved:** Claude (diagnosis + plan), Codex + Grok (plan jury, code jury)
-**Status:** DONE pending commit — `+1` landed (`cl_FEM_Controller.cpp:5329`), test `WarmRestart.FirstFrameFollowsTheDumpedFrame` passes, reproducer and `make check-fast` (2026-12-09) pass. Kept in `todo/` by the user's choice as the reminder that a two-voice jury (Codex + Grok) is owed on the commit; also owed: the mutation check of the test. Tracked as DR-206. Devlog `devlog/dl20261209_warm_restart_exodus_index.md`.
+**Status:** CLOSED 2026-12-12 — fix and test landed in `725f72c`; two-voice jury done, its test findings corrected; mutation check passed in a scratch debug build (§5.1). The truncated `iv_results.csv` is DR-209. Devlogs `dl20261209_warm_restart_exodus_index.md`, `dl20261212_debt_rows_193_200_204_205_206.md`.
 
 > **Scope guards:**
 > - Only the Exodus `.e-s` frame index. The `iv_results.csv` truncation on warm restart
@@ -59,7 +59,7 @@ today).
   no new accessor.
 - [x] **R3** — `scripts/check_comments.py` on the changed files; syntax gate
   (`-fsyntax-only -std=gnu++17` with the tree's warning flags).
-- [ ] **R4** — code jury on an own-files-only diff.
+- [x] **R4** — code jury on an own-files-only diff (R7).
 - [◐] **R5** — gate, run by the user (see §5). Reproducer run 2026-12-09 on the NI coil x10 deck
   (`save every : 50 ms`, killed after the 50 ms frame, restarted). Old binary: 3 frames, `.00001`
   holds t = 0.10 s — the 0.05 s frame was overwritten. Patched binary: 4 frames at 0.05 / 0.10 /
@@ -93,6 +93,20 @@ today).
    - Without the banner check a cold rerun passes falsely (it rewrites `1..N` with the same times).
      Before the fix, `.e-s.<N>` holds the first restarted step's time.
 2. **`make check-fast`** (and R2 passing).
+
+### 5.1 What DR-206 still owes (planned 2026-12-12, Claude Opus 5.5)
+
+- [x] **R7** Two-voice jury on `725f72c`, source and test only
+  (`tmp/ai_exchange/review_warm_restart_exodus_index.diff`), at the critical-framework depth. It covers
+  the plan (§1–§4) and the code in one round, because both were reviewed by Codex alone.
+- [x] **R8** Mutation check, in a scratch worktree and a scratch build tree (the shared trees stay
+  untouched): build `test_fem`, run `--gtest_filter=WarmRestart.*` → pass; revert the `+ 1` at
+  `cl_FEM_Controller.cpp:5329`, rebuild, run → must fail with `tRestartedStep` 2 instead of 3 and no
+  `.e-s.00003`; restore, run → pass.
+- [x] **R9** (DR-209) `iv_results.csv` is truncated by the first save after a warm restart (`mFirstIVSave`,
+  `cl_FEM_Controller.cpp:4106`): out of scope here, gets its own register row so that closing this plan
+  does not lose it.
+- [x] **R10** DR-206 struck and archived, this plan moved to `todo/closed/`. (after: R7–R9)
 
 ## 6. Open Questions
 

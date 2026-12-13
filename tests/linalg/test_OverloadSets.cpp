@@ -66,6 +66,20 @@ TEST( OverloadSets, MatrixCompoundAssignmentFromExpression )
     ASSERT_EQ( tA.n_rows(), n ); ASSERT_EQ( tA.n_cols(), n );
 }
 
+TEST( OverloadSets, MatrixCompoundAssignmentFromScalarTimesMatrix )
+{
+    const uint n = 5 ;
+    Matrix< real > tA( n, n ), tB( n, n );
+    fill( tA, a ); fill( tB, b );
+    tA += 0.5 * tB ;
+    for ( uint j = 0; j < n; ++j ) for ( uint i = 0; i < n; ++i )
+        EXPECT_NEAR( tA( i, j ), a( i, j ) + 0.5 * b( i, j ), gTol );
+    tA -= 2.0 * tB ;
+    for ( uint j = 0; j < n; ++j ) for ( uint i = 0; i < n; ++i )
+        EXPECT_NEAR( tA( i, j ), a( i, j ) - 1.5 * b( i, j ), gTol );
+    ASSERT_EQ( tA.n_rows(), n ); ASSERT_EQ( tA.n_cols(), n );
+}
+
 TEST( OverloadSets, MatrixTimesEqualsExpressionIsAMatrixProduct )
 {
     const uint n = 4 ;

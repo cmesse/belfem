@@ -36,6 +36,7 @@ set( SOURCES
         test_ElementMapper.cpp
         test_DofSelfContainment.cpp
         test_QoldTable.cpp
+        test_ResumeIVTrace.cpp
         test_IntegrationAuto.cpp
         test_DeckIntegers.cpp
         test_PenaltyUnits.cpp

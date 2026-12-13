@@ -127,7 +127,8 @@ Three things first-time users trip over:
 
 - **A rerun resumes.** A directory holding `memdump.hdf5` continues the
   previous run (a WARM RESTART banner names the resume point). Delete the
-  dump or set `timestep { restart : false ; }` for a fresh start.
+  dump or set `timestep { restart : false ; }` for a fresh start. A resumed
+  run continues `iv_results.csv` from the restart time; a fresh start replaces it.
 - **The first run builds material databases.** Metals with an `RRR` value
   cache a lookup table (`Copper_RRR50.hdf5`, …) in the run directory; the
   first build takes a while, later runs reuse it.

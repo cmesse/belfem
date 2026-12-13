@@ -30,11 +30,8 @@ Two rules keep the probes honest.
 `doc/input_schema.yaml` and `check_doc_claims.py`.  A line number read from a working copy is
 already stale by the time it is committed.
 
-**Exceptions are declared structurally, never inferred from prose.**  A model may be deliberately
-allowlisted and named by no depth row.  That is declared on one anchored line the protocol owns.
-Reading the section's prose instead would be unsound: prose carries escape-hatch declarations *and*
-descriptions of live defects, and no token search separates them — documenting a defect would
-silently disable the probe that detects it.
+Deliberate exceptions are read from two anchored lines only, never from prose: a sentence about a
+defect must not suppress its finding.  Retired ids are excused in records.
 
 Tiers follow **normativity**, not the shape of the comparison.  DRIFT is a broken rule the document
 states.  INFO is a convention moving where the document declines to impose one — the header field
@@ -80,6 +77,7 @@ DEPTH_ANCHOR = "### 9.1"
 # The heading itself, not a prefix of it: `### 9.10` must not count as the depth section.
 DEPTH_HEADING = re.compile(r"^### 9\.1(?:[ \t]|$)")
 EXCEPTION_ANCHOR = "**Allowlisted but named by no row (by design):**"
+RETIRED_ANCHOR = "**Retired, allowlisted only to reproduce an earlier round:**"
 
 WRAPPERS = {"codex": (".claude/scripts/ask_codex.sh", "CODEX_MODEL"),
             "grok": (".claude/scripts/ask_grok.sh", "GROK_MODEL")}
@@ -361,14 +359,44 @@ def table_models(proto_path):
     return out
 
 
-def exception_models(proto_path):
-    """Models declared deliberately unnamed, from the anchored line only.
+def _anchored_models(proto_path, anchor):
+    """The back-ticked, comma-separated ids on one anchored line; the list may be empty.
 
-    May legitimately be empty — a protocol with no escape hatch is valid — so this extract is
-    never guarded non-empty.
+    Anything else raises, because a list read short would silence the probes.
     """
-    return {m for l in _depth_span(proto_path)
-            if l.startswith(EXCEPTION_ANCHOR) for m in MODEL.findall(l)}
+    span = _depth_span(proto_path)
+    at = [i for i, (l, fenced) in enumerate(zip(span, _fenced_flags(span)))
+          if not fenced and l.startswith(anchor)]
+    if len(at) != 1:
+        raise ExtractionError(f"anchor {anchor!r} occurs {len(at)} times in the depth section, "
+                              "must be exactly once")
+    if _open_fence_at(span, at[0]) is not None:
+        raise ExtractionError(f"anchor {anchor!r} lies below a fence that is never closed")
+
+    def id_list(text):
+        items = [item.strip() for item in text.split(",")]
+        if all(len(x) > 2 and x[0] == x[-1] == "`" and MODEL.fullmatch(x[1:-1]) for x in items):
+            return {x[1:-1] for x in items}
+        return None
+
+    rest = span[at[0]][len(anchor):]
+    ids = id_list(rest) if rest.strip() else set()
+    if ids is None:
+        raise ExtractionError(f"malformed model list after {anchor!r}: {rest.strip()!r}")
+    after = span[at[0] + 1:]
+    if after and after[0].strip():
+        raise ExtractionError(f"the line after {anchor!r} is not blank; the list must fit on one line")
+    if id_list(next((l for l in after if l.strip()), "")):
+        raise ExtractionError(f"more ids below {anchor!r}; the list must fit on one line")
+    return ids
+
+
+def exception_models(proto_path):
+    return _anchored_models(proto_path, EXCEPTION_ANCHOR)
+
+
+def retired_models(proto_path):
+    return _anchored_models(proto_path, RETIRED_ANCHOR)
 
 
 def wrapper_models(sh_path):
@@ -484,12 +512,9 @@ def head_commit(repo_path):
 # --------------------------------------------------------------------------- guard
 
 def guard_required(extracts):
-    """Fail on an empty required extract; never skip.
+    """Reject empty required extracts, so no probe passes on missing data.
 
-    A probe whose failure mode is silently reporting success is worse than no probe: an empty
-    extract makes every comparison that consumes it pass vacuously.  The by-design exception set
-    is deliberately absent from this mapping — empty means "no escape hatch", which is a valid
-    document and a clean self-test fixture.
+    The by-design and retired lists are not among them: both may be empty.
     """
     empty = sorted(name for name, value in extracts.items() if not value)
     if empty:
@@ -509,8 +534,8 @@ def _newest_grok(allowlist):
     return max(versions, key=versions.get) if versions else None
 
 
-def probe_models(columns, exceptions, allowlists, messages, defaults, headers, commits):
-    """P2a-P2e.  `allowlists`, `messages` and `defaults` are keyed by seat."""
+def probe_models(columns, exceptions, retired, allowlists, messages, defaults, headers, commits):
+    """P2a-P2f.  `allowlists`, `messages` and `defaults` are keyed by seat."""
     findings = []
     reported = set()
 
@@ -521,10 +546,8 @@ def probe_models(columns, exceptions, allowlists, messages, defaults, headers, c
     codex_rows = columns.get("codex", set())
     grok_rows = columns.get("grok", set())
     declared = rows | exceptions | ({policy_grok} if policy_grok else set())
-    # Older groks stay allowlisted so an earlier round can be reproduced, and a devlog recording a
-    # round run while one of them was the latest is history, not drift.  The default and the rows
-    # are held to the latest below; only use is relaxed.
-    declared_for_use = declared | allowlists.get("grok", set())
+    # A record may name a retired or superseded id; rows and defaults may not.
+    declared_for_use = declared | retired | allowlists.get("grok", set())
 
     # P2c - a default that is not what the policy names.  "Equals the latest", not "appears in
     # some row": a default left on an older row would otherwise pass while the policy moved on.
@@ -550,6 +573,24 @@ def probe_models(columns, exceptions, allowlists, messages, defaults, headers, c
             findings.append((DRIFT, "P2c", d, f"codex default {d} is named by no Codex-column row"))
             reported.add(d)
 
+    # P2f - a retired id back in use, one finding per id.  P2c already covers a superseded id in
+    # its own column and a default that no row names.
+    for model in sorted(retired):
+        places = []
+        if model in codex_rows:
+            places.append("the Codex column")
+            if model == defaults.get("codex"):
+                places.append("the Codex default")
+        if model in grok_rows and (_seat(model) != "grok" or model == policy_grok):
+            places.append("the Grok column")
+        if model in exceptions:
+            places.append("the by-design line")
+        if model == policy_grok:
+            places.append("the latest-grok policy")
+        if places:
+            findings.append((DRIFT, "P2f", model,
+                             f"{model} is on the retired line but named by {', '.join(places)}"))
+
     # P2a - used in recent records, declared nowhere.  Headers trigger; commit bodies only
     # corroborate.  A model P2c already diagnoses is not reported twice.
     for model in sorted(headers):
@@ -570,13 +611,13 @@ def probe_models(columns, exceptions, allowlists, messages, defaults, headers, c
                 findings.append((DRIFT, "P2b", model,
                                  f"the {SEAT_COLUMNS[seat]} column names {model}, "
                                  f"which ask_{seat}.sh would reject"))
-    # The by-design line says "allowlisted"; an id no wrapper accepts makes that line false.  The
-    # line has no columns, so its seat is read from the id's prefix.
-    for model in sorted(exceptions):
+    # The anchored lines have no columns, so the seat is read from the id's prefix.
+    for model in sorted(exceptions | retired):
         seat = _seat(model)
         if seat in allowlists and model not in allowlists[seat]:
+            line = "by-design" if model in exceptions else "retired"
             findings.append((DRIFT, "P2b", model,
-                             f"the by-design line names {model}, which ask_{seat}.sh would reject"))
+                             f"the {line} line names {model}, which ask_{seat}.sh would reject"))
             reported.add(model)
 
     # P2e - the rejection message lists a different set from the arm that enforces it, so a
@@ -589,10 +630,9 @@ def probe_models(columns, exceptions, allowlists, messages, defaults, headers, c
                              f"ask_{seat}.sh's 'Allowed:' message disagrees with its case arm "
                              f"on {diff}"))
 
-    # P2d - allowlisted, unruled, not an escape hatch.  Informational: a wrapper may carry a
-    # model no row needs.  A model already reported as DRIFT is not repeated here.
+    # P2d - allowlisted but named nowhere.  Informational: a wrapper may carry a spare model.
     for seat, allow in sorted(allowlists.items()):
-        for model in sorted(allow - declared - reported):
+        for model in sorted(allow - declared - retired - reported):
             findings.append((INFO, "P2d", model,
                              f"{model} allowlisted in ask_{seat}.sh, named by no depth row"))
     return findings
@@ -652,7 +692,7 @@ def run_live(root, recent, commits_n, threshold, commit_texts=None):
     used, denom = devlog_fields(window)
     columns = table_models(proto)
     rows = set().union(*columns.values()) if columns else set()
-    exceptions = exception_models(proto)
+    exceptions, retired = exception_models(proto), retired_models(proto)
     allowlists = {s: wrapper_models(root / p) for s, (p, _) in WRAPPERS.items()}
     messages = {s: wrapper_message_models(root / p) for s, (p, _) in WRAPPERS.items()}
     defaults = {s: wrapper_default(root / p, v) for s, (p, v) in WRAPPERS.items()}
@@ -677,7 +717,7 @@ def run_live(root, recent, commits_n, threshold, commit_texts=None):
         "index targets": targets,
     })
 
-    findings = probe_models(columns, exceptions, allowlists, messages, defaults, headers, commit_hits)
+    findings = probe_models(columns, exceptions, retired, allowlists, messages, defaults, headers, commit_hits)
     findings += probe_index(files, targets)
     findings += probe_template(declared, used, len(window), threshold, denom)
     findings += probe_dates(missing_date)
@@ -725,6 +765,10 @@ def run(root, recent=40, commits=40, threshold=25.0, strict=False, commit_texts=
 
 _ROW_GROK = "| Plan audit | `gpt-5.6-terra`, `high` | `grok-4.7`, `high` |"
 
+# An empty retired line: the fixtures use some production ids as live models.
+_RETIRED = RETIRED_ANCHOR + "\n\n"
+_NO_HATCH = EXCEPTION_ANCHOR + "\n\n"
+
 _PROTO = """### Required Header
 
 ```markdown
@@ -739,7 +783,7 @@ _PROTO = """### Required Header
 
 ### 9.1 Depth Selection
 
-{exceptions}| Subject | Codex | Grok |
+{exceptions}{retired}| Subject | Codex | Grok |
 |---|---|---|
 {row}
 
@@ -770,14 +814,14 @@ def _sh(variable, default, arm, message=None):
             'esac\n')
 
 
-def _tree(base, name, *, row=_ROW_GROK, exceptions="", template_extra="",
+def _tree(base, name, *, row=_ROW_GROK, exceptions=_NO_HATCH, retired=_RETIRED, template_extra="",
           title="# A topic phrase", devlog_extra="", readme=_README,
           codex=("gpt-5.6-terra", ["gpt-5.6-terra"], None),
           grok=("grok-4.7", ["grok-4.7"], None), extra_devlogs=()):
     root = Path(base) / name
     for sub in ("doc", "devlog", ".claude/scripts"):
         (root / sub).mkdir(parents=True)
-    proto = _PROTO.format(exceptions=exceptions, row=row)
+    proto = _PROTO.format(exceptions=exceptions, retired=retired, row=row)
     if template_extra:
         proto = proto.replace("**AIs involved:** Claude Opus 5\n",
                               "**AIs involved:** Claude Opus 5\n" + template_extra + "\n")
@@ -1010,7 +1054,7 @@ def self_test():
         noheader = _PROTO.replace("| Subject | Codex | Grok |", "| Subject | Codex | Other |")
         root = _tree(base, "col_no_grok_header")
         (root / "doc/ai_collaboration_protocol.md").write_text(
-            noheader.format(exceptions="", row=_ROW_GROK), encoding="utf-8")
+            noheader.format(exceptions=_NO_HATCH, retired=_RETIRED, row=_ROW_GROK), encoding="utf-8")
         try:
             run_live(root, 40, 0, 25)
             check("a table without a Grok column header fails the guard", False)
@@ -1125,7 +1169,7 @@ def self_test():
                 return None
             except ExtractionError as exc:
                 return str(exc)
-        clean_proto = _PROTO.format(exceptions="", row=_ROW_GROK)
+        clean_proto = _PROTO.format(exceptions=_NO_HATCH, retired=_RETIRED, row=_ROW_GROK)
         err = table_err("dup_grok", clean_proto.replace("| Subject | Codex | Grok |",
                                                         "| Subject | Codex | Grok | Grok |")
                         .replace("|---|---|---|", "|---|---|---|---|")
@@ -1152,7 +1196,7 @@ def self_test():
         check("a second | block after the table is not part of it", not has(f, "P2b", "gpt-9.9-y"))
 
         try:
-            f = find(_tree(base, "fenced_before", exceptions="```\n| a | b | c |\n```\n\n"))
+            f = find(_tree(base, "fenced_before", exceptions=_NO_HATCH + "```\n| a | b | c |\n```\n\n"))
             check("a | line in a fenced block before the table is not its header", not f)
         except ExtractionError as exc:
             check(f"a | line in a fenced block before the table is not its header ({exc})", False)
@@ -1160,11 +1204,11 @@ def self_test():
                    "| X | `gpt-9.9-example`, `high` | `grok-4.7`, `high` |\n"
                    "## a heading inside the example\n```\n\n")
         try:
-            f = run_live(_tree(base, "example_table_in_fence", exceptions=example), 40, 0, 25)[0]
+            f = run_live(_tree(base, "example_table_in_fence", exceptions=_NO_HATCH + example), 40, 0, 25)[0]
             check("a fenced example straddling a heading is skipped and the real table read", not f)
         except ExtractionError as exc:
             check(f"a fenced example straddling a heading is skipped and the real table read ({exc})", False)
-        quoted = _PROTO.format(exceptions="", row=_ROW_GROK).replace(
+        quoted = _PROTO.format(exceptions=_NO_HATCH, retired=_RETIRED, row=_ROW_GROK).replace(
             "### 9.1 Depth Selection",
             "```\n### 9.1 Depth Selection\n| Subject | Codex | Grok |\n|---|---|---|\n"
             "| X | `gpt-9.9-example`, `high` | `grok-4.7`, `high` |\n```\n\n### 9.1 Depth Selection", 1)
@@ -1178,7 +1222,7 @@ def self_test():
         forged = ("```\n### 9.1 Depth Selection\n| Subject | Codex | Grok |\n|---|---|---|\n"
                   "| X | `gpt-9.9-example`, `high` | `grok-4.7`, `high` |\n\n")
         root = _tree(base, "forged_anchor")
-        (root / "doc/ai_collaboration_protocol.md").write_text(_PROTO.format(exceptions="", row=_ROW_GROK)
+        (root / "doc/ai_collaboration_protocol.md").write_text(_PROTO.format(exceptions=_NO_HATCH, retired=_RETIRED, row=_ROW_GROK)
             .replace("### 9.1 Depth Selection", forged + "### 9.1 Depth Selection", 1), encoding="utf-8")
         try:
             run_live(root, 40, 0, 25)
@@ -1189,7 +1233,7 @@ def self_test():
             check("an unclosed fence before a forged section heading fails closed, naming the lines",
                   "appears 2 times" in str(exc) and f"at lines {hits[0]}, {hits[1]}" in str(exc))
         root = _tree(base, "later_subsection")
-        (root / "doc/ai_collaboration_protocol.md").write_text(_PROTO.format(exceptions="", row=_ROW_GROK)
+        (root / "doc/ai_collaboration_protocol.md").write_text(_PROTO.format(exceptions=_NO_HATCH, retired=_RETIRED, row=_ROW_GROK)
             .replace("### Workflow", "### 9.10 A later subsection\n\n### Workflow"), encoding="utf-8")
         try:
             f = run_live(root, 40, 0, 25)[0]
@@ -1199,14 +1243,14 @@ def self_test():
         for label, heading in (("tab_anchor", "### 9.1\tDepth Selection"), ("bare_anchor", "### 9.1")):
             root = _tree(base, label)
             (root / "doc/ai_collaboration_protocol.md").write_text(
-                _PROTO.format(exceptions="", row=_ROW_GROK).replace("### 9.1 Depth Selection", heading, 1), encoding="utf-8")
+                _PROTO.format(exceptions=_NO_HATCH, retired=_RETIRED, row=_ROW_GROK).replace("### 9.1 Depth Selection", heading, 1), encoding="utf-8")
             try:
                 f = run_live(root, 40, 0, 25)[0]
                 check(f"{heading!r} is the depth heading", not f)
             except ExtractionError as exc:
                 check(f"{heading!r} is the depth heading ({exc})", False)
         root = _tree(base, "formfeed_anchor")
-        (root / "doc/ai_collaboration_protocol.md").write_text(_PROTO.format(exceptions="", row=_ROW_GROK)
+        (root / "doc/ai_collaboration_protocol.md").write_text(_PROTO.format(exceptions=_NO_HATCH, retired=_RETIRED, row=_ROW_GROK)
             .replace("### Workflow", "### 9.1\f0 not a heading\n\n### Workflow"), encoding="utf-8")
         try:
             f = run_live(root, 40, 0, 25)[0]
@@ -1214,7 +1258,7 @@ def self_test():
         except ExtractionError as exc:
             check(f"### 9.1 followed by a form feed is not the depth heading ({exc})", False)
         root = _tree(base, "anchor_in_unclosed_fence")
-        (root / "doc/ai_collaboration_protocol.md").write_text(_PROTO.format(exceptions="", row=_ROW_GROK)
+        (root / "doc/ai_collaboration_protocol.md").write_text(_PROTO.format(exceptions=_NO_HATCH, retired=_RETIRED, row=_ROW_GROK)
             .replace("### 9.1 Depth Selection", "```\n\n### 9.1 Depth Selection", 1), encoding="utf-8")
         try:
             run_live(root, 40, 0, 25)
@@ -1229,12 +1273,82 @@ def self_test():
         unclosed_example = ("```markdown\n| Subject | Codex | Grok |\n|---|---|---|\n"
                             "| X | `gpt-9.9-example`, `high` | `grok-4.7`, `high` |\n\n")
         try:
-            f = run_live(_tree(base, "unclosed_example", exceptions=unclosed_example), 40, 0, 25)[0]
+            f = run_live(_tree(base, "unclosed_example", retired=_RETIRED + unclosed_example), 40, 0, 25)[0]
             check("an unclosed fenced example table is never adopted as the depth table",
                   not any(s == "gpt-9.9-example" for _, _, s, _ in f))
         except ExtractionError as exc:
             check("an unclosed fenced example table is never adopted as the depth table "
                   "(fails closed on an empty table)", "depth table rows" in str(exc))
+
+        print("retired ids - excused in a record, nowhere else:")
+        old = "gpt-5.5"
+        line = RETIRED_ANCHOR + f" `{old}`\n\n"
+        arm = ("gpt-5.6-terra", ["gpt-5.6-terra", old], None)
+        row_old = f"| Plan audit | `gpt-5.6-terra`, `{old}` | `grok-4.7`, `high` |"
+
+        def probes(name, subject=old, **kw):
+            return sorted(p for _, p, s, _ in find(_tree(base, name, **kw)) if s == subject)
+
+        check("an idle retired id is silent, P2d included", probes("ret_idle", retired=line, codex=arm) == [])
+        check("a retired id in a devlog header is silent",
+              probes("ret_hdr", retired=line, codex=arm, devlog_extra=f"\n**Voices:** `{old}`") == [])
+        check("a retired id in a Codex row is P2f", probes("ret_row", retired=line, codex=arm, row=row_old) == ["P2f"])
+        f = [x for x in find(_tree(base, "ret_row_default", retired=line, row=row_old, codex=(old, arm[1], None)))
+             if x[2] == old]
+        check("in a row and the default it is one P2f that names both",
+              len(f) == 1 and f[0][1] == "P2f" and "the Codex column, the Codex default" in f[0][3])
+        check("as the default alone it is P2c",
+              probes("ret_default", retired=line, codex=(old, arm[1], None)) == ["P2c"])
+        hatch = EXCEPTION_ANCHOR + f" `{old}`\n\n"
+        check("on both lines it is P2f", probes("ret_both", retired=line, exceptions=hatch, codex=arm) == ["P2f"])
+        check("a default finding does not hide the by-design conflict",
+              probes("ret_both_default", retired=line, exceptions=hatch, codex=(old, arm[1], None)) == ["P2c", "P2f"])
+        check("in the Grok column it is P2b and P2f",
+              probes("ret_grok_col", retired=line, codex=arm,
+                     row=f"| Plan audit | `gpt-5.6-terra`, `high` | `grok-4.7`, `{old}` |") == ["P2b", "P2f"])
+        check("a default finding does not hide the Grok column",
+              probes("ret_grok_col_default", retired=line, codex=(old, arm[1], None),
+                     row=f"| Plan audit | `gpt-5.6-terra`, `high` | `grok-4.7`, `{old}` |") == ["P2b", "P2c", "P2f"])
+        older = ("grok-4.7", ["grok-4.7", "grok-4.6"], None)
+        check("an older grok in its column stays one P2c",
+              probes("ret_grok_old", "grok-4.6", retired=RETIRED_ANCHOR + " `grok-4.6`\n\n", grok=older,
+                     row="| Plan audit | `gpt-5.6-terra`, `high` | `grok-4.6`, `high` |") == ["P2c"])
+        check("the latest grok on the retired line is P2f",
+              probes("ret_grok_new", "grok-4.7", retired=RETIRED_ANCHOR + " `grok-4.7`\n\n",
+                     row="| Plan audit | `gpt-5.6-terra`, `high` | `high` |") == ["P2f"])
+        check("a retired id the wrapper rejects is P2b", probes("ret_rejected", retired=line) == ["P2b"])
+        check("an escape hatch named by a row is silent",
+              probes("hatch_row", exceptions=hatch, codex=arm, row=row_old) == [])
+        two = RETIRED_ANCHOR + f" `{old}`, `gpt-5.4`\n\n"
+        check("every id of the list is read", retired_models(
+              _tree(base, "ret_two", retired=two) / "doc/ai_collaboration_protocol.md") == {old, "gpt-5.4"})
+
+        check("a fenced example beside the real line is ignored",
+              probes("ret_example", retired=line + "```\n" + RETIRED_ANCHOR + " `gpt-5.4`\n```\n\n", codex=arm) == [])
+        check("a paragraph that starts with an id is prose",
+              probes("ret_prose", retired=line + f"`{old}` was the default once.\n\n", codex=arm) == [])
+
+        print("anchored lines fail closed:")
+        for label, kw in (("missing", {"retired": ""}),
+                          ("twice", {"retired": line + line}),
+                          ("fenced", {"retired": "```\n" + line + "```\n\n"}),
+                          ("without back-ticks", {"retired": RETIRED_ANCHOR + f" {old}\n\n"}),
+                          ("without a comma", {"retired": RETIRED_ANCHOR + f" `{old}` `gpt-5.4`\n\n"}),
+                          ("with prose", {"retired": RETIRED_ANCHOR + f" `{old}` (see below)\n\n"}),
+                          ("wrapped", {"retired": RETIRED_ANCHOR + f" `{old}`\n`gpt-5.4`\n\n"}),
+                          ("wrapped after a comma", {"retired": RETIRED_ANCHOR + f" `{old}`,\n`gpt-5.4`\n\n"}),
+                          ("split by a blank line", {"retired": RETIRED_ANCHOR + f" `{old}`\n\n`gpt-5.4`\n\n"}),
+                          ("followed by prose", {"retired": RETIRED_ANCHOR + f" `{old}`,\nand more\n\n"}),
+                          ("followed directly by text", {"retired": RETIRED_ANCHOR + f" `{old}`\nand more\n\n"}),
+                          ("below an unclosed fence", {"exceptions": _NO_HATCH + "```\nexample\n\n"}),
+                          ("by-design, missing", {"exceptions": ""}),
+                          ("by-design, twice", {"exceptions": hatch + hatch}),
+                          ("by-design, malformed", {"exceptions": EXCEPTION_ANCHOR + f" {old}\n\n"})):
+            try:
+                find(_tree(base, "line_" + re.sub(r"\W+", "_", label), **kw))
+                check(f"a line {label} is an extraction error", False)
+            except ExtractionError as exc:
+                check(f"a line {label} is an extraction error", (EXCEPTION_ANCHOR if "by-design" in label else RETIRED_ANCHOR) in str(exc))
 
         print("exit policy:")
         drifty = _tree(base, "exit_drift", extra_devlogs=[("dl20260102_unindexed.md", plain)])

@@ -9,15 +9,17 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
  * A warm restart continues the Exodus frame numbering after the last frame the
- * dumped run wrote, instead of writing that frame again.
+ * dumped run wrote, instead of writing that frame again, and it keeps the rows of
+ * the current-voltage trace up to the restart time.
  */
 
 #include <gtest/gtest.h>
-#include <cmath>
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -108,6 +110,15 @@ namespace
         }
     };
 
+    std::string
+    read( const std::string & aPath )
+    {
+        std::ifstream tFile( aPath );
+        std::stringstream tBody ;
+        tBody << tFile.rdbuf();
+        return tBody.str();
+    }
+
     const uint gNx = 5 ;
     const uint gNy = 2 ;
 
@@ -189,9 +200,18 @@ namespace
                "}\n" ;
     }
 
-    // the set-up order of src/executables/belfem.cpp, magnetic only, no circuit
+    // isolate the fixture from the global bulk temperature of other tests
     struct Solve
     {
+        struct TbulkGuard
+        {
+            const real mSaved ;
+            TbulkGuard() : mSaved( gTbulk ) { gTbulk = 77.0 ; }
+            ~TbulkGuard() { gTbulk = mSaved ; }
+        };
+
+        TbulkGuard mTbulkGuard ;
+
         std::unique_ptr< fem::MaxwellFactory > mFactory ;
         std::shared_ptr< fem::Kernel >         mKernel ;
         std::shared_ptr< fem::Controller >     mControl ;
@@ -199,10 +219,6 @@ namespace
         explicit Solve( const std::string & aDeck )
         {
             mFactory.reset( new fem::MaxwellFactory( aDeck ) );
-            if ( std::isnan( gTbulk ) )
-            {
-                gTbulk = 77.0 ;
-            }
             mKernel = mFactory->create_magnetic_kernel();
             mKernel->mesh()->field_data( "phi" ).fill( 0.0 );
             mControl = mFactory->create_controller();
@@ -217,6 +233,9 @@ TEST( WarmRestart, FirstFrameFollowsTheDumpedFrame )
 #ifndef BELFEM_EXODUS
     GTEST_SKIP() << "the frames are written through Exodus" ;
 #endif
+#ifndef BELFEM_MUMPS
+    GTEST_SKIP() << "the deck asks for MUMPS" ;
+#endif
     if ( comm_size() != 1 )
     {
         GTEST_SKIP() << "serial-only fixture" ;
@@ -230,7 +249,7 @@ TEST( WarmRestart, FirstFrameFollowsTheDumpedFrame )
 
     WorkingDir tWorkingDir( tDir.path() );
 
-    // frames at steps 3 and 4: frame index 2 differs from running step 4, so the wrong counter fails
+    // Write fewer frames than time steps to distinguish the two counters.
     {
         Solve tRun( tDeck );
         tRun.mControl->load_memdump( tDump );
@@ -269,4 +288,66 @@ TEST( WarmRestart, FirstFrameFollowsTheDumpedFrame )
     ASSERT_FALSE( tHaveFrame3 );
     EXPECT_EQ( tRestartedStep, 3u );
     EXPECT_TRUE( tWroteFrame3 );
+}
+
+//------------------------------------------------------------------------------
+
+TEST( WarmRestart, SaveIVContinuesTheTraceOfTheDumpedRun )
+{
+#ifndef BELFEM_MUMPS
+    GTEST_SKIP() << "the deck asks for MUMPS" ;
+#endif
+    if ( comm_size() != 1 )
+    {
+        GTEST_SKIP() << "serial-only fixture" ;
+    }
+
+    ScratchDir tDir( "warm_restart_trace" );
+    tDir.write( "strip.msh", strip_mesh() );
+    const std::string tDeck  = tDir.write( "input.conf", deck( tDir.path() + "strip.msh" ) );
+    const std::string tDump  = tDir.path() + "memdump.hdf5" ;
+    const std::string tTrace = tDir.path() + "iv.csv" ;
+
+    WorkingDir tWorkingDir( tDir.path() );
+
+    // no solve: the trimming depends on the times only
+    auto tStep = []( Solve & aRun )
+    {
+        aRun.mControl->initialize_timestep();
+        aRun.mControl->finalize( true );
+    };
+
+    std::string tAtTheDump ;
+    {
+        Solve tRun( tDeck );
+        tRun.mControl->load_memdump( tDump );
+        tRun.mKernel->dofmgr()->initialize();
+        for ( uint k = 0; k < 2; ++k )
+        {
+            tStep( tRun );
+            tRun.mControl->save_IV( tTrace );
+        }
+        tRun.mControl->save_memdump( tDump );
+        tAtTheDump = read( tTrace );
+
+        // interrupted between the trace and the dump
+        tStep( tRun );
+        tRun.mControl->save_IV( tTrace );
+    }
+    ASSERT_GT( read( tTrace ).size(), tAtTheDump.size() );
+
+    {
+        Solve tRun( tDeck );
+        tRun.mControl->load_memdump( tDump );
+        for ( uint k = 0; k < 2; ++k )
+        {
+            tStep( tRun );
+            tRun.mControl->save_IV( tTrace );
+        }
+    }
+
+    const std::string tFinal = read( tTrace );
+    EXPECT_EQ( tFinal.substr( 0, tAtTheDump.size() ), tAtTheDump );
+    EXPECT_EQ( std::count( tFinal.begin(), tFinal.end(), '\n' ),
+               std::count( tAtTheDump.begin(), tAtTheDump.end(), '\n' ) + 2 );
 }

@@ -467,6 +467,10 @@ namespace belfem
             Vector< real > mLHS0 ;
             bool mFirstIVSave = true ;
 
+            //! set by load_memdump; the first save_IV cuts the old trace at mRestartTime
+            bool mWarmStarted = false ;
+            real mRestartTime = 0.0 ;
+
             //! names of the I/U pairs save_IV writes, one per abstract dof,
             //! shared by the csv header and the mesh globals ( create_iv_names )
             Cell< string > mIVNamesI ;
@@ -585,6 +589,8 @@ namespace belfem
             Kernel *
             thermal_kernel() ;
 
+            //! Call it only for a step whose frame save( aFilename ) has written:
+            //! a restart continues with the frame number after it.
             void
             save_memdump( const string & aPath );
 

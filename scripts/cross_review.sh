@@ -10,9 +10,8 @@
 #   cross_review.sh --quick   <commit>   one auditor (commit-hash parity), for the post-commit hook
 #
 # Target: no path -> `git diff HEAD` (clean tree -> last commit); path -> that file.
-# Jury/relay append to tmp/ai_exchange/$AI_EXCHANGE_SLUG.md via the existing
-# ask_codex.sh / ask_grok.sh wrappers; --quick appends to tmp/ai_exchange/autoreview.md
-# under flock and raises tmp/ai_exchange/AUTOREVIEW_P0.flag on P0/CRITICAL findings.
+# Output in the exchange directory: $AI_EXCHANGE_SLUG.md; for --quick autoreview.md, and
+# AUTOREVIEW_P0.flag on P0/CRITICAL findings.
 # Env: AI_EXCHANGE_SLUG (exchange topic, default "scratch"), DIFF_CAP (default 400 lines).
 # Depth: --jury/--relay REQUIRE an explicit CODEX_MODEL, CODEX_EFFORT, GROK_MODEL and GROK_EFFORT
 # (see the depth-selection table in doc/ai_collaboration_protocol.md); --quick pins its own cheap
@@ -104,6 +103,20 @@ cap_lines() {
 WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/cross_review.XXXXXX")"
 LOCKDIR=""
 trap 'rm -rf "$WORKDIR"; [ -z "$LOCKDIR" ] || rmdir "$LOCKDIR" 2>/dev/null || true' EXIT
+
+# mkdir is atomic on a local disk; flock(1) is missing on stock macOS.
+# Returns 1 after 120 s. Not in a subshell: the exit trap needs LOCKDIR to release the lock.
+take_lock() {  # $1 = exchange slug
+    local tTries=0
+    until mkdir "$EXDIR/.$1.lock" 2>/dev/null; do
+        tTries=$(( tTries + 1 ))
+        [ "$tTries" -lt 120 ] || return 1
+        sleep 1
+    done
+    LOCKDIR="$EXDIR/.$1.lock"
+}
+drop_lock() { rmdir "$LOCKDIR"; LOCKDIR=""; }
+
 SUBJECT_FILE="$WORKDIR/subject.md"
 PROMPT_FILE="$WORKDIR/prompt.md"
 RUNTAG="$(printf '%s' "${WORKDIR##*.}" | tr 'A-Z' 'a-z')"
@@ -182,9 +195,9 @@ collect() {  # $1 = temp slug file, $2 = voice name, $3 = exit code
         CODEX) tModel="$CODEX_MODEL"; tEffort="$CODEX_EFFORT" ;;
         *)     tModel="$GROK_MODEL";  tEffort="$GROK_EFFORT"  ;;
     esac
-    if [ -s "$1" ]; then cat "$1"
+    if [ -s "$1" ]; then cat "$1" || return 1
     else printf '\n---\n\n# %s %s  (model=%s, effort=%s)\n## Audit FAILED\nWrapper exit %s — no usable audit produced (see %s/_cross_review.log).\n' \
-                "$2" "$(timestamp)" "$tModel" "$tEffort" "$3" "$EXDIR"
+                "$2" "$(timestamp)" "$tModel" "$tEffort" "$3" "$EXDIR" || return 1
     fi
     rm -f "$1"
 }
@@ -200,25 +213,15 @@ jury)
     CRC=0; GRC=0
     wait "$CPID" || CRC=$?
     wait "$GPID" || GRC=$?
-    # Blind round done — merge both voices into the main thread in fixed order, under a mkdir lock
-    # (atomic everywhere; flock(1) is not on stock macOS) so two rounds on the same slug cannot
-    # interleave. The lock is taken before collect, because collect deletes each receipt as it
-    # reads it: until the append, the receipts are the only copy of the audits. If the lock cannot
-    # be had, fail closed and leave the receipts in place.
-    tTries=0
-    until mkdir "$EXDIR/.$SLUG.lock" 2>/dev/null; do
-        tTries=$(( tTries + 1 ))
-        if [ "$tTries" -ge 120 ]; then
-            echo "cross_review.sh: could not take $EXDIR/.$SLUG.lock within 120 s; nothing appended." >&2
-            echo "  The audits are kept in $JC and $JG." >&2
-            echo "  If no other round on this slug is running, the lock is stale: rmdir it and append them by hand." >&2
-            exit 3
-        fi
-        sleep 1
-    done
-    LOCKDIR="$EXDIR/.$SLUG.lock"
-    { collect "$JC" CODEX "$CRC"; collect "$JG" GROK "$GRC"; } | tee -a "$EXDIR/$SLUG.md"
-    rmdir "$LOCKDIR"; LOCKDIR=""
+    # Lock before collect: collect deletes the receipts, the only copy of the audits until then.
+    if ! take_lock "$SLUG"; then
+        echo "cross_review.sh: could not take $EXDIR/.$SLUG.lock within 120 s; nothing appended." >&2
+        echo "  The audits are kept in $JC and $JG." >&2
+        echo "  If no other round on this slug is running, the lock is stale: rmdir it and append them by hand." >&2
+        exit 3
+    fi
+    { collect "$JC" CODEX "$CRC" && collect "$JG" GROK "$GRC"; } | tee -a "$EXDIR/$SLUG.md"
+    drop_lock
     ;;
 relay)
     build_prompt "$PRIME_RELAY"
@@ -243,16 +246,24 @@ quick)
         P0LINE="$(grep -E '\bP0\b|\bCRITICAL\b' "$QT" | grep -m1 -viE 'no (p0|p0/p1|critical)|without p0|zero p0' || true)"
         P0LINE="${P0LINE:0:160}"
     fi
-    (
-        flock -x 9
-        { printf '\n## commit %s %s auditor=%s\n' "$SHA" "$TS" "$AUDITOR"
-          collect "$QT" "$(printf '%s' "$AUDITOR" | tr '[:lower:]' '[:upper:]')" "$QRC"
-        } >&9
-        if [ -n "$P0LINE" ]; then
-            printf '%s %s %s: %s\n' "${SHA:0:12}" "$TS" "$AUDITOR" "$P0LINE" \
-                >> "$EXDIR/AUTOREVIEW_P0.flag"
-        fi
-    ) 9>>"$EXDIR/autoreview.md"
+    # The hook discards stderr, so a failure goes to the log too. The receipt stays.
+    quick_failed() {
+        local tMsg="cross_review.sh: $1; $DESC not merged. Once the cause is gone, merge it by hand:
+  { printf '\\n## commit $SHA\\n'; cat '$QT'; } >> '$EXDIR/autoreview.md' && rm '$QT'"
+        printf '%s\n' "$tMsg" >> "$LOG" || true
+        printf '%s\n' "$tMsg" >&2
+        exit 3
+    }
+    # Before the lock, so that a stale lock cannot hide a P0.
+    if [ -n "$P0LINE" ]; then
+        printf '%s %s %s: %s\n' "${SHA:0:12}" "$TS" "$AUDITOR" "$P0LINE" >> "$EXDIR/AUTOREVIEW_P0.flag" ||
+            quick_failed "AN UNFLAGGED P0 is in this audit: could not write AUTOREVIEW_P0.flag"
+    fi
+    take_lock autoreview || quick_failed "could not take $EXDIR/.autoreview.lock within 120 s (if no review is running it is stale: rmdir it)"
+    { printf '\n## commit %s %s auditor=%s\n' "$SHA" "$TS" "$AUDITOR" &&
+      collect "$QT" "$(printf '%s' "$AUDITOR" | tr '[:lower:]' '[:upper:]')" "$QRC"
+    } >> "$EXDIR/autoreview.md" || quick_failed "could not append to autoreview.md"
+    drop_lock
     ;;
 esac
 echo "cross_review.sh: done ($MODE, $DESC; codex=$CODEX_MODEL/$CODEX_EFFORT grok=$GROK_MODEL/$GROK_EFFORT)" >&2

@@ -9,7 +9,10 @@ every table a header that names its source with a DOI beside each tabulated rang
 numbers are reported against the model's real validity envelope instead of the 199 K one.
 **Module:** `examples/tape_quench_usermat/data`, `examples/tape_quench_usermat/README.md`; no C++
 **AIs involved:** Claude (plan, literature routing, table assembly); Codex (number-by-number audit of the tables against the cited sources, terra/high); no implementation code, so no Opus
-**Status:** PLAN — written 2026-10-08, not yet started; a literature session with web access
+**Status:** CLOSED 2026-12-12 without a data change. **Ruling (Christian):** material data are not
+touched without his explicit approval, and a cryogenic code does not need data above 300 K. The README
+of the deck now says where the tables end and what that means for the result. The plan below was not
+carried out; the sources found for it are in §6.
 
 > **Scope guards.** In scope: the six short tables and their provenance; a provenance header for
 > the seven others (`cp_Ag`, `cp_Buffer`, `k_Ag`, `k_Buffer`, `k_Cu`, `rho_Ag`, `I_vs_t`); the README's
@@ -74,3 +77,18 @@ DOI beside every number (Christian's standing rule).
 ## 5. Audit Trail
 
 - Exchange thread: `tmp/ai_exchange/review_dr193_tables.md` (R3).
+
+## 6. Sources Found (2026-12-12, literature pass only)
+
+None of these numbers went into the repository.
+
+| Table | Finding |
+|---|---|
+| `k_Cu`, `k_Ag` | match Ho, Powell & Liley 1972, 10.1063/1.3253100 |
+| `rho_Ag` | matches Matula 1979, 10.1063/1.555614, Table 11 |
+| `cp_HTS` 77–282 K, `k_HTS` | match Figs. A-5 and A-6 of Roy, EPFL thesis 4721 (2010), which cites Gordon et al. 1989 and Hagen et al. 1989. `k_HTS` is the in-plane crystal value |
+| `cp_HTS` 10–62 K | no source found; 10 J/(kg K) at 10 K against 0.68 measured at 8.9 K (Lee et al. 1991). The deck starts at 77 K and does not use these rows |
+| C-276 | Lu, Choi & Zhou 2008, 10.1063/1.2899058 (§2 names the wrong journal and authors) |
+
+REBCO thermal conductivity already has a model in BELFEM: `YBCO::lambda_custom` with the Callaway kernel
+in `debye.f90`, fitted below 400 K.

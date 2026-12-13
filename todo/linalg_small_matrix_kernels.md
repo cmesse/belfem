@@ -17,7 +17,7 @@ real assembly.
 **Status:** PLAN v2 — three probes done 2026-11-07; **plan jury round 1 done** (Codex `gpt-6-astra`/high: 5 findings, 1 P1 —
 `mdN` scratch sizing; Grok `grok-4.7`/high: 12 challenged claims + open risks, all CONFIRMED except one REFUTED). **Awaiting
 Christian's decision**; the next step is **R1**, his profile. No source modified. Successor of O3 in
-`todo/linalg_wrapper_design_investigation.md`; sequenced after round A of `todo/linalg_wrapper_hardening_plan.md`, independent
+`todo/closed/linalg_wrapper_design_investigation.md`; sequenced after round A of `todo/closed/linalg_wrapper_hardening_plan.md`, independent
 of rounds B–D (K wins before round B; round B adds to it).
 
 > **Scope guards:**
@@ -172,7 +172,7 @@ percent; v2's headline numbers are these.
   to `const Matrix&` (the wrapper owns a dynamic backend member), so S is a second API with its own
   storage, lifetime and copy costs to specify — not an adapter. Decision deferred to after R2's numbers.
 - [ ] **R4 — close out:** O3 in the investigation report marked RESOLVED with the verdict; devlog;
-  debt row DR-200 widened (same subsystem, policy 2026-08-29), not a new row.
+  a debt row of its own only if R1 says the kernel pays (DR-200 closed 2026-12-12 without it).
 
 ## 4. Open questions
 
