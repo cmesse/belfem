@@ -58,6 +58,24 @@ back here as a plan amendment, not as extra hunks. Syntax-gate what you write
 (`-fsyntax-only` with `-std=gnu++17` and the real warning flags — below the compile rung, say so),
 and never call it verified on that basis.
 
+**Before the diff goes to the jury**, where they apply:
+
+- **A tolerance or guard is numerics too.** Write down the formula it is meant to test, its reference
+  scale, and where it rounds or divides; then check that the code computes that formula (a quadrature
+  weight stands outside the square, a scaling factor inside). Ask what the scale hides: a scale over
+  the whole field suits a Newton residual and hides a small element in a claim made per element. Put
+  tiny, huge and one-small-element inputs into the tests; Christian runs them.
+- **Methods that must agree.** If two methods describe the same object (a value and its derivative, a
+  fast and a reference path) and the base class does not compute one from the other, a class that
+  overrides only one describes two objects. Override both, unless the base documents its fallback as
+  valid (`JcFunction::deval_dB` returns 0, "no field channel"). Test with a subclass whose difference
+  is small but well above the test's tolerance.
+- **A test pins the property, not the path.** Assert the result, up to any freedom the problem leaves
+  (gauge, sign, order), on an input where the wrong version gives another result. Assert the path
+  where it is the contract: the fallback ran, the cap holds, the cache was used. A wrong Jacobian or
+  preconditioner can still converge to the right answer: compare the Jacobian with an independent
+  derivative, and where speed is part of the contract bound the iterations from above.
+
 ### 5 — Code jury
 
 **Shared checkout:** `git diff HEAD -- <your files> > tmp/ai_exchange/<slug>.diff` and dispatch
@@ -92,7 +110,7 @@ in the record.
 
 The row this loop reaches for most often: **critical framework code** — `src/mesh`,
 `src/fem/kernel`, dof manager, sidesets, blocks, calculator, basis, distributor, `src/fem/maxwell`
-factories — puts `gpt-6.2-astra` on the Codex seat for the plan audit and the code audit alike.
+factories — puts `gpt-6.3-astra` on the Codex seat for the plan audit and the code audit alike.
 Name the model in the exchange entry either way.
 
 ## When a voice is missing
