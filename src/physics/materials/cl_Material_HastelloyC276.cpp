@@ -31,7 +31,7 @@ namespace belfem
          *
          * Key features:
          * - Electrical resistivity: Low-T polynomial + log-log fit (10.1063/1.2899058)
-         * - Thermal expansion: Polynomial with constant tail at high T
+         * - Thermal expansion: straight line with constant tail at high T, α ~ cp below the split
          * - Magnetic susceptibility: χ(T) modeled as χ(1/T) with smooth transitions,
          *   prepared in create_mu() but NOT routed — mu stays mu0 ( see the note there )
          * - Specific heat: 6 piecewise regions + Debye tail for high T
@@ -45,10 +45,10 @@ namespace belfem
             this->set_constants();         // Composition, density, melting point
 
             // create_cp() samples cp_from_debye(), whose dilation term reads
-            // alpha( T ), E( T ) and nu( T ): the polynomial alpha, the moduli
+            // alpha( T ), E( T ) and nu( T ): the straight line for alpha, the moduli
             // and rho come first, cp after them, and only then the cryogenic
             // alpha branch, which in turn is fitted against cp
-            this->create_alpha();          // Thermal expansion coefficient ( polynomial )
+            this->create_alpha();          // Thermal expansion coefficient ( straight line )
             this->create_rho();            // Electrical resistivity
             this->create_mech();           // Young's modulus, Poisson's ratio
             this->create_mu();             // Magnetic susceptibility fit ( NOT routed, mu = mu0 )
@@ -169,30 +169,22 @@ namespace belfem
         {
             mAlphaPolys.set_size( 2 );
 
-            // based on data from 10.1063/1.2899058
-            mAlphaPolys( 0 ) = {
-                -7.26491387242953E-13,
-                - 2.74765591990654E-12,
-                + 1.12899447795587E-07,
-                0.0
-            };
+            // α = 12.0e-6 + 5.0e-9 ( T - 293.15 ), fitted as dL/L of the composite curve to a C-276 rod
+            // ( Radcliff 2019, 4..273 K ) and the mean coefficients of the Haynes C-276 data sheet
+            // ( 24..600 °C ). Not Fig. 2 of Lu 2008: retracted in 10.1063/1.5141940.
+            mAlphaPolys( 0 ) = { 5.0E-9, 12.0E-6 - 5.0E-9 * gTroom };
 
-            // the polynomial has a maximum, from which onwards we use a constant value
-            real a = 3. * mAlphaPolys( 0 )( 0 ) ;
-            real b = 2. * mAlphaPolys( 0 )( 1 ) ;
-            real c =      mAlphaPolys( 0 )( 2 ) ;
+            // constant above the last temperature of the data sheet
+            mTAlphaPlateau = 873.15 ;
 
-            mTAlphaPlateau = ( -b - std::sqrt( b*b - 4.0*a*c ) ) / ( 2.0*a );
-
-            real f = polyval( mAlphaPolys( 0 ), mTAlphaPlateau );
-            mAlphaPolys( 1 ).set_size( 1, f );
+            mAlphaPolys( 1 ).set_size( 1, polyval( mAlphaPolys( 0 ), mTAlphaPlateau ) );
 
             this->set_have( MaterialProperty::alpha );
             this->set_custom( MaterialProperty::alpha );
             this->set_have( MaterialProperty::density );
             this->set_custom( MaterialProperty::density );
 
-            // provisional spline on the plain polynomial: create_cp() needs
+            // provisional spline on the straight line: create_cp() needs
             // density( T ) and alpha( T ); create_alpha_cryo() replaces it
             this->set_alpha_switch_temperature( 0.0 );
             this->create_spline( MaterialProperty::alpha );
@@ -202,12 +194,9 @@ namespace belfem
         void
         HastelloyC276::create_alpha_cryo()
         {
-            // The polynomial is linear in T near 0 K, whereas alpha must follow
-            // cp ( T^3 plus a small electronic term ). Below the split the
-            // Grueneisen branch takes over, anchored on the polynomial's VALUE at
-            // the split; the derivatives there come from K( T ), because the
-            // polynomial's own slope is not trustworthy ( dln(alpha/cp)/dT < 0
-            // at every temperature ). The plateau lies above the split.
+            // α must vanish with cp at 0 K, the straight line does not. Below the split the
+            // Grueneisen branch takes over, anchored on the line's VALUE at the split; the
+            // derivatives there come from K( T ), so α has a small step in slope.
             real T = this->set_alpha_switch_temperature();
             this->create_cryo_expansion_anchored( polyval( mAlphaPolys( 0 ), T ), mThermalExpansionCryo );
         }
@@ -382,8 +371,7 @@ namespace belfem
             BELFEM_ERROR( tCount < 100, "Couldn't detect cp interval" );
 
 
-            // we know that the literature value of cp at RT is 427
-            // the debye temperature in this region is between 250 and 300 k
+            // cp at room temperature from the Haynes C-276 data sheet
             real T = 293.15 ;
             real cp = 427 ;
 
@@ -391,13 +379,15 @@ namespace belfem
             // Debye cv model reproduce the literature cp at room temperature; it
             // is not the same as the Debye temperature derived from rho or from
             // the low-T T³ heat capacity, so do not interpret it physically.
-            // The bracket must contain the root: with γ ≈ 0.133 J/(kg·K²) and
-            // R/M ≈ 134 J/(kg·K), cp(293.15, θ) is decreasing in θ and only
-            // crosses 427 J/(kg·K) above ≈ 350 K, so [300, 700] is safe.
-            x0 = 300.0 ;
+            // cp( 293.15, θ ) is decreasing in θ, so one sign change means one root.
+            x0 = 200.0 ;
             f0 = this->cp_from_debye( T, x0 ) - cp ;
             x1 = 700.0 ;
             f1 = this->cp_from_debye( T, x1 ) - cp ;
+
+            BELFEM_ERROR( f0 > 0.0 && f1 < 0.0,
+                "%s: no Debye temperature between %g and %g K gives cp = %g J/(kg K) at %g K",
+                this->label().c_str(), ( double ) x0, ( double ) x1, ( double ) cp, ( double ) T );
 
             x = x0 ;
             f = -f0 ;
@@ -423,6 +413,11 @@ namespace belfem
                     f1 = f ;
                 }
             }
+
+            BELFEM_ERROR( std::abs( f ) < 1e-9,
+                "%s: the Debye temperature did not converge, cp at %g K is off by %g J/(kg K)",
+                this->label().c_str(), ( double ) T, ( double ) f );
+
             this->set_constant( MaterialProperty::debye, x );
             T4 = 100.0 ;
             T5 = 250.0 ;

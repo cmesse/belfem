@@ -40,7 +40,8 @@ namespace belfem
          * Data sources:
          * - Mechanical: 10.1016/j.cryogenics.2006.01.014, MATWEB
          * - Electrical: 10.1063/1.2899058
-         * - Thermal: 10.1063/1.2899058
+         * - Specific heat: 10.1063/1.2899058, Haynes C-276 data sheet at room temperature
+         * - Thermal expansion: Radcliff 2019, Haynes C-276 data sheet
          * - Magnetic susceptibility: χ(T) fit prepared in create_mu() but NOT
          *   routed — the material currently reports mu = mu0 ( see create_mu() )
          *
@@ -56,10 +57,9 @@ namespace belfem
             real mTRhoSwitch ;
             Cell< Vector< real > > mRhoPolys ;
 
-            // Thermal expansion (polynomial with constant tail). NOT the split
-            // temperature of the Grueneisen branch - this is the temperature ABOVE
-            // which alpha is held at the polynomial's maximum. See
-            // Material::alpha_switch_temperature() for the unrelated base class one.
+            // Thermal expansion (straight line with constant tail). The plateau is the
+            // temperature ABOVE which alpha is constant, NOT the split of the Grueneisen
+            // branch, which is Material::alpha_switch_temperature().
             real mTAlphaPlateau ;
             Cell< Vector< real > > mAlphaPolys ;
             Vector< real > mThermalExpansionCryo ;

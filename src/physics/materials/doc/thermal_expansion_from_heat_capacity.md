@@ -226,10 +226,10 @@ order:
 - **c_p before α**, because the branch is fitted against c_p and its first two derivatives.
   `create_low_temperature_alpha` enforces this with a `BELFEM_ERROR` on `have(cp)`.
 - **α before `create_debye()`** was a third constraint until 2026-08-25: the Debye inversion
-  from c_p, `Metal::cp_from_debye` (`cl_Material_Metal.cpp:612`),
+  from c_p, `Metal::cp_from_debye` (`cl_Material_Metal.cpp:615`),
   carries the dilation term 9α²K T/ρ and therefore needs α, the elastic data and `density`.
   Copper, Silver and Lead now invert through `Metal::compute_debye_from_cv`
-  (`cl_Material_Metal.cpp:527`), which drops that term — at their
+  (`cl_Material_Metal.cpp:544`), which drops that term — at their
   12–14 K anchors it is of order 10⁻⁵ of c_p, and the routine refuses above roughly 100 K, where
   it would not be. The elastic moduli are now consumed during construction only by
   `create_mech()` itself, and α only by that routine's validity guard, so `create_debye()` may
@@ -244,13 +244,13 @@ reference implementation.
 
 ## 7b. The non-metals: an anchored branch
 
-Magnesia, HastelloyC276 and YBCO do not fit their expansion data as a dL/L Bézier: Magnesia's
-Bézier is too flat below ~200 K, Hastelloy's and YBCO's α(T) are polynomials in T that are
-*linear* near 0 K. In all three, α/c_p decreases with temperature everywhere, so the guard of
-§4 rejects any split — the curves' derivatives are not trustworthy at any temperature below
-room temperature, while their room-temperature values are data. Since 2026-08-25 they use the
+Magnesia, HastelloyC276 and YBCO do not fit their expansion data with a dL/L Bézier. Magnesia's
+Bézier is too flat below ~200 K, YBCO's α(T) is a polynomial in T that is *linear* near 0 K, and
+Hastelloy's α(T) is a straight line that does not vanish at 0 K. In all three, α/c_p decreases with
+temperature below the split, so the guard of §4 would reject the branch. The curves' derivatives are
+not reliable below room temperature, but their values near room temperature are based on data. Since 2026-08-25 they use the
 **anchored** form of the branch (`SplineLookupTable::create_cryo_expansion_anchored`,
-`cl_Material_SplineLookupTable.cpp:175`):
+`cl_Material_SplineLookupTable.cpp:181`):
 only the *value* of α at the split is taken from the curve; its first two derivatives **at the
 split** come from the Grüneisen relation C = α/c_p = C(T\*)·K(T\*)/K(T), with K from the
 material's own E and ν, so dln C/dT = −K′/K there. Below the split the construction of §4 then
@@ -261,7 +261,7 @@ resulting drift of C across the branch is of order 1 %.
 
 Two ordering facts follow. The branch needs c_p and K, so it runs after `create_cp()` and
 `create_mech()`; Hastelloy's `create_cp()` in turn reads α, E and ν through `cp_from_debye`, so
-its constructor builds the plain polynomial α first (split at 0 K, no branch), then E, ν and
+its constructor builds the straight line for α first (split at 0 K, no branch), then E, ν and
 c_p, and attaches the branch last (`HastelloyC276::create_alpha_cryo`). YBCO does the same
 after `set_young` / `set_poisson` have scaled its moduli and before its λ spline is sampled —
 that spline's Callaway input `grueneisen( T )` reads α, and with the old linear α it evaluated
@@ -273,14 +273,37 @@ Values before and after (α in 10⁻⁶/K):
 |---|---|---|---|---|---|---|---|
 | Magnesia, before | 1.26 | 3.59 | 5.37 | 6.31 | 6.93 | 8.00 | 10.32 |
 | Magnesia, after | 0.0001 | 0.011 | 0.24 | 1.03 | 2.23 | 5.39 | 10.32 |
-| Hastelloy, before (polynomial) | 0.45 | 2.26 | 5.6 | 8.6 | 11.2 | 16.7 | 17.0 |
-| Hastelloy, after | 0.055 | 0.32 | 3.29 | 6.96 | 9.76 | 13.9 | 17.0 |
+| Hastelloy, line alone | 10.55 | 10.63 | 10.78 | 10.92 | 11.03 | 11.28 | 12.0 |
+| Hastelloy, with the branch | 0.037 | 0.22 | 2.24 | 4.74 | 6.64 | 9.54 | 12.0 |
 | YBCO, before (polynomial) | 0.31 | 1.51 | 3.58 | 5.1 | 6.51 | 8.78 | 12.0 |
 | YBCO, after | 0.0016 | 0.10 | 2.10 | 4.12 | 5.59 | 8.03 | 11.95 |
 
-The room-temperature values are unchanged by construction. Hastelloy's plateau value of
-17×10⁻⁶ is the polynomial's own and predates this work; it is high against handbook values
-near 12×10⁻⁶ and is worth a look at the source data.
+The room-temperature values are unchanged by construction.
+
+**Hastelloy C-276.** Above the split at 231 K,
+
+\f[\alpha(T) = 12.0\times10^{-6} + 5.0\times10^{-9}\,(T - 293.15\,{\rm K}) \quad [1/{\rm K}]\f]
+
+Above 873.15 K, the last temperature of the data sheet, α is constant. The served α is a spline of this
+law on 4 K knots, so the corner there is rounded. The two coefficients were fitted so that ΔL/L of the
+*composite* curve, including the branch, matches two data sets:
+
+| quantity | BELFEM | data |
+|---|---|---|
+| contraction 293 → 4 K | 0.228 % | 0.239 % (Radcliff 2019, dilatometer, C-276 rod) |
+| expansion 10 → 273 K | 0.204 % | 0.219 % (Radcliff 2019); 0.194 % (Clark 1968, Hastelloy C) |
+| mean α, 24 to 100 °C | 12.2×10⁻⁶ | 11.2×10⁻⁶ (Haynes C-276 data sheet) |
+| mean α, 24 to 600 °C | 13.5×10⁻⁶ | 13.8×10⁻⁶ (Haynes C-276 data sheet) |
+
+The two dilatometers differ by 13 %. They measured similar alloys, not the same alloy. The Radcliff points
+were read from a smoothed curve on a slide. Its total contraction is usable, but its slope below 100 K is
+not. Do not use Fig. 2 of Lu 2008: it gives 0.297 % between 10 and 273 K. The authors retracted the figure
+(10.1063/1.5141940) because they did not measure a reference sample. The rest of the paper stands.
+
+α also affects Hastelloy's c_p through the dilation term. It enters directly from 250 K upward, and between
+100 and 250 K because the polynomial there is matched to the Debye tail at 250 K. The tail's Debye
+temperature is fitted to c_p(293.15 K) = 427 J/(kg·K). A new expansion curve therefore changes c_p near
+room temperature, but not at room temperature.
 
 The 0 K Debye temperature these three need is derived from β with the atom count q per
 formula unit (§3): Magnesia sets M and q = 2, YBCO q = 13, Hastelloy runs with q = 1.

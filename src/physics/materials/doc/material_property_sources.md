@@ -49,7 +49,7 @@ dynamic Hill average, and is the one exception where Blanke sets a level.
 | Iron | Touloukian TPRC | Touloukian TPRC (Curie anomaly smoothed) | White-Woods 1959 (T < 295 K, RRR 40..104), Arajs-Colvin 1964 (300..1300 K), magnetization: Crangle-Goodman 1971; Kohler: Klaffky-Coleman 1974, Luethi 1960; valid to 860 K | Rayne-Chandrasekhar 1961 (single-crystal data, zero field, Hill average); quasi-harmonic fit | Rayne-Chandrasekhar 1961 (isothermal nu flat) |
 | Nickel | Touloukian TPRC | Touloukian TPRC; gamma/beta: TPPM | White-Woods 1959, Farrell-Greig 1968; magnetization: Crangle-Goodman 1971; Kohler: Luethi 1960 | Alers-Neighbours-Sato 1960 (single-crystal data at 10 kOe, Hill average); quasi-harmonic fit; the demagnetized Delta-E dip is not represented | Alers-Neighbours-Sato 1960 |
 | Magnesia (MgO) | Simon 1994, Durand 1936 | Touloukian TPRC curve 4 + Simon 1994 | n/a (insulator) | Blanke 1989 (Simon 1994 judged too low for HTS tapes) | Simon 1994 |
-| Hastelloy C-276 | Lu 2008 | Lu 2008 (15..120 K); RT Debye tail anchored at unnamed literature cp = 427 | Lu 2008 (log-log above 10.73 K) | Cryogenics 2006 + MATWEB | Cryogenics 2006 + MATWEB |
+| Hastelloy C-276 | Radcliff 2019 (4..273 K), Haynes C-276 data sheet (24..600 °C) | Lu 2008 (15..120 K); RT Debye tail anchored at cp = 427 from the Haynes C-276 data sheet | Lu 2008 (log-log above 10.73 K) | Cryogenics 2006 + MATWEB | Cryogenics 2006 + MATWEB |
 | YBCO | Salomons 1987 | Baak 1989 (T < 20 K), Lang 1988 (50..350 K) | Sommerfeld 2003 (Bloch-Grueneisen, RRR ~ 50) | Lei-Ledbetter 1991 (normalized curve, user-scaled) | Lei-Ledbetter 1991 |
 | Alloy (homogenized) | see alloy_homogenization.md | see alloy_homogenization.md | see alloy_homogenization.md (Nordheim, Bruggeman, Hust-Lankford) | see alloy_homogenization.md (Eshelby, Hill, Voigt/Reuss) | see alloy_homogenization.md |
 
@@ -116,6 +116,10 @@ construction.
 | Simon 1994 | N. J. Simon | 1994 | NISTIR 5030 | report |
 | Durand 1936 | M. A. Durand | 1936 | Physics 7 | 10.1063/1.1745396 |
 | Lu 2008 | J. Lu, E. S. Choi, H. D. Zhou | 2008 | J. Appl. Phys. 103 (Hastelloy C-276 at cryogenic temperatures) | 10.1063/1.2899058 |
+| Lu 2020 | J. Lu, E. S. Choi, H. D. Zhou | 2020 | J. Appl. Phys. 127, 039901 (erratum to Lu 2008: retracts Fig. 2, the thermal expansion) | 10.1063/1.5141940 |
+| Radcliff 2019 | K. Radcliff, R. P. Walsh, R. P. Reed | 2019 | CEC-ICMC 2019, presentation M2Or1C-08, slide 15 (dilatometer, C-276 rod; points read from the slide by the Project-Rat materials library) | https://indico.cern.ch/event/760666/contributions/3391069/ |
+| Clark 1968 | A. F. Clark | 1968 | Cryogenics 8, 282 (Hastelloy C; only the value quoted in Lu 2020 was used, as a check) | 10.1016/S0011-2275(68)80003-7 |
+| Haynes C-276 data sheet | Haynes International | n/a | HASTELLOY C-276 alloy (mean expansion 24..600 °C, specific heat at room temperature) | https://haynesintl.com/wp-content/uploads/2024/05/c-276.pdf |
 | Cryogenics 2006 | (Hastelloy mechanical dataset) | 2006 | Cryogenics 46 | 10.1016/j.cryogenics.2006.01.014 |
 | Cryogenics 2023 | (Hastelloy composition) | 2023 | Cryogenics | 10.1016/j.cryogenics.2023.103776 |
 | Salomons 1987 | E. Salomons et al. | 1987 | Physica B+C | 10.1016/0378-4363(87)90092-1 |
