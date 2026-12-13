@@ -227,7 +227,7 @@ namespace belfem
 
             /**
              * inside the reference pyramid:
-             * |xi| <= 1, |eta| <= 1, zeta in [0, 1]
+             * { |xi| <= 1 - zeta ; |eta| <= 1 - zeta ; zeta in [0, 1] }
              */
             bool
             inside_pyra( const Vector< real > & aXi ) const ;

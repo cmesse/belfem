@@ -421,12 +421,13 @@ namespace belfem
         bool
         ElementMapper::inside_pyra( const Vector< real > & aXi ) const
         {
-            if ( aXi( 0 ) < -1.-BELFEM_MESH_EPSILON ) return false ;
-            if ( aXi( 1 ) < -1.-BELFEM_MESH_EPSILON ) return false ;
-            if ( aXi( 0 ) > 1.+BELFEM_MESH_EPSILON ) return false ;
-            if ( aXi( 1 ) > 1.+BELFEM_MESH_EPSILON ) return false ;
+            // the cross-section at height zeta is the square | xi |, | eta | <= 1 - zeta
+            const real tHalfWidth = 1. - aXi( 2 ) + BELFEM_MESH_EPSILON ;
+
             if ( aXi( 2 ) < -BELFEM_MESH_EPSILON ) return false ;
             if ( aXi( 2 ) > 1.+BELFEM_MESH_EPSILON ) return false ;
+            if ( std::abs( aXi( 0 ) ) > tHalfWidth ) return false ;
+            if ( std::abs( aXi( 1 ) ) > tHalfWidth ) return false ;
             return true ;
         }
 

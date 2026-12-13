@@ -294,8 +294,7 @@ TEST( ElementMapper, OutsidePointsAreRejected )
         }
     }
     {
-        // PYRA5 through the general path: inside_pyra must reject a point
-        // below the base, one above the apex and one beside the base
+        // PYRA5, general path: the triangular faces, the edges to the apex and the apex are inside, 1e-6 beside a face is not
         MappedElement tElement( ElementType::PYRA5, affine_3d );
         fem::ElementMapper tMapper ;
         tMapper.link( tElement.element() );
@@ -303,15 +302,24 @@ TEST( ElementMapper, OutsidePointsAreRejected )
 
         Vector< real > tX( 3 );
         for ( const Vector< real > & tOut : Cell< Vector< real > >(
-                { { 0.0, 0.0, -0.2 }, { 0.0, 0.0, 1.2 }, { 1.3, 0.0, 0.1 } } ) )
+                { { 0.0, 0.0, -0.2 }, { 0.0, 0.0, 1.2 }, { 1.3, 0.0, 0.1 },
+                  { 0.8, 0.0, 0.5 }, { 0.0, -0.9, 0.3 }, { -0.6, 0.6, 0.5 },
+                  { 0.500001, 0.0, 0.5 }, { -0.500001, 0.2, 0.5 }, { 0.1, 0.700001, 0.3 }, { 0.1, -0.700001, 0.3 } } ) )
         {
             tElement.forward( tMapper, tOut, tX );
             EXPECT_FALSE( tMapper.evaluate( tX, tXi ) )
                 << "xi = " << tOut( 0 ) << ", eta = " << tOut( 1 ) << ", zeta = " << tOut( 2 ) ;
         }
 
-        tElement.forward( tMapper, { 0.1, -0.2, 0.3 }, tX );
-        EXPECT_TRUE( tMapper.evaluate( tX, tXi ) );
+        for ( const Vector< real > & tIn : Cell< Vector< real > >(
+                { { 0.1, -0.2, 0.3 }, { 0.45, -0.3, 0.5 }, { -0.95, 0.95, 0.0 },
+                  { 0.5, 0.0, 0.5 }, { -0.5, 0.2, 0.5 }, { 0.1, 0.7, 0.3 }, { 0.1, -0.7, 0.3 },
+                  { 0.5, -0.5, 0.5 }, { 0.0, 0.0, 1.0 } } ) )
+        {
+            tElement.forward( tMapper, tIn, tX );
+            EXPECT_TRUE( tMapper.evaluate( tX, tXi ) )
+                << "xi = " << tIn( 0 ) << ", eta = " << tIn( 1 ) << ", zeta = " << tIn( 2 ) ;
+        }
     }
 }
 
