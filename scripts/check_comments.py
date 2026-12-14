@@ -4,7 +4,8 @@
 The per-commit gate of doc/commenting_guidelines.md §13. Only the comment text of added lines is checked: each
 changed file is lexed once, so string literals, preprocessor lines and compiler directives never count.
 
-    scripts/check_comments.py [paths ...]           working tree against HEAD
+    scripts/check_comments.py [paths ...]           working tree against HEAD; a named source file
+                                                    that git does not list is read in full
     scripts/check_comments.py --staged [paths ...]  index against HEAD (the pre-commit hook)
     scripts/check_comments.py --rev A[..B] [paths ...]  A..B (default B: HEAD), read at B
     scripts/check_comments.py --self-test
@@ -17,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 DEFAULT_PATHS = ['src', 'tests', 'examples', 'config', 'CMakeLists.txt']
 HOOK_MARKER = 'belfem-comment-check'
@@ -406,15 +408,42 @@ def content(path, mode, rev):
     return r.stdout.decode('utf-8', 'replace') if r.returncode == 0 else None
 
 
+def all_lines(path):
+    with open(path, 'rb') as f:
+        return set(range(1, f.read().count(b'\n') + 2))
+
+
+EXCLUSION = re.compile(r':[/]?[!^]|:\([^)]*\bexclude\b')
+
+
+def unlisted_files(paths, head):
+    """named files git does not list, ignored or in a nested repository; exits 2 if a name selects nothing"""
+    found = []
+    for path in paths:
+        if EXCLUSION.match(path):
+            continue
+        listed = git('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', path).split('\0')
+        # git lists a nested repository as one entry ending in a slash
+        if any(f and not f.endswith('/') for f in listed) or git('diff', '--name-only', head, '--', path):
+            continue
+        if not os.path.isfile(path):
+            sys.stderr.write(f'check_comments.py: {path}: no such file, or a directory in which git lists no files; '
+                             'name the files directly\n')
+            sys.exit(2)
+        found.append(path)
+    return found
+
+
 def run(mode, rev, paths, warn_as_error):
     top = git('rev-parse', '--show-toplevel').strip()
-    paths = [os.path.relpath(os.path.abspath(p), top) for p in paths]
+    paths = [p if p.startswith(':') else os.path.relpath(os.path.abspath(p), top) for p in paths]
     os.chdir(top)
     head = 'HEAD' if subprocess.run(['git', 'rev-parse', '-q', '--verify', 'HEAD'],
                                     capture_output=True).returncode == 0 else EMPTY_TREE
     if mode == 'rev':
         rev = rev.split('..', 1) if '..' in rev else [rev, 'HEAD']
     diff_args = rev if mode == 'rev' else ['--cached', head] if mode == 'staged' else [head]
+    unlisted = unlisted_files(paths, head) if mode == 'tree' else []
     paths = paths or [p for p in DEFAULT_PATHS if os.path.exists(p)]
     paths = [p for p in paths] + [':!*.md']
     files = added_lines(diff_args, paths)
@@ -422,8 +451,8 @@ def run(mode, rev, paths, warn_as_error):
         # new files not yet added: every line is new
         for path in git('ls-files', '-z', '--others', '--exclude-standard', '--', *paths).split('\0'):
             if path and language(path):
-                with open(path, 'rb') as f:
-                    files[path] = set(range(1, f.read().count(b'\n') + 2))
+                files[path] = all_lines(path)
+        files.update({path: all_lines(path) for path in unlisted if language(path)})
     blocks = warns = 0
     for path, added in sorted(files.items()):
         if not added or language(path) is None:
@@ -483,6 +512,72 @@ def hook(install):
 
 
 # --------------------------------------------------------------------------- self-test
+
+def path_test():
+    """run the named-path cases in a scratch repository and return the number of failures"""
+    cases = [
+        (['kept.sh', ':!*.md'], 0, '', 'sub'),
+        (['../ign/bad.sh'], 1, 'ign/bad.sh:2: block', 'sub'),
+        (['ign/bad.sh'], 1, 'ign/bad.sh:2: block: register ID'),
+        (['ign/good.sh'], 0, ''),
+        (['ign/a b.sh'], 1, 'ign/a b.sh:1: block'),
+        (['inner/bad.sh'], 1, 'inner/bad.sh:1: block'),
+        (['new.sh'], 1, 'new.sh:2: block'),
+        (['n*.sh'], 1, 'new.sh:2: block'),
+        (['kept.sh', 'ign/bad.sh'], 1, 'ign/bad.sh:2: block'),
+        (['ign'], 2, 'ign: no such file'),
+        (['inner'], 2, 'inner: no such file'),
+        (['missing.sh'], 2, 'missing.sh: no such file'),
+        (['kept.sh'], 0, ''),
+        (['gone.sh'], 0, ''),
+        (['unstaged.sh'], 0, ''),
+        (['go*.sh'], 0, ''),
+        (['edited.sh'], 1, 'edited.sh:1: block'),
+        (['sub'], 0, ''),
+        (['sub', ':(glob,exclude)**'], 0, ''),
+        (['sub', ':!*'], 0, ''),
+        (['.', ':!new.sh', ':!edited.sh'], 0, ''),
+        ([], 0, ''),
+        (['--staged', 'ign'], 0, ''),
+    ]
+    files = {'.gitignore': 'ign/\n', 'CMakeLists.txt': '', 'kept.sh': 'x=1 # DR-1\n', 'sub/kept.sh': 'x=1 # DR-1\n',
+             'gone.sh': 'x=1\n', 'edited.sh': 'x=1\n', 'unstaged.sh': 'x=1\n',
+             'ign/bad.sh': 'x=1\ny=1 # DR-1\n', 'ign/good.sh': 'x=1 # ratio\n',
+             'ign/a b.sh': 'x=1 # DR-1\n', 'inner/bad.sh': 'x=1 # DR-1\n'}
+    bad = 0
+    with tempfile.TemporaryDirectory() as top:
+        # isolate from the caller's repository, git configuration and hooks
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        env.update(HOME=top, XDG_CONFIG_HOME=top, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+
+        def sh(*args, cwd=''):
+            return subprocess.run(args, cwd=os.path.join(top, cwd), env=env, capture_output=True, text=True)
+
+        def write(name, text):
+            os.makedirs(os.path.dirname(os.path.join(top, name)), exist_ok=True)
+            with open(os.path.join(top, name), 'w') as f:
+                f.write(text)
+
+        for name, text in files.items():
+            write(name, text)
+        for args in (['init', '-q', '--template='], ['init', '-q', '--template=', 'inner'],
+                     ['add', '.gitignore', 'CMakeLists.txt', 'sub', 'kept.sh', 'gone.sh', 'edited.sh', 'unstaged.sh'],
+                     ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 't'],
+                     ['rm', '-q', 'gone.sh']):
+            r = sh('git', *args)
+            if r.returncode:
+                print(f'FAIL setting up the scratch repository: {r.stderr.strip()}')
+                return 1
+        os.remove(os.path.join(top, 'unstaged.sh'))
+        write('edited.sh', 'x=1 # DR-1\n')
+        write('new.sh', 'x=1\ny=1 # DR-1\n')
+        for args, expected, text, *cwd in cases:
+            r = sh(sys.executable, '-I', os.path.abspath(__file__), *args, cwd=''.join(cwd))
+            if r.returncode != expected or text not in r.stdout + r.stderr:
+                bad += 1
+                print(f'FAIL paths {args}: expected exit {expected} {text!r}, got {r.returncode} {r.stdout}{r.stderr}')
+    return bad
+
 
 def self_test():
     cases = [
@@ -594,7 +689,7 @@ def self_test():
                     print(f'FAIL {path} {src!r} line {ln}: expected {level} {what!r}, got {hits}')
         return bad
 
-    failures = failing(True)
+    failures = failing(True) + path_test()
     if failures:
         print(f'self-test FAILED: {failures} case(s)')
         return 1
@@ -609,7 +704,7 @@ def self_test():
             if not caught:
                 print(f'self-test FAILED: deleting the pattern {what!r} goes unnoticed')
                 return 1
-    print(f'self-test passed ({len(cases)} cases; every pattern is needed by one)')
+    print(f'self-test passed ({len(cases)} cases; every pattern is needed by one; named paths checked)')
     return 0
 
 

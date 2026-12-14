@@ -290,6 +290,7 @@ If the last answer is "only shorter", delete it.
 
 ```bash
 scripts/check_comments.py <paths>            # working tree against HEAD; no paths: src tests examples config CMakeLists.txt
+                                             # a named source file that git does not list (ignored) is read in full
 scripts/check_comments.py --staged           # the index, as the pre-commit hook runs it
 scripts/check_comments.py --install-hook     # opt-in pre-commit hook for all worktrees; bypass once with --no-verify
 ```
