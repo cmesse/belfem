@@ -105,23 +105,11 @@ namespace belfem
                     Node * tOrgA = tOrg->id() < tOrg->periodic()->id() ? tOrg : tOrg->periodic() ;
                     Node * tOrgB = tOrg->id() < tOrg->periodic()->id() ? tOrg->periodic() : tOrg ;
 
-                    // Step 6 three-way branch ( replaces the too-strict symmetry
-                    // assert / the debug-only 4c skip; correct in BOTH builds ).
-                    // This gets every pair PAST relink ( all dups exist ). A prior
-                    // "Step 6c" was proposed to explicitly register FRAGMENTATION's
-                    // extra single-partner dups via a verdict table, then REJECTED
-                    // as unsafe because registering could clobber a
-                    // node's single mPeriodic slot and corrupt slave T-matrices.
-                    // Those unbacked seam dups don't need backup registration
-                    // because the periodic rebuild keys facet/edge corners by
-                    // original identity instead ( cl_Mesh_PeriodicityFactory.cpp ),
-                    // a different mechanism than this branch.
-                    //   both bits   -> paired duplicates ( periodic continuity )
-                    //   exactly one -> one-sided duplicate, this CutSet's pattern
-                    //                  sources, no tie/backup. Correct for a true
-                    //                  one-sided JUMP ( jump rides through the
-                    //                  original p_A<->p_B tie ).
-                    //   neither     -> nothing to duplicate in this CutSet
+                    // Both bits: paired duplicates. Exactly one: one-sided duplicate. Neither:
+                    // nothing to do.
+                    // A one-sided jump rides through the original periodic tie.
+                    // The periodic rebuild keys facet and edge corners by original identity.
+                    // Registering a backup pair can clobber mPeriodic and corrupt slave T-matrices.
                     const bool tBitA = mNodeBitset->test( tOrgA->index() );
                     const bool tBitB = mNodeBitset->test( tOrgB->index() );
 

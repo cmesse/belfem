@@ -23,12 +23,9 @@ namespace belfem
         namespace spfa
         {
             /**
-             * search for a strictly negative cycle in the predecessor graph
-             * ( vertex -> tail of its parent arc ) and collect its arcs
-             * in cycle order. Returns true if one was found. A cycle of
-             * total weight zero is NOT an infeasibility proof ( the
-             * invariant only gives theta(head) >= theta(tail) + w, so a
-             * parent cycle sums to <= 0 ) and is skipped.
+             * Follows the tail of each parent arc. Returns true with the negative cycle's arcs
+             * in cycle order. The invariant theta(head) >= theta(tail) + w allows zero-weight
+             * parent cycles, which are skipped because they do not prove infeasibility.
              */
             static bool
             extract_parent_cycle(

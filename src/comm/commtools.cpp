@@ -86,18 +86,11 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    // THE ORDERING CONTRACT OF THE POINT-TO-POINT FABRIC. Every exchange
-    // between a rank pair shares exactly TWO tags: this base tag ( sizes and
-    // scalars ) and base+1 ( payloads ). MPI matches per ( source, tag ) in
-    // FIFO order, so the ONLY thing that keeps a size from being consumed by
-    // the wrong collect is that both ranks execute their exchanges in the
-    // same order. Consequences: a send whose matching recv is skipped on the
-    // other side does not fail at the send -- it silently poisons the NEXT
-    // recv on that tag ( MPI_ERR_TRUNCATE if bigger, garbage if it fits,
-    // or a hang if nothing ever matches it ); and any
-    // conditional early-out must reproduce the communication pattern of the
-    // path it replaces, message for message ( see
-    // Postprocessor::recover_fields for a worked example )
+    // Each rank pair uses the base tag for sizes and scalars and base + 1 for payloads.
+    // MPI matches messages in order for each source and tag. Both ranks must therefore
+    // execute exchanges in the same order, even on a conditional early-out.
+    // A skipped receive can consume the wrong message on the next exchange or leave
+    // a peer waiting. See Postprocessor::recover_fields.
     int
     comm_tag( const proc_t aSource, const proc_t aTarget )
     {

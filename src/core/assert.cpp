@@ -35,13 +35,8 @@ namespace belfem
         std::string
         extract_function_name( const std::string & aPrettyFunction )
         {
-            // Extract the function name from __PRETTY_FUNCTION__
-            // Examples:
-            //   "virtual void belfem::solver::PETSC::solve(belfem::SpMatrix&, ...)"
-            //   -> "belfem::solver::PETSC::solve"
-            //
-            //   "void belfem::fem::DofManager::compute_jacobian()"
-            //   -> "belfem::fem::DofManager::compute_jacobian"
+            // "virtual void belfem::solver::PETSC::solve( ... )" becomes
+            // "belfem::solver::PETSC::solve"
 
             // Find the opening parenthesis
             size_t tParenPos = aPrettyFunction.find( '(' );

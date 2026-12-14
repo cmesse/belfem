@@ -13,13 +13,9 @@
 #define BELFEM_CL_SOLVERSUPERLU_HPP
 
 #ifdef BELFEM_SUPERLU
-// <slu_ddefs.h> declares the global extern "C" BLAS prototypes ( dtrsv_,
-// dgemm_, ... ) with signatures that clash with the matrix backend, which
-// declares the same symbols differently ( e.g. Blaze uses blas_int_t and
-// Fortran char-length arguments ). The wrapper never calls BLAS itself and
-// libsuperlu.a links the real symbols, so SuperLU's unused prototypes are
-// renamed for the duration of this include only. The #undef restores the
-// names immediately so the backend's own declarations are untouched.
+// The BLAS prototypes in <slu_ddefs.h> clash with the matrix backend's signatures.
+// The wrapper never calls BLAS itself, and libsuperlu.a links the real symbols.
+// Rename SuperLU's unused prototypes for the duration of this include only.
 #define dcopy_ belfem_slu_dcopy_
 #define daxpy_ belfem_slu_daxpy_
 #define dgemm_ belfem_slu_dgemm_

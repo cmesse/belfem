@@ -25,15 +25,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * driver that optimizes an Objective using a chosen Algorithm.
-         *
-         * This is the counterpart of ode::Integrator: it owns the numerical
-         * bookkeeping (bounds, tolerances, evaluation budget) while remaining
-         * agnostic of what is being optimized. The concrete solver library
-         * (nlopt) is a private implementation detail of cl_Optimizer.cpp.
-         *
-         * The Objective is borrowed by reference (non-owning) and must outlive
-         * every call to optimize(), just as ode::Integrator borrows its ODE.
+         * Driver that optimizes an Objective using a chosen Algorithm.
+         * The Objective is borrowed by reference and must outlive every call to optimize().
          */
         class Optimizer
         {
@@ -92,15 +85,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * run the optimization, starting from and writing back into aX.
-             *
-             * @param aX     on entry the initial guess, on exit the optimum
-             * @param aValue on exit the objective value at aX
-             * @return       the termination status
-             *
-             * aX and aValue are only meaningful when is_usable( status ) is
-             * true; on failure they must not be trusted. When the solver
-             * reports a detailed diagnostic, it is available via errmsg().
+             * @param aX     initial guess on entry, optimum on exit
+             * @param aValue objective value at aX on exit
+             * aX and aValue are only meaningful when is_usable(status) is true.
+             * When the solver reports a detailed diagnostic, it is available via errmsg().
              */
             Status
             optimize( Vector< real > & aX, real & aValue );

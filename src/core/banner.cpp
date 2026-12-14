@@ -408,14 +408,6 @@ namespace belfem
                 std::fprintf( stdout, "\n    %s\n\n",aExecName.c_str() );
             }
 
-            /*if ( is_built_from_git() )
-            {
-                std::fprintf( stdout, "    Version %s GIT '%s' %s ", version().c_str(), git_branch().c_str(), git_commit_hash_short().c_str() );
-            }
-            else
-            {
-                std::fprintf( stdout, "    Version %s", version().c_str() );
-            }*/
 
             std::fprintf( stdout, "\n\n" );
             std::fprintf( stdout, "    Copyright (c) 2026 The Regents of the University of California,\n");

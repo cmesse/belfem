@@ -56,20 +56,7 @@ namespace belfem
 
         ~Solver() ;
 
-        // NON-COPYABLE, NON-MOVABLE. This class owns the raw pointer
-        // mWrapper and deletes it in its destructor, so the implicit copy
-        // would be a shallow pointer copy and the second destructor a
-        // double free. Copy assignment was already implicitly deleted by
-        // the const mType member, and the user-declared destructor
-        // suppressed the implicit moves -- which is why a move request
-        // used to bind to the implicit COPY constructor, the same hazard
-        // under another name. Nothing copies a Solver, which is exactly
-        // why this was latent rather than loud.
-        //
-        // Same shape and same remedy as EigenValues
-        // ( cl_FEM_DofMgr_EigenValues.hpp ). NOT the SpMatrix pattern:
-        // that one deletes the constructors but keeps assignment on
-        // purpose, because an empty SpMatrix is a usable target
+        // Solver owns mWrapper and deletes it in its destructor. A copy would delete it twice.
         Solver( const Solver & ) = delete ;
         Solver( Solver && ) = delete ;
         Solver & operator=( const Solver & ) = delete ;

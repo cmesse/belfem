@@ -60,18 +60,10 @@ namespace belfem
         bool mEdgeCoating = false ;      ///< opt-in: create side connector walls
         real mEdgeCoatingWidth = 0.0 ;   ///< wall width in m; 0 = derive from outer layer thickness
 
-        // Sidesets listed with a NEGATIVE sign in the deck, gmsh style:
-        //     sidesets : -5, -6, 7:20 ;
-        // A sign requests that the orientation of every facet of that sideset
-        // be flipped ( master/slave swap, winding rewrite ) after the master
-        // normalization has run. This exists because the layer stack is laid
-        // along the facet normal and the domain-type master rule is
-        // mirror-symmetric: a stack bounded by air on both faces cannot come
-        // out uniform — one outer tape always flips. Which side the layers
-        // face is user intent that no geometry rule can derive ( a corc wrap
-        // has no meaningful mean normal at all ), so the user declares it per
-        // sideset. Stored as positive ids; mSideSetIDs carries the absolute
-        // values, so every other consumer is sign-agnostic.
+        // A negative sideset ID requests a flip of every facet after master normalization
+        // (master/slave swap and winding rewrite). The IDs here and in mSideSetIDs are absolute.
+        // The stack follows the facet normal. The mirror-symmetric master rule flips one outer
+        // tape in a stack bounded by air on both faces, so the user declares the direction.
         Vector< id_t > mFlippedSideSets ; ///< sidesets to flip, empty when none
     public:
 

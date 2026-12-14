@@ -92,15 +92,9 @@ namespace belfem
 
                 F.set_size( 12 );
 
-                // Scale 1/8 = 1/4 (reference-QUAD Nédélec factor for unit edge
-                // circulation on [-1,1]^2) × 1/2 (through-thickness ζ extrusion
-                // over [-1,1]). Together they yield ∫ E_k · dℓ_j = s_k · δ_{jk}.
-                //
-                // Signs follow the mesh::HEX8 edge orientations
-                // (see cl_Element_HEX8.hpp):
-                //   bottom loop (0..3): 0→1, 1→2, 2→3, 3→0 at zeta=-1
-                //   top loop    (4..7): 4→5, 5→6, 6→7, 7→4 at zeta=+1
-                //   verticals  (8..11): 0→4, 1→5, 2→6, 3→7
+                // The scale 1/8 combines the reference-QUAD factor 1/4 on [-1,1]^2 with the
+                // through-thickness factor 1/2 on [-1,1], yielding ∫ E_k · dℓ_j = s_k · δ_{jk}.
+                // Signs follow the mesh::HEX8 edge orientations in cl_Element_HEX8.hpp.
                 F(0) =  (1.-eta)*(1.-zeta);
                 F(1) =  (1.+xi) *(1.-zeta);
                 F(2) = -(1.+eta)*(1.-zeta);
@@ -510,12 +504,8 @@ namespace belfem
             mEz( 1, 11 ) = mS[ 11 ] * dF( 2, 11 ) * Nabla( 1, 2 );
             mEz( 2, 11 ) = mS[ 11 ] * dF( 2, 11 ) * Nabla( 2, 2 );
 
-            // Operand order matters: swapped operands return -curl. With
-            // mEx/mEy/mEz holding
-            // d(e_i)/dx, d(e_i)/dy, d(e_i)/dz in their rows i, the curl is
-            //   ( curl e )_x = d(e_z)/dy - d(e_y)/dz = mEy.row(2) - mEz.row(1)
-            // and cyclic — the same assembly EF_HEX8TS::C() always had.
-            // Sign pinned by the Stokes-consistency test in the G battery.
+            // Row i of mEx, mEy and mEz holds d(e_i)/dx, d(e_i)/dy and d(e_i)/dz, respectively.
+            // Swapped operands return -curl.
             mC.set_row( 0, mEy.row( 2 ) - mEz.row( 1 ) );
             mC.set_row( 1, mEz.row( 0 ) - mEx.row( 2 ) );
             mC.set_row( 2, mEx.row( 1 ) - mEy.row( 0 ) );
@@ -601,12 +591,9 @@ namespace belfem
                 }
             }
 
-            // Hessians of the inverse map, one per parameter axis:
-            //   Cm( d, e ) = S^(de) . A( :, a )   ( symmetric, zero diag )
-            //   H^(a)      = - A * Cm * A^T
-            // ONE form only — Cm is already symmetric, adding the pair
-            // outer-product symmetrization on top would double-count H
-            // ( and the curl tie could not see it )
+            // H^(a) = - A * Cm * A^T is the inverse-map Hessian for parameter axis a.
+            // Cm is already symmetric. Pair outer-product symmetrization would double-count H,
+            // and the curl comparison would miss it.
             real tH[ 3 ][ 9 ];
             for ( uint a = 0; a < 3; ++a )
             {

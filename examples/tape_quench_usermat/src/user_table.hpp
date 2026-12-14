@@ -10,16 +10,8 @@
  */
 
 /*
- * Two-column lookup table, shared by the material and the source plugin.
- *
- * Both plugins used to carry one copy of this loader per data file -- ten in
- * matlib.cpp and one in current.cpp, sixty-eight lines each, differing only in
- * the file name. They also located their data with the __FILE__ trick, which
- * baked the SOURCE directory into the binary and broke the moment the sources
- * moved into ./src and the data into ./data. Both problems are fixed here:
- * one implementation, and the data directory comes from CMake as
- * BELFEM_USER_DATA_DIR, so the library does not depend on where it is launched
- * from either.
+ * The material and source plugins share this table loader.
+ * CMake sets BELFEM_USER_DATA_DIR, so lookup does not depend on the launch directory.
  */
 
 #ifndef TAPE_QUENCH_USER_TABLE_HPP
@@ -44,17 +36,9 @@ namespace usermat
     /**
      * @brief A two-column ( x, y ) text table with linear interpolation.
      *
-     * The file is read on the first call and kept for the life of the process.
-     * Arguments outside the sampled range are clamped to the end values, which
-     * is what the original per-file loaders did.
-     *
-     * Declare one as a function-local static:
-     *
-     *     real cu_cp( const Material* mat, real T )
-     *     {
-     *         static usermat::Table tTable( "cp_Cu.txt" ) ;
-     *         return tTable( T ) ;
-     *     }
+     * The file is read on the first call. A function-local static keeps the table
+     * for the life of the process.
+     * Arguments outside the sampled range are clamped to the end values.
      */
     class Table
     {

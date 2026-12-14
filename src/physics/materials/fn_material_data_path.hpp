@@ -19,35 +19,17 @@ namespace belfem
     namespace material
     {
         /**
-         * Return the directory holding the shared material databases, that is
-         * the material subdirectory of gBelfemDataPath. Returns an empty string
-         * when that global is empty.
-         *
-         * Note that an unset $BELFEM_DATA does not imply an empty global:
-         * Communicator::set_globals() fills it from the environment, and on an
-         * installed tree falls back to the compiled-in install data directory
-         * when the environment is silent.
+         * Return the material subdirectory of gBelfemDataPath, or an empty string if it is empty.
+         * Communicator::set_globals() uses $BELFEM_DATA and falls back to the compiled-in
+         * install data directory on an installed tree when the environment is silent.
          */
         string
         data_path();
 
         /**
-         * Resolve a material data file named in an input file.
-         *
-         * The run directory always wins, so a local copy overrides the shared
-         * database. If the file is not there, it is looked up below data_path(),
-         * first under the same relative path and then by name alone, so that
-         * "MatData/bhdata.hdf5" also resolves for a run that has no MatData
-         * directory of its own.
-         *
-         * If nothing is found, aFile is returned unchanged, so that whoever opens
-         * it reports the name the user wrote. This also keeps the loader search
-         * intact for the plugin libraries, which need not exist as a file at all.
-         *
-         * The search order itself lives in belfem::search_data_file()
-         * ( io/filetools.hpp ); this is a forwarder supplying the material
-         * subdirectory. It is shared with the source-function plugin loader in
-         * numerics/sources, which sits below physics and cannot include this.
+         * A local copy in the run directory overrides the shared database. Below data_path(),
+         * belfem::search_data_file() tries the same relative path and then the name alone.
+         * If nothing is found, aFile is returned unchanged so the opener reports the original name.
          */
         string
         data_file( const string & aFile );

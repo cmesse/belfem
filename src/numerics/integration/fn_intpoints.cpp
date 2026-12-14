@@ -440,11 +440,10 @@ namespace belfem
                             case ( 8 ) :
                             {
                                 // Witherden and Vincent, exact through degree 8.
-                                // The Shunn and Ham 35-point table is exact only
-                                // through degree 6 ( its "7th order" is the paper's
-                                // delta^7 leading-error numbering ), and Keast's
-                                // 31-point degree-7 rule carries a four-point orbit
-                                // of negative weights ( -0.0625 each against 1/6 )
+                                // The Shunn and Ham 35-point table is exact through degree 6
+                                // (leading error delta^7).
+                                // Keast's degree-7 rule has four negative weights (-0.0625 each
+                                // against a sum of 1/6).
                                 integration::gauss_tet46( aWeights, aPoints );
                                 break;
                             }

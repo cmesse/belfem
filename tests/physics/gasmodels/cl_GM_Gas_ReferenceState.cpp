@@ -22,19 +22,9 @@ using namespace belfem::gastables;
 using namespace belfem::gasmodels;
 
 /*
- * The Helmholtz fluids and the CEA ideal gas model must sit on the SAME
- * enthalpy and entropy scale.
- *
- * Helmholtz::set_reference_point() forces h and s of the real fluid to the CEA
- * standard state values at 298.15 K and 1 bar, so agreement there is by
- * construction and this test only confirms the wiring. Agreement at any OTHER
- * temperature is not by construction: it holds only as far as the ideal gas
- * part of the Helmholtz energy and the CEA heat capacity polynomial agree, so
- * 273.15 K is the check with something to say.
- *
- * Methane used to be anchored on its normal boiling point instead, which put it
- * alone on a different scale -- its entropy differed from the CEA model by 43 %.
- * This test exists so that cannot come back unnoticed.
+ * Helmholtz::set_reference_point() forces h and s of the real fluid to the standard
+ * state values of the Chemical Equilibrium with Applications model at 298.15 K and 1 bar.
+ * Away from that state, agreement depends on the two models' ideal gas caloric fits.
  */
 TEST( GASMODELS, Gas_ReferenceState )
 {

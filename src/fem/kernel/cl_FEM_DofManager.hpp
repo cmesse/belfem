@@ -446,12 +446,9 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            //! copy field values into the FREE dofs only ( fixed dofs keep
-            //! their imposed values and do not write back into the field ).
-            //! Call after the fields have been populated or restored — the
-            //! initialize() pass seeds the dofs from whatever the fields
-            //! held at that moment, and does not run again on this path
-            //! ( only reset() via set_equation() clears the flag )
+            //! Copy field values into the free degrees of freedom only. Fixed values are
+            //! preserved, and the fields are untouched.
+            //! Call after initialize() and after the fields have been populated or restored.
             void
             seed_dof_values();
 

@@ -90,12 +90,9 @@ namespace belfem
             // set_constants() — do not re-set them here, create_cp() reads them
             this->set_constant( MaterialProperty::debye0K, y0 );
 
-            // values < 295 K fitted against data from
-            // J. Crangle; G. M. Goodman, 1971
-            // "The Magnetization of Pure Iron and Nickel"
-            // 10.1098/rspa.1971.0044
-            // cross checked against NBSIR 84-3007
-            // fitted so that theta = 400 K @ T = 295 K
+            // Values below 295 K were fitted against Crangle and Goodman 1971
+            // (10.1098/rspa.1971.0044).
+            // The fit was cross-checked against NBSIR 84-3007 and gives theta = 400 K at T = 295 K.
 
             // values > 295 K fitted against
             // Arajs and Colvin 1964

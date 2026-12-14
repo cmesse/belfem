@@ -98,12 +98,10 @@ namespace belfem
 
                 const Vector< real > phi = aCalc->node_data( "phi") ;
 
-                // beta-weighted dof history of the ACTIVE timestepping scheme
-                // ( == phi0 for order <= 1 ). The residual contracts M against
-                // exactly this combination, so using it here — instead of the
-                // old phi0-only shortcut — keeps the dMdX_times_h block a
-                // consistent tangent for every BDF order, ramp state and
-                // variable step size ( single source of truth: collect_qhist )
+                // The residual contracts M against the same beta-weighted history (phi0 at order <=
+                // 1).
+                // Using collect_qhist() keeps the history tangent consistent across orders,
+                // startup ramp states, and variable step sizes.
                 const Vector< real > & phi_hist = static_cast< IWG_Timestep * >(
                     aCalc->group()->parent()->iwg() )->collect_qhist();
 
@@ -138,14 +136,10 @@ namespace belfem
                     {
                         hvec_hist = B * phi_hist ;
 
-                        // signed history contraction hhat·hvec_hist ( the
-                        // exact isotropized scalar, not a magnitude — the
-                        // magnitude flips the tangent sign under field
-                        // reversal; cf. mt_thermal_h.cpp ). At h -> 0 the
-                        // direction hhat is undefined: take the zero
-                        // subgradient and drop the history term — the
-                        // dMdx_times_x term already vanishes with h, so the
-                        // tangent degrades to the Picard matrix there
+                        // A magnitude would flip the tangent sign under field reversal. At h = 0,
+                        // hhat is undefined, so the zero subgradient drops the history term.
+                        // The current-field mass correction also vanishes, leaving the Picard
+                        // matrix.
                         real h0 = h > BELFEM_EPSILON ?
                                 dot( hvec, hvec_hist ) / h : 0.0 ;
 

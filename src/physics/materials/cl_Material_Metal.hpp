@@ -30,18 +30,10 @@ namespace belfem
         /**
          * @brief Base class for metallic materials (pure metals and alloys)
          *
-         * Provides common functionality for metals including:
-         * - Bloch-Grüneisen resistivity model for intrinsic resistivity (rho_i)
-         * - Matthiessen's rule for combining intrinsic and residual resistivity
-         * - Debye integrals (J3, J4, J5) for thermodynamic calculations
-         * - Thermal conductivity using Wiedemann-Franz law with corrections
-         * - Magnetoresistance via Kohler's rule (implemented in derived classes)
-         * - Temperature-dependent Debye temperature calculations
-         *
-         * The class uses precomputed splines for efficient evaluation of Debye
-         * integrals J_n(Z) where Z = θ/T (θ = Debye temperature).
-         *
-         * Reference: Bloch-Grüneisen law, Matthiessen's rule, Kohler's rule
+         * Uses Bloch-Grüneisen intrinsic resistivity, Matthiessen's rule, and the corrected
+         * Wiedemann-Franz law. Derived classes implement Kohler magnetoresistance.
+         * Precomputed splines evaluate Debye integrals J_n(Z) at Z = θ/T, with θ the
+         * temperature-dependent Debye temperature.
          */
         class Metal : public SplineLookupTable
         {

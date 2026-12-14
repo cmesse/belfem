@@ -83,29 +83,12 @@ namespace belfem
 
             /**
              * @brief Constructor - loads database from file
-             * @param aPath Path to HDF5 database file
-             * @param aLabel Group name inside the HDF5 file — "jc" or "n" for the
-             *        shipped tables; only "jc" reads the measured self-field curve
-             *        ( icw column, Icw/t_eff calibration ).
-             *
-             * Loads a database-driven Jc or n function from file.
-             * The constructor reads the database dimensions and extracts
-             * the valid ranges for each coordinate.
-             *
-             * The database stores:
-             * - T in linear scale [K]
-             * - log10(B) where B is in [T]
-             * - angle in [rad]
-             * - log10(Jc) or log10(n) as values
-             *
-             * Example database creation (Python with h5py):
-             * @code
-             * # Create 3D grid: T × log10(B) × angle
-             * T = np.linspace(4, 90, 50)      # [K]
-             * logB = np.linspace(-2, 1, 40)   # log10(B), B in 0.01-10 T
-             * angle = np.linspace(0, np.pi, 30)  # [rad]
-             * # Store log10(Jc) values on this grid
-             * @endcode
+             * The table is linear in T [K] and angle [rad]. It stores log10(B), B in [T], and log10
+             * of the values.
+             * @param aPath  Path to HDF5 database file
+             * @param aLabel Group name inside the HDF5 file ("jc" or "n" for the shipped tables).
+             *               Only "jc" reads the measured self-field curve
+             *               (icw column, Icw/t_eff calibration).
              */
             JcFunctionDatabase( const string & aPath, const string & aLabel ) :
                 JcFunction(),
@@ -183,16 +166,11 @@ namespace belfem
             /**
              * @brief Read the measured B = 0 level from the table's /source
              *
-             * The rebuilt tables embed their raw measurement rows as
-             * /source/points with /source/columns naming them, and those rows
-             * include the self-field scans the log10 B axis structurally
-             * cannot hold ( log10( 0 ) is undefined ). Rows at exactly B = 0
-             * are binned by temperature and averaged over the stage angles --
-             * the average is the whole point, the measured angular scatter
-             * there being only a few tenths of a percent.
-             *
-             * Silently inert on any file without /source: mHaveSelfField stays
-             * false and the jc table keeps the clamp below Bmin.
+             * /source/points holds the raw measurement rows named by /source/columns.
+             * Rows at exactly B = 0 are binned by temperature and averaged over the stage
+             * angles because the log10 B axis cannot hold B = 0.
+             * Without /source, mHaveSelfField stays false and the jc table keeps the clamp
+             * below Bmin.
              */
             void
             load_self_field( const string & aPath,
@@ -274,17 +252,10 @@ namespace belfem
 
                                         if ( tIsJc && tT.length() > 0 )
                                         {
-                                            // The raw column's UNIT belongs to the data
-                                            // vendor, not to us -- sp-ap ships icw in
-                                            // A/cm while meta declares A/m, and assuming
-                                            // either silently breaks the other
-                                            // ( measured: reading A/cm as A/m left J0
-                                            // 100x low and the monotonicity guard
-                                            // clamped every call ). So the curve is
-                                            // CALIBRATED: scaled so its 77.5 K value
-                                            // equals the table's own declared level,
-                                            // Icw_77p5K_sf / t_eff. No unit assumption
-                                            // survives that.
+                                            // The sp-ap table ships icw in A/cm while the metadata
+                                            // declares A/m.
+                                            // The curve is scaled so its 77.5 K value equals the
+                                            // table's declared level, Icw_77p5K_sf / t_eff.
                                             real tScale = 0.0 ;
 
                                             if ( hdf5::group_exists( tFile, "meta" ) )

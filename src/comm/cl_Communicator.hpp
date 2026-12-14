@@ -222,37 +222,19 @@ namespace  belfem
 // Externally Defined Global Communicator
 extern belfem::Communicator gComm;
 
-//------------------------------------------------------------------------------
-// comm_abort is declared HERE rather than in commtools.hpp so that core's
-// assert.cpp can reach it: commtools.hpp pulls cl_Vector/cl_Matrix from
-// linalg, which is not on the core module's include path, while this header
-// already is ( assert.cpp includes it today ). commtools.hpp includes this
-// header, so every commtools consumer sees the declaration as before.
-// Definition: commtools.cpp.
-//------------------------------------------------------------------------------
+// This declaration lets core's assert.cpp call comm_abort(). commtools.hpp
+// pulls in cl_Vector and cl_Matrix from linalg, outside core's include path.
 
 namespace belfem
 {
     /**
      * \brief Kill the whole job. Never returns.
      *
-     * This is the error-path twin of the collectives in commtools.hpp, and it obeys a
-     * stricter contract than they do:
-     *
-     * - MPI_COMM_WORLD, never gComm.world(): world() indexes mComms( 0 ),
-     *   which is EMPTY between MPI_Init and the push in Communicator::init.
-     *   On an error path that indexing is a nested assert in debug and UB in
-     *   release - and the nested assert would re-enter this function.
-     * - guarded by MPI_Initialized / MPI_Finalized, because MPI_Abort is
-     *   erroneous before init and after finalize.
-     * - falls through to std::abort() unconditionally: MPI_Abort is a "best
-     *   attempt" and is not required to return, and in a serial build the
-     *   caller ( assert::error ) relies on this function not returning -
-     *   returning would resume execution after a failed check.
-     * - never routed through comm_check or BELFEM_ERROR: both can land back
-     *   here, which is recursion on the error path.
-     *
-     * Defined in commtools.cpp, like comm_barrier.
+     * MPI_Abort uses MPI_COMM_WORLD. gComm.world() indexes mComms(0), which is
+     * empty between MPI_Init and the push in Communicator::init.
+     * MPI_Initialized and MPI_Finalized guard the call to MPI_Abort.
+     * std::abort() handles serial builds and any return from MPI_Abort.
+     * comm_check and BELFEM_ERROR can re-enter this function.
      */
     [[noreturn]] void
     comm_abort( const int aErrorCode = 1 );

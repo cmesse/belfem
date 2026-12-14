@@ -97,15 +97,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-              * gradient operator for h-field,
-              * layout contract in EdgeFunction::mGrad.
-              *
-              * Exact on the class's own convention: the wall metric is the
-              * imposed exact cuboid frame ( t, b, n ) from link(), so the
-              * map is affine and grad( e_k ) = s_k ( grad F_k ) (x) nabla xi
-              * with all frame factors element constants. The frame is
-              * orthonormal, hence div( e_k ) == 0 identically.
-              */
+             * The h-field gradient follows the layout in EdgeFunction::mGrad.
+             * The cuboid frame ( t, b, n ) from link() is affine and orthonormal, so
+             * grad( e_k ) = s_k ( grad F_k ) (x) nabla xi and div( e_k ) == 0 identically.
+             */
             const Matrix< real > &
             G( const uint aIndex ) override ;
 

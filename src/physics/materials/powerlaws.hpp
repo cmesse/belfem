@@ -125,34 +125,18 @@ namespace belfem
      * \brief Effective resistivity from the E–J power law (Rhyner 1993),
      *        parallel-combined with the normal-state resistivity.
      *
-     * The intrinsic HTS power law is
      * \f[
      *     \rho_{PL}(J) \;=\; \frac{E_c}{J_c}\left(\frac{|J|}{J_c}\right)^{n-1},
      * \f]
-     * where \f$E_c\f$ is the critical-field criterion (typically
-     * \f$10^{-4}\f$ V/m), \f$J_c\f$ is the critical current density and
-     * \f$n\f$ is the resistive-transition exponent
-     * (\f$n \rightarrow 1\f$ → linear, \f$n \rightarrow \infty\f$ → ideal
-     * critical-state).
-     *
-     * To bound \f$\rho\f$ from above as \f$J \gg J_c\f$ and from below as
-     * \f$J \rightarrow 0\f$, the effective resistivity is the parallel
-     * combination of \f$\rho_{PL}\f$ with the normal-state resistivity
-     * \f$\rho_n(T)\f$:
+     * The critical-field criterion \f$E_c\f$ is typically \f$10^{-4}\f$ V/m.
      * \f[
      *     \rho_{eff}(J) \;=\;
      *       \left(\frac{1}{\rho_n} + \frac{1}{\rho_{PL}}\right)^{-1}.
      * \f]
-     * \f$\rho_{PL}\f$ is floored at mRhoMin, which is ZERO by default
-     * : a positive floor desynchronizes the value from
-     * drho_powerlaw_dJ (unfloored law); with a
-     * floor of 1e-16 the tangent is wrong for all
-     * \f$J \lesssim 0.87\,J_c\f$ on typical tape constants. Anyone raising
-     * mRhoMin again must also zero the derivative while the floor binds.
-     *
-     * In this overload \f$J_c\f$ and \f$n\f$ are read as plain constants
-     * (configured via Material::set_constant) and \f$\rho_n\f$ is evaluated
-     * at the global bulk temperature gTbulk.
+     * \f$\rho_{PL}\f$ is floored at mRhoMin, which is zero by default. A positive floor
+     * requires zeroing the derivative in drho_powerlaw_dJ while the floor binds.
+     * \f$J_c\f$ and \f$n\f$ are constants set via Material::set_constant, and
+     * \f$\rho_n\f$ is evaluated at the global bulk temperature gTbulk.
      *
      * \param normJ  current-density magnitude \f$|J|\f$ [A/m²]
      * \return       effective electric resistivity [Ω·m]
@@ -294,11 +278,8 @@ namespace belfem
 
     /**
      * \overload
-     * Temperature-only variant. \f$J_c(T)\f$ and \f$n(T)\f$ are obtained
-     * from the user-supplied callbacks Material::jc_custom() and
-     * Material::n_custom(), allowing materials with bespoke analytic
-     * \f$T\f$-laws (e.g. Kim-style fits) without going through a
-     * JcFunction.
+     * \f$J_c(T)\f$ and \f$n(T)\f$ are obtained from the user-supplied callbacks
+     * Material::jc_custom() and Material::n_custom() without going through a JcFunction.
      */
     inline real
     Material::rho_powerlaw( const real normJ, const real T  ) const
@@ -1006,20 +987,16 @@ namespace belfem
     /**
      * \brief Analytic Jacobian \f$d\rho_{eff}/dJ\f$ of the power-law model.
      *
-     * For the parallel-combined model
-     * \f$\rho_{eff} = (1/\rho_n + 1/\rho_{PL})^{-1}\f$ the chain rule gives
      * \f[
      *     \frac{d\rho_{eff}}{dJ}
      *       \;=\; \frac{d\rho_{PL}/dJ}{(1 + \rho_{PL}/\rho_n)^2}, \qquad
      *     \frac{d\rho_{PL}}{dJ}
      *       \;=\; \frac{E_c}{J_c^{2}}\,(n-1)\,\left(\frac{|J|}{J_c}\right)^{n-2}.
      * \f]
-     * Required by the nonlinear (Newton-Raphson) iteration in the HTS solver
-     * to drive the residual below \f$10^{-11}\f$ as recommended in
-     * Messe et al. 2023, Sec. 2.7. For \f$|J| < \f$BELFEM_EPSILON the
-     * derivative is taken as zero to avoid the
+     * For \f$|J| < \f$BELFEM_EPSILON the derivative is taken as zero to avoid the
      * \f$0^{n-2}\f$ singularity when \f$n < 2\f$.
      *
+     * Needed to drive the nonlinear residual below \f$10^{-11}\f$ (Messe et al. 2023, Sec. 2.7).
      * This overload assumes constant \f$J_c\f$ and \f$n\f$.
      *
      * \param normJ  current-density magnitude \f$|J|\f$ [A/m²]
@@ -1218,39 +1195,14 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     /**
-     * \brief Branch-aware Jacobian \f$d\rho/dJ\f$ of the three-regime
-     *        piecewise model.
-     *
-     * Branches mirror those of rho_piecewise():
-     *
-     *  - **Power-law regime** \f$(J \le J_1)\f$: derivative of the raw
-     *    power law \f$d\rho_{PL}/dJ\f$ (unfloored; mRhoMin defaults to zero).
-     *  - **Normal regime** \f$(J > J_3)\f$: \f$\rho\f$ is constant, so the
-     *    derivative is exactly zero.
-     *  - **Flux-flow transition** \f$(J_1 < J \le J_3)\f$: differentiate the
-     *    Bezier blend in log–log space. With
-     *    \f$L_\rho \equiv \log_{10}\rho\f$,
-     *    \f[
-     *      \frac{d\rho}{dJ}
-     *        \;=\; \rho\,\ln 10\,
-     *              \frac{dL_\rho}{dt}\,
-     *              \frac{dt}{dJ},
-     *    \f]
-     *    where the parametric derivatives follow from the implicit relation
-     *    \f$a t^2 - 2bt - c(J) = 0\f$ defined in rho_piecewise(). Above
-     *    \f$T_{crit}\f$ the derivative is taken as zero (only \f$\rho_n\f$
-     *    is returned by rho_piecewise()), and for \f$|J| < \f$BELFEM_EPSILON
-     *    the derivative is zero to avoid the singular \f$\log J\f$ term.
-     *
-     * Required by the nonlinear iteration in the HTS solver
-     * (Messe et al. 2023, Sec. 2.7) so that Newton-Raphson can drive the
-     * residual through the curved transition without losing quadratic
-     * convergence.
-     *
+     * \brief Jacobian \f$d\rho/dJ\f$ of the three-regime piecewise model.
      * This overload assumes constant \f$J_c\f$ and \f$n\f$.
-     *
+     * The power-law derivative is unfloored. Above \f$T_{crit}\f$ and in the
+     * normal regime the derivative is zero. For \f$|J| < \mathrm{BELFEM\_EPSILON}\f$,
+     * the derivative is zero to avoid the singular \f$\log J\f$ term.
      * \param normJ  current-density magnitude \f$|J|\f$ [A/m²]
      * \return       \f$d\rho/dJ\f$ [Ω·m / (A/m²)]
+     * \see Messe et al. 2023, Sec. 2.7, for the nonlinear iteration.
      */
     inline real
     Material::drho_piecewise_dJ( const real normJ ) const
@@ -1890,26 +1842,13 @@ namespace belfem
     }
 
 //------------------------------------------------------------------------------
-// Field derivatives of the HTS laws
-//
-// jc = jc(T,|B|,θ) and n = n(T,|B|,θ) through the JcFunction hooks; at fixed
-// J, T, θ the unfloored power law p0 = (ec/jc)·(J/jc)^(n−1) has
-//
-//     ∂p0/∂jc = −n·p0/jc          ∂p0/∂n = p0·ln(J/jc)
-//
-// so  dp0/d|B| = p0·[ −(n/jc)·djc/d|B| + ln(J/jc)·dn/d|B| ].
-//
-// Conventions:
-//  - drho_powerlaw_dB mirrors drho_powerlaw_dJ exactly: parallel factor
-//    ( 1 + rhoPL/rhon )^-2 with the FLOORED rhoPL, unfloored law in the
-//    numerator, J < eps guard.
-//  - drho_piecewise_dB is consistent with rho_piecewise's OWN residual: the
-//    power-law regime returns the RAW dp0 ( rho_piecewise returns raw rhoPL
-//    there, no parallel combination ); the normal regime and T > T_crit are
-//    exactly 0; the Bézier blend is 0 FOR NOW ( staged — the regime
-//    boundaries also move with jc, that derivative is deferred, and the
-//    tangent has a documented jump at j1 ).
-//  - defect overloads modulate jc AND its derivative by the same D(x,y,z,t).
+// Field derivatives of the superconducting resistivity laws.
+//     dp0/d|B| = p0·( −(n/jc)·djc/d|B| + ln(J/jc)·dn/d|B| ),  p0 = (ec/jc)·(J/jc)^(n−1)
+// drho_powerlaw_dB uses the floored rhoPL in the parallel factor and differentiates
+// the unfloored law at fixed J, T, and θ. The derivative is zero for J below BELFEM_EPSILON.
+// drho_piecewise_dB returns the raw power-law derivative in the power-law regime.
+// The normal regime, T > T_crit, and the Bézier blend return zero, leaving a jump at j1.
+// Defect overloads modulate jc and its derivative by the same D(x,y,z,t).
 //------------------------------------------------------------------------------
 
     inline real
@@ -2032,27 +1971,17 @@ namespace belfem
     }
 
 //------------------------------------------------------------------------------
-// Temperature derivatives of the HTS laws
-//
-// The quench-feedback tangent: jc(T), n(T) AND rho_n(T) all move. With
-// a = rho_n, b = p0 = (ec/jc)·(J/jc)^(n−1) and c = parallel(a,b),
-//
-//     ∂c/∂a = b²/(a+b)² = ( c/a )²        ∂c/∂b = a²/(a+b)² = 1/(1+b/a)²
-//
-// dp0/dT = p0·( −(n/jc)·djc/dT + ln(J/jc)·dn/dT ), same chain as the |B|
-// channel. Closed forms avoid the sign-sensitive reconstruction b = a·c/(a−c).
-// Conventions:
-//  - floored rhoPL in the parallel factors, unfloored law differentiated
-//    ( dB/dJ convention );
-//  - NO ( djc==0 && dn==0 ) early-out: the rho_n term is the only correct
-//    T-dependence of a constant-jc material and must survive;
-//  - drho_piecewise_dT follows rho_piecewise's OWN residual branch for
-//    branch; the Bézier blend differentiates both the frozen-knot control
-//    points and the knot motion dtParam/dT, which dominates. It degrades to
-//    the frozen part alone at the degenerate n−1 == mNff transition ( see
-//    the guard at the discriminant ). Jumps at j1 and T_crit are
-//    inherited from the residual itself;
-//  - defect overloads modulate jc AND djc/dT by the same D(x,y,z,t).
+// Temperature derivatives of the superconducting resistivity laws.
+//     dp0/dT = p0·( −(n/jc)·djc/dT + ln(J/jc)·dn/dT ),  p0 = (ec/jc)·(J/jc)^(n−1)
+// With c the parallel combination of a = rho_n and b = p0,
+//     ∂c/∂a = ( c/a )²,  ∂c/∂b = 1/(1+b/a)²
+// Closed forms avoid the sign-sensitive reconstruction of the intrinsic power-law
+// resistivity. The parallel factors use the floored rhoPL and differentiate the unfloored law.
+// The normal-state derivative must survive when both djc/dT and dn/dT are zero.
+// The Bézier blend differentiates both the control points and the dominant knot motion.
+// At the degenerate n−1 == mNff transition, only the frozen-knot part is retained.
+// Jumps at j1 and T_crit are inherited from the residual.
+// Defect overloads modulate jc and djc/dT by the same D(x,y,z,t).
 //------------------------------------------------------------------------------
 
     inline real
@@ -2186,17 +2115,9 @@ namespace belfem
         real tFrozen = rhoFF * ( ( 2.0 * tParam - tParam * tParam ) * dadT / rhon
                                  + ( 1.0 - tParam ) * ( 1.0 - tParam ) * dlnrho1dT ) ;
 
-        // (ii) KNOT MOTION — the dominant part in this regime, and the reason
-        // the frozen-knot form alone was not usable: j1, j2, j3 all slide as
-        // jc(T) falls, so an element at fixed J moves DEEPER into the
-        // transition and tParam itself carries a T-derivative. Measured
-        // against a finite difference at 77 K REBCO constants, the frozen
-        // terms above reproduce only 4-33 % of dρ/dT across the blend; with
-        // this term the agreement is exact to roundoff.
-        //
-        // ln j1 = ln jc + 2.5·ln10/n, hence dln(j1)/dT = −dln(rho1)/dT
-        // exactly; j3 and j2 follow from their definitions, j2 additionally
-        // through the explicit 1/(n−1) exponent.
+        // Knot motion dominates in this regime. At fixed J, tParam carries a temperature
+        // derivative.
+        // ln j1 = ln jc + 2.5·ln10/n, hence dln(j1)/dT = −dln(rho1)/dT.
         real dlnj1dT   = -dlnrho1dT ;
         real dlnrhondT = dadT / rhon ;
         real dlnj3dT   = dlnj1dT + ( dlnrhondT - dlnrho1dT ) / mNff ;
@@ -2297,17 +2218,9 @@ namespace belfem
         real tFrozen = rhoFF * ( ( 2.0 * tParam - tParam * tParam ) * dadT / rhon
                                  + ( 1.0 - tParam ) * ( 1.0 - tParam ) * dlnrho1dT ) ;
 
-        // (ii) KNOT MOTION — the dominant part in this regime, and the reason
-        // the frozen-knot form alone was not usable: j1, j2, j3 all slide as
-        // jc(T) falls, so an element at fixed J moves DEEPER into the
-        // transition and tParam itself carries a T-derivative. Measured
-        // against a finite difference at 77 K REBCO constants, the frozen
-        // terms above reproduce only 4-33 % of dρ/dT across the blend; with
-        // this term the agreement is exact to roundoff.
-        //
-        // ln j1 = ln jc + 2.5·ln10/n, hence dln(j1)/dT = −dln(rho1)/dT
-        // exactly; j3 and j2 follow from their definitions, j2 additionally
-        // through the explicit 1/(n−1) exponent.
+        // Knot motion dominates in this regime. At fixed J, tParam carries a temperature
+        // derivative.
+        // ln j1 = ln jc + 2.5·ln10/n, hence dln(j1)/dT = −dln(rho1)/dT.
         real dlnj1dT   = -dlnrho1dT ;
         real dlnrhondT = dadT / rhon ;
         real dlnj3dT   = dlnj1dT + ( dlnrhondT - dlnrho1dT ) / mNff ;
@@ -2339,28 +2252,15 @@ namespace belfem
     }
 
 //------------------------------------------------------------------------------
-// The riva law
-//
-// The same parallel model as rho_powerlaw — the superconducting power-law
-// channel in parallel with the normal-state channel ( Duron et al. 2004;
-// Riva 2021, EPFL thesis 8754, Eq. 5.4 ) — but TOTAL over the full range a
-// measured jc/n table can produce mid-iterate:
-//  - jc_eff ≤ 0 or nonfinite ( dead defect D(x)=0, spline underflow ):
-//    the superconducting channel is gone, the material is fully normal;
-//  - the power-law channel is evaluated in log10 space; past a cap the
-//    parallel combination is ρn to machine precision, so the residual
-//    returns ρn and the tangents return the matching normal-branch values
-//    instead of the raw inf/inf;
-//  - n arrives from n_eval pre-floored at 1 ( ohmic limit ρPL = ec/jc,
-//    J-independent; dn_eval_* are 0 while the floor binds );
-//  - no n > 1 precondition anywhere. ( A PROVABLY bad n source -- a table
-//    or constant whose bound sits at or below 1 -- is refused at setup in
-//    set_resistivity_law; the runtime stays total for what remains. )
-// Weight algebra as in the powerlaw T-leg: with w = ρn/(ρPL+ρn),
-// ∂ρ/∂ρPL = w², ∂ρ/∂ρn = (1−w)².
-// Deviation from Riva Eq. 5.1/5.4: BELFEM keeps its mRhoMin FLOOR semantics
-// ( zero by default ) instead of Riva's additive 1e-17 regularization — an
-// additive term would desynchronize the value and tangent.
+// The Riva law uses the same parallel model as rho_powerlaw (Duron et al. 2004,
+// Riva 2021, EPFL thesis 8754, Eq. 5.4). A nonpositive or nonfinite effective jc
+// leaves the material fully normal. Past the log10 cap, the parallel combination
+// is ρn to machine precision, and the tangents return the normal-branch values.
+// n_eval floors n at 1, where ρPL = ec/jc is J-independent and dn_eval_* are zero.
+// set_resistivity_law rejects a table or constant with a bound at or below 1.
+// BELFEM keeps its mRhoMin floor (zero by default). Riva's additive 1e-17
+// regularization (Eq. 5.1 and 5.4) would desynchronize the value and tangent.
+// With w = ρn/(ρPL+ρn), ∂ρ/∂ρPL = w² and ∂ρ/∂ρn = (1−w)².
 //------------------------------------------------------------------------------
 
     inline bool

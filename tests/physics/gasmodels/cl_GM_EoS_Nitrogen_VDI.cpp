@@ -34,12 +34,8 @@ TEST( GASMODELS, Nitrogen_VDI )
 
     /*
      * D2.3 Tables 2 and 3, at temperatures in degrees Celsius.
-     *
-     * The tables start at -210 C, which is 63.15 K. That is a thousandth of a
-     * kelvin BELOW the triple point BELFEM carries, 63.151 K, and
-     * Helmholtz::is_liquid() returns true unconditionally below the triple
-     * point. The first row would therefore be compared against the liquid root
-     * on the vapor branch. It is left out rather than worked around.
+     * The first row at -210 °C (63.15 K) is below the 63.151 K triple point.
+     * It is omitted because Helmholtz::is_liquid() always returns true below that point.
      */
     const Vector< real > tDegC = { -208.0, -204.0, -200.0, -196.0,
                                    -192.0, -188.0, -186.0 } ;

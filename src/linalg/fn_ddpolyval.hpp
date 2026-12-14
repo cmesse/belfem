@@ -13,12 +13,6 @@
  * @file
  * @brief Evaluates the second derivative of a polynomial.
  * @ingroup grp_linalg
- *
- * **Coefficient order is descending**: `aCoeffs(0)` is the coefficient of the highest
- * power and the last entry is the constant term, so a vector of length n+1 describes a
- * polynomial of degree n. This is the convention Armadillo and MATLAB use, and it is the
- * opposite of the ascending order some other libraries take. Getting it backwards
- * produces a plausible-looking wrong answer rather than an error.
  */
 
 #ifndef BELFEM_FN_DDPOLYVAL_HPP
@@ -32,14 +26,8 @@ namespace belfem
     /**
      * @brief Evaluates the second derivative of a polynomial at one point.
      * @ingroup grp_linalg
-     *
-     * Differentiates the polynomial described by @p aCoeffs twice, analytically; nothing
-     * is approximated by finite differences.
-     *
-     * @param aCoeffs coefficients of the polynomial itself, highest power first --
-     *                **not** the coefficients of either derivative. Must not be empty.
-     * @param aX      the point to evaluate at
-     * @return the second derivative at @p aX
+     * @param aCoeffs nonempty vector of coefficients of the polynomial itself,
+     *                highest power first
      */
     template < typename T >
     T

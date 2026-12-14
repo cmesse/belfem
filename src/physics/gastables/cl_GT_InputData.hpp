@@ -23,18 +23,10 @@ namespace belfem
     {
 //------------------------------------------------------------------------------
         /**
-         * Reader for gasdata.inp, the table of critical point and molecular
-         * data.
-         *
-         * The file is fixed column, not whitespace delimited, so the field
-         * offsets in the implementation are part of the format contract and
-         * must move together with the file. Records are indexed by species
-         * label into mMap; the map keeps the last record of a repeated label,
-         * which the shipped table avoids by carrying exactly one row per label.
-         *
-         * Reads into GasData and converts to SI on the way: molar mass g/mol to
-         * kg/mol, critical pressure bar to Pa. The dipole moment stays in
-         * debye, which is what the correlations that use it expect.
+         * Reader for gasdata.inp, the fixed-column table of critical point and molecular data.
+         * Records are indexed by species label. The map keeps the last record of a repeated label.
+         * Converts molar mass from g/mol to kg/mol and critical pressure from bar to Pa.
+         * The dipole moment stays in debye, which is what the correlations that use it expect.
          */
         class InputData : public Ascii
         {

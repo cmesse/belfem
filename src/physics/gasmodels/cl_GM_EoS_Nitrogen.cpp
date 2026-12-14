@@ -69,17 +69,9 @@ namespace belfem
             // triple point
             mTtriple = 63.151 ;
 
-            /* critical data, Span et al. Table 1. The paper gives the
-             * critical density in molar form, 11.1839 mol/dm^3; converted
-             * with its own molar mass of 28.01348 g/mol that is
-             *
-             *   11.1839e3 mol/m^3 * 28.01348e-3 kg/mol = 313.300 kg/m^3
-             *
-             * BELFEM's own N2 molar mass ( thermo.inp, 28.0134 g/mol ) would
-             * give 313.299 instead. The 3e-6 difference is far below the
-             * uncertainty of the equation of state, and the paper's own value
-             * is used so that rho_c and the coefficient tables stay one
-             * consistent set. */
+            /* Span et al., Table 1. The paper's molar mass of 28.01348 g/mol converts
+             * 11.1839 mol/dm^3 to 313.300 kg/m^3 so rho_c and the coefficient tables
+             * stay one consistent set. */
             mTcrit   = 126.192 ;
             mPcrit   = 3.3958e6 ;
             mRhocrit = 313.300 ;
@@ -92,40 +84,19 @@ namespace belfem
             mTmax = 1000.0 ;
             mPmax = 2200.0e6 ;
 
-            /* vapor pressure coefficients, Span et al. ancillary
-             *
-             *   ln( p / pc ) = ( Tc / T ) * sum_i N_i * theta^k_i ,
-             *   theta = 1 - T / Tc
-             *
-             * which is the form Helmholtz::pi_vap() already evaluates, so
-             * this fluid needs no override of pi_vap / psi_vap.
-             *
-             * Checked against two points the ancillary does not fit by
-             * construction: the normal boiling point ( 101325 Pa at
-             * 77.355 K ) comes out to -0.004 % and the triple point
-             * ( 12520 Pa at 63.151 K ) to +0.014 %. Both are sensitive to
-             * the sign of the third coefficient: with it positive they move
-             * to +26 % and +72 %. */
+            /* Span et al.'s vapor pressure ancillary uses the form evaluated by Helmholtz::pi_vap().
+             * ln( p / pc ) = ( Tc / T ) * sum_i N_i * theta^k_i, where theta = 1 - T / Tc. */
             mNvap = { -6.12445284, 1.26327220, -0.765910082, -1.77570564 } ;
             mKvap = { 1.0, 1.5, 2.5, 5.0 } ;
 
-            /* initial guess for the liquid specific volume, only the starting
-             * point of the Newton in Helmholtz::v(). Least squares quadratic
-             * on Span et al.'s saturated liquid density ancillary,
-             *
-             *   rho' / rho_c = exp( sum_i N_i * theta^k_i ) ,  theta = 1 - T / Tc
-             *   N = {  1.48654237, -0.280476066, 0.0894143085, -0.119879866 }
-             *   k = {  0.3294, 2/3, 8/3, 35/6 }
-             *
-             * fitted over [ T_triple, 0.95 * T_crit ], where it is within
-             * 3.8 % ( rms 1.1 % ). The ancillary's leading theta^0.3294 has
-             * infinite slope at the critical point, so no polynomial follows
-             * it there; above the fit range the guess degrades, reaching
-             * +61 % at T_crit itself. That is the same limitation the oxygen
-             * and methane fits carry, and rather milder - the oxygen fit is
-             * +93 % at its own critical point. Only the starting point of a
-             * Newton that converges to |dp|/p < 1e-8, so it costs iterations,
-             * never accuracy. */
+            /* Least squares quadratic on Span et al.'s saturated liquid density ancillary.
+             * rho' / rho_c = exp( sum_i N_i * theta^k_i ), theta = 1 - T / Tc
+             * N = { 1.48654237, -0.280476066, 0.0894143085, -0.119879866 }
+             * k = { 0.3294, 2/3, 8/3, 35/6 }
+             * The fit covers [ T_triple, 0.95 * T_crit ]. The leading theta^0.3294 has
+             * infinite slope at the critical point, so the guess degrades above the fit range.
+             * The fit only initializes the Newton solve in Helmholtz::v(), which converges
+             * to |dp|/p < 1e-8. */
             mVliq = { 1.948476e-07, -2.417751e-05, 1.931704e-03 } ;
 
             // vapor temperature, initial solution

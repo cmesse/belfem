@@ -417,12 +417,9 @@ namespace belfem
                 real
                 compute_drhodbeta_metal( const uint aIndex );
 
-                //! HTS drho/d|B| family: jc(T,|B|,θ) / n(T,|B|,θ)
-                //! from the lookup table. NOTE deliberately no drhodbeta
-                //! twin: the HTS angle is bn_angle ( field to tape normal )
-                //! while add_rho_field_tangent differentiates bj_angle
-                //! ( field to current, the metal Kohler variable ) — binding
-                //! the beta channel would apply the wrong ∂β/∂q rows
+                //! The drho/d|B| family uses jc(T,|B|,θ) and n(T,|B|,θ) from the lookup table.
+                //! There is no drhodbeta counterpart. The angle is bn_angle (field to tape normal).
+                //! add_rho_field_tangent differentiates bj_angle (field to current, metal Kohler).
                 real
                 compute_drhodb_powerlaw_ts( const uint aIndex );
 
@@ -2135,46 +2132,11 @@ namespace belfem
         inline real
         Calculator::dV_quad4ts( const uint aIndex )
         {
-            // For any physically meaningful ( positive ) layer thickness,
-            // QUAD4TS layer elements are wound CLOCKWISE by construction, so
-            // their scalar Lagrange determinant is negative. A negative deck
-            // thickness is currently accepted and inverts the stack, which
-            // flips that sign; this function is correct either way, but the
-            // reasoning below assumes the valid case. That winding is
-            // forced, not accidental: the layer element's local edge node
-            // order must follow the facet edge direction, because the edge
-            // signs are read from the node order ( Element::compute_edge_
-            // directions ) while the Nedelec tangent is read from the facet
-            // ( EF_QUAD4TS::link ). Given the clockwise extrusion normal of
-            // ThinShellFactory::process_nodes_line2, ( bottom0, bottom1,
-            // top1, top0 ) is the only ordering that satisfies both, and it
-            // is left-handed.
-            //
-            // The map is still a diffeomorphism, so the thermal assembly is
-            // correct up to the volume weight: N is reference-space and
-            // B = invJ * dNdXi returns true Cartesian gradients whichever
-            // orientation the map has. Change of variables then asks for
-            // | det J |, which is what this returns -- an exact weight, not
-            // a clamp.
-            //
-            // The MAGNETIC solve reaches this function too, through its own
-            // Calculator for the same block -- the dispatch is by element
-            // type, so do NOT assume magnetic never enters here. It takes
-            // dV_ts's edge-function branch, where det_J is
-            // 0.25 * thickness * length: positive for any thickness that
-            // reaches assembly, so the abs is the identity and magnetic
-            // results are unchanged. A negative deck thickness would flip
-            // that, but it cannot get this far -- Kernel::compute_element_
-            // volumes forms facet_area * thickness per layer element and
-            // hard-errors on a negative total before any assembly runs.
-            //
-            // Wraps dV_ts rather than duplicating its body ON PURPOSE. Both
-            // functions share the mDetJ / mDetJIndex cache with invJ2D3D,
-            // which the thermal kernels populate by calling B( k ) BEFORE
-            // dV( k ). At k = 0 that leaves a valid cache entry, so a copy
-            // of the body that only wrapped its own  mDetJ = det( ... )
-            // assignment would return the SIGNED cached value and never run
-            // the abs. Taking it on the returned value is immune to that.
+            // With positive layer thickness, QUAD4TS is wound clockwise so the local edge node
+            // order follows the facet edge direction. The scalar Lagrange determinant is negative.
+            // Thermal assembly calls B(k) before dV(k), so the shared cache can already hold the
+            // signed determinant. Take the absolute value of the returned weight.
+            // The magnetic edge function returns 0.25 * thickness * length, positive in assembly.
             return std::abs( this->dV_ts( aIndex ) );
         }
 
@@ -2508,15 +2470,10 @@ namespace belfem
             norm_b = norm( b ) ;
             BELFEM_ASSERT( std::abs( norm( n ) - 1.0 ) < 1e-6, "tape normal must be normalized" ) ;
 
-            // UNFOLDED angle between field and tape normal, [ 0, pi ].
-            // theta < pi/2 iff b has a component
-            // along +n; n is the outward normal of the mid-surface facet's
-            // MASTER volume element ( master -> slave ), which is also the
-            // layer-stack direction — a minus prefix on the thinshell
-            // sidesets key flips both together. Measured jc(theta) tables
-            // are asymmetric about pi/2 and consume this angle as is;
-            // analytic laws that are even in theta ( ModifiedKim ) fold
-            // internally by construction
+            // Measured jc(theta) tables are asymmetric about pi/2 and consume the unfolded angle
+            // [0, pi]. Analytic laws such as ModifiedKim fold internally.
+            // The outward master facet normal and layer-stack direction both flip with a minus
+            // prefix on the thinshell sidesets key.
             return norm_b < 1e-6 ? constant::pi*0.5 :
                 std::acos( std::clamp( dot( n, b ) / norm_b, -1.0, 1.0 ) ) ;
         }
@@ -2606,32 +2563,19 @@ namespace belfem
 
 
         /**
-         * Full field trace of one volume side of a thin-shell facet, for
-         * linear elements ( the k = 0 contract of compute_hn ):
+         * Full field trace of one volume side of a thin-shell facet for linear elements.
+         * On the phi-side, h = -B_sigma(0) * phi_sigma is constant (Alves et al. 2022b,
+         * h0 = -grad phi-, hN = -grad phi+). On the h-side, the integration-weighted
+         * Nedelec trace gives the exact centroid value in 2D and 3D, independent of
+         * the rule's point ordering. Continuity of n . h requires mu = mu0 on the
+         * conductor side, as enforced by MaxwellFactory::assign_materials.
          *
-         *  - phi-side ( node-interpolated volume: air, ferro, buffer ):
-         *    h = -B_sigma( 0 ) * phi_sigma, constant on a linear element
-         *    ( Alves et al. 2022b, h0 = -grad phi-, hN = -grad phi+ );
-         *
-         *  - h-side ( DomainType::Conductor, edge-interpolated, no phi ):
-         *    h = integration-weighted mean over the facet rule of
-         *    E_sigma( k ) * q_sigma, the conductor's own Nedelec trace.
-         *    A lowest-order Nedelec field is a + b x r, so its normal
-         *    component is linear over the facet and the weighted mean is
-         *    the exact centroid value in 2D and 3D, independent of the
-         *    rule's point ordering ( in 3D point 0 of the default 7-point
-         *    rule already is the centroid; in 2D it is not ). The rule
-         *    rests on [ n . B ] = 0 across the sheet with mu = mu0 on the
-         *    conductor side, so n . h is continuous — the factory refuses
-         *    a magnetic conductor next to a shell for that reason
-         *    ( MaxwellFactory::assign_materials ).
-         *
-         * aNormalCalc : the tape-sideset calculator from get_normal_calculator()
-         * aMaster     : master ( true ) or slave ( false ) side
-         * aIsConductor: true if that side is an h-conductor ( edge trace ), false for a phi-region
-         * aPhi        : nodal phi of that side ( phi-side only )
-         * aScratch    : a d-vector on the caller's calculator
-         * aH          : result, a d-vector on the caller's calculator
+         * aNormalCalc : tape-sideset calculator from get_normal_calculator()
+         * aMaster     : master (true) or slave (false) side
+         * aIsConductor: true for an h-conductor (edge trace), false for a phi-region
+         * aPhi        : nodal phi of that side (phi-side only)
+         * aScratch    : scratch d-vector on the caller's calculator
+         * aH          : result d-vector on the caller's calculator
          */
         inline void
         compute_h_trace(
@@ -2670,12 +2614,9 @@ namespace belfem
         }
 
         /**
-         * Computes the purely-normal magnetic field hn at the thin-shell
-         * facet: the average of the master and slave volume traces
-         * ( compute_h_trace, per-side dispatch phi-region / h-conductor ),
-         * projected onto the facet normal. Result is written into
-         * aCalc->vector("hn") and also returned. For flat linear shells
-         * call once with k=0 outside the loop.
+         * Returns the average of the master and slave volume traces projected onto the
+         * facet normal, stored in aCalc->vector("hn").
+         * For flat linear shells, call once with k = 0 outside the loop.
          */
         inline const Vector< real > &
         compute_hn( Calculator * aCalc , const uint k )

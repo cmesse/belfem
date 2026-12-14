@@ -1144,16 +1144,8 @@ namespace belfem
                 const uint       aIntegrationOrder,
                 const IntegrationScheme  aIntegrationScheme )
         {
-            // QUAD slave path: LINE facets with 2 orientations per facet.
-            //   orientation 0 = forward along the facet-local parameter
-            //   orientation 1 = reversed along the facet-local parameter
-            //
-            // Facet-to-reference mapping on the canonical QUAD [-1,+1]^2
-            // (matches the master overload above):
-            //   facet 0: bottom (eta=-1, xi varies)
-            //   facet 1: right  (xi=+1,  eta varies)
-            //   facet 2: top    (eta=+1, xi varies)
-            //   facet 3: left   (xi=-1,  eta varies)
+            // Orientations 0 and 1 are forward and reversed along the facet-local parameter.
+            // Facet numbering on the canonical QUAD [-1,+1]^2 matches the master overload.
             Matrix< real > tPoints ;
             initialize_integration_points(
                     GeometryType::LINE,

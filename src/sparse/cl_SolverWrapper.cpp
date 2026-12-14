@@ -377,12 +377,8 @@ namespace belfem
         void
         Wrapper::hatch_turtle()
         {
-// NOT a mistake: this is OMP, not BELFEM_OMP.
-// BELFEM_OMP gates BELFEM's OWN Fortran kernels and is OFF by default.
-// hatch_turtle has nothing to do with those kernels -- it reports on the THIRD-PARTY
-// thread budget ( STRUMPACK, MKL, threaded BLAS ), which is exactly the behaviour we
-// cannot influence and therefore most need to warn about. Moving it to BELFEM_OMP
-// would silently delete the oversubscription warning on every default build.
+// OMP enables the warning for third-party solver and BLAS threads.
+// BELFEM_OMP gates BELFEM's own Fortran kernels and is off by default.
 #ifdef OMP
             // The budget is physical cores: hardware_concurrency() counts logical
             // CPUs and would recommend oversubscription.
@@ -391,13 +387,9 @@ namespace belfem
             const unsigned int tRanks      = gComm.node_size() ;
             const unsigned int tMachine    = tMine > 0 ? physical_cores_available( false ) : 0 ;
 
-            // An unknown budget must never become a RECOMMENDATION -- that is the
-            // defect being fixed, so there is no logical-CPU fallback. It is not a
-            // reason for silence, though: an unset OMP_NUM_THREADS with several
-            // ranks on a node IS the affinity-mask default, and diagnosing it needs
-            // no core count at all. On a platform this parse
-            // cannot budget -- ARM, some VMs, a mask wider than CPU_SETSIZE -- that
-            // would otherwise silence the one case the turtle exists to catch.
+            // An unknown physical core budget gives no numeric recommendation.
+            // With OMP_NUM_THREADS unset and several ranks on a node, the warning still
+            // reports the affinity-mask default.
             const bool tKnown = tMine > 0 ;
 
             // Without a node-local communicator this rank cannot see its siblings' masks.

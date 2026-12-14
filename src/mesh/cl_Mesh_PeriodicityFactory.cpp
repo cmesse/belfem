@@ -881,28 +881,16 @@ namespace belfem
             }
         }
 
-        // Facet-mediated periodic edge matching. map_facets() aligns the two
-        // facet lists index-wise, and each cap facet lies in exactly one cut
-        // sector per side, so the k-th facet pair carries the sector-resolved
-        // raw edge correspondence. Within one pair, edges match through their
-        // ORIGINAL endpoints ( unique per facet ); the raw endpoints of the
-        // matched partner are whatever the cut relinking chose.
-        //   - STRAIGHT profile ( partner raw endpoints are exactly the node
-        //     ties of the source raw endpoints ): tied directly.
-        //   - PURE MIXED profile ( original <-> duplicate across the
-        //     identification, both endpoints sharing the cut membership on
-        //     each side ): tied DIRECTLY — the abstract current cancels in
-        //     the Whitney circulation. The jump stays in the node hanging.
-        //   - HALF-CUT profile ( exactly one duplicated endpoint ): tied
-        //     purely IFF both sides are half-cut and all four raw endpoints
-        //     are periodically paired endpointwise ( then the identified H
-        //     circulations are equal exactly; applied deferred, after the
-        //     loop, so pure ties win under every encounter order ).
-        //     Anything else is the genuinely
-        //     affine class and stays untied.
-        // Afterwards the edge containers are compacted to tied pairs only,
-        // because every downstream consumer ( set_entity_dependencies, BFM
-        // save, crosslink ) assumes matched pairs.
+        // map_facets() aligns the facet lists by index. Each cap facet lies in one cut
+        // sector per side. Within a pair, edges match by their original endpoints,
+        // which are unique per facet. Cut relinking determines the raw endpoints.
+        // Edges with matching raw node ties and no half-cut tie directly. When both
+        // endpoints share cut membership on each side, the abstract current cancels
+        // in the Whitney circulation and the jump stays in the node hanging constraint.
+        // Edges with exactly one duplicated endpoint tie only if both sides have one
+        // duplicate and all four raw endpoints are paired endpointwise. Those ties are
+        // deferred so direct ties win in any encounter order. Affine pairs stay untied.
+        // The output edge containers hold only tied pairs for downstream consumers.
 
         bool
         PeriodicityFactory::match_edges(
@@ -1052,13 +1040,9 @@ namespace belfem
                             continue ;
                         }
 
-                        // 1:2 realization along the cut trace. If this source
-                        // edge already carries a tie, the newcomer must be a
-                        // Whitney-identical pure twin ( benign alias ) or the
-                        // half-cut twin ( circulation differs by I; belongs to
-                        // the censused affine class ). If NO tie exists yet
-                        // ( the first proposal was the half-cut twin ), fall
-                        // through so the pure twin can still be tied.
+                        // Along the cut trace, a second proposal can be a Whitney-identical alias
+                        // or a half-cut twin whose circulation differs by I. If the first proposal
+                        // left the edge untied, fall through so the pure twin can still be tied.
                         if ( E->is_periodic() )
                         {
                             if ( tIsPureTwin( F, E->periodic() ) )
@@ -1087,17 +1071,9 @@ namespace belfem
                         tProposedTargets.insert( F );
                     }
 
-                    // classify the raw profile: straight node ties and direct
-                    // edge ties take priority. For an edge
-                    // whose endpoints are BOTH cut duplicates ( or both
-                    // originals ) the abstract current cancels in the Whitney
-                    // relation h = phi0 - phi1, so the direct period tie is
-                    // exact — the jump stays in the node hanging. HALF-CUT
-                    // edges ( exactly one duplicated endpoint on either
-                    // side ) split: with all four raw endpoints paired
-                    // endpointwise they tie purely too ( deferred, below );
-                    // otherwise they are genuinely affine and stay untied,
-                    // their closure running through node-source hanging.
+                    // When both endpoints are cut duplicates or both are originals, the abstract
+                    // current cancels in h = phi0 - phi1. The jump stays in the node hanging
+                    // constraint, which also closes the affine half-cut cases left untied.
                     Node * tA = E->node( 0 );
                     Node * tB = E->node( 1 );
 
@@ -1109,14 +1085,9 @@ namespace belfem
 
                     if ( ! tHalfCutSource && ! tHalfCutTarget )
                     {
-                        // source-side trace twin: the target edge is already
-                        // claimed by a Whitney-identical twin of this source
-                        // edge ( the mirror image of the target-alias case ).
-                        // Re-tying would overwrite the partner AND re-swap
-                        // the direction alignment of the first tie. A pure
-                        // twin is a benign alias; a half-cut twin belongs to
-                        // the censused affine class ( note: E cannot reach
-                        // here half-cut — the branch above filters those )
+                        // Re-tying a target already claimed by a Whitney-identical twin would
+                        // overwrite the partner and re-swap the direction alignment of the first
+                        // tie.
                         if ( F->is_periodic() )
                         {
                             BELFEM_ERROR( tIsPureTwin( E, F->periodic() ),
@@ -1167,18 +1138,10 @@ namespace belfem
                     }
                     else
                     {
-                        // half-cut profile: exactly one duplicated endpoint on
-                        // a side. The affine caution ( abstract current
-                        // surviving on the edge dof ) applies only when an
-                        // endpoint carrier is NOT periodically resolved. When
-                        // BOTH sides are half-cut and ALL FOUR raw endpoints
-                        // are periodically paired — endpointwise, after
-                        // alignment — the identified H circulations are equal
-                        // exactly and the tie is pure: leaving such a pair
-                        // untied gives each geometric cap an independent
-                        // corner dof ( the cap-corner antisymmetry ).
-                        // Genuinely affine half-cuts stay
-                        // untied as before.
+                        // When both sides are half-cut and the aligned raw endpoints are paired
+                        // endpointwise, the identified H circulations are equal. Leaving such a
+                        // pair untied gives each geometric cap an independent corner degree of
+                        // freedom.
                         bool tTiePure = false ;
 
                         bool tSwap = false ;
@@ -1382,19 +1345,9 @@ namespace belfem
             Matrix< real > & T,
             Vector< real > & H )
         {
-            // Build orthonormal basis from three non-collinear points:
-            //   P = normalized(B - A)          in-plane direction 1
-            //   N = normalized(cross(P, C-A))  surface normal
-            //   Q = cross(N, P)                in-plane direction 2
-            //
-            // T = [P; Q; N] so that Y = T*X gives:
-            //   Y(0) = dot(P, X)   in-plane coordinate 1
-            //   Y(1) = dot(Q, X)   in-plane coordinate 2
-            //   Y(2) = dot(N, X)   signed distance from origin along normal
-            //
-            // D = dot(A, N) is the plane offset: dot(X, N) = D for all
-            // points X on the plane.
-            // H = hesse normal form of the plane
+            // For Y = T*X, Y(0) and Y(1) are in-plane coordinates. Y(2) = dot(N, X)
+            // is signed distance from the origin along the normal. On the plane,
+            // dot(X, N) = D. H is the Hesse normal form of the plane.
 
             Vector< real > R( 3 );
             R( 0 ) = A->x();

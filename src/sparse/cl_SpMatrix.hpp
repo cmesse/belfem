@@ -90,13 +90,8 @@ namespace belfem
         // pointer with zero value
         real mZero = 0.0;
 
-        // Note: the lookup used to dispatch through a member-function
-        // pointer over four near-identical search functions, one per
-        // ( type, base ) pair. It is now the inline position() below, which
-        // reads the base from mPointers[ 0 ] on every call. That is not only
-        // faster - it removes a stale-state bug: a parent and its child share
-        // the index arrays, and rebasing the parent did not update a child's
-        // cached function pointer.
+        // position() reads the index base from mPointers[ 0 ] on every call, because a parent and
+        // its child share the index arrays.
 
 //------------------------------------------------------------------------------
     public:
@@ -424,14 +419,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * performs a matrix-vector multiplication
-         *
-         * c = alpha * A * b + beta * c
-         * @param aX
-         * @param aY
-         * @param aAlpha           scaling factor of the product
-         * @param aBeta            scaling factor of the accumulator aY
-         * @param aTransposedFlag  multiply with the transpose of the matrix
+         * aY = aAlpha * A * aX + aBeta * aY.
+         * @param aTransposedFlag  use of the transpose of A in the product
          */
         void
         multiply( const Vector< real > & aX,
@@ -849,22 +838,7 @@ namespace belfem
         const int_t tBegin = mPointers[ tSlice ]     - tBase ;
         const int_t tEnd   = mPointers[ tSlice + 1 ] - tBase ;
 
-        // Binary search, always. A linear scan with an early exit was tried
-        // for short slices on the theory that FE rows are only tens of
-        // entries long. On the machine it was measured on it lost at every
-        // row length ( 8, 16, 24, 32, 50 ): a slice sits in one or two cache
-        // lines, so lower_bound costs ~6 well-predicted steps while the scan
-        // averages k/2 iterations behind a data-dependent branch.
-        //
-        // A second reviewer running the same experiment on different hardware
-        // did see linear win at 8 entries per row, so the crossover is
-        // microarchitecture-dependent and this is not a universal result. The
-        // threshold knob was removed rather than guessed at; if it is ever
-        // revisited, re-measure on the production nodes rather than trusting
-        // either of those numbers. Both agree the difference is small next to
-        // what the assembly restructure targets.
-        //
-        // ( indices within a slice are sorted, see sort_entries )
+        // Indices within a slice are sorted. See sort_entries().
         const int_t * tFound = std::lower_bound( tIndices + tBegin,
                                                  tIndices + tEnd,
                                                  tTarget );

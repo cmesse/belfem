@@ -1122,13 +1122,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * populates the activation mode maps for blocks and sidesets
-             * based on domain types. Called during initialization.
-             * Default implementation maps DomainType::Inactive to
-             * GroupActivationMode::Inactive and DomainType::GeometryOnly to
-             * GroupActivationMode::GeometryOnly; every other domain type falls
-             * back to GeometryAndDofs in block_activation_mode() /
-             * sideset_activation_mode(). Override in derived classes to add entries.
+             * Populates the block and sideset activation maps during initialization.
+             * The default maps DomainType::Inactive and DomainType::GeometryOnly to their
+             * corresponding GroupActivationMode values. The accessors use GeometryAndDofs
+             * for types absent from the maps. Derived classes can override to add entries.
              */
             virtual void
             init_activation_maps();

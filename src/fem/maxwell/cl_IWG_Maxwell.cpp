@@ -95,15 +95,9 @@ namespace belfem
         {
             if (aI.length() == 0) return ;
 
-            // aI( k ) goes onto abstract node dof k; that ordering is the
-            // factory's contract and cannot be rechecked here.
-            //
-            // The loop is deliberately tolerant of a SHORT container: abstract
-            // nodes are collected on the master only ( MaxwellFactory calls
-            // set_abstract_nodes inside a rank guard ), while every rank is
-            // handed the full current vector. A worker therefore has no dofs to
-            // fix and must fix none. An earlier version of this function raised
-            // a hard error on that mismatch and aborted every parallel run.
+            // aI( k ) goes onto abstract node degree of freedom k in factory order.
+            // MaxwellFactory collects abstract nodes only on rank 0. Every rank receives
+            // the full current vector, but workers have no degrees of freedom to fix.
             index_t tCount = 0 ;
 
             for( Dof * tDof : mAbstractNodeDofs )
@@ -520,12 +514,9 @@ namespace belfem
             aCalc->create_vector( "vC", d );
             aCalc->create_matrix( "Rw", e, 1 );
 
-            // workspaces for the signed history contraction of the
-            // nonlinear-mu mass tangent ( phi_ferro_newton, h_newton_mu );
-            // the row count of B/E on every nonlinear-mu path is the mesh
-            // spatial dimension ( equals mesh::dimension( tType ) for bulk
-            // and thin-shell layer blocks alike; groups where it differs
-            // use constant-mu kernels and never touch these )
+            // Signed history contraction in phi_ferro_newton and h_newton_mu uses
+            // the mesh spatial dimension for the row count of B/E. Groups whose
+            // element dimension differs use constant-permeability kernels.
             uint tNumSpaceDim = aCalc->mesh()->number_of_dimensions() ;
             aCalc->create_vector( "hcur",  tNumSpaceDim );
             aCalc->create_vector( "hhist", tNumSpaceDim );

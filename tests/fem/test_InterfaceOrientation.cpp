@@ -92,13 +92,7 @@ namespace
 // QUAD4TS: unit circulation per edge dof
 //------------------------------------------------------------------------------
 
-// Derivation: E_k = s_k * f_k( eta ) * nabla_xi with f_0 = (1-eta)/2,
-// f_1 = (1+eta)/2 and nabla_xi = t_hat / L. Along an edge the tangential
-// trace is s_k * f_k / L, so the edge circulation is s_k * f_k( eta_edge ):
-// bottom edge -> ( s_0, 0 ), top edge -> ( 0, s_1 ). Both edges circulate
-// along +tape (the 2026-08-04 convention that keeps shared inter-layer
-// edges continuous, commit 4a42d982).
-// EXPECTED: pending Christian sign-off
+// Both edges circulate along +tape to keep shared inter-layer edges continuous.
 TEST( InterfaceOrientation, Quad4TsUnitCirculation )
 {
     for ( real tAngle : { 0.0, 0.7 } )
@@ -180,12 +174,7 @@ TEST( InterfaceOrientation, Quad4TsFaceActivity )
 // QUAD4TS: Stokes consistency of E and C
 //------------------------------------------------------------------------------
 
-// Structural, coordinate-free: for every dof k the boundary circulation
-// must equal the curl integral, oint_dOmega E_k . dl = C_k * Area. E has no
-// through-thickness component, so the boundary reduces to bottom ( +tape )
-// minus top ( +tape ): s_k * ( f_k(-1) - f_k(+1) ). A one-sided sign flip
-// in either E or C breaks this identity. Catches the greg2 class even when
-// only one operator is wrong.
+// E has no through-thickness component, so boundary circulation is bottom minus top.
 TEST( InterfaceOrientation, Quad4TsStokesConsistency )
 {
     for ( real tAngle : { 0.0, 0.7 } )
@@ -223,12 +212,7 @@ TEST( InterfaceOrientation, Quad4TsStokesConsistency )
 // QUAD4TS: inter-layer tangential continuity ( the greg2 mechanism )
 //------------------------------------------------------------------------------
 
-// Structural: layers l and l+1 share the interface edge ( same mesh Edge
-// object ). With a unit dof on that shared edge and zero elsewhere, the
-// tangential field evaluated from ABOVE ( layer l+1 at eta=-1 ) must equal
-// the field evaluated from BELOW ( layer l at eta=+1 ). The pre-4a42d982
-// -mS[1] convention flips the from-below trace, producing the alternating
-// J/Jc Gregory observed.
+// Layers l and l+1 share the same mesh Edge object at the interface.
 TEST( InterfaceOrientation, Quad4TsInterlayerContinuity )
 {
     for ( real tAngle : { 0.0, 0.7 } )
@@ -267,17 +251,8 @@ TEST( InterfaceOrientation, Quad4TsInterlayerContinuity )
 // QUAD4TS: Ampere telescope over an N-layer stack
 //------------------------------------------------------------------------------
 
-// Derivation: the sheet current of layer l is I_l = int C.q dA. C is
-// constant, the area is t*L, and with all edge directions positive
-// C = ( +1, -1 ) / ( t*L ), so I_l = h_l - h_{l+1} where h_r is the
-// tangential trace dof on interface row r ( circulation convention along
-// +tape, curl orientation ( nabla_eta x nabla_xi )_z ). The layer currents
-// must telescope to the outer-trace difference, sum_l I_l = h_0 - h_N
-// ( Ampere; dl20260804_2d_thinshell_layer_alternation.md:107 ), and a
-// uniform tangential field h_r = const must carry zero current in EVERY
-// layer — the historical defect made the per-layer currents alternate.
-// This is the minutes-scale test that would have caught greg2.
-// EXPECTED: pending Christian sign-off
+// With circulation along +tape and curl oriented as ( nabla_eta x nabla_xi )_z,
+// Ampere's law gives I_l = h_l - h_{l+1}, where h_r is the tangential trace on row r.
 TEST( InterfaceOrientation, Quad4TsAmpereTelescope )
 {
     const uint tN = 4 ;                    // greg2 configuration: 4 layers
@@ -440,12 +415,7 @@ namespace
     }
 }
 
-// Derivation: same identity as 2-D per shell surface — each edge dof k
-// carries unit circulation along its own canonical edge and none along the
-// others, int_edge_j E_k . dl = s_k delta_jk ( with all fixture edges
-// canonical, s = +1 ). Dof column k is expected to correspond to element
-// edge k.
-// EXPECTED: pending Christian sign-off
+// On canonical edges, the circulation integral of E_k along edge j is delta_jk.
 TEST( InterfaceOrientation, Penta6TsUnitCirculation )
 {
     fem::test::TS_TestPrism tPrism( ElementType::PENTA6TS );
@@ -535,20 +505,8 @@ TEST( InterfaceOrientation, Penta6TsEdgeFlipSign )
 // HEX8TB ( side-connector wall, current exact-cuboid implementation )
 //------------------------------------------------------------------------------
 
-// Derivation: the wall's four dofs sit on the four longitudinal edges
-// ( canonical order along +xi: {0,1}, {3,2}, {4,5}, {7,6} ). The h_t
-// stream-function design assigns each edge dof a unit line integral along
-// its own edge. Scope per O4: the CURRENT exact-cuboid EF only ( j_t == 0 );
-// wall-term physics stays with hex8tb_phase2_fem_wiring.md.
-// RE-ENABLED 2026-08-10: the blocker is gone — the ElementType::HEX8TB case
-// landed in cl_IF_InterpolationFunctionFactory.cpp with hex8tb R4, so the
-// kernel chain no longer dies with "no lagrange function available"
-// Dimensions check out: the fixture's element is the
-// HEX8TB wall, number_of_edges() == 4 ( meshtools.cpp ), which matches
-// EF_HEX8TB's four columns and the 4x4 block asserted below; the HEX8TS
-// argument selects the 8-node corner table only.
-// EXPECTED: pending Christian sign-off ( same caveat as the enabled
-// Penta6Ts/Hex8Ts siblings — first run of this one is the sign-off )
+// The four longitudinal edges run along +xi in order {0,1}, {3,2}, {4,5}, {7,6}.
+// The stream-function basis gives each edge degree of freedom a unit integral on its own edge.
 TEST( InterfaceOrientation, Hex8TbUnitCirculation )
 {
     fem::test::TS_TestWall tWall ;
@@ -629,25 +587,9 @@ TEST( InterfaceOrientation, TopBottomNodeAlignment )
 // Ghost facet element contract ( scaffold )
 //------------------------------------------------------------------------------
 
-// The h_ghost interior-penalty kernel ( mt_maxwell_h.cpp, h_ghost();
-// src/fem/maxwell/doc/ghost_penalty_stabilization.md ) couples master and
-// slave layer edge dofs through four blocks K++, K+-, K-+, K-- ( 2 x 6 = 12
-// dofs for PENTA6TS layers ). TS_TestGhostStack stands up the full
-// production Kernel/DofManager/IWG_Maxwell chain over a hand-built
-// two-layer ghost mesh, so the contract runs against the real Calculator:
-//
-//   1. 12 dofs, and the kernel's silent 2m == n assumption ( n nedelec
-//      dofs on the layer element, m on the facet )
-//   2. interface locality: dofs away from the interface ( master bottom,
-//      slave top ) couple only through the rho_w-scaled slope-average
-//      terms — their columns scale linearly in rho while the
-//      k_reg-dominated penalty columns stay put
-//   3. annihilation: a constant tangential field continuous across the
-//      interface lies in the kernel of K; a master-only half field does
-//      not ( negative control )
-//   4. symmetry: the adjoint-consistency terms make K algebraically
-//      symmetric ( symmetric weighted interior penalty; ruled intentional
-//      2026-08-28, and ghost_penalty_stabilization.md now says so )
+// h_ghost couples PENTA6TS layer edges through K++, K+-, K-+, K-- (12 unknowns).
+// It assumes 2m == n, with m edge unknowns per facet and n per layer element.
+// See src/fem/maxwell/doc/ghost_penalty_stabilization.md.
 namespace
 {
     // dof layout in K: master element edges 0-5, then slave edges 0-5;
@@ -744,12 +686,7 @@ TEST( InterfaceOrientation, GhostElementContract )
         }
         ASSERT_GT( tMaxK, 0.0 );
 
-        // ---- 4. symmetry ----
-        // the adjoint-consistency terms make K exactly symmetric
-        // ( symmetric weighted interior penalty; ruled intentional
-        // 2026-08-28, measured max|K - K^T| = 0.0 on this fixture ).
-        // relative tolerance instead of exact zero so a backend swap
-        // cannot flake the gate
+        // Adjoint consistency makes K symmetric. A relative tolerance allows for backend roundoff.
         real tMaxAsym = 0.0 ;
         for ( uint i = 0; i < 12; ++i )
         {
@@ -1314,16 +1251,8 @@ namespace
     const real tEpsilonFDG = 1.0e-8 ;
 
     /**
-     * G-operator battery for one QUAD4TS layer:
-     *   1. shape ( ASSERT: a return-mG typo yields the dead 0x0 member )
-     *   2. curl tie vs compiled C() at all five eval points
-     *   3. eta-derivative of E ( columns 0<->2, 1<->3 share xi, eta = -+1,
-     *      E is linear in eta -> exact ), chained with the FIXTURE-side
-     *      nabla eta = ( 2/t )( -sin a, cos a ) built from the test's own
-     *      angle argument, never from link()'s formula
-     *   4. trace == 0 ( the fixture stacks orthogonally for every angle )
-     *   5. kernel: q = ( s0 c, s1 c ) -> G*q = 0 ( constant field )
-     *   6. negative control: q = ( s0, 0 ) -> |G*q| > tEpsilon
+     * E is linear in eta, so the endpoint difference gives the exact derivative.
+     * The fixture angle supplies nabla eta = (2/t)(-sin a, cos a) independently of link().
      */
     void
     quad4ts_gradient_battery(
@@ -1409,20 +1338,8 @@ namespace
 //------------------------------------------------------------------------------
 
     /**
-     * G-operator battery for the PENTA6TS reference prism:
-     *   1. shape ASSERT ( 9 x 6 )
-     *   2. FD vs E on the packed cluster ( col 0 base ( 0.3, 0.25, 0.4 ),
-     *      cols 1..6 minus/plus per axis ) through the test-side
-     *      NON-transposed Jacobian J( m, d ) = dx_m / dxi_d with columns
-     *      ( n0 - n2, n1 - n2, ( t/2 ) n ) — the tau = 0.4 base makes an
-     *      F0<->F1 swap visible ( F0 = 0.3, F1 = 0.7 )
-     *   3. curl tie vs compiled C() at the base point ( round-off )
-     *   4. trace == 0 at the base point
-     *   5. kernel: phi = x + 2y + 3z on the bottom corners, local pairs
-     *      { 01, 12, 20 }, q_m = s_m c_m copied to the top slots ->
-     *      G*q = 0 AND C*q = 0 ( sum c_m = 0 around the closed loop )
-     *   6. negative control: q_m = s_m ( all six ) is the Ampere mode ->
-     *      max |G*q| > tEpsilon
+     * The tau = 0.4 base makes an F0/F1 swap visible (F0 = 0.3, F1 = 0.7).
+     * For the kernel mode, the potential differences sum to zero around the closed loop.
      */
     void
     penta6ts_gradient_battery( const int aFlipEdge )
@@ -1690,29 +1607,10 @@ TEST( InterfaceOrientation, Penta6TsGradientFlippedBottom )
 namespace
 {
     /**
-     * G-operator battery for the HEX8TS thin-shell prism.
-     *
-     * aRectangle = true replaces the default mid-surface with a ROTATED
-     * RECTANGLE ( theta = 0.35, sides 1.3 x 0.8 ): the in-plane frame is
-     * constant and orthogonal, so term1 G is the exact gradient ( FD
-     * gate ) and div e == 0 ( trace gate ). The default fixture quad is
-     * NOT a parallelogram — the per-point nablas make term1 incomplete
-     * there by the documented class scope — so with aRectangle = false
-     * only the convention-exact gates run: shape, curl tie ( exact by
-     * construction on every geometry ), G-must-move.
-     *
-     *   1. shape ASSERT ( 9 x 8 )
-     *   2. curl tie vs compiled C() at the base point and at cluster
-     *      column 6, plus G-must-move between them
-     *   3. [ rectangle ] FD vs E on the packed cluster through the
-     *      test-side Jacobian built from the element's own corner nodes
-     *   4. [ rectangle ] trace == 0
-     *   5. [ rectangle ] kernel: IN-PLANE phi = x + 2y ( the 8-dof shell
-     *      space has no vertical edges, so only in-plane constant fields
-     *      are representable ), q_k = s_k ( phi( B ) - phi( A ) ) along
-     *      the canonical edges -> G*q = 0 and C*q = 0
-     *   6. [ rectangle ] negative control: all-s is the double-loop
-     *      Ampere mode -> max |G*q| > tEpsilon
+     * The rotated rectangle has a constant orthogonal frame, so G is the exact
+     * gradient and div e == 0. On the default quad, the per-point nablas make
+     * G incomplete, while the curl relation remains exact by construction.
+     * The shell has no vertical edges, so only in-plane constant fields are representable.
      */
     void
     hex8ts_gradient_battery( const int aFlipEdge, const bool aRectangle )
@@ -1955,28 +1853,11 @@ namespace
 //------------------------------------------------------------------------------
 
     /**
-     * G-operator battery for the HEX8TB side-connector wall
-     * ( TS_TestWall, imposed exact-cuboid frame — affine, so every gate
-     * is exact ):
-     *   1. shape ASSERT ( 9 x 4 )
-     *   2. FD vs E on the packed cluster through the test-side Jacobian
-     *      from the wall's own corner nodes
-     *   3. curl tie vs compiled C() at the base point and at cluster
-     *      column 6 ( zeta + h ), plus G-must-move between them —
-     *      xi-shifted points would NOT move G ( F has no xi dependence )
-     *   4. trace == 0 at the base point ( orthonormal frame )
-     *   5. STOKES on the bottom face ( zeta = -1, normal +n ): per-dof
-     *      E-circulation around the loop ( edge 0 forward, edge 1
-     *      backward ) vs the 2x2 Gauss face integral of curl . n, taken
-     *      from BOTH the compiled C and antisym( G ) — per-dof, because
-     *      the coefficient vector ( 1, 1, 0, 0 ) telescopes to the
-     *      vacuous 0 = 0. This is the element's first compiled curl-sign
-     *      gate.
-     *   6. kernel: phi = x + 2y + 3z, q_k = s_k ( phi( B ) - phi( A ) )
-     *      along the canonical edges — all four longitudinal edges have
-     *      the same edge vector, so E*q is the constant tangential
-     *      projection of grad phi -> G*q = 0 and C*q = 0
-     *   7. negative control: q = ( s0, 0, 0, 0 ) -> max |G*q| > tEpsilon
+     * The exact-cuboid frame is affine. F has no xi dependence, so the test shifts
+     * zeta to vary G. The bottom-face Stokes check is per edge because the vector
+     * (1, 1, 0, 0) telescopes to 0 = 0.
+     * All four longitudinal edges have the same edge vector, so E*q is the constant
+     * tangential projection of grad phi for the kernel mode.
      */
     void
     hex8tb_gradient_battery( const int aFlipEdge )
@@ -2301,17 +2182,10 @@ TEST( InterfaceOrientation, Hex8TbGradientFlipped )
 // Thin-shell normal-field recovery next to an h-conductor
 //------------------------------------------------------------------------------
 
-// compute_hn recovers the shell's normal field as the average of the two
-// volume traces, projected onto the facet normal ( cl_FEM_Calculator.hpp,
-// compute_h_trace ). A volume side that is a phi-region contributes
-// -grad phi; a DomainType::Conductor side has no potential — its nodal
-// phi is bookkeeping — and contributes its own Nedelec trace E * q as the
-// integration-weighted mean over the facet rule. The fixtures set the
-// facet's master/slave explicitly, so all three kind combinations run:
-// conductor/air ( the corc_solder case ), conductor/conductor ( the only
-// production route to a conductor slave ), air/air ( the original path ).
-// Fields are seeded directly into the edge_h and phi mesh fields, which
-// is the live storage the solve reads.
+// compute_hn projects the average of the two volume traces onto the facet normal.
+// A phi-region contributes -grad phi. A conductor contributes the Nedelec trace
+// E * q averaged over the facet rule with integration weights. Its nodal phi is bookkeeping.
+// Conductor/conductor is the only production route to a conductor slave.
 namespace
 {
     real

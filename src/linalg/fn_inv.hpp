@@ -14,9 +14,8 @@
  * @brief Inverse of a square matrix.
  * @ingroup grp_linalg
  *
- * Forwards to the backend's own inverse. For the fixed 2x2 and 3x3 cases prefer
- * belfem::inv2 and belfem::inv3, which use the closed-form adjugate and avoid the
- * backend call entirely.
+ * For the fixed 2x2 and 3x3 cases, belfem::inv2 and belfem::inv3 use the
+ * closed-form adjugate and avoid the backend call entirely.
  */
 
 /**

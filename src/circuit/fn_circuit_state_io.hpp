@@ -54,14 +54,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * restore one history register saved by save_shift_register().
-         *
-         * The rebuild is clear() + oldest-first push(): the visible window is
-         * identical to the dumped one. The revert flag after a FULL rebuild is
-         * CanRevert rather than the live CanRevertFull ( the backup slot is not
-         * refilled ) — calling shift_back() before the first post-restore
-         * shift() is therefore FORBIDDEN; every production reject path shifts
-         * first.
+         * Restores the visible history saved by save_shift_register() by clearing the
+         * register and pushing oldest first. A full rebuild leaves CanRevert because
+         * the backup slot is not refilled. Call shift() before the first shift_back().
          */
         inline void
         load_shift_register(

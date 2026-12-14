@@ -55,14 +55,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * true if the returned design point is usable, even when the solver
-         * did not terminate on a clean convergence criterion. This is the
-         * MUMPS-style error/warning distinction: ROUNDOFF_LIMITED is the
-         * routine "converged as far as floating point allows" exit of the
-         * Powell-type algorithms ( BOBYQA/COBYLA ) under tight tolerances,
-         * and FORCED_STOP returns the best point found before the stop.
-         * Guard fatal aborts with this; use is_success() to detect a clean
-         * convergence.
+         * True if the returned design point is usable.
+         * ROUNDOFF_LIMITED is a routine exit for BOBYQA and COBYLA under tight tolerances.
+         * FORCED_STOP returns the best point found before the stop.
+         * Use is_success() to detect clean convergence.
          */
         inline bool
         is_usable( const Status aStatus )

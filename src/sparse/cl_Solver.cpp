@@ -45,13 +45,9 @@ namespace belfem
         // make sure that the user settings are consistent over all procs
         mParams.synchronize();
 
-        // the BELFEM-side parallel orderings ( PETSc path, DistMatrix ) need
-        // the wrapper libraries linked; MUMPS and STRUMPACK bring their own
-        // ParMETIS / PT-Scotch and map these values themselves, so the check
-        // is scoped to the solver that uses ours. A missing library is a
-        // configuration error, not a fallback. Checked here, after
-        // synchronize(), so every rank holds the same value and every rank
-        // takes the same reaction
+        // PETSc uses the BELFEM ordering wrappers. MUMPS and STRUMPACK map the
+        // ordering values to their own ParMETIS and PT-Scotch libraries.
+        // Check after synchronize() so every rank checks the same setting.
         if ( mParams.type() == SolverType::PETSc )
         {
 #ifndef BELFEM_PARMETIS
@@ -276,16 +272,9 @@ namespace belfem
             const MumpsBlockLowRanking aBlr,
             const real            aEpsilon )
     {
-        // CAVEAT: initialize() rewrites the CNTL(7) slot
-        // from SolverParameters, so a call BEFORE initialize is clobbered
-        // — aBlr survives, aEpsilon becomes 0.0 unless the parameters
-        // also say blr. The only reliable uses are: configure the
-        // PARAMETERS ( method + cutoff ) before constructing the Solver,
-        // or call this AFTER initialize ( and again after any
-        // re-initialize ). Mutating the parameters post-construction does
-        // NOT work either — ICNTL(35) is written once at construction.
-        // Zero callers today; this note exists so the API is not mistaken
-        // for a working escape hatch.
+        // Configure the compression method and cutoff before constructing the Solver,
+        // or call this after initialize() and after each reinitialization. initialize()
+        // rewrites CNTL(7) from SolverParameters. Those parameters set ICNTL(35) at construction.
         if( mType == SolverType::MUMPS )
         {
             // get weapper

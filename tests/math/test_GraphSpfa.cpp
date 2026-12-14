@@ -367,13 +367,7 @@ TEST( GraphSpfa, NegativeCycleInsideLargerGraphIsFound )
 // Randomized and stress
 // =============================================================================
 
-// Feasible BY CONSTRUCTION: draw potentials first, then give every arc a
-// weight no smaller than the difference it must admit. Any "infeasible"
-// verdict here is a false negative in the solver.
-//
-// This is also the regression guard for the spurious update-count trigger:
-// the classic SPFA cnt > n test can fire before the predecessor graph holds a
-// cycle, and an early version aborted on exactly this class of instance.
+// The update count can exceed the vertex count before the predecessor graph holds a cycle.
 TEST( GraphSpfa, RandomFeasibleInstances )
 {
     Rng tRng( 0x5EEDu );

@@ -23,11 +23,9 @@ namespace belfem
          * @class BlockActor
          * @brief Owns the VTK actor for a single mesh Block.
          *
-         * Composition, not inheritance: the wrapper HOLDS a vtkActor (lifetime
-         * managed by the smart pointer) rather than being one. The block's
-         * volume elements become an unstructured grid, surface-extracted by a
-         * vtkDataSetMapper. The grid shares the parent MeshView's point set;
-         * only cell connectivity is stored here.
+         * A smart pointer manages the actor's lifetime. The block's volume elements become
+         * an unstructured grid whose surface is extracted by a vtkDataSetMapper.
+         * The grid shares the parent MeshView's point set. It stores only cell connectivity.
          */
         class BlockActor
         {
@@ -75,13 +73,8 @@ namespace belfem
 
         /**
          * @class MeshView
-         * @brief The renderable view of a belfem::Mesh: one shared point set
+         * @brief The renderable view of a belfem::Mesh with one shared point set
          *        plus per-block and per-sideset actor wrappers.
-         *
-         * Source-agnostic: it knows nothing about what the mesh represents.
-         * A consumer collects the actors via actors() and, when the mesh is
-         * placed in a larger scene (e.g. a part in an assembly view),
-         * moves the whole view as a rigid body via set_user_transform().
          *
          * @ingroup grp_visualizer
          * @see @ref visualizer_index

@@ -33,14 +33,6 @@ namespace
     const real tEpsilonFD = 1.0e-4 ;   // finite difference tolerance
     const real tDxi       = 1.0e-5 ;   // finite difference step
 
-    /**
-     * Test Lagrange interpolation for a given element type:
-     *   1. Kronecker delta: N_i(xi_j) = delta_ij
-     *   2. Coordinate interpolation at nodes
-     *   3. Partition of unity at integration points
-     *   4. First derivative via central difference
-     *   5. Second derivative via central difference
-     */
     void
     test_lagrange_interpolation( const ElementType aType )
     {

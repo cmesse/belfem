@@ -25,14 +25,7 @@ using namespace belfem::gastables;
 using namespace belfem::gasmodels;
 
 /*
- * Span, Lemmon, Jacobsen and Wagner, J. Phys. Chem. Ref. Data 29( 6 ):1361
- * ( 2000 ). Critical point from Table 1, ancillary equations from Sec. 3.
- *
- * These checks exist because the derivative test cannot see an error in the
- * coefficient tables. A single wrong exponent in the residual table -- j of
- * term 20 -- once left the vapor pressure, the critical point and the
- * saturated vapor density all correct while the saturated LIQUID density was
- * 0.5 % too dense. The liquid line is what caught it, so it is tested here.
+ * Span et al. 2000. Critical point from Table 1, ancillary equations from Section 3.
  */
 TEST( GASMODELS, Nitrogen_Vapor )
 {

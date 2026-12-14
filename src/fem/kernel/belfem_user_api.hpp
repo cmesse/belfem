@@ -9,16 +9,10 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
-// The plugin API. A user-defined material, defect or source function needs
-// only this header.
-//
-// NEVER include cl_Vector.hpp or cl_Matrix.hpp here, or any class that uses
-// them: the plugin API is backend-free by contract, and every header listed
-// below compiles standalone with neither BELFEM_ARMADILLO nor BELFEM_BLAZE
-// defined (the three entry headers carry the same note).
-//
-// gTbulk is only declared here (globals.hpp); a plugin that instantiates the
-// power laws takes it as an undefined symbol that the host resolves at load.
+// A user-defined material, defect or source function needs only this header.
+// Keep cl_Vector.hpp, cl_Matrix.hpp and classes using them out of the plugin API.
+// All headers below compile with neither BELFEM_ARMADILLO nor BELFEM_BLAZE defined.
+// The host resolves gTbulk at load time for plugins that instantiate the power laws.
 
 #ifndef BELFEM_USER_API_HPP
 #define BELFEM_USER_API_HPP

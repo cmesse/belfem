@@ -24,11 +24,9 @@ namespace belfem
          * @class Curve
          * @brief A polyline VTK actor built from an ordered list of 3D points.
          *
-         * Source-agnostic. Points are a 3 x N
-         * matrix (each column one point, contiguous in BELFEM's column-major
-         * storage). Pass aClosed = true to join the last point back to the first
-         * (e.g. a closed orbit ellipse). Rendered unlit so the curve reads as a
-         * flat overlay rather than a shaded tube.
+         * Points are a 3 x N column-major matrix with one contiguous point per column.
+         * With aClosed = true, the last point joins back to the first.
+         * The curve is rendered unlit as a flat overlay.
          *
          * @ingroup grp_visualizer
          * @see @ref visualizer_index

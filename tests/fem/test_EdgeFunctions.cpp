@@ -553,28 +553,9 @@ namespace
 //------------------------------------------------------------------------------
 
     /**
-     * Test 6 ( G-operator, first-order elements ): the gradient operator
-     * against the layout contract documented at EdgeFunction::mGrad.
-     *   1. FD      : G equals the physical gradient of E, via the same
-     *                central-difference stencil as test_curl ( exact for
-     *                polynomials of degree <= 2, roundoff-limited here )
-     *   2. curl tie: the antisymmetric rows of G reproduce C to round-off
-     *   3. Frobenius: ||G_e||^2 = 0.5 * ||C_e||^2 per dof ( antisymmetry;
-     *                catches a wrong scalar factor, transpose-invariant, so
-     *                the curl tie stays the first gate )
-     *   4. trace   : sum_i G( i + d*i, e ) = 0 ( Whitney divergence-free —
-     *                weak falsifier, kept as the elementwise-div pin )
-     *   5. gradient mode: for the edge dofs of the interpolant of
-     *                grad( phi ), phi = x + 2y ( + 3z ), G * q is the zero
-     *                vector — the curl-null-space blindness at class level.
-     *                Signs come from element()->edge_directions.
-     *   6. shape   : n_rows == d*d, n_cols == ndofs ( a return-mG typo
-     *                returns the barycentric coefficient table instead )
-     * aFlipEdge exercises the mS path: on the default fixtures every edge
-     * direction is positive, so a missing mS[ e ] in the fill would pass
-     * every check unflipped. On the flipped fixture the discriminators are
-     * FD, curl tie, and gradient mode — Frobenius and trace are
-     * sign-invariant and stay green either way.
+     * EdgeFunction::mGrad defines the layout. Central differences are roundoff-limited
+     * for these first-order elements. Antisymmetry gives ||G_e||^2 = 0.5 * ||C_e||^2.
+     * The Frobenius and trace checks are invariant under aFlipEdge.
      */
     void
     test_gradient(
@@ -1196,13 +1177,7 @@ namespace
         Matrix< real > tX = hex_corners( aFlavor );
         fem::test::EF_TestVolume tFixture( ElementType::HEX8, tX, aFlipEdge );
 
-        // 13-column pack: base + 6 at tHexDxi + 6 at tHexDxi/2.
-        // The distorted fixture uses a COARSER step than the affine ones:
-        // at tDxi = 1e-4 its truncation error ( ~5e-12, measured ) sits in
-        // the roundoff regime and the order ratio is meaningless — the
-        // audit's caveat, confirmed by the first run of this battery. At
-        // 1e-2 truncation dominates and the O( h^2 ) window has teeth.
-        // Affine fixtures are FD-exact at any step; they keep tDxi.
+        // On the distorted fixture, the coarser step keeps the O( h^2 ) error above roundoff.
         const real tHexDxi = ( aFlavor == 2 ) ? 1.0e-2 : tDxi ;
         const real tBasePt[ 3 ] = { 0.3, -0.2, 0.45 };
         Matrix< real > tXi( 3, 13 );
@@ -1614,15 +1589,8 @@ namespace
     }
 
     /**
-     * gradient battery for the higher-order pair. NOT test_gradient():
-     * that helper is first-order only ( Frobenius, trace == 0 and the
-     * gradient-mode control are all FALSE here ). Checks:
-     *   shape ASSERT; curl tie ( base + non-base + G-must-move );
-     *   FD vs E through the quadratic test-side Jacobian
-     *     ( straight: exact at tEpsilonFD; curved: coarse step pair,
-     *       truncation floor + O( h^2 ) ratio window, NO absolute tol );
-     *   weak nonzero trace ( straight distorted only — the Q5 expectation );
-     *   detJ > 0 at every cluster point.
+     * Central differences are exact on straight geometry. The curved check uses the
+     * O( h^2 ) ratio and requires the coarse-step error to be truncation-dominated.
      */
     void
     test_gradient_ho(
@@ -1842,12 +1810,8 @@ namespace
     }
 
     /**
-     * path equivalence on STRAIGHT geometry: the curved flag selects the
-     * other code path but the map is affine, so G must agree at every
-     * cluster point. Pins the fork and — with the NaN-filled mCurv of the
-     * straight branch — a missed hess skip ( which would produce NaN ).
-     * On straight geometry S = 0, so this test has NO power over the hess
-     * algebra itself; the curved battery carries that.
+     * The map is affine, so both paths must agree. The straight branch fills mCurv
+     * with NaNs, so evaluating the Hessian term there would produce NaNs.
      */
     void
     test_gradient_ho_path_equivalence(

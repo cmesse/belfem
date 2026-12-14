@@ -67,12 +67,8 @@ TEST( GASMODELS, Methane_Cp_FD_NearCritical )
     Vector<real> tValues( tN );
     Vector<real> tExpect( tN );
 
-    /* the step has to be much tighter than in the hydrogen control: cp spikes
-     * to 72 kJ/(kg K) on the pseudo-critical line at 193 K, and a central
-     * difference over +-0.1 K truncates by 1.2 % right there — enough to miss
-     * an r2 of 1 by 1.7e-4 with an exact equation of state. At +-0.02 K the
-     * truncation is 3e-7 in r2, while the difference stays four orders above
-     * the noise the density solve leaves in h. */
+    /* The small central difference step limits truncation error where cp spikes to
+     * 72 kJ/(kg K) on the pseudo-critical line at 193 K. */
     for ( uint k = 0; k < tN; ++k )
     {
         tValues( k ) = tGas.cp( tT( k ), tP );

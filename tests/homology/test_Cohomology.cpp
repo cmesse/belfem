@@ -44,12 +44,11 @@ using namespace belfem::mesh ;
 
 namespace
 {
-    // one ring of elements between radii aR0 < aR1, counterclockwise.
-    // node ids: 1..aN inner ring, aN+1..2*aN outer ring, both starting at
-    // polar angle zero. aQuads selects one QUAD4 per sector or two TRI3.
-    // aWithConductor fills the hole with block 2: a centre node 2*aN+1 and one
-    // counterclockwise TRI3 per sector, a bulk conductor for the homology to bound.
-    // The caller owns the mesh.
+    // The caller owns the mesh. The annulus runs counterclockwise from angle zero, aR0 < aR1.
+    // Node IDs are 1..aN on the inner ring and aN+1..2*aN on the outer ring.
+    // aQuads selects one QUAD4 per sector. The other choice is two TRI3.
+    // aWithConductor fills block 2 with center node 2*aN+1 and one counterclockwise TRI3 per
+    // sector.
     Mesh *
     create_annulus( const uint aN, const bool aQuads,
         const real aR0 = 1.0, const real aR1 = 2.0,
@@ -336,12 +335,7 @@ TEST( Cohomology, AnnulusPellikkaTri )
     check_annulus( Algorithm::Pellikka, false );
 }
 
-// layer-tier forced repair: the six cases below always hand clean() an
-// already-unit generator, so the rectification path runs but never repairs at
-// this tier. Here the cleaned generator is perturbed by an EXACT node
-// coboundary — the same cohomology class, so clean() must recover a unit
-// representative with the winding pairing unchanged — and the perturbation
-// sign is chosen so a genuine +-2 coefficient exists before the repair.
+// An exact node coboundary forces a coefficient of ±2 without changing the winding pairing.
 TEST( Cohomology, AnnulusForcedRepair )
 {
     const uint tN = 8 ;

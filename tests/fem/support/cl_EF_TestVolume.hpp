@@ -36,29 +36,17 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Single code-built volume element ( TRI3, TRI6, TET4 or TET10 )
-             * for the Nedelec edge-function battery.
-             *
-             * The caller provides the CORNER coordinates ( dim x nCorners,
-             * EXODUS node order ); midside nodes of the quadratic elements are
-             * placed on the edge midpoints UNLESS aMidOffsets displaces
-             * them ( then the quadratic geometry is genuinely curved ). The
-             * curved flag is set explicitly from aCurved ( the mesh default
-             * is true ) and ONLY selects the evaluation path — it never
-             * curves the mesh itself; pair aCurved = true with offsets for
-             * a true curved-geometry test.
-             *
-             * Edge objects are built from the element's own canonical
-             * get_nodes_of_edge() order, so all edge directions are positive
-             * by construction; aFlipEdge reverses the corner order of one
-             * edge to exercise the direction logic. For the TET10, one
-             * fixture-owned mesh::Face per element face is inserted with the
-             * element as its own master, so the face-ownership branch of
+             * Single volume element ( TRI3, TRI6, TET4 or TET10 ) for Nedelec edge-function tests.
+             * aCorners holds corner coordinates ( dim x nCorners, EXODUS node order ).
+             * Quadratic midside nodes are placed at edge midpoints unless aMidOffsets displaces
+             * them.
+             * aCurved only selects the evaluation path. Curved-geometry tests pair it with offsets.
+             * Canonical edge directions are positive. aFlipEdge reverses the corner order of one
+             * edge.
+             * Each TET10 face is fixture-owned and has the element as its own master, so
              * EF_TET10::link() resolves to mT = 0.
-             *
-             * The fem::Element is built with the aura constructor against a
-             * minimal real Kernel/DofManagerBase/Block chain, which computes
-             * the edge directions the way production does — no seams.
+             * The fem::Element aura constructor computes edge directions through Kernel,
+             * DofManagerBase, and Block.
              */
             class EF_TestVolume
             {

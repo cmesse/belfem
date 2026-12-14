@@ -226,20 +226,8 @@ namespace belfem
 
             /**
              * @brief Get molar mass of a single element
-             * @param aElement Element symbol (e.g., "Cu", "Ni", "O")
-             * @return Molar mass [kg/mol]
-             *
-             * Returns the average molar mass weighted by natural isotope
-             * abundances: M̄ = Σ_j A_j · M_j
-             *
-             * Example:
-             * @code
-             * Abundance db;
-             * real M_Cu = db.compute_molar_mass("Cu");
-             * // Returns 0.063546 kg/mol (natural Cu: 69.17% ⁶³Cu, 30.83% ⁶⁵Cu)
-             * @endcode
-             *
-             * Used by: Material constructors for pure elements
+             * @param aElement Element symbol
+             * @return Molar mass [kg/mol] weighted by natural isotope abundances
              */
             real
             compute_molar_mass(

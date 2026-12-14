@@ -74,20 +74,14 @@ namespace belfem
 
             FrozenFactorization mFrozen ;
 
-            //! per-process budget in MB the machine afforded this instance,
-            //! measured ONCE in initialize() -- before MUMPS has allocated
-            //! anything, so the number is the total the instance may take,
-            //! which is what ICNTL(23) bounds. 0 = could not be measured on
-            //! some rank. Rank-uniform ( MIN-reduced ); read by
-            //! escalate_workspace() and print_soft_fail()
+            //! Per-process budget in MB, measured once in initialize() before factorization.
+            //! ICNTL(23) bounds the total the instance may take. The minimum across ranks
+            //! gives every rank the same budget. Zero means some rank could not measure it.
             int_t mMeasuredBudgetMB = 0 ;
 
-            //! a Fortran instance exists in the mumpstools registry that
-            //! free() owes a JOB = -2. Set by a SUCCESSFUL initialize(),
-            //! cleared by free(), and read in exactly one place -- free()'s
-            //! teardown gate. It is NOT the wrapper's usability flag: that is
-            //! Wrapper::mIsInitialized, reached through is_initialized(), and
-            //! the two are separate members with separate meanings
+            //! A Fortran instance exists in the mumpstools registry and free() owes a JOB = -2.
+            //! Successful initialize() sets this flag and free() clears it.
+            //! is_initialized() reports Wrapper::mIsInitialized.
             bool mInitialized = false ;
 
             //! UNSYMMETRIC. It used to default to GeneralSymmetric, which is
@@ -155,13 +149,10 @@ namespace belfem
             escalate_workspace( int_t & aJob );
 
             /**
-             * per-process memory budget in MB the machine affords this
-             * instance: available memory / ranks on this node / live MUMPS
-             * instances * safety, reduced to the MIN over all ranks so every
-             * rank writes the same ICNTL(23). 0 when any rank could not
-             * measure; never 0 for a machine that WAS measured, however full
-             * ( 1 MB floor ), so "over the limit" stays distinguishable from
-             * "unknown". COLLECTIVE; called from initialize()
+             * Collective in initialize(). Returns the per-process budget in MB for ICNTL(23).
+             * Each rank divides available memory by ranks on its node and live MUMPS instances,
+             * then applies the safety factor and a 1 MB floor. The minimum is taken across
+             * all ranks. Zero means at least one rank could not measure the budget.
              */
             int_t
             memory_budget_mb();

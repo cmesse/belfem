@@ -279,12 +279,9 @@ namespace belfem
         DomainType
         Topology::sideset_type( const DomainType aMaster, const DomainType aSlave )
         {
-            // Buffer is a phi-block (Topology::select_blocks) and is treated
-            // as Air for interface classification: a Buffer/Conductor face
-            // is wired identically to an Air/Conductor face by the
-            // hanging-edges machinery in MaxwellFactory::create_cuts (the
-            // master is the conductor side, the slave is a phi-side block,
-            // and that's the only thing the InterfaceCondAir path requires).
+            // Buffer is a phi-block (Topology::select_blocks). MaxwellFactory::create_cuts
+            // wires Buffer/Conductor faces like Air/Conductor faces. InterfaceCondAir requires
+            // the conductor side as master and a phi-side block as slave.
             const DomainType tMaster = ( aMaster == DomainType::Buffer ) ? DomainType::Air : aMaster ;
             const DomainType tSlave  = ( aSlave  == DomainType::Buffer ) ? DomainType::Air : aSlave  ;
 

@@ -51,23 +51,14 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * The Nitsche ghost switch as the deck states it, read from the
-         * `solver` section:
+         * Read the Nitsche ghost switch from the `solver` section.
          *
-         *   -1  no `nitsche ghost penalty` block  -> ghost OFF ( opt-in )
-         *    0  `eta : 0`                          -> ghost OFF
-         *   >0  `eta : <value>`                    -> ghost ON with that eta
+         *   -1  No `nitsche ghost penalty` block. Ghost coupling is off.
+         *    0  `eta : 0`. Ghost coupling is off.
+         *   >0  `eta : <value>`. Ghost coupling is on with that eta.
          *
-         * A present block without `eta` is a setup error: `k_reg` alone
-         * cannot say whether the ghost is wanted, and an empty block that
-         * silently meant "off" would be indistinguishable from a typo.
-         *
-         * ONE reader for three consumers -- the thin-shell factory ( which
-         * decides whether duplicate interface dofs and ghost facets are
-         * created at all ), the controller ( which writes eta into the IWG )
-         * and the mesh cache tag ( which must miss the cache when the switch
-         * flips ) -- so the three cannot disagree about what "off" means.
-         * Setup-path code, called a handful of times per run
+         * A present block without `eta` is a setup error. The thin-shell factory,
+         * controller, and mesh cache tag use this reader to agree on the switch.
          */
         inline real
         read_ghost_eta( const input::Section * aSolver )

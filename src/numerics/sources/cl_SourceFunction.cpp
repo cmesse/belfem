@@ -260,16 +260,9 @@ namespace belfem
 
     SourceFunction::~SourceFunction()
     {
-        // mUserFunction points into the plugin's text, so the mapping must
-        // outlive every compute() call. It does: the owners delete this object
-        // at the end of the boundary condition's or component's life, after
-        // which nothing can reach mUserFunction any more.
-        //
-        // dlclose( nullptr ) is not a POSIX no-op, and mHandle is null for the
-        // seven builtin waveforms, so the guard is required rather than tidy.
-        // The Maxwell factory builds one SourceFunction per group member from
-        // the same ( file, label ), which is N dlopen calls on one library;
-        // dlopen refcounts, so N guarded closes are exactly right
+        // mUserFunction points into the plugin, so the mapping must outlive every compute() call.
+        // Built-in waveforms have a null mHandle. dlclose() requires a valid handle.
+        // dlopen() counts references, so each object closes its own handle to a shared library.
         if( mHandle != nullptr )
         {
             dlclose( mHandle );

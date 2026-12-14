@@ -141,12 +141,9 @@ namespace belfem
                 //! solve_from_residual()
                 Cell< mesh::Field * > mCollectedFields;
 
-                //! two-phase handshake: set ( on every rank ) by
-                //! compute_residual(), consumed by solve_from_residual(),
-                //! invalidated by a fresh assembly. Guards the one-shot
-                //! contract — a second compute_residual() on one assembly
-                //! would double-add the convection / volume / Dirichlet
-                //! load terms into the RHS
+                //! Set on every rank by compute_residual(), consumed by solve_from_residual(),
+                //! and invalidated by fresh assembly. Call compute_residual() once per assembly
+                //! to avoid adding the convection, volume, and Dirichlet load terms twice.
                 bool mResidualReady = false ;
 
                 // contains the norm of the rhs vector
@@ -162,16 +159,11 @@ namespace belfem
                 //! rank-uniform after the broadcast in residual() )
                 real mFixedPointResidual = BELFEM_REAL_MAX ;
 
-                //! PRE-update residual ||A x - b|| / ||b|| of the ENTRY state
-                //! under the CURRENT assembly, captured in the Newton branch
-                //! before the solve. This is the omega -> 0 limit of any
-                //! line-search trial and therefore the only honest
-                //! backtracking reference: the controller's previous-iterate
-                //! epsilon was measured under the PREVIOUS assembly, and when
-                //! the two assemblies disagree by more than the acceptance
-                //! band, that stale reference rejects every trial flat in
-                //! omega ( greg5 out2 trace ). QUIET_NAN on Picard iterates;
-                //! rank-uniform after the broadcast in residual()
+                //! Pre-update residual ||A x - b|| / ||b|| of the entry state under the current
+                //! assembly, captured before the Newton solve. This is the omega -> 0 limit of
+                //! a line-search trial and the backtracking reference.
+                //! Quiet NaN on Picard iterates. Uniform across ranks after residual() broadcasts
+                //! it.
                 real mPreUpdateResidual = BELFEM_QUIET_NAN ;
 
                 // special field needed for timestepping
@@ -390,13 +382,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
                 /**
-                 * Phase 1 of the two-phase iterative solve:
-                 * prepare the load-adjusted RHS b, capture ||b||, and
-                 * overwrite mRhsVector with the residual r = A x - b of the
-                 * COMMITTED state under the current assembly — without
-                 * solving. residual() then reports the head certificate.
-                 * One-shot per assembly ( load terms would double-add );
-                 * requires a fresh compute_jacobian_and_rhs.
+                 * Capture ||b|| for the load-adjusted right-hand side and overwrite mRhsVector
+                 * with r = A x - b of the committed state without solving. residual() reports
+                 * that residual before solve_from_residual().
+                 * Call once after a fresh compute_jacobian_and_rhs() to avoid adding loads twice.
                  */
                 void
                 compute_residual();

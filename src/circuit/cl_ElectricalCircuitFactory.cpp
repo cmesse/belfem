@@ -150,12 +150,8 @@ namespace belfem
                         else if (tComponentType == ComponentType::CURRENTSOURCE) tUnits = "A" ;
                         // # CHANGE THE DEFINITION OF THE VOLTAGE SOURCE TO ADD A BOUNDARY CONDITION FUNCTION AS AN ATTRIBUTE
 
-                        // 'expk' was parsed and stored for years without ever reaching the
-                        // waveform. Refusing it beats dropping the read in silence, which is
-                        // what this check exists to close. This sits BEFORE the type switch
-                        // on purpose: the key was only ever read on the sigmoid branch, so a
-                        // sigmoid-only check would leave it silently ignored on every other
-                        // source shape, and on a section with no 'type' at all
+                        // A sigmoid-only check would silently ignore 'expk' on every other source
+                        // shape and on sections with no 'type'.
                         BELFEM_ERROR( ! tComponentSection->key_exists( "expk" ),
                             "'expk' is no longer accepted, and it never affected the waveform: "
                             "function_sigmoid takes its rate from 'fuzzyness' and 'period' alone. "

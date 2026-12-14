@@ -10,20 +10,10 @@
  */
 
 /*
- * Example User-Defined Material for BELFEM
- *
- * This file demonstrates how to create a custom material that can be
- * dynamically loaded by BELFEM. Copy and modify this template for your
- * own materials.
- *
- * Compilation:
- *   1. Copy UserMaterialTemplate.cmake to your directory as CMakeLists.txt
- *   2. Edit CMakeLists.txt to set BELFEM_DIR and the library name
- *   3. mkdir build && cd build && cmake .. && make
- *
- * Usage in BELFEM:
- *   MaterialFactory factory;
- *   Material* mat = factory.create_material("./libmyalloy.so", "MyAlloy");
+ * Copy and modify this template for your own dynamically loaded materials.
+ * Copy UserMaterialTemplate.cmake as CMakeLists.txt and set BELFEM_DIR and the library name.
+ * Build with `mkdir build && cd build && cmake .. && make`.
+ * Load with `factory.create_material("./libmyalloy.so", "MyAlloy")`.
  */
 
 #include <belfem_user_api>

@@ -350,13 +350,8 @@ namespace belfem
 #ifdef BELFEM_PETSC
 
         PetscErrorCode aStatus;
-        // For matrices created with MatCreateMPIAIJWithSplitArrays, PETSc
-        // directly uses the user-provided arrays. The values are already
-        // updated in-place by distribute_values(), so we just need to
-        // notify PETSc that the values have changed.
-        //
-        // Since PETSc uses our arrays directly, we only need to signal
-        // that values changed by calling MatAssembly.
+        // MatCreateMPIAIJWithSplitArrays uses the supplied arrays directly.
+        // distribute_values() updates them in place. MatAssembly signals the change.
 
 
         // Notify PETSc that matrix values have been modified

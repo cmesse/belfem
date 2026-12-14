@@ -219,12 +219,9 @@ namespace belfem
             real dalphadT   = C * ( cp1 - cp * r1 );
             real d2alphadT2 = C * ( cp2 - 2. * cp1 * r1 + cp * ( 2. * r1 * r1 - r2 ) );
 
-            // The dln(C)/dT > 0 guard is skipped: it rejects fitted expansion
-            // curves whose C falls with T, and here dln(C)/dT = -K'/K comes from
-            // the material's own moduli. That is load-bearing, not cosmetic -
-            // Magnesia's K rises imperceptibly at the split ( -K'/K = -5e-5 ), and
-            // the strict check would refuse it; the resulting drift of C over the
-            // branch is of order 1 %.
+            // The dln(C)/dT > 0 guard is skipped because dln(C)/dT = -K'/K comes from
+            // the material's own moduli. Magnesia's K rises at the split, so the
+            // strict check would refuse it.
             this->create_low_temperature_alpha( alpha, dalphadT, d2alphadT2, aThermalExpansionCryo, false );
             this->finish_cryo_expansion( aThermalExpansionCryo );
         }

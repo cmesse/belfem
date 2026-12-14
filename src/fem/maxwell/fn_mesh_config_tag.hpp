@@ -196,21 +196,11 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Collect the current-injection domains from a section tree.
-             *
-             * Recursive and applied to BOTH `boundary conditions` and `circuit`,
-             * because the ids that feed cut construction hide in three places:
-             *   - `boundary conditions/current { input terminals ... }`
-             *   - the nested `boundary conditions/maxwell/...` form the factory
-             *     also accepts
-             *   - `circuit/.../{ input curves ... }`, whose terminal pairs become
-             *     CircuitVoltage / CircuitCurrent BC domains and end up in the
-             *     same terminal list
-             * A deck can carry cut-defining ids in the circuit section and none
-             * under `boundary conditions` at all ( examples/tapestack_circuit ).
-             *
-             * Only terminal-ish keys are taken. Amplitude, period and waveform
-             * stay out so the excitation can be retuned against a cached mesh.
+             * Collect the current-injection domains from a section tree. The search covers
+             * `boundary conditions/current`, nested `boundary conditions/maxwell`, and
+             * `circuit` input curves whose terminal pairs feed the same cut terminal list.
+             * Amplitude, period and waveform stay out so excitation can be retuned against a cached
+             * mesh.
              */
             inline void
             collect_terminals(

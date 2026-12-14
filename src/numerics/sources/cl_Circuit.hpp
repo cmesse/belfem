@@ -23,14 +23,8 @@ namespace belfem
         Circuit() = default ;
         virtual ~Circuit() = default ;
 
-        // NON-COPYABLE, NON-MOVABLE. The base owns nothing itself and is
-        // abstract, so it cannot be sliced into a value. This is not what
-        // repairs the ElectricalCircuit double free -- the deletes on the
-        // derived class do that. It buys one narrower thing: a future
-        // subclass that owns allocations cannot stay IMPLICITLY copyable
-        // by forgetting to declare its own. A hand-written copy
-        // constructor that default-initializes this base is still
-        // possible, and is still that subclass's problem
+        // Deleting these prevents a subclass that owns allocations from being implicitly
+        // copyable. A hand-written copy constructor can still default-initialize this base.
         Circuit( const Circuit & ) = delete ;
         Circuit( Circuit && ) = delete ;
         Circuit & operator=( const Circuit & ) = delete ;

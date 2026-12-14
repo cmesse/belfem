@@ -23,15 +23,8 @@ namespace belfem
 
         /**
          * @brief Silver (Ag) material implementation
-         *
-         * Implements temperature and field-dependent properties for silver
-         * using polynomial fits and empirical models.
-         *
-         * Note: High-quality thermal conductivity data for silver with
-         * well-defined RRR values is surprisingly sparse in the literature.
-         *
-         * Magnetoresistance is implemented via Kohler's rule with polynomial
-         * fits for both longitudinal and transverse field orientations.
+         * Implements temperature- and field-dependent properties using polynomial fits
+         * and empirical models. Kohler's rule uses polynomial fits for both field orientations.
          */
         class Silver : public Metal
         {

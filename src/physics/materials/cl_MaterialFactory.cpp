@@ -408,20 +408,11 @@ namespace belfem
                 BELFEM_ERROR( false, "Material '%s' must have either a 'usermat' section, a 'builtin' key, or a 'curve' key", tMatLabel.c_str() ) ;
             }
 
-            // The temperature above which the piecewise and riva resistivity
-            // laws skip the superconducting branch and return rho_n. The plain
-            // power law does not read it. The correct value belongs to the
-            // jc/n data rather than to the carrier material, so a plugin that
-            // ships its own fits must be able to state it.
-            //
-            // Builtins are deliberately NOT overridable. Their T_crit is part
-            // of a calibration already consumed at construction: YBCO samples
-            // its Callaway lambda spline in the constructor
-            // ( cl_Material_YBCO.cpp:122 ) and that sampling copies T_crit into
-            // the model parameters ( :507 ). Moving the constant afterwards
-            // would shift the resistivity gate while leaving the thermal
-            // conductivity built around the old value. Refuse rather than
-            // produce a silently inconsistent material.
+            // Above this temperature the piecewise and Riva laws return rho_n. The plain power law
+            // does not read it. The value belongs to the jc and n data supplied by the plugin.
+            // YBCO samples its Callaway lambda spline with T_crit during construction.
+            // Built-ins are not overridable. A later override would shift the resistivity gate
+            // while leaving the spline unchanged.
             if ( tMatSection->key_exists( "critical temperature" ) )
             {
                 BELFEM_ERROR( ! tIsBuiltin,
@@ -552,12 +543,8 @@ namespace belfem
             const Cell< string > & aKeys,
             const Cell< string > & aSections )
     {
-        // key() hands back the name as STORED, which the parser lowercased
-        // ( cl_Input_Section.cpp:111 ). Callers of key_exists() never notice,
-        // because that lowercases its argument for them -- but a direct
-        // compare does, so normalize both sides. Spelling an allow-list entry
-        // 'RRR' and comparing it raw would reject every copper deck in the
-        // tree
+        // key() returns the lowercase name as stored. key_exists() also lowercases its argument.
+        // Normalize both sides of the direct comparison so 'RRR' matches the stored key.
         index_t tNumKeys = aSection->num_keys() ;
 
         for ( index_t k=0; k<tNumKeys; ++k )

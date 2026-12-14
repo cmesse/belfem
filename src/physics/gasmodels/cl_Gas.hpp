@@ -55,28 +55,9 @@ namespace belfem
        */
     /**
      * @par Const correctness
-     *
-     * The accessors that evaluate a property of a fixed mixture -- cp( T, p ),
-     * h( T, p ), mu( T, p ), the flow routines, ... -- are const. They do not
-     * change the identity of the gas: after the call it holds the same species
-     * in the same proportions, and a second call with the same arguments
-     * returns the same number. What they do write is the memoization cache and
-     * the preallocated scratch, and those members carry `mutable` for exactly
-     * that reason. The methods that change what the gas *is* -- remix(),
-     * remix_mass(), the equilibrium solvers, the spline builders --
-     * are the ones that stay non-const, so the signature alone separates the
-     * two groups.
-     *
-     * Only genuine scratch is `mutable`. A work vector belonging to a
-     * composition-changing path (mWorkMu, the RAND equilibrium block,
-     * mFormationTable) deliberately is not, so the compiler keeps proving that
-     * those paths stay out of the const ones.
-     *
-     * @warning `const` here means logically const, not thread safe. Because
-     * the const evaluators write the shared cache, two threads must not call
-     * them on the same Gas object even through a const reference. This matches
-     * the framework-wide policy: BELFEM parallelises with MPI and is not
-     * internally thread safe ( see doc/coding_philosophy.md ).
+     * The const evaluators write the memoization cache and preallocated scratch.
+     * @warning Two threads must not call the const evaluators on the same Gas object.
+     * See doc/coding_philosophy.md.
      */
     class Gas
     {
@@ -385,16 +366,8 @@ namespace belfem
 
         /**
          * @name Mixture molar mass and specific gas constant
-         *
-         * Returned by value. Both used to hand out a reference into the state
-         * cache, which made the result a live view that followed a later
-         * remix; a caller wanting that had to know it, and a caller not
-         * wanting it had no way to tell. A real is a register return, so the
-         * copy costs nothing and the accessor now means what it says.
-         *
-         * @note Both currently ignore T and p; the parameters are there for a
-         * derived model whose mixture dissociates, where M really does depend
-         * on the state.
+         * @note Both ignore T and p. These parameters allow a derived model to
+         *       account for state-dependent dissociation.
          * @{
          */
         virtual real

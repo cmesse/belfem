@@ -14,19 +14,16 @@
  * @brief Cross product of two vectors.
  * @ingroup grp_linalg
  *
- * The header selects the Armadillo or Blaze implementation at compile time. Overloads
- * templated on `ET` accept unevaluated backend vector expressions directly, without
- * materialising a temporary `Vector`.
+ * Overloads templated on `ET` accept unevaluated backend vector expressions directly,
+ * without materializing a temporary `Vector`.
  */
 
 /**
  * @fn template<typename T> auto belfem::cross( const Vector<T> & aA, const Vector<T> & aB )
  * @brief Cross product of two length-3 vectors.
  * @ingroup grp_linalg
- * @param aA left input vector; must have length 3
- * @param aB right input vector; must have length 3
- * @return the right-hand-rule vector @p aA x @p aB, with magnitude equal to the area of
- *         the parallelogram they span
+ * @param aA left input vector of length 3
+ * @param aB right input vector of length 3
  */
 
 #ifndef BELFEM_FN_CROSS_HPP

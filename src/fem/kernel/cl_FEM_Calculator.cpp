@@ -130,15 +130,8 @@ namespace belfem
                     mTmax = mMaterial->constant_property( MaterialProperty::T_max );
                 }
 
-                // density at the undeformed-mesh reference temperature ( see
-                // the member note: density( T ) would double-count expansion ).
-                // The correction multiplies BOTH branches. It used to sit on
-                // the ref_density branch alone, which made it dead for every
-                // alloy: Alloy::create_splines calls set_custom( density ),
-                // and set_custom raises the have-flag, so an alloy always
-                // takes the first branch even though it also defines
-                // ref_density. The key was silently ignored by exactly the
-                // materials it exists for.
+                // Use density at the undeformed-mesh reference temperature to avoid double-counting
+                // expansion.
                 if ( mMaterial->have( MaterialProperty::density ) )
                 {
                     mDensity = mMaterial->density( gTroom );
@@ -527,18 +520,14 @@ namespace belfem
                 mBinomialVec = & tBinomial ;
                 mTseamVec    = & mMaxwellCalculator->vector( "Tseam" );
 
-                // seam temperatures from the mesh field ( thermal runs only );
-                // the wall itself is not part of the thermal problem. Reads
-                // are ORIGINAL-NORMALIZED and STATION-ORDERED: the wall nodes
-                // are decoupled duplicates, so the tape value lives at
-                // node->original(), and the bilinear interpolation in
-                // compute_T_side_connector expects the wall station order —
-                // the recovery facet's nodes are in master canonical face
-                // order and must not be indexed by station. The visualization
-                // copy onto the wall nodes' own field entries lives in the
-                // MaxwellPostprocessor: assembly is rank-local and the
-                // save-time field gather only collects dof-carrying entities,
-                // so writes from here would be lost on parallel runs
+                // In thermal runs, read seam temperatures through node->original() because wall
+                // nodes are decoupled duplicates and the wall itself is outside the thermal
+                // problem.
+                // compute_T_side_connector expects wall station order. Recovery facets use master
+                // face order.
+                // MaxwellPostprocessor copies temperatures onto wall nodes for visualization
+                // because rank-local assembly writes would be lost when the field gather collects
+                // only entities with degrees of freedom.
                 if ( mHaveSeamT )
                 {
                     const Vector< real > & T = mMaxwellCalculator->group()
@@ -1038,12 +1027,9 @@ namespace belfem
                                 this->create_matrix("nxEm", tNumDimensions == 2 ? 1 : 3, mEdgeFunctionsMaster( 0 )->ndofs() );
                             }
 
-                            // slave edge functions (needed for ghost and any H-H interface).
-                            // Sized by the total number of slave integration
-                            // permutations (cumulative over facet × orientation)
-                            // so each entry is precomputed at the correct
-                            // (facet, orientation) integration points and
-                            // indexed the same way as mSlaveIntegration.
+                            // Ghost and H-H interfaces need slave edge functions indexed like
+                            // mSlaveIntegration, with an entry precomputed for each facet and
+                            // orientation.
                             if( mGroup->slave_type() != ElementType::EMPTY )
                             {
                                 uint tNumFacets = mesh::number_of_facets( mGroup->slave_type() );
@@ -1188,12 +1174,9 @@ namespace belfem
             // IWG timestepping method has been configured
             this->init_qold_table();
 
-            // build the maxwell data helper if the kernels have been
-            // registered via link_maxwell(). This must happen BEFORE the
-            // "done if this is a block" early return below — blocks are
-            // exactly the groups that need the helper. Work vectors are no
-            // precondition: MaxwellData::link_vector() creates missing ones
-            // on demand.
+            // Build the Maxwell data helper before the block early return when link_maxwell()
+            // has registered the kernels. MaxwellData::link_vector() creates work vectors on
+            // demand.
             if ( mMaxwellKernel != nullptr
                  && mGroup->type() == GroupType::BLOCK
                  && mGroup->domain_type() != DomainType::Air
@@ -1373,23 +1356,18 @@ namespace belfem
                         {
                             if ( mGroup->element_type() == ElementType::QUAD4TS )
                             {
-                                // | det J | : these layer elements are wound
-                                // clockwise by construction, see dV_quad4ts.
-                                // The magnetic solve reaches the wrapper too,
-                                // via its own Calculator, but takes the
-                                // edge-function branch, where the value is
-                                // positive for valid input and abs is the
-                                // identity
+                                // dV_quad4ts uses |det J| because these layers are wound clockwise
+                                // by construction.
+                                // The magnetic solve takes the edge-function branch, where det J is
+                                // positive for valid input.
                                 mFundV = & Calculator::dV_quad4ts ;
                             }
                             else if ( mGroup->element_type() == ElementType::QUAD4 )
                             {
-                                // bilinear quad: det J varies over the
-                                // element, and dV_hex caches it per
-                                // integration point ( key aIndex, not 0 ).
-                                // Its edge-function branch takes the null
-                                // path here: the edge function factory
-                                // cannot build a plain QUAD4
+                                // The bilinear quadrilateral's det J varies over the element.
+                                // dV_hex caches it by aIndex.
+                                // The edge function factory cannot build a plain QUAD4, so
+                                // mEdgeFunction is null here.
                                 mFundV = & Calculator::dV_hex ;
                             }
                             else
@@ -2988,20 +2966,11 @@ namespace belfem
 
             Calculator * tPeer = mMaxwellData->thermal() ;
 
-            // relink the thermal peer unless it already sits on this element
-            // ( element() is null before the peer's very first link ). an aura
-            // element may be missing from the thermal group, whose aura is
-            // expanded from a smaller owned-element set; the peer then keeps
-            // its previous element ( postprocessing only, never assembly )
-            // KEEPING THE PEER IS DELIBERATE. Do not turn the miss into an
-            // assert or an error: this is the sanctioned fallback for a maxwell
-            // element with no thermal counterpart, and coupled models added
-            // later may need it. The obligation sits on the CONSUMER, which
-            // must not read a peer it did not get -- the superconductor postproc
-            // compares the peer's element id against its own and uses gTbulk
-            // when they differ. Measured on 2 ranks over a bulk
-            // superconductor deck: the miss did not occur in 1.48 M peer reads
-            // per pass, so the branch is latent rather than dead
+            // An aura element may be missing from the thermal group, whose aura is expanded from
+            // a smaller owned-element set. The peer then keeps its previous element for
+            // postprocessing.
+            // The consumer must check the peer's element ID before reading it. The superconductor
+            // postprocessor uses gTbulk when the IDs differ.
             if ( ( tPeer->element() == nullptr || tPeer->element()->id() != aElement->id() )
                  && tPeer->group()->element_exists( aElement->id() ) )
             {

@@ -22,14 +22,8 @@ namespace belfem
 //------------------------------------------------------------------------------
         /**
          * Placeholder for a species with no transport data at all.
-         *
-         * eval(), deval() and ddeval() return zero rather than raising, so that
-         * a gas which is only ever used for caloric properties can still be
-         * constructed. rawpoly(), drawpoly() and ddrawpoly() have no meaningful
-         * value and abort. Every virtual
-         * of the base must be overridden here - a signature that does not match
-         * silently leaves the base version in place, which then reads
-         * coefficients that were never set.
+         * eval(), deval() and ddeval() return zero. rawpoly(), drawpoly() and ddrawpoly() abort.
+         * The overrides prevent the base implementations from reading absent coefficients.
          */
         class TransportPolyEmpty: public TransportPoly
         {

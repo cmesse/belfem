@@ -22,12 +22,8 @@ namespace belfem
     {
 //-----------------------------------------------------------------------------
 
-        // pointer-only members below: the .cpp includes
-        // cl_FEM_DofManager.hpp ( which itself pulls cl_FEM_Dof.hpp ).
-        // Keeping the fat DofManager header out of this one keeps the
-        // circuit library ( which includes this file ) off the
-        // DofManager → Mesh/IWG/Material include graph — the fact that
-        // lets circuit's CMake drop those include dirs
+        // These pointer-only declarations keep the circuit library off the DofManager
+        // include graph. The implementation file includes cl_FEM_DofManager.hpp.
         class DofManager ;
         class Dof ;
 
@@ -198,16 +194,10 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-            //! write mValue into this condition's mesh global variable, if a
-            //! label is set and the variable exists. The variables live on
-            //! RANK 0 ONLY ( created there by the factories; Exodus and the
-            //! memdump read them there ), so on workers the exists-guard
-            //! makes this a no-op — for function-evaluated types called from
-            //! impose_bc() on all ranks, and for circuit types written from
-            //! fix() at circuit-solve time on rank 0. No worker code reads
-            //! mesh globals; anyone adding such a consumer must add an
-            //! explicit synch first. Deliberately a no-op before the
-            //! factories have created the variables
+            //! Write mValue to the mesh global if the label is set and the variable exists.
+            //! The factories create these globals on rank 0 for Exodus and the memory dump.
+            //! Calls from impose_bc() on workers or before creation have no effect.
+            //! Circuit conditions call this from fix() during the rank-0 circuit solve.
             void
             update_global() ;
 

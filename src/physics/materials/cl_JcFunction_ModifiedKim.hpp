@@ -23,38 +23,16 @@ namespace belfem
         /**
          * @brief Modified Kim model for critical current density
          *
-         * Implements an analytical model for Jc(B, angle) based on the
-         * modified Kim-Anderson relation with angular dependence.
+         * Jc(B,θ) = Jc0 / [1 + √(k²·sin²(θ) + cos²(θ)) · B/B0]^α.
+         * Jc0 is the critical current density at zero field [A/m²].
+         * B0 is the characteristic field scale [T].
+         * For k < 1, field parallel to the surface normal reduces Jc more than in-plane
+         * field. The model is isotropic at k = 1.
+         * α controls field dependence (typically 0.5–1.0).
+         * θ is the angle between the surface normal and magnetic field [rad].
+         * Material takes ownership of assigned functions.
          *
-         * Model equation:
-         * @code
-         * Jc(B,θ) = Jc0 / [1 + √(k²·sin²(θ) + cos²(θ)) · B/B0]^α
-         * @endcode
-         *
-         * where:
-         * - Jc0: Critical current density at zero field [A/m²]
-         * - B0: Characteristic field scale [T]
-         * - k: Anisotropy parameter (k < 1 means field parallel to the
-         *      c-axis / surface normal reduces Jc more than in-plane field;
-         *      k = 1 is isotropic)
-         * - α: Exponent controlling field dependence (typically 0.5-1.0)
-         * - θ: Angle between surface normal and magnetic field [rad]
-         *
-         * Dependencies: normB, angleNxB
-         *
-         * Reference:
-         * - 10.1088/0953-2048/24/6/065024 (Ekin scaling law with angular correction)
-         *
-         * Usage:
-         * @code
-         * JcFunction* jc = new JcFunctionModifiedKim(
-         *     1e9,   // Jc0 = 1 GA/m² at zero field
-         *     5.0,   // B0 = 5 T characteristic field
-         *     0.5,   // k² = 0.5 anisotropy
-         *     2.0    // α = 2.0 exponent
-         * );
-         * material->set_jc_function(jc);  // Material takes ownership
-         * @endcode
+         * Ekin scaling law with angular correction (10.1088/0953-2048/24/6/065024).
          */
         class JcFunctionModifiedKim : public JcFunction
         {
@@ -66,13 +44,11 @@ namespace belfem
         public:
 
             /**
-             * @brief Constructor for modified Kim model
-             * @param jc0 Critical current density at zero field [A/m²]
-             * @param B0 Characteristic field scale [T]
-             * @param k2 Anisotropy parameter k² (dimensionless, typically 0.1-10)
-             * @param alpha Field dependence exponent α (typically 0.5-2.0)
+             * @param jc0   Critical current density at zero field [A/m²]
+             * @param B0    Characteristic field scale [T]
+             * @param k2    Anisotropy parameter k² (dimensionless, typically 0.1–10)
+             * @param alpha Field dependence exponent α (typically 0.5–2.0)
              *
-             * Creates a modified Kim function with angular dependence.
              * The model is valid for normB > 0 and all angles.
              *
              * Reference: 10.1088/0953-2048/24/6/065024

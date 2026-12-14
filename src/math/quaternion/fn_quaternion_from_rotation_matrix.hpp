@@ -22,14 +22,11 @@ namespace belfem
 
     /**
      * @brief Extract a unit quaternion from a 3x3 rotation matrix
+     * @param aMatrix Proper rotation matrix (det = +1, orthogonal)
      *
-     * Uses the trace-first variant of Shepperd's method: when the trace is
-     * positive, w is recovered from the trace (bounded away from zero);
-     * otherwise the largest diagonal entry selects which vector component
-     * is extracted first.
-     *
-     * @param aMatrix  A proper rotation matrix (det = +1, orthogonal)
-     * @return Unit quaternion representing the same rotation
+     * Uses the trace-first variant of Shepperd's method. When the trace is positive,
+     * w is recovered from the trace (bounded away from zero). Otherwise the largest
+     * diagonal entry selects which vector component is extracted first.
      */
     template < typename T >
     Quaternion < T >

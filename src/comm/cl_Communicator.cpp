@@ -153,12 +153,8 @@ namespace belfem
 #else
             int tStatus = MPI_Init( &argc, &argv );
 #endif
-            // NOT BELFEM_ERROR, for the same reason as the PETSc arm above:
-            // the error reaction queries MPI_Initialized before MPI_Abort, and
-            // a failed initialization leaves MPI undefined, so that query
-            // would be the second fault. ( init_thread already terminates on
-            // its own failure; this covers the plain MPI_Init branch and any
-            // non-success it forwards. )
+            // A failed MPI_Init leaves MPI undefined. The BELFEM_ERROR abort path would
+            // query MPI_Initialized before calling MPI_Abort.
             if ( tStatus != MPI_SUCCESS )
             {
                 std::cerr << "Error while trying to initialize MPI: "

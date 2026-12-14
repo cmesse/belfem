@@ -10,13 +10,9 @@
  */
 
 /*
- * User-defined transport current for the tapestack3d model: the linear
- * ramp from ramps.hpp, the same file the Ic defect reads its timing from.
- *
- * Deck:
- *     boundary conditions { current { type : userdefined ; units : A ;
- *                                     file : src/build/userdefect.so ;
- *                                     label : MyCurrent ; } }
+ * The transport current and defect share their timing in ramps.hpp.
+ * Set `type : userdefined`, `units : A`, and `label : MyCurrent` in the deck's
+ * current boundary condition. Set `file : src/build/userdefect.so`.
  */
 
 #include <belfem_user_api>

@@ -415,12 +415,10 @@ namespace
     void
     solve_poisson_and_verify( const belfem::ReorderingMethod aMethod, const belfem::index_t aM )
     {
-        // the production contract: the matrix and the vectors exist on
-        // rank 0 only; every other rank hands in an empty matrix and empty
-        // vectors, and PETSC::solve broadcasts the lengths it needs. Building
-        // the full matrix on every rank would let a non-root dereference of
-        // aMatrix stay green. SpMatrix is neither copyable nor movable, so the
-        // root matrix is built through a pointer
+        // Only rank 0 supplies matrix and vector data. Other ranks pass empty inputs to expose
+        // unintended reads.
+        // PETSC::solve broadcasts the vector lengths.
+        // SpMatrix is neither copyable nor movable, so this helper constructs it through a pointer.
         const bool tRoot = belfem::comm_rank() == 0;
         const belfem::index_t tN = aM * aM;
 

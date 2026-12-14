@@ -287,31 +287,10 @@ namespace belfem
                                                                    tSubspaceWant ;
                 }
 
-                // maxit is a RESTART cap, NOT a product ceiling: a restart does
-                // not cost ncv - nev products ( ARPACK boosts nev internally
-                // between restarts, so np shrinks -- measured 10.1 and 12.2
-                // products per restart at ncv - nev = 19 ). The achieved count
-                // is reported from info( gInfoNumOperations ) rather than
-                // modeled.
-                //
-                // The conditioning diagnostic asks only for exterior values
-                // now, and those converge in a handful of restarts. Job 0 is
-                // the unfolded INTERIOR request, which nothing in the tree
-                // reaches any more but which compute_smallest_eigenvalues()
-                // still exposes -- it keeps a budget wide enough to leave that
-                // public entry point at least as capable as it was at the old
-                // fixed maxit = 300
-                // maxit is a CAP, not a target: a run that converges in 40
-                // restarts pays 40 whatever the cap is, so headroom is only
-                // ever paid for by a run that was going to fail anyway -- and
-                // the latch bounds how often that can happen. Budget by how
-                // hard the request is:
-                //   job 0    unfolded INTERIOR 'SM'. Nothing in the tree reaches
-                //            it now, but compute_smallest_eigenvalues() still
-                //            exposes it and it is the expensive one
-                //   folded   exterior, but at 1e-10 rather than 1e-4 -- six more
-                //            decades of accuracy, which costs restarts
-                //   plain    exterior at 1e-4, the cheap end
+                // maxit caps restarts. ARPACK increases nev internally, so ncv - nev only estimates
+                // products per restart. The achieved count comes from gInfoNumOperations.
+                // The interior request is the most expensive. The folded request uses a tighter
+                // default tolerance (1e-10) than the plain exterior request (1e-4).
                 const int_t tProductBudget = aJob == 0 ? 20000 :
                                              aFolded   ? 12000 :
                                                           4000 ;
@@ -690,13 +669,10 @@ namespace belfem
                     SolverParameters tDistParams( mParent->solver()->type() );
                     tDistParams.set_reordering_method( ReorderingMethod::NATURAL );
 
-                    // NOTE for the += 1 below: the copied pattern is ALWAYS
-                    // zero-based, whatever link_matrix() left mK in.
-                    // DistMatrix::create_matrix forces
-                    // SpMatrixIndexingBase::Cpp before the constructor reaches
-                    // distribute_sparsity_pattern(), and distribute_values()
-                    // forces it again on every later call. If that ever stops
-                    // being true, the shift here silently becomes two-based
+                    // DistMatrix::create_matrix sets zero-based indexing before the pattern is
+                    // copied.
+                    // distribute_values() enforces it again on each call. The +1 below converts the
+                    // copied pattern to one-based indexing.
                     mDistMatrix = new sparse::DistMatrixCSR< int_t >(
                             &tDistParams, tMatrix );
 
@@ -735,18 +711,10 @@ namespace belfem
 
                 mInfo.fill( 0 );
 
-                // note on CSC: for UMFPACK / SUPERLU / MUMPS the Jacobian is
-                // CSC ( fn_matrix_type.hpp ), so what is distributed here are
-                // COLUMN blocks with row indices, and the operator PARPACK
-                // sees is the transpose. That is harmless for eigenVALUES,
-                // since the spectrum of A and A' is the same -- the serial
-                // driver leans on exactly the same equivalence. It would NOT
-                // be harmless for eigenvectors: flipping rvec in
-                // parpacktools.f90 would silently return the LEFT
-                // eigenvectors of A on those solvers
-                // mSymmetric is a member and therefore already identical on
-                // every rank -- it is set once at setup, never derived from
-                // matrix values, so it needs no broadcast
+                // UMFPACK, SUPERLU, and MUMPS distribute compressed sparse column blocks with row
+                // indices. PARPACK sees the transpose, which has the same spectrum. Enabling rvec
+                // in parpacktools.f90 would return left eigenvectors of the original matrix.
+                // mSymmetric is set at setup and is identical on every rank.
                 if( mSymmetric )
                 {
                     parpack::parpack_symmetric_eigen(
@@ -936,12 +904,8 @@ namespace belfem
 
                 const int_t tRhoProducts = mInfo( arpack::gInfoNumOperations );
 
-                // Every branch below is taken from a value the MASTER computed
-                // and then broadcast. It must not be derived rank-locally: in a
-                // multi-rank build without PARPACK only the master runs the
-                // algorithm and only the scalar result is broadcast, so a
-                // worker's Ritz buffers -- and therefore mExtremalReal /
-                // mExtremalImag -- are stale by construction
+                // Rank 0 computes and broadcasts the outcome. Without PARPACK, only the scalar
+                // result is broadcast from the eigensolver, so workers' Ritz buffers are stale.
                 int_t tOutcome = ( int_t ) EigenOutcome::Ok ;
 
                 if( mParent->parent()->is_master() )
@@ -985,30 +949,8 @@ namespace belfem
                         ( int ) tRhoProducts );
                 }
 
-                // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-                // 2. the small end, by SHIFT-INVERT.
-                //
-                //    The spectral FOLD that used to live here is gone, and the
-                //    reason is measured rather than argued. A shift is affine,
-                //    so it preserves ratios of differences: folding about
-                //    sigma > max|lambda| makes lambda_min the DOMINANT
-                //    eigenvalue of the operator -- curing the filter problem
-                //    that regular-mode 'SM' has -- but leaves its SEPARATION
-                //    from lambda_2 exactly as it was. Separation is what sets
-                //    the convergence rate.
-                //
-                //    On the tapestack3d thermal Jacobian ( n = 97095,
-                //    symmetric, SPD, kappa_2 = 2.9635e7 ) the six smallest
-                //    eigenvalues agree to three significant figures, giving a
-                //    small-end relative gap of 9.5e-10 -- five orders below
-                //    what a polynomial Krylov method can resolve. The fold
-                //    spent 572 restarts and 6303 products confirming it.
-                //
-                //    Inversion is RATIONAL, not affine, and does change the
-                //    separation: the same gap becomes 2.8e-2, an amplification
-                //    of 3e7. That is the whole difference between converging
-                //    in tens of products and never converging.
-                // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+                // Shift-invert improves separation at the small end of the spectrum.
+                // A spectral fold preserves ratios of eigenvalue differences.
                 mRunLabel = "shift-invert smallest lambda" ;
 
                 real tLambdaMin = this->run_shift_invert( tOutcome );
@@ -1023,12 +965,8 @@ namespace belfem
                     }
                     else if( tLambdaMin <= 0.0 )
                     {
-                        // the matrix is not positive definite. Reported rather
-                        // than returned as a ratio: lambda_max / lambda_min is
-                        // only kappa_2 for a symmetric POSITIVE DEFINITE
-                        // matrix, and a negative lambda_min would make the
-                        // printed number meaningless rather than merely
-                        // imprecise
+                        // lambda_max / lambda_min is kappa_2 only for a symmetric positive definite
+                        // matrix, so a nonpositive lambda_min is reported instead of a ratio.
                         tOutcome = ( int_t ) EigenOutcome::NotPositiveDefinite ;
                     }
                     else if( tLambdaMin > tRho )
@@ -1087,14 +1025,8 @@ namespace belfem
             namespace
             {
                 /**
-                 * drops a frozen factorization on the way out of a scope,
-                 * whatever the way out is. The ordinary failure break already
-                 * unfreezes explicitly ; this exists for the paths that do not
-                 * run to the end of the function -- a hard error inside a
-                 * frozen solve, or freeze_factorization() itself throwing on
-                 * its identity check. Leaving the scope armed there would make
-                 * an unrelated later solve on the same wrapper silently reuse
-                 * dead factors
+                 * Unfreezes the factorization on scope exit, including when a frozen solve
+                 * throws or freeze_factorization() throws on its identity check.
                  */
                 class FrozenScopeGuard
                 {
@@ -1187,12 +1119,8 @@ namespace belfem
                             SymmetryMode::Unsymmetric );
                 }
 
-                // A DIAGNOSTIC MUST NOT KILL THE RUN. Without this the wrapper
-                // raises an always-active error on a factorization failure and
-                // the whole job dies to report a conditioning number ; with it
-                // the failure becomes a flag, this function reports
-                // SolverFailed, and the solve the user actually cares about
-                // carries on. Set on every rank, before any solve
+                // Enable soft failure on every rank before any solve so a factorization failure
+                // reports SolverFailed and the production solve can continue.
                 mShiftInvertSolver->wrapper()->set_soft_fail( true );
 
                 // the latch is sticky by design, so a failure recorded by an
@@ -1222,15 +1150,9 @@ namespace belfem
                 mSiRhs.set_size( tNumRows, 0.0 );
                 mSiLhs.set_size( tNumRows, 0.0 );
 
-                // ... and so is a dereferenceable matrix. MUMPS ignores
-                // worker-side storage, but the collective solve below still
-                // does *mK on every rank. The capture is UNCONDITIONAL: a
-                // once-captured mK can be stale after SolverData::reset()
-                // deletes the system matrix -- on any rank, since
-                // link_matrix() runs unguarded in compute_matrices() and
-                // run_arpack() too, not only on the master. The worker's own
-                // assembly submatrix is exactly what the production solve
-                // passes on that rank, so it is used here too
+                // MUMPS ignores worker-side storage, but the collective solve dereferences mK on
+                // every rank. SolverData::reset() can invalidate mK on any rank. Workers pass
+                // their own assembly submatrix, as in the production solve.
                 mK = mParent->system_matrix() ;
 
                 BELFEM_ERROR( mK != nullptr,
@@ -1241,17 +1163,8 @@ namespace belfem
                 int_t tInfo  = 0 ;
                 real  tSigma = 0.0 ;   // shift zero: we want the eigenvalues nearest the origin
 
-                // ---- the reverse-communication loop.
-                // Master decides; the command word is broadcast so that every
-                // rank runs the SAME sequence of collective solves. No rank
-                // may take this branch on its own evidence
-                // THREE-valued, not two. The workers never see tIdo -- it is
-                // master-only state -- so every branch that decides whether a
-                // COLLECTIVE happens must be decided from the broadcast word.
-                // An earlier version folded ido = 2 in with the solve requests
-                // and deadlocked: the master took its copy branch while every
-                // worker sat inside the collective solve waiting for a master
-                // that was never coming
+                // The master broadcasts the command so every rank runs the same sequence of
+                // collective solves. tIdo is master-only state.
                 constexpr int_t tCmdStop = 0 ;
                 constexpr int_t tCmdSolve = 1 ;
                 constexpr int_t tCmdCopy = 2 ;
@@ -1314,15 +1227,8 @@ namespace belfem
                     }
 
                     {
-                        // ---- the inverse application, y = A^-1 * x.
-                        //
-                        // THE OPERAND SLOT DEPENDS ON ido, and getting it
-                        // wrong corrupts the basis silently rather than
-                        // failing: on ido = 1 in mode 3 the operand is B*x at
-                        // ipntr( 3 ), NOT x at ipntr( 1 ). arpack-ng 3.9.1
-                        // dsaupd.f says so in as many words -- "In mode 3,4
-                        // and 5, the vector B * X is already available in
-                        // WORKD(ipntr(3))"
+                        // For ido = 1 in mode 3, the operand is B*x in WORKD(ipntr(3)).
+                        // See ARPACK-ng 3.9.1, dsaupd.f, IDO = 1.
                         if( tIsMaster )
                         {
                             const int_t tSrc = ( tIdo == 1 ? mSiIpntr( 2 )
@@ -1381,13 +1287,9 @@ namespace belfem
                 // failure break above. Nothing below may run a frozen solve
                 if( tFrozen )
                 {
-                    // RELEASE FIRST. If the explicit unfreeze threw while the
-                    // guard was still armed, unwinding would call the guard's
-                    // destructor, which would call unfreeze again -- a second
-                    // exception during unwinding terminates the process. The
-                    // MUMPS override cannot throw today, so this is latent
-                    // rather than live, but the ordering costs nothing and the
-                    // failure mode is unrecoverable
+                    // Release the guard first. If the explicit unfreeze throws, an armed guard
+                    // would call unfreeze again during unwinding. A second exception terminates
+                    // the process.
                     tGuard.release();
                     mShiftInvertSolver->wrapper()->unfreeze_factorization();
                 }
@@ -1481,28 +1383,9 @@ namespace belfem
             {
                 mOutcome = ( EigenOutcome ) aOutcome ;
 
-                // Only Infeasible latches on its first occurrence, because it
-                // is the one outcome that depends on the problem SIZE and the
-                // basis budget rather than on the numbers in the matrix -- it
-                // cannot come right at the next timestep. That rests on the dof
-                // count being fixed for the lifetime of the DofManager, which
-                // it is today; if dynamic remeshing or reinitialization ever
-                // changes it mid-run, this latch has to be cleared or keyed by
-                // size, because link_matrix() would refresh mN and the latch
-                // would stop the refresh from ever being acted on.
-                //
-                // Everything else gets the strike count, INCLUDING
-                // NotPositiveDefinite. An earlier version latched that one at
-                // once, on the claim that a non-positive spectrum is "a
-                // property of the problem, not of this timestep". That claim is
-                // false: the Jacobian is rebuilt every timestep, the deck is
-                // nonlinear and delta t varies, so the spectrum moves with it.
-                // Nothing says an indefinite iterate at step k implies one at
-                // step k+1, and a single transient sign flip would have
-                // switched the diagnostic off for the rest of the run.
-                // A spectrum that really is indefinite by construction still
-                // latches -- it just takes mMaxFailures steps to prove it
-                // instead of being assumed
+                // Immediate latching on a size or basis limit assumes a fixed degree-of-freedom
+                // count. If it can change, clear the latch or key it by size. The spectrum can
+                // change as the Jacobian is rebuilt, so NotPositiveDefinite gets retries.
                 ++mFailureCount ;
 
                 const bool tLatch =
@@ -1545,14 +1428,8 @@ namespace belfem
                             "                 instance or complete a solve" :
                             tUnhandled ;
 
-                    // Detailed, NOT Verbose. InfoLevel::Detailed is 3 and
-                    // Verbose is 4, message() prints only when the level is
-                    // <= the logger's, and both debug executables construct
-                    // gLog at Detailed -- so a Verbose reason line does not
-                    // print in the configuration where somebody is actually
-                    // debugging a quiet diagnostic. The per-step ARPACK
-                    // telemetry around this function is correctly Verbose;
-                    // this is the conclusion, not telemetry
+                    // Both debug executables construct gLog at Detailed, so the reason must be
+                    // logged at that level to appear alongside the diagnostic.
                     if( tLatch )
                     {
                         message( InfoLevel::Detailed,

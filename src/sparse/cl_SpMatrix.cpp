@@ -623,16 +623,9 @@ namespace belfem
     void
     SpMatrix::allocate_values()
     {
-        // One slot beyond the nonzeros. index() / position() return
-        // mNumNonZeros for an entry that is not in the sparsity pattern, and
-        // the writable operator() and the assembly routines guard that with
-        // BELFEM_ASSERT only - so in a release build, assembling into an
-        // entry the pattern does not contain used to write one element past
-        // the allocation. The extra slot turns that into a harmless dump.
-        // The slot is zeroed because assembly accumulates ( += ) into it,
-        // which reads it first; fill() only covers the logical length.
-        // mNumNonZeros stays the logical length everywhere else - fill(),
-        // HDF5 I/O, std::copy and MPI transfers never touch the dump slot.
+        // index() and position() return mNumNonZeros for entries outside the pattern.
+        // The extra slot catches release-build writes and starts at zero so += can read it.
+        // fill(), HDF5 I/O, copies, and MPI transfers use only the logical length.
         mValues = ( real * ) malloc( ( mNumNonZeros + 1 ) * sizeof( real ) );
         BELFEM_ERROR( mValues != nullptr,
                       "failed to allocate value array" );
@@ -1627,23 +1620,9 @@ namespace belfem
     SpMatrix::multiply( const Vector< real > & aX,
                         Vector< real > & aY )
     {
-        // y = A * x is the extended product at alpha = 1, beta = 0, untransposed,
-        // so this forwards rather than carrying a second implementation. It used
-        // to switch on mType and call the Fortran kernels directly, with no
-        // BELFEM_MKL branch at all - so an MKL build ran BELFEM's own matvec on
-        // this path while the overload below ran MKL's, and the two drifted: only
-        // the other one validates its dimensions. This path is the ARPACK inverse
-        // iteration ( DofMgr_EigenValues ), i.e. once per iteration.
-        // The fill is REQUIRED, not defensive, and only on the MKL path. The
-        // Fortran kernels zero y themselves ( splinalg.f90 ), so every caller of
-        // this overload is entitled to hand us an UNINITIALISED aY, and the eigen
-        // driver does exactly that ( a set_size() with no fill value, then straight
-        // into here ). mkl_sparse_d_mv computes y := alpha * op( A ) * x + beta * y
-        // and the Inspector-Executor sparse BLAS is not documented to short-circuit
-        // beta == 0; 0.0 * y is 0 for finite garbage but NaN for a NaN or Inf bit
-        // pattern, which uninitialised heap supplies. On the Fortran branch the
-        // kernel's own zeroing already covers it, so filling there would be a
-        // second pointless O( n ) pass on a hot path.
+        // Callers may pass an uninitialized aY. The Fortran kernels zero it themselves.
+        // MKL is not documented to short-circuit beta == 0, and 0.0 * y can be NaN
+        // when y contains NaN or infinity.
 #ifdef BELFEM_MKL
         aY.fill( 0.0 );
 #endif

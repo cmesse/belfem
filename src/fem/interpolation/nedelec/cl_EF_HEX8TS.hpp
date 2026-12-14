@@ -96,24 +96,13 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-              * gradient operator for h-field,
-              * layout contract in EdgeFunction::mGrad.
-              *
-              * G chains the reference derivatives through the class's own
-              * per-point nablas held fixed — exactly the ingredients C()
-              * uses, so antisym( G ) reproduces the implemented C on every
-              * geometry. Scope by mid-surface shape:
-              *  - affine ( parallelogram ) quads: the map is affine and G
-              *    is the exact gradient; on rectangles additionally
-              *    div( e_k ) == 0.
-              *  - planar non-parallelogram quads: the nablas are exact
-              *    gradients and C is the exact curl, but G omits the
-              *    symmetric inverse-map Hessian term F_k Hess( xi_a ) —
-              *    G is NOT the full gradient there.
-              *  - warped quads: nablas follow the thin-shell update_nabla
-              *    convention ( mid-surface Jacobian only ); E, C and G all
-              *    share that approximation.
-              */
+             * The h-field gradient follows the layout in EdgeFunction::mGrad.
+             * Holding the per-point coordinate gradients fixed makes antisym( G ) reproduce C().
+             * On parallelograms G is exact. On rectangles div( e_k ) == 0 as well.
+             * On planar non-parallelograms C is exact, and G omits the symmetric inverse-map
+             * Hessian term F_k Hess( xi_a ). On warped quadrilaterals E, C and G share
+             * the mid-surface Jacobian approximation in update_nabla().
+             */
             const Matrix< real > &
             G( const uint aIndex ) override ;
 

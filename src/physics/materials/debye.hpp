@@ -15,15 +15,6 @@
 /**
  * @file debye.hpp
  * @brief Fortran interface for Debye integrals and Callaway thermal conductivity
- *
- * This header provides C++ access to high-precision Fortran implementations
- * of computationally intensive functions used in material property calculations.
- *
- * Functions:
- * - debye_table: Computes Debye integral J_n(Z) for electrical resistivity
- * - callaway_conductivity: Computes phonon thermal conductivity
- *
- * Implementation language: Fortran (for numerical stability and performance)
  */
 
 #ifdef __cplusplus

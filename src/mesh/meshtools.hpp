@@ -51,12 +51,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Facet index of the "lower" face of a thin-shell element
-         * (the face whose outward normal points away from the shell on
-         * the bottom-layer side). Dispatches on geometry type: volume
-         * QUAD/PENTA/HEX types return the same slot as their thin-shell
-         * twin; errors for geometries without a thin-shell variant
-         * ( TRI, TET, PYRA, LINE, VERTEX ).
+         * Facet index of the face whose outward normal points away from the bottom-layer side.
+         * Volume QUAD, PENTA, and HEX types return the same slot as their thin-shell variants.
+         * TRI, TET, PYRA, LINE, and VERTEX geometries raise an error.
          */
         unsigned int
         bottom_facet_index( const enum ElementType aElementType );
@@ -64,12 +61,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Facet index of the "upper" face of a thin-shell element
-         * (the face whose outward normal points away from the shell on
-         * the top-layer side). Dispatches on geometry type: volume
-         * QUAD/PENTA/HEX types return the same slot as their thin-shell
-         * twin; errors for geometries without a thin-shell variant
-         * ( TRI, TET, PYRA, LINE, VERTEX ).
+         * Facet index of the face whose outward normal points away from the top-layer side.
+         * Volume QUAD, PENTA, and HEX types return the same slot as their thin-shell variants.
+         * TRI, TET, PYRA, LINE, and VERTEX geometries raise an error.
          */
         unsigned int
         top_facet_index( const enum ElementType aElementType );

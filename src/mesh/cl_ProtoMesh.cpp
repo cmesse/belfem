@@ -1643,12 +1643,10 @@ namespace belfem
                     Cell< Element * > & tElements = tBlock->elements();
                     uint n = number_of_edges( tBlock->element_type() );
 
-                    // side connector walls mix the edge sheets by construction:
-                    // the bottom slots 0 and 1 take the duplicate sheet when it
-                    // exists ( = last ), the top slots 2 and 3 always the
-                    // primary sheet ( = first ), see
-                    // ThinShellFactory::create_side_connectors. The node-pair
-                    // key cannot tell the twins apart, so the slot decides
+                    // The node-pair key cannot tell the twins apart. Bottom slots 0 and 1 take the
+                    // duplicate sheet when it exists (last). Top slots 2 and 3 always take the
+                    // primary sheet (first).
+                    // See ThinShellFactory::create_side_connectors.
                     const bool tIsWall = tBlock->element_type() == ElementType::HEX8TB ;
 
                     for ( Element * tElement : tElements )

@@ -919,14 +919,10 @@ namespace belfem
 
             if ( ! tUsable )
             {
-                // every rank takes this branch in lockstep: the master holds
-                // the real work grid and evaluates every node ( the grid is
-                // never partitioned, so all nodes carry owner zero ), while
-                // the other ranks hold an empty grid copy and join the
-                // projection's collective pair inside the Database
-                // constructor, receiving the finished values there. The
-                // former distributor-based build is retired -- it died on its
-                // own empty worker partitions before ever completing.
+                // Every rank takes this branch. Rank zero evaluates every node of the unpartitioned
+                // grid, where all nodes have owner zero. The other ranks hold empty grids and
+                // receive the projected values through the collective calls in the Database
+                // constructor.
                 this->populate_rho_database_serial();
 
                 this->save_rho_database( tFile );

@@ -291,12 +291,9 @@ namespace belfem
                     }
                 }
 
-                // this logic selects the aura elements. the aura must span the
-                // full node disc of the owned elements, not just their facet
-                // neighbors: the patch recovery in the postprocessors needs
-                // every element that touches an owned node, including
-                // vertex-only neighbors ( the distributor ghosts the full
-                // disc, so all flagged candidates exist on this mesh )
+                // The aura must span the full node disc of the owned elements, including
+                // vertex-only neighbors, for patch recovery in the postprocessors. The distributor
+                // ghosts the full disc.
                 tElementBitset.where( tElementIndices );
                 tElementBitset.reset();
 
@@ -330,12 +327,8 @@ namespace belfem
                     }
                 }
 
-                // the walk above spans the discs of the owned elements. a proc
-                // can also own a node without owning any element around it
-                // ( reentrant corners of the partition boundary ). the recovery
-                // patches of such nodes need the full disc as well, so we also
-                // expand from the owned nodes ( the distributor ghosts their
-                // complete discs, so all flagged candidates exist locally )
+                // A rank can own a node without owning any element around it at a reentrant
+                // partition corner. Recovery needs the full disc, which the distributor ghosts.
                 for ( mesh::Node * tNode : mMesh->nodes() )
                 {
                     if ( tNode->owner() != mCommRank ) continue ;

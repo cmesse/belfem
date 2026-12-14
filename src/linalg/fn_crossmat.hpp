@@ -14,17 +14,12 @@
  * @brief Cross product of a normal vector with every column of a matrix.
  * @ingroup grp_linalg
  *
- * Each overload treats every column of @p aA as one input vector and computes
- * @p aN x column(k). The 2D overloads store one scalar z-component per column in a
- * Vector; the 3D overloads store one 3-vector per column in a Matrix.
- *
- * Two conventions differ between the overloads and are easy to get wrong:
- *
- * - the overloads **without** @p aScale **assign** to @p aNxA; those **with** it
- *   **accumulate** into it, so the caller must initialise @p aNxA first;
- * - only the **2D** overloads finish by zeroing result entries whose magnitude is below
- *   BELFEM_EPSILON relative to the norm of the result. That is cosmetic suppression of
- *   rounding dust in what should be exact zeros. The 3D overloads do not do it.
+ * The 2D overloads store one scalar z-component per column in a Vector.
+ * The 3D overloads store one 3-vector per column in a Matrix.
+ * Overloads without @p aScale assign to @p aNxA. Overloads with @p aScale
+ * accumulate into @p aNxA, which must be initialized first.
+ * Only the 2D overloads zero entries below BELFEM_EPSILON relative to the result norm
+ * to suppress rounding errors in entries that should be zero.
  */
 
 #ifndef BELFEM_FN_CROSSMAT_HPP

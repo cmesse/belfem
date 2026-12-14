@@ -52,12 +52,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * true if a condition of this type publishes its imposed value as a
-         * mesh global named after its deck block. False for Bearing, which
-         * imposes a bare node constraint with no evaluated scalar, and for
-         * the four terminal types: their value AND its response are written
-         * by Controller::save_IV as one I/U pair per condition, so a block
-         * global would duplicate the I half under a second name
+         * @return true if the condition publishes its imposed value as a mesh global
+         * named after its deck block. Bearing has no evaluated scalar. For the four
+         * terminal types, Controller::save_IV writes one current and voltage pair per
+         * condition, including the imposed value and its response.
          */
         bool
         has_block_global( const BoundaryConditionType aBoundaryConditionType );

@@ -26,21 +26,12 @@ using namespace belfem;
 
 namespace
 {
-    // The contract of intpoints(): a rule requested for order p integrates every
-    // monomial of total degree <= p exactly on the reference domain the point
-    // rows are written in. This test locks that contract for every geometry
-    // and every order the dispatch provides, so a table whose comment or
-    // dispatch case overstates its degree fails here rather than in a run.
-    //
-    // Reference domains, matching the tables and the Lagrange functions:
-    //   LINE          xi in [-1,1]
-    //   QUAD, HEX     [-1,1]^d
-    //   TRI           rows are barycentric ( 3 rows ); rows 0,1 are x,y of the
-    //                 unit triangle x,y >= 0, x + y <= 1
-    //   TET           rows are barycentric ( 4 rows ); rows 0..2 are x,y,z of
-    //                 the unit tetrahedron
-    //   PENTA         ( r, s ) on the unit triangle, t in [-1,1]
-    //   PYRA          base [-1,1]^2 at zeta = 0, apex ( 0, 0, 1 )
+    // Reference domains for the moment checks.
+    // LINE, QUAD, HEX  [-1,1]^d
+    // TRI              Three barycentric rows. Rows 0 and 1 are x and y of the unit triangle.
+    // TET              Four barycentric rows. Rows 0 through 2 are x, y, z of the unit tetrahedron.
+    // PENTA            ( r, s ) on the unit triangle, t in [-1,1].
+    // PYRA             Base [-1,1]^2 at zeta = 0, apex ( 0, 0, 1 ).
 
     real
     factorial( const uint n )

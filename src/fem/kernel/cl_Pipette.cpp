@@ -321,17 +321,10 @@ namespace belfem
         real
         Pipette::measure_quad4ts( const Element * aElement )
         {
-            // 2D thin-shell layer elements are wound clockwise by
-            // construction ( see Calculator::dV_quad4ts for why that winding
-            // is forced ), so the signed integral above comes out negative
-            // for a perfectly healthy element. Report the magnitude.
-            //
-            // Taking the absolute value of the integral equals the integral
-            // of the absolute value only while the sign of det J is uniform
-            // over the element. That holds for a factory-generated QUAD4TS,
-            // which is a non-inverting extrusion of its facet; it would NOT
-            // hold for a folded bilinear quad, so this function must not be
-            // reused for one.
+            // Thin-shell layer elements are wound clockwise by construction
+            // (see Calculator::dV_quad4ts), so the signed integral is negative.
+            // Taking its magnitude requires a uniform sign of det J, as in a
+            // factory-generated QUAD4TS. Do not use this for a folded bilinear quad.
             return std::abs( this->measure_linear( aElement ) );
         }
 

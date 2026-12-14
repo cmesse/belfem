@@ -68,13 +68,9 @@ namespace belfem
                 int_t * info ) ;
 
             /**
-             * symmetric counterpart of parpack_standard_eigen. Identical
-             * contract, identical row-distribution rules, identical info
-             * layout ; pdsaupd / pdseupd instead of pdnaupd / pdneupd.
-             * The same cross-rank uniformity requirements apply, sigma
-             * included.
-             *
-             * Flags are decoded by arpack::check_saupd / check_seupd.
+             * The contract of parpack_standard_eigen applies, including cross-rank uniformity.
+             * This symmetric driver calls pdsaupd and pdseupd.
+             * Flags are decoded by arpack::check_saupd and arpack::check_seupd.
              */
             void
             parpack_symmetric_eigen(

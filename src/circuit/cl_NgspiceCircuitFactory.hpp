@@ -34,41 +34,31 @@ namespace belfem
         /**
          * Builds an ElectricalCircuit from a lexed netlist.
          *
-         * Node map ( frozen for restart ): the ground aliases "0" and
-         * "gnd" are one node and land on the LAST BELFEM index; every other
-         * node packs into 0 .. N-2 in order of first appearance in the
-         * netlist ( element cards and directive n+/n- keys alike ). A deck
-         * that never references ground is invalid ( manual, "Ground node" ).
-         * The map is logged at construction and exposed via node_index()
-         * so the deck-side terminal-pair reader resolves node NAMES through
-         * the same map -- never raw integers.
+         * The ground aliases "0" and "gnd" are one node at the last BELFEM index.
+         * A deck must reference ground (ngspice manual, "Ground node").
+         * Other nodes pack into 0 .. N-2 in order of first appearance, including
+         * directive n+/n- keys. The map is logged at construction. The terminal-pair
+         * reader resolves node names through node_index().
+         * Components are created in netlist line order, with elements and directives
+         * merged by line. This fixes the unknown-current layout for restart.
+         * Labels are case-folded instance names.
          *
-         * Components are created in netlist line order ( elements and
-         * directives merged by line ), which freezes the unknown-current
-         * layout for restart. Labels are case-folded instance names.
+         * Unsupported cards and parameters raise errors naming the card.
+         * R/C/L take exactly one nonzero value, positional or r=/c=/l=. Other keys,
+         * including ic=, are refused. The backward differentiation formula order
+         * comes from `* belfem: order <instance> <n>` and defaults to 1 (range 1..6).
+         * V/I take a bare value or `DC <value>` for a constant source. In
+         * `SIN(vo va freq [td theta phase])`, vo/td/theta must be zero or absent.
+         * Phase is in degrees and converted to radians. PULSE/PWL/EXP/SFFM/AM are refused.
+         * D takes `<model>` referencing `.model <name> d(...)`. Is comes from `is=`
+         * (default 1e-14 A per SPICE), and Vt = n * 0.026 V with `n` from the model
+         * (default 1). Other model parameters, area factors, and non-d types are refused.
+         * Directives are `superconductor <name> n+= n-= Ic= n= Ec= length=`,
+         * `switch <name> n+= n-= state=open|closed t_switch=`, and `order <instance> <n>`.
+         * Unknown directive kinds or keys are refused.
          *
-         * v1 element support, refusals are hard errors naming the card:
-         *  - R/C/L: value from the positional field or the r=/c=/l= keyword
-         *    ( exactly one ); nonzero; `ic=` and every other keyword refused
-         *    ( value-changing, plan §12.2 ). BDF order from the
-         *    `* belfem: order <instance> <n>` directive, default 1,
-         *    valid 1..6 ( the BDF kernel's own bound ).
-         *  - V/I: bare value or `DC <value>` -> constant source;
-         *    `SIN(vo va freq [td theta phase])` -> sine, where vo/td/theta
-         *    must be zero or absent ( BELFEM sine cannot represent them );
-         *    phase is in DEGREES per SPICE and converted to radians.
-         *    PULSE/PWL/EXP/SFFM/AM are refused until Phase 6.
-         *  - D: `<model>` referencing a `.model <name> d(...)` card;
-         *    Is from `is=` ( default 1e-14 A per SPICE ), Vt = n * 0.026 V
-         *    with `n` from the model ( default 1 ); any other model
-         *    parameter, an area factor, or a non-d model type is refused.
-         *  - directives: `superconductor <name> n+= n-= Ic= n= Ec= length=`,
-         *    `switch <name> n+= n-= state=open|closed t_switch=`,
-         *    `order <instance> <n>`; unknown kinds or keys are refused.
-         *
-         * Ownership: the factory produces and hands over -- circuit()
-         * transfers the ElectricalCircuit to the caller ( it can be called
-         * once ); an unclaimed circuit dies with the factory.
+         * circuit() transfers the ElectricalCircuit to the caller and can be called
+         * once. The factory destroys an unclaimed circuit.
          */
         class NgspiceCircuitFactory
         {

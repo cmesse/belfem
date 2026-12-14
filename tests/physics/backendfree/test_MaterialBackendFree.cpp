@@ -10,20 +10,9 @@
  */
 
 /*
- * Backend-free compile gate for the user-material API.
- *
- * This translation unit is compiled — never linked, never run — as part of the
- * test_material_backendfree OBJECT library, with the linear-algebra backend
- * macro deliberately stripped (see CMakeLists.txt in this directory). It pins
- * this contract:
- * cl_Material.hpp and the user-material surface must compile with no
- * BELFEM_ARMADILLO / BELFEM_BLAZE macro defined, so that a simple user
- * material never needs the backend.
- *
- * If this file fails to build, someone re-coupled cl_Material.hpp (or its
- * include closure) to the backend, or the build system started leaking the
- * backend define into this directory. Both are contract breaks, not problems
- * with this gate.
+ * The test_material_backendfree object library compiles this file without linking it.
+ * cl_Material.hpp and the user-material API must compile with neither
+ * BELFEM_ARMADILLO nor BELFEM_BLAZE defined.
  */
 
 // Guard 1: the build system must not inject the backend macro here. If this
@@ -37,14 +26,8 @@
 
 #include "cl_Material.hpp"
 
-// Guard 2: a backend-coupled header included without the backend macro
-// degrades to forward declarations and would NOT fail the compile by itself.
-// Its include guard still gets defined, and that is what we test here. The
-// native wrapper headers (cl_BZ_*, cl_AR_*) include Blaze/Armadillo without
-// any macro gate, so their guards are checked too.
-// The umbrella is included HERE, before the guard block, so the guards below
-// cover its whole closure ( cl_SourceFunction.hpp, cl_JcFunction*.hpp,
-// cl_Material_UserDefined.hpp, powerlaws.hpp ) and not cl_Material.hpp alone.
+// Without a backend macro, forward declarations can let a backend-coupled header compile.
+// The checks below use include guards and cover the headers brought in by belfem_user_api.
 #include <belfem_user_api>
 
 #if defined( BELFEM_CL_VECTOR_HPP ) || defined( BELFEM_CL_MATRIX_HPP ) \

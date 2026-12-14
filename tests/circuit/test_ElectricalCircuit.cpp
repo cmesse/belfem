@@ -148,23 +148,9 @@ namespace
 
 //-----------------------------------------------------------------------------
 
-    // Frederic's circuit ( demo's first circuit ), 1 V / 50 Hz sine:
-    // V( 0-gnd ), L( 0-1 ), R( 1-gnd ), S( 1-2 ), C( 2-gnd ), ground = 3,
-    // L and C at BDF order 3.
-    //
-    // The voltage source is created before the switch; the regression
-    // SwitchBeforeVoltageSourceAgrees is what catches a reorder.
-    //
-    // Values are written in the arithmetic form the SPICE number parser
-    // produces ( "200u" is 200 * 1e-6, "SIN(0 1 50)" is 1.0 / 50 ), so the
-    // netlist twin in NetlistTwinMatchesFredericCircuit reproduces them bit
-    // for bit. Labels are lowercase because the netlist parser folds case.
-    //
-    // t_switch sits half a step BEFORE the demo's 25 ms: Switch::shift()
-    // compares the accumulated end-of-step time against it, and a value on
-    // an exact step boundary is a floating-point tie that fires at step 500
-    // or 501 depending on the build. The first end-of-step time
-    // >= 24.975 ms is still 25.0 ms, the end of step 500 at 50 us.
+    // The arithmetic matches the SPICE parser bit for bit. The parser folds labels to lowercase.
+    // The switch time is half a step before 25 ms to avoid a floating-point tie.
+    // Switch::shift() compares the accumulated end-of-step time and fires at step 500.
     const real gFredericFreq = 50.0;
 
     std::unique_ptr< ElectricalCircuit >
@@ -603,17 +589,7 @@ TEST( ElectricalCircuit, WarmRestartRefusesOldFormat )
 
 #endif // BELFEM_HDF5
 
-//-----------------------------------------------------------------------------
-// library semantics: an order-2 series RLC trace must not be
-// poisoned by a rejected-and-retried timestep. Primary gate: agreement
-// with a never-rejected twin on the common time grid after the retry.
-// Analytic resonance amplitude is a loose sanity bound only.
-//
-// Pre-registered reading of a RED result here: suspected inductor
-// current loss through ElectricalCircuit::shift_back() ( companions not
-// reverted before compute_current() ) — a NEW finding to report, not a
-// license to widen the fix under test.
-//-----------------------------------------------------------------------------
+// A retried order-2 series RLC trace must match a twin that was never rejected.
 
 TEST( ElectricalCircuit, RLCRingAcrossRejectedStep )
 {
@@ -673,17 +649,10 @@ TEST( ElectricalCircuit, RLCRingAcrossRejectedStep )
     EXPECT_LT( tMaxDiff, 1e-3 ); // vs a 1 A carrier: truncation-level only
 }
 
-//-----------------------------------------------------------------------------
-// resistive: 1 V / 50 Hz sine across 1 ohm, node 1 = ground. No
-// discretization error exists, so the gates are exact ( absolute floor
-// because the window contains the sine's zeros ). The source sample is
-// read from the component, not re-derived, so a source-function defect
-// and a stamping defect cannot cancel. This is the test that pins the
-// MNA branch-current convention: node rows are "current leaving the
-// node", so the source branch current is the NEGATIVE of the delivered
-// current while the resistor's is positive. Assert the sign; do not
-// absorb it into std::abs.
-//-----------------------------------------------------------------------------
+// Node rows use current leaving the node. The source branch current is the
+// negative of the delivered current, while the resistor's is positive.
+// The source sample comes from the component so source and stamping defects cannot cancel.
+// The comparison uses an absolute floor at the sine's zeros.
 
 TEST( ElectricalCircuit, ResistiveSinePinsCurrentConvention )
 {
@@ -719,20 +688,9 @@ TEST( ElectricalCircuit, ResistiveSinePinsCurrentConvention )
     }
 }
 
-//-----------------------------------------------------------------------------
-// Frederic's circuit, two regimes. Before the switch fires the source
-// sees R + jwL; afterwards jwL + R || ( 1 / jwC ). Both amplitudes are
-// computed from the live component values, not from literals, so a
-// transcription slip cannot be the thing that passes. The post-switch
-// amplitude is 51 % higher, so the gate fails loudly if the switch never
-// fires or fires in the wrong regime. Windows are full 400-step periods:
-// a half period can miss the peak depending on phase.
-//
-// Step numbering is 1-based in the comments ( step n ends at n * dt ).
-// Step 500 is already post-switch: shift() latches the switch at the
-// end-of-step time 25.0 ms and compute_MNA_matrix() then stamps it
-// closed, so the pre-switch window stops at step 499.
-//-----------------------------------------------------------------------------
+// Windows are full 400-step periods because a half period can miss the peak.
+// Step 500 is already post-switch. shift() latches it at 25.0 ms, then
+// compute_MNA_matrix() stamps it closed.
 
 TEST( ElectricalCircuit, FredericCircuitTwoRegimes )
 {
@@ -805,29 +763,9 @@ TEST( ElectricalCircuit, FredericCircuitTwoRegimes )
     EXPECT_NEAR( tPeakPost, tPostAmp, 0.01 * tPostAmp );
 }
 
-//-----------------------------------------------------------------------------
-// diode bridge with the load the demo lacked: 10 V / 60 Hz across 0-1,
-// four Shockley diodes, 100 ohm from node 2 to ground ( node 3 ). With
-// v(0) > v(1) the path is 0 -> D1 -> 2 -> R -> 3 -> D2 -> 1; with
-// v(1) > v(0) it is 1 -> D4 -> 2 -> R -> 3 -> D3 -> 0. Both deliver + to
-// node 2, which is what makes it full-wave.
-//
-// This is the first transient exercise of the diode Newton. Convergence
-// is driven with omega = 1 ( no relaxation ); the worst-case iteration
-// count is reported as the evidence for or against adding one. IEEE
-// overflow of exp( dV / Vt ) needs dV > 18.4 V, which a 10 V source
-// cannot reach.
-//
-// The source carries a half-step phase offset so that its zero crossings
-// fall BETWEEN samples. This circuit has no reactive element, so at a
-// sample where the source is ~1e-13 V the exact solution is ~1e-14 in
-// every unknown, and ElectricalCircuit::residual() -- norm( rhs ) over
-// norm( J * x ) -- divides roundoff by roundoff: the Newton plateaus at
-// ~1e-7 forever although the solution is converged to machine precision.
-// Measured 2026-09-04 with phase 0: steps 100, 200, 300 and 400 fail,
-// every other step converges; a halved timestep fails the same way. A
-// commutation ( conducting pair swap ) costs about 9 iterations here.
-//-----------------------------------------------------------------------------
+// The half-step phase offset puts zero crossings between samples. At a
+// crossing, ElectricalCircuit::residual() would divide roundoff by roundoff.
+// Overflow of exp( dV / Vt ) needs dV > 18.4 V, which a 10 V source cannot reach.
 
 TEST( ElectricalCircuit, DiodeBridgeFullWaveRectifies )
 {
@@ -891,12 +829,8 @@ TEST( ElectricalCircuit, DiodeBridgeFullWaveRectifies )
     }
     EXPECT_NEAR( tPeak, tPeakWant, 0.01 * tPeakWant );
 
-    // full-wave: two maxima per source period; the threshold at half the
-    // observed peak keeps numerical wobble near zero from manufacturing
-    // extra maxima ( a half-wave result has one ). With the half-step
-    // phase each true peak sits midway between two samples that are equal
-    // up to roundoff; the strict/non-strict pair below counts such a tie
-    // exactly once whichever side roundoff favors
+    // The threshold at half the observed peak rejects numerical wobble near zero.
+    // The strict and non-strict comparisons count a peak tied across two samples once.
     uint tNumMaxima = 0;
     for ( uint k = tStepsPerPeriod; k + 1 < tNumSteps; ++k )
     {
@@ -909,16 +843,8 @@ TEST( ElectricalCircuit, DiodeBridgeFullWaveRectifies )
     EXPECT_EQ( tNumMaxima, 2u );
 }
 
-//-----------------------------------------------------------------------------
-// netlist equivalence: Frederic's circuit as a .cir deck built through
-// NgspiceCircuitFactory must reproduce the hand-built run step by step,
-// not just at the end, or a transient divergence that re-converges would
-// pass. The deck's SPICE numbers evaluate to the same arithmetic the
-// builder writes, so the gate is 1e-12 with an absolute floor. If it
-// misses, do not loosen it: check ( 1 ) that the order directives took
-// effect ( the factory default is BDF1 ), ( 2 ) the arithmetic forms,
-// ( 3 ) whether the switch fired on the same step.
-//-----------------------------------------------------------------------------
+// The SPICE numbers match the builder's arithmetic, allowing a 1e-12 tolerance
+// with an absolute floor.
 
 TEST( ElectricalCircuit, NetlistTwinMatchesFredericCircuit )
 {

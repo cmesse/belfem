@@ -9,26 +9,8 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
-//------------------------------------------------------------------------------
-// the source-function plugin resolves through the shared data path.
-//
-// This is the discriminating gate for the fix. Before it,
-// SourceFunction::read_user_defined() handed the deck's `file :` string
-// straight to dlopen, so a bare plugin name that lived only under
-// $BELFEM_DATA/material could not be found, while the same name in a
-// `materials` section resolved fine. These cases are RED on the pre-fix tree:
-// dlopen fails, read_user_defined raises, and the test binary is built to
-// throw on error ( test_circuit_main.cpp ).
-//
-// The plugin is built by tests/circuit/CMakeLists.txt into
-// BELFEM_TEST_PLUGIN_ROOT/material/ -- deliberately NOT into the project
-// library directory, which a USE_SHARED_LIBS=ON test binary would carry on its
-// RPATH. That placement is what makes these cases discriminate rather than
-// merely pass, and EnvironmentIsNotContaminated is its control.
-//
-// Not covered here: the resolver's own search order, which is unit-tested
-// against the real share/material tree in tests/io/test_filetools.cpp.
-//------------------------------------------------------------------------------
+// BELFEM_TEST_PLUGIN_ROOT/material keeps the fixture off the test binary's loader path.
+// EnvironmentIsNotContaminated checks that the loader cannot find the bare name.
 
 #include <gtest/gtest.h>
 
@@ -99,14 +81,7 @@ TEST( SourcePluginPath, FixtureIsNotReachableFromTheRunDirectory )
 
 //------------------------------------------------------------------------------
 
-// RED before the fix. Precisely: dlopen() of a slash-free name searches the
-// caller's DT_RPATH/DT_RUNPATH, then the loader environment path, then
-// ld.so.cache and the system directories ( and the Darwin equivalents ) --
-// NOT just $LD_LIBRARY_PATH, as an earlier version of this comment claimed.
-// What keeps the fixture out of all of those is that it is built into
-// plugindata/material/ rather than into ${CMAKE_BINARY_DIR}/lib, and carries
-// a name nothing else ships. See EnvironmentIsNotContaminated below, which is
-// the control for that claim rather than an assertion of it
+// The fixture lies outside every loader search path, see EnvironmentIsNotContaminated.
 TEST( SourcePluginPath, BareNameLoadsFromTheDataDirectory )
 {
     ScopedDataPath tRoot( BELFEM_TEST_PLUGIN_ROOT );
@@ -125,12 +100,7 @@ TEST( SourcePluginPath, BareNameLoadsFromTheDataDirectory )
 
 //------------------------------------------------------------------------------
 
-// CONTROL for the case above. With no resolver root, the bare fixture name has
-// only the loader's own search left -- so if this LOADS, the fixture is
-// reachable some other way ( a polluted loader path, an installed library of
-// the same name ), and BareNameLoadsFromTheDataDirectory above would pass
-// without the fix and prove nothing. A failure here is a loud environment
-// problem, which is the point: it converts a silent false pass into a red test
+// A load with no resolver root would invalidate BareNameLoadsFromTheDataDirectory.
 TEST( SourcePluginPath, EnvironmentIsNotContaminated )
 {
     ScopedDataPath tRoot( "" );

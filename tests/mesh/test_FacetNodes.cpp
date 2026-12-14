@@ -31,16 +31,12 @@ namespace
 {
 //------------------------------------------------------------------------------
 
-    // two TET4 sharing the z = 0 triangle, a PENTA6TS layer above, the TRI3 tape
-    // facet in sideset 10 ( master tet A face 3, slave tet B face 3 ) and a plain
-    // TRI3 facet in sideset 20 on tet A face 0. Connectivities are off.
-    //
-    // Tet A is ( n0, n2, n1, n3 ), so face 3 = ( n0, n1, n2 ) is the tape facet
-    // and face 0 = ( n0, n2, n3 ) the plain facet; both hang on n0, the node the
-    // terminus duplicates.
-    //
-    // Ownership: blocks delete the volume elements, sidesets the facets, a facet
-    // its wrapper, the mesh the nodes; the wrappers never enter a block.
+    // Two TET4 share the z = 0 triangle, with a PENTA6TS layer above and connectivities off.
+    // Tet A is (n0, n2, n1, n3). Its face 3 is the tape in sideset 10, shared with Tet B face 3.
+    // Its face 0 is the plain facet in sideset 20. Both facets contain n0, which the terminus
+    // duplicates.
+    // Blocks own volume elements, sidesets own facets, facets own their wrappers, and the mesh owns
+    // nodes.
     struct TapeMesh
     {
         Mesh    * mMesh ;

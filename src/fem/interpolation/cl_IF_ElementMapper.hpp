@@ -101,16 +101,13 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * solves x(xi) = aX for xi.
+             * Solves x(xi) = aX for xi.
+             * The Newton path aborts with BELFEM_ERROR after 100 iterations without convergence.
              *
-             * @param[ in  ] aX  physical coordinate
-             *                   ( \<spatial dim\> x 1 )
-             * @param[ out ] aXi natural coordinate
-             *                   ( \<natural dim\> x 1 )
+             * @param[ in  ] aX  physical coordinate (\<spatial dim\> x 1)
+             * @param[ out ] aXi natural coordinate (\<natural dim\> x 1)
              * @return true if aXi lies inside the element's reference domain
-             *         (within BELFEM_MESH_EPSILON), false otherwise. The Newton
-             *         path aborts with BELFEM_ERROR after 100 iterations without
-             *         convergence; it does not return false.
+             *         (within BELFEM_MESH_EPSILON), false otherwise.
              */
             bool
             evaluate( const Vector< real > & aX, Vector< real > & aXi );

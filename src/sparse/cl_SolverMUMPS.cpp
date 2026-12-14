@@ -26,14 +26,8 @@ namespace belfem
     {
         namespace
         {
-            // ICNTL(14) workspace relaxation in percent. The default is what
-            // init_defaults() has always forced; the cap bounds the -9 retry
-            // ladder ( 30 -> 60 -> 120 -> 240 -> 480, at most four doublings )
-            // and with it the persist-bounded ratchet: an escalated value
-            // stays for later solves on this instance, free() restores the
-            // default. The ladder runs BEHIND the ICNTL(23) cap: the guide
-            // says a -9 can still occur with the cap
-            // set and still asks for a larger ICNTL(14) then
+            // ICNTL(14) is workspace relaxation in percent. The cap allows four doublings.
+            // The MUMPS guide calls for a larger ICNTL(14) on error -9 even with ICNTL(23) set.
             constexpr int_t gDefaultMemoryRelaxation = 30 ;
             constexpr int_t gMaxMemoryRelaxation     = 480 ;
 
@@ -147,13 +141,8 @@ namespace belfem
             //                        : 1 - yes
             mIParameters( static_cast< index_t >( mumps::Parameter::ComputeDeterminant )  ) = 0 ;
 
-            // ICNTL(14): workspace relaxation in percent. The wrapper only
-            // forwards this to MUMPS when > 0 ( the guarded write in
-            // mumpstools_solve ), so the old 0 left MUMPS's own default
-            // ( ~20-35% ) -- too small for this parallel factorization's
-            // dynamic pivoting ( INFO(1) = -9, internal work array too
-            // small ). A -9 now walks the escalate_workspace() ladder up to
-            // gMaxMemoryRelaxation before the soft-fail arms see it
+            // mumpstools_solve forwards ICNTL(14) only when it is positive.
+            // Dynamic pivoting can exhaust the internal work array ( INFO(1) = -9 ).
             mIParameters( static_cast< index_t >( mumps::Parameter::MemoryRelaxation )  )
                 = gDefaultMemoryRelaxation ;
 
@@ -165,12 +154,8 @@ namespace belfem
                 = mParams->have_memory_budget() ?
                     ( int_t ) mParams->memory_budget() : 0 ;
 
-            // BLR only on explicit request, mirroring the STRUMPACK
-            // grouping: otherwise CNTL(7) below would turn every deck without a
-            // compression key into a silent lossy factorization. BLR is an
-            // accuracy-for-memory trade and must be a stated choice.
-            // default covers OFF, AUTOMATIC and any future enumerator —
-            // a new value must opt IN to compression, never fall into it
+            // Block low-rank compression trades accuracy for memory and requires an explicit
+            // request.
             switch ( mParams->compression_method() )
             {
                 case( CompressionMethod::BLR ):
@@ -202,24 +187,15 @@ namespace belfem
                 const int_t aNumRhsColumns )
         {
 #ifdef BELFEM_MUMPS
-            // FIRST, before anything reserves a slot. A second initialize()
-            // on a live wrapper used to create a new instance, overwrite
-            // mSolverID with its id -- losing the first, which no longer had
-            // an owner -- and only THEN reach Wrapper::initialize(), which
-            // throws on its own already-initialized check. Two leaked slots
-            // per misuse, one of them unreachable. Setup path, runs once per
-            // instance, so this is BELFEM_ERROR and not an assert
+            // Reject a second initialize() before it can reserve a new slot and overwrite
+            // mSolverID.
             BELFEM_ERROR( ! this->is_initialized(),
                 "MUMPS::initialize() called on a wrapper that already holds solver id %i - "
                 "free() it before re-initializing",
                 ( int ) mSolverID );
 
-            // the parent's Wrapper::initialize() is NOT called here but after
-            // the instance creation below succeeds: is_initialized() returns
-            // the flag it sets, and Solver::solve keys its retry-or-not on
-            // that flag. Setting it before the create would turn a failed
-            // create into a wrapper that reports initialized, is never
-            // re-initialized, and hands solver ID 0 to the Fortran side
+            // Solver::solve uses is_initialized() to decide whether to retry creation.
+            // Set the parent flag only after creation succeeds so a failed create can be retried.
 
             // insurance only: the shim always writes the out-arg. But an id
             // must never survive a create that did not happen, because an id
@@ -253,24 +229,16 @@ namespace belfem
                 = ( int_t ) gLog.info_level() ;
 
 
-            // 5: Refinement          :<0 - fixed number of steps
-            //                        : 0 - none
-            //                        :>0 - maximum number of refinement steps
-            // A positive value caps iterative refinement with a convergence test, so it
-            // raises INFO(1)=8 if the scaled residual is not met within the cap ( common
-            // on ill-conditioned HTS systems, where refinement plateaus ). Use a negative
-            // value here for a fixed number of steps with no convergence test ( no warning )
-            // if the +8 message becomes noise.
+            // Negative values request a fixed number of refinement steps without a convergence
+            // test.
+            // Zero disables refinement. Positive values cap refinement with a convergence test.
+            // INFO(1) includes warning 8 if the scaled residual criterion is unmet at the cap.
             mIParameters( static_cast< index_t >( mumps::Parameter::NumRefinementSteps ) )
                 = aNumRhsColumns == 1 ? 20 : 0 ;
 
 
-            // BLR dropping parameter — this slot is CNTL(7), NOT a
-            // refinement tolerance ( the old label hid that ). Flows only
-            // on explicit blr; otherwise 0.0, which MUMPS documents as
-            // "full precision" ( 5.7.3 §5.19 ). With BLR off the value is
-            // inert either way — the conditional is defense-in-depth and
-            // honest self-documentation, not a behavior carrier
+            // CNTL(7) is the block low-rank dropping parameter. MUMPS documents 0.0 as
+            // "full precision" ( MUMPS 5.7.3, §5.19 ). The value is inert with compression off.
             mRParameters( 0 ) =
                 mParams->compression_method() == CompressionMethod::BLR ?
                     mParams->compression_cutoff() : 0.0 ;
@@ -282,41 +250,25 @@ namespace belfem
                     mIParameters( static_cast< index_t >( mumps::Parameter::WorkingHost ) ),
                     mIParameters( static_cast< index_t >( mumps::Parameter::SymmetryMode ) ) );
 
-            // BOTH halves are checked. A positive id alone is not proof of a
-            // usable instance: the shim reports the JOB = -1 outcome through
-            // tInfo, and a create that reserved a slot and then failed inside
-            // DMUMPS would otherwise walk straight through an id-only gate.
-            // The shim rolls the occupancy back and returns id -1 in exactly
-            // that case, so the tInfo arm is defence in depth against the two
-            // sides drifting apart -- not the only line. tInfo > 0 is a MUMPS
-            // WARNING and must not abort the create
+            // tInfo reports the JOB = -1 outcome. A positive value is a MUMPS warning.
+            // The shim rolls back the slot and returns id -1 on failure. The tInfo check
+            // also catches failure if the shim leaves a positive id.
             if( mSolverID <= 0 || tInfo < 0 )
             {
-                // registry exhausted, or the instance creation itself failed.
-                // For a diagnostic consumer this must degrade, not abort: the
-                // wrapper stays UN-initialized, so Solver::solve retries the
-                // create on the next call, when a slot may have been freed.
-                // The pool state is per process, and this branch is
-                // rank-uniform only because every in-tree caller runs the same
-                // collective create/free sequence -- NOT because anything
-                // enforces it. If ranks ever disagreed about which slot is
-                // free, one would return here while another entered DMUMPS on
-                // MPI_COMM_WORLD; the shim says exactly that at its exhaustion
-                // arm, and this side must not restate it as a guarantee
-                //
-                // the id is dropped either way: the shim owns the rollback of
-                // the slot, and keeping a number that names a slot we do not
-                // own is how a later free destroys somebody else's instance
+                // On soft failure, the wrapper stays uninitialized so Solver::solve retries
+                // creation.
+                // The pool is per process. Matching collective create/free calls keep its state
+                // aligned.
+                // If ranks disagree on exhaustion, only some enter DMUMPS on MPI_COMM_WORLD.
+                // The shim owns slot rollback. A stale id could make free() destroy another
+                // instance.
                 mSolverID = 0 ;
 
                 if( this->soft_fail() )
                 {
-                    // print_soft_fail() reads mInfoG( 0 ); both arrays are
-                    // stamped so neither reports whatever the last solve
-                    // left behind. tInfo here is the shim's rank-local
-                    // INFO(1) ( or -1000 pool exhaustion ) -- create is
-                    // deliberately NOT on the INFOG export, see the audit
-                    // note in mumpstools.f90
+                    // tInfo is the shim's rank-local INFO(1), or -1000 if the pool is exhausted.
+                    // print_soft_fail() reads mInfoG( 0 ), so store this creation status in both
+                    // arrays.
                     mInfo.fill( 0 );
                     mInfo( 0 ) = tInfo ;
                     mInfoG.fill( 0 );
@@ -343,23 +295,13 @@ namespace belfem
             // no solver ID
             Wrapper::initialize();
 
-            // ... and so is ours, AFTER the call above, so that a throw in
-            // there cannot leave this flag true against a false mIsInitialized.
-            //
-            // mInitialized means exactly one thing: a Fortran instance exists
-            // that free() owes a JOB = -2. That becomes true HERE, when the
-            // create succeeds -- not at the first solve, which is where the
-            // three old write sites were. An instance freed before it ever
-            // solved, or used only through the matrix-RHS overload, used to
-            // miss its teardown entirely and leak its slot
+            // mInitialized means that free() owes a Fortran instance a JOB = -2.
+            // Set it after Wrapper::initialize() succeeds so an exception leaves both flags false.
             mInitialized = true ;
 
-            // measure the machine NOW, before this instance has allocated a
-            // single factor: ICNTL(23) bounds the total an instance may
-            // take, and a probe after a failed factorization would see the
-            // remnant next to the workspace MUMPS still holds ( audit
-            // finding ). Collective, like the create above; the create's
-            // soft-fail return is taken uniformly, so no rank is missing
+            // This collective probe runs before factors are allocated. ICNTL(23) bounds
+            // the instance's total memory. A later probe would see only the memory left
+            // after MUMPS reserved workspace.
             mMeasuredBudgetMB = this->memory_budget_mb();
 
 #endif
@@ -399,15 +341,9 @@ namespace belfem
                     }
                     else if( mInfo( 0 ) > 0 )
                     {
-                        // warnings are RANK-LOCAL: unlike errors, MUMPS does not
-                        // propagate them, so reading INFO on rank 0 alone loses
-                        // every warning raised only on a worker. Each rank reports
-                        // its own, tagged, so the message names where it happened
-                        //
-                        // deliberately NOT check_warnings(): free() is teardown,
-                        // reached from ~MUMPS() after JOB = -2, and a hard error
-                        // here would abort during cleanup and mask whatever
-                        // caused the teardown. This site stays report-only
+                        // Warnings are rank-local, so each rank reports its own.
+                        // check_warnings() can abort and mask the failure that caused teardown.
+                        // This site stays report-only.
                         Cell< string > tWarnings;
                         this->warning_message( mInfo.data(), tWarnings );
 
@@ -424,40 +360,19 @@ namespace belfem
 
                 mInitialized = false ;
 
-                // the slot is no longer ours. Keeping its number would let a
-                // second free -- and there IS one, ~MUMPS() runs free() again
-                // after Solver::free() -- issue JOB = -2 against whatever
-                // instance the first-free scan has since put in that slot.
-                // gOccupied would read 1 for the NEW tenant, so the shim would
-                // not skip it: a cross-wrapper destroy, not a benign double
-                // free. mInitialized alone happens to prevent it today; the id
-                // is cleared so that it does not have to
+                // The first-free scan can reuse this slot. Clear its id so a second free()
+                // cannot issue JOB = -2 against another wrapper's instance.
                 mSolverID = 0 ;
             }
 #endif
-            // ---- AFTER the teardown reporting above, which reads mMatrix to
-            // build its error message. Clearing it earlier made the
-            // `mInfo( 0 ) != 0 && mMatrix != nullptr` guard permanently false
-            // and silenced every JOB -2 error and warning.
-            //
-            // It does have to be cleared, though: mMatrix is the "which matrix
-            // are these factors for" record, and JOB -2 has just destroyed the
-            // instance holding them. Leaving it set would make the NEXT solve
-            // on the same SpMatrix select JOB 5 ( factorize + solve, reusing an
-            // analysis ) against a fresh instance that has analysed nothing
+            // Keep mMatrix through teardown reporting, which uses it to build the error message.
+            // Leaving it set would let the next solve reuse an analysis that JOB = -2 destroyed.
             mMatrix = nullptr ;
 
 #ifdef BELFEM_MUMPS
-            // the -9 ladder's escalation is persist-bounded: it survives for
-            // later solves on THIS instance, but must not leak into the next
-            // one -- init_defaults() runs only in the constructor, so without
-            // this write a torn-down wrapper would hand its escalated value
-            // ( up to 480 ) to whatever initialize() comes next. Outside the
-            // mInitialized gate ( the C++ member escalates even when the
-            // Fortran instance later fails ) but inside the preprocessor
-            // gate: without BELFEM_MUMPS the constructor never sizes
-            // mIParameters, and the destructor reaches this line ( audit
-            // finding, both auditors )
+            // Escalation survives later solves on this instance. Reset it even if the instance
+            // failed.
+            // Without BELFEM_MUMPS, the constructor never sizes mIParameters.
             mIParameters( static_cast< index_t >( mumps::Parameter::MemoryRelaxation )  )
                 = gDefaultMemoryRelaxation ;
 
@@ -557,15 +472,11 @@ namespace belfem
         bool
         MUMPS::escalate_workspace( int_t & aJob )
         {
-            // keyed on the rank-uniform INFOG: the MUMPS user guide
-            // guarantees INFOG(1:2) carry the SAME code and supplementary
-            // value on every rank ( unlike INFO, where only the failing rank
-            // holds the true code ), so every rank takes the same branch and
-            // the collective re-entry cannot strand anyone. -9: real
-            // workarray S too small; -8: integer workarray IS too small;
-            // -17 / -20: MPI send / reception buffer too small ( all four
-            // ask for a larger ICNTL(14) per the guide ); -19: the ICNTL(23)
-            // cap cannot be met
+            // The MUMPS user guide specifies the same INFOG(1:2) on every rank, so retries are
+            // collective.
+            //   -9, -8   Real or integer work array too small. Increase ICNTL(14).
+            //   -17, -20 MPI send or receive buffer too small. Increase ICNTL(14).
+            //   -19      The ICNTL(23) cap cannot be met.
             const int_t tCode = mInfoG( 0 );
 
             if(    tCode != -9 && tCode != -8 && tCode != -17 && tCode != -20
@@ -638,12 +549,8 @@ namespace belfem
                 }
                 case mumps::WorkspaceAction::Ladder :
                 {
-                    // EVERY rank escalates, for the same reason. Clamped so
-                    // no writer of this slot can overshoot the cap. The
-                    // escalation persists for later solves on this instance
-                    // ( a hard phase clusters, so repaying the failed
-                    // factorizations every step would be waste ); free()
-                    // restores the default
+                    // Keep the higher relaxation for later solves on this instance to avoid
+                    // repeating failed factorizations. free() restores the default.
                     mIParameters( tRelax ) *= 2 ;
 
                     if( mIParameters( tRelax ) > gMaxMemoryRelaxation )
@@ -662,16 +569,11 @@ namespace belfem
                 }
             }
 
-            // repeat factorization + solve against the analysis the failed
-            // attempt completed: MUMPS prescribes raising ICNTL(14) and
-            // calling the factorization again for -9, and both ICNTL(14)
-            // and ICNTL(23) are read at the start of the factorization
-            // phase, so the change takes effect without a re-analysis. JOB
-            // 2 alone would be wrong through this shim -- it copies the RHS
-            // into the solution slot before the call, so a factorize-only
-            // job would return the RHS as "solution". If MUMPS rejects the
-            // JOB 5 after all ( -3 ), the next pass breaks on the code check
-            // above and the soft-fail arms see it -- no hang
+            // MUMPS reads ICNTL(14) and ICNTL(23) at factorization, so JOB = 5 reuses the analysis.
+            // The shim copies the right-hand side into the solution slot. JOB = 2 would leave it
+            // there.
+            // If MUMPS rejects JOB = 5 with -3, escalation stops and the failure reaches the
+            // caller.
             aJob = 5 ;
 
             if( this->rank() == 0 )
@@ -789,14 +691,8 @@ namespace belfem
         {
 #ifdef BELFEM_MUMPS
 
-            // a soft-failed create left no MUMPS instance. Bail flagged
-            // before anything hands solver ID 0 to the Fortran registry --
-            // the is_initialized() assert below cannot catch this in a
-            // release build, and the branch is rank-uniform ( the registry
-            // marches in lockstep on every rank ), so returning here cannot
-            // desynchronize the ranks. The silent path exists ONLY for the
-            // caller that asked for it: without soft-fail this is caller
-            // misuse and must be loud
+            // This check keeps solver ID 0 out of the Fortran registry in release builds.
+            // Returning uniformly relies on the registry staying in lockstep on every rank.
             if( mSolverID <= 0 )
             {
                 if( ! this->soft_fail() )
@@ -855,17 +751,11 @@ namespace belfem
 
             mIParameters( static_cast< index_t >( mumps::Parameter::SolverID ) ) = mSolverID ;
 
-            // workspace retry. MUMPS raises -9 ( -8 ) when dynamic pivoting
-            // outgrows the real ( integer ) workspace sized from the
-            // analysis estimate; the recovery is to hand it the machine's
-            // budget as ICNTL(23) and, behind that, to raise ICNTL(14), and
-            // repeat the FACTORIZATION ( MUMPS user guide, errors -9 / -8
-            // and sec. 2.11 -- both controls are read at the start of the
-            // factorization, so no re-analysis ). Every decision in
-            // escalate_workspace() is taken from the rank-uniform INFOG, so
-            // all ranks leave or re-enter the collective call together. A
-            // failure that survives the policy falls through to the
-            // soft-fail arms below unchanged
+            // MUMPS raises -9 (-8) when dynamic pivoting outgrows the real (integer) workspace
+            // sized from the analysis estimate. The retry uses the machine's budget as ICNTL(23),
+            // then raises ICNTL(14). Both controls are read at the start of factorization, so
+            // reanalysis is unnecessary (MUMPS User Guide, errors -9 and -8 and Section 2.11).
+            // Rank-uniform INFOG lets all ranks leave or re-enter the collective call together.
             while( true )
             {
                 mIParameters( static_cast< index_t >( mumps::Parameter::Job ) ) = tJob ;
@@ -919,14 +809,9 @@ namespace belfem
                 aMatrix.set_indexing_base( SpMatrixIndexingBase::Cpp );
             }
 
-            // check result. MUMPS convention: INFO(1)/INFOG(1) < 0 is an
-            // error, > 0 a warning ( a usable solution is still returned ).
-            // The error arm keys on INFOG: not just its SIGN but the CODE
-            // and supplementary value are rank-uniform, so every rank takes
-            // the same branch and decodes the true failure instead of the
-            // propagated -1 "error on rank N". A rank-0-only throw once left
-            // the other ranks marching into the next collective and the job
-            // ended in a segfault.
+            // A positive INFO(1) or INFOG(1) is a warning and MUMPS still returns a solution.
+            // The INFOG error code and supplementary value are rank-uniform, so every rank
+            // decodes the true failure even when its local INFO reports -1 ("error on rank N").
             if( mInfoG( 0 ) < 0 )
             {
                 // Soft failure records and returns uniformly on all ranks because INFOG is
@@ -1127,14 +1012,7 @@ namespace belfem
                 aMatrix.set_indexing_base( SpMatrixIndexingBase::Cpp );
             }
 
-            // check result. MUMPS convention: INFO(1)/INFOG(1) < 0 is an
-            // error, > 0 a warning ( a usable solution is still returned ).
-            // The error arm keys on INFOG: not just its SIGN but the CODE
-            // and supplementary value are rank-uniform, so every rank takes
-            // the same branch and decodes the true failure instead of the
-            // propagated -1 "error on rank N". A rank-0-only throw once left
-            // the other ranks marching into the next collective and the job
-            // ended in a segfault.
+            // Use rank-uniform INFOG here for the same reason as in the vector overload.
             if( mInfoG( 0 ) < 0 )
             {
                 // The same soft-failure contract applies as in the vector overload. All ranks
@@ -1802,13 +1680,9 @@ namespace belfem
         {
             if ( this->rank() != 0 ) return ;
 
-            // compact reason for the log box ( inner width 71, matching the
-            // controller's timestep box ). Decodes the rank-uniform INFOG:
-            // with the rank-local INFO, rank 0 only ever saw the propagated
-            // -1 and the -9/-8 arms below were dead on a multi-rank job
-            // ( observed failing ranks 7, 4, 1, 6 )
-            // sized for the worst-case decimal widths; the print clips to
-            // the 53-char field of the box row
+            // For solve errors, rank-uniform INFOG preserves the true code on rank 0.
+            // The buffer fits the worst-case decimal widths. The print clips the reason
+            // to 53 characters in the controller's 71-column box.
             char tReason[ 96 ];
             const int tCode = ( int ) mInfoG( 0 );
 
@@ -1904,15 +1778,8 @@ namespace belfem
                 message( InfoLevel::Minimal, "   │%-71.71s│", tRow );
             }
 
-            // what happens next depends on WHO soft-failed, and this box used
-            // to promise a timestep cut unconditionally. That is true for the
-            // timestepping solve, whose failure the controller answers by
-            // halving delta t. It is false for a failed CREATE reached from
-            // the conditioning diagnostic, which arms soft-fail itself, records
-            // SolverFailed and lets the step continue untouched -- telling that
-            // user their timestep is about to be cut sends them after the wrong
-            // subsystem, the same class of defect as the Krylov-budget mislabel
-            // this round exists to fix
+            // The controller cuts the timestep after a timestepping solve fails. A failed creation
+            // in the conditioning diagnostic records SolverFailed and lets the step continue.
             message( InfoLevel::Minimal,
                 "   │%-71s│",
                 tCode == -1000

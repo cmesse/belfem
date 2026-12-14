@@ -375,17 +375,17 @@ namespace belfem
      *        A = Z * T * Z^H for the complex ones
      *
      * @param[in,out] A      square input matrix; overwritten with the
-     *                       Schur form T — upper triangular for complex T,
+     *                       Schur form T, upper triangular for complex T,
      *                       quasi upper triangular with 2x2 blocks for the
      *                       complex conjugate eigenvalue pairs of the real
      *                       flavors
-     * @param[out]    W      the n eigenvalues — always complex valued
+     * @param[out]    W      the n eigenvalues, always complex valued
      * @param[out]    VS     Schur vectors Z, resized to n x n for
      *                       jobvs = 'V'; untouched for 'N'
      * @param[in,out] Work   single real-valued scratch, grown to the
      *                       optimal size on first use: LAPACK's work array
      *                       in its head ( for complex T reinterpreted in
-     *                       place ), the real scratch in its tail — wr/wi
+     *                       place ), the real scratch in its tail: wr/wi
      *                       ( 2*n ) for real T, rwork ( n ) for complex T.
      *                       No internal allocation.
      * @param[in,out] BWork  LOGICAL scratch, referenced only when sorting;
@@ -396,7 +396,7 @@ namespace belfem
      *                       NOTE for real T: a complex conjugate pair is
      *                       selected as a whole if select is true for
      *                       EITHER member, and it counts as TWO towards
-     *                       sdim — so sdim can differ from the number of
+     *                       sdim, so sdim can differ from the number of
      *                       true returns, and can come out odd when reals
      *                       and pairs mix
      * @param[in]     jobvs  'V' or 'N'

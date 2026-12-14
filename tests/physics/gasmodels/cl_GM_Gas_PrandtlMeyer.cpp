@@ -70,18 +70,9 @@ TEST( GASMODELS, PrandtlMeyerColdCase )
 
 //------------------------------------------------------------------------------
 
-// the exact method must reproduce the closed form solution when the gas is
-// calorically perfect. argon is monatomic, so the closed form turning angle to
-// a target Mach number is exact and the solver has to land on the perfect gas
-// isentrope state.
-//
-// the window is narrow, though: only the tabulated interval from 250 K to
-// 1000 K carries cp = 2.5 R exactly. below 250 K the NASA table hands over to a
-// fitted low temperature interval whose polynomial overshoots 2.5 R by 7e-6 at
-// 200 K, and above 1000 K the next interval carries a3 = 2.500069401 with small
-// compensating powers of T. the expansion cools the gas, so the upstream
-// temperature and the largest target Mach number are chosen such that the whole
-// isentrope stays inside that window
+// Only the tabulated interval from 250 K to 1000 K carries cp = 2.5 R exactly.
+// The upstream temperature and largest target Mach number keep the whole isentrope
+// inside that window.
 TEST( GASMODELS, PrandtlMeyerPerfectGasLimit )
 {
     Gas tArgon( "Ar" );
@@ -187,16 +178,9 @@ TEST( GASMODELS, PrandtlMeyerInvariants )
 
 //------------------------------------------------------------------------------
 
-// literature cross-check against NACA TN 2125 ( Noyes, R. N.:
-// "Prandtl-Meyer Flow for a Diatomic Gas of Variable Specific Heat",
-// NACA Technical Note 2125, Lewis Flight Propulsion Laboratory, June 1950,
-// Table I ). Noyes integrates the corner flow of a diatomic gas whose
-// vibration is a harmonic oscillator, cp / R = 7/2 + tau^2 e^tau /
-// ( e^tau - 1 )^2 with tau = theta / t, and recommends the effective
-// vibrational temperature theta = 5450 R for air. his tables start at
-// Ma = 1 and carry three to four digits, and the harmonic oscillator
-// deviates from the NASA fits by a few tenths of a percent, hence the
-// percent level tolerances
+// Noyes 1950, NACA Technical Note 2125, Table I.
+// The tables carry three to four digits, and the harmonic oscillator deviates
+// from the NASA fits by a few tenths of a percent, hence the percent-level tolerances.
 TEST( GASMODELS, PrandtlMeyerLiterature )
 {
     Gas tAir;

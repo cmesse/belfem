@@ -24,19 +24,9 @@
 #endif
 
 /**
- *
- * USER GUIDES:
- *
- *  -  if one adds new parameters, they must also be initialized in
- *    Communicator::set_globals()
- *
- *    recommendation: use BELFEM_QUIET_NAN if there is no clear default value
- *
- *  - if the value is not set on all procs, set value on master (aka root proc )
- *    and synchronize using
- *
- *    broadcast( T & value );
- *
+ * Initialize new parameters in Communicator::set_globals().
+ * Use BELFEM_QUIET_NAN if there is no clear default value.
+ * If a value is set only on the root rank, synchronize it with broadcast().
  */
 namespace belfem
 {

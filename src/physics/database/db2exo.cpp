@@ -235,12 +235,9 @@ int main( int    argc,
 
         string tName = exodus_path( tPath );
 
-        // the exodus writer opens its target with EX_CLOBBER
-        // ( cl_Mesh_ExodusWriter.cpp ), so an input that already carries the
-        // exodus extension would be destroyed by its own conversion. The test
-        // is on the extension rather than on tName != tPath, because the
-        // latter passes for file.EXO -- a different string that is the same
-        // file on the case-insensitive volumes this project also ships on
+        // The Exodus writer opens its target with EX_CLOBBER and would destroy an input
+        // with the Exodus extension.
+        // On case-insensitive volumes, file.EXO and file.exo name the same file.
         BELFEM_ERROR( string_to_lower( filetype( tPath ) ) != "exo",
             "Input %s already carries the exodus extension and would be overwritten by its own output. Rename it first.",
             tPath.c_str() );
@@ -301,12 +298,9 @@ int main( int    argc,
                     ( unsigned int ) tOrigin.length(),
                     ( unsigned int ) tStep.length() );
 
-                // TensorMeshConfig evaluates ( points - 1 ) % order while
-                // initializing mNumElementsPerDim, which is declared ahead of
-                // mElementType and therefore runs BEFORE the order is
-                // validated : order 0 divides by zero and a point count of 0
-                // underflows the unsigned subtraction. The file is external
-                // input, so it is checked here, on the always-active tier
+                // TensorMeshConfig evaluates ( points - 1 ) % order before validating the order.
+                // Order 0 divides by zero, and a point count of 0 underflows the subtraction.
+                // These checks stay active because the file is external input.
                 BELFEM_ERROR( tOrder >= 1 && tOrder <= 3,
                     "Table %s of %s has interpolation order %u, only 1, 2 and 3 are supported",
                     tGroup.c_str(),

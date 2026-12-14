@@ -741,16 +741,9 @@ namespace belfem
                 }
             }
 
-            // beta = pi/2 is the REQUIRED convention here, not a placeholder:
-            // a bulk HTS element has no tape normal to measure a field angle
-            // against, so the solve side passes the same fixed value through
-            // calculator::MaxwellData::beta_dummy() ( cl_FEM_Calculator.hpp ),
-            // which asserts it is exactly 0.5*pi. Postproc and assembly must
-            // agree on the jc argument or the written J/Jc stops matching the
-            // resistivity that produced the solution -- that mismatch is
-            // precisely the defect the thin-shell branch below was fixed for
-            // ( bn_angle, 41b3b280 ). Do not "add theta dependency" here
-            // without first giving bulk HTS a defined normal on BOTH sides.
+            // A bulk superconductor has no tape normal to measure a field angle against.
+            // Assembly uses beta = pi/2 through MaxwellData::beta_dummy(). Postprocessing
+            // uses the same jc argument so J/Jc matches the resistivity used in the solve.
             if ( mMaterial->type() == MaterialType::UserDefined )
             {
                 // a user jc is a JcFunction of ( normB, angleNxB ) or

@@ -166,39 +166,11 @@ namespace belfem
 
         /**
          * @brief Create a Jc function using the modified Kim analytical model
-         *
-         * Creates a critical current density function for superconductors using
-         * the modified Kim model. This is an analytical model suitable for
-         * quick calculations when experimental data is not available.
-         *
-         * The modified Kim model expresses Jc as a function of magnetic field.
-         *
-         * IMPORTANT: This function only CREATES the Jc function. You must manually
-         * assign it to a material using material->set_jc_function() or
-         * material->set_n_function(). Once assigned, the material takes ownership
-         * and will delete the function.
-         *
          * @param aJc0 Critical current density at zero field [A/m²]
          * @param aB   Characteristic field scale B0 [T]
          * @param aBc  Anisotropy parameter k² (dimensionless)
          * @param aK   Field-dependence exponent α (dimensionless)
-         * @return Pointer to created Jc function (ownership transfers to material upon assignment)
-         *
-         * Example:
-         * @code
-         * MaterialFactory factory;
-         * Material* ybco = factory.create_material("YBCO");
-         *
-         * // Create Jc function using modified Kim model
-         * real jc0 = 1e9;    // A/m²
-         * real B0 = 5.0;     // T
-         * real k2 = 0.5;     // anisotropy k², dimensionless
-         * real alpha = 2.0;  // exponent
-         * material::JcFunction* jc = factory.create_jc_function(jc0, B0, k2, alpha);
-         *
-         * // Assign to material (material now owns jc)
-         * ybco->set_jc_function(jc);
-         * @endcode
+         * @return Function owned by the material after set_jc_function() or set_n_function()
          */
         material::JcFunction *
         create_jc_function( const real aJc0, const real aB, const real aBc, const real aK );
@@ -222,26 +194,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * refuse any key or subsection the resolved material shape does not
-         * read
-         *
-         * A material section selects exactly one shape -- a b-h curve, a
-         * builtin, or a plugin -- and each shape consumes a different set of
-         * keys. Everything else used to be dropped without a word, so a
-         * misspelled key, a key belonging to another shape, or a constant
-         * that lost to a file all behaved as if the deck had never mentioned
-         * them.
-         *
-         * This is an ALLOW-LIST rather than a record of what happened to be
-         * read, because the two are not the same predicate: `RRR` on a ybco
-         * IS read here and then dropped by the constructor, so only an
-         * explicit per-shape contract catches it.
-         *
-         * @param aSection   the material section, or one of its subsections
-         * @param aLabel     material name, for the error message
-         * @param aShape     shape name, for the error message
-         * @param aKeys      keys this shape reads
-         * @param aSections  subsection types this shape enters
+         * Reject keys and subsections outside the resolved material type's allowlist.
+         * The allowlist catches inputs that are read but discarded, such as `RRR` for `ybco`.
+         * @param aLabel     Material name for the error message
+         * @param aShape     Material type name for the error message
          */
         void
         check_unused_input(

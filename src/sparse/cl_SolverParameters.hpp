@@ -59,55 +59,25 @@ namespace belfem
         uint mMemoryBudget = 0 ;
         bool mHaveMemoryBudget = false ;
 
-        // MC64 matrix matching, only used by STRUMPACK. Its permutation is
-        // load-bearing for the coupled h-phi Jacobian: without it the Newton
-        // stage hits exact zero pivots that replace_tiny_pivots cannot absorb.
-        // Expensive in MPI mode ( STRUMPACK gathers the full matrix on rank 0,
-        // once per initialize ) -- ( matching : off ) is an opt-out for cases
-        // verified to tolerate it.
+        // STRUMPACK's MC64 permutation prevents exact zero pivots in the coupled h-phi
+        // Jacobian that replace_tiny_pivots cannot absorb. In MPI mode STRUMPACK gathers
+        // the full matrix on rank 0 once per initialize(). The deck option "matching: off"
+        // opts out for cases verified to tolerate it.
         bool mUseMatrixMatching = true ;
 
-        // STRUMPACK / serial-METIS only. METIS_NodeNDP returns the separator
-        // tree; METIS_NodeND does not, so STRUMPACK has to rebuild a supernodal
-        // tree from the elimination tree instead, and that reconstruction is
-        // what produces very deep trees. Observed on a large 3D deck:
-        // "used METIS_NodeND (iso METIS_NodeNDP)",
-        // "supernodal tree was built from etree", 56 levels — and STRUMPACK's
-        // own diagnostic then warned that it "does not handle this safely,
-        // which could lead to segmentation faults due to stack overflows",
-        // recommending precisely this flag. The same deep tree is the likely
-        // cause of the factorisation memory landing overwhelmingly on one rank
-        // ( 23 GiB against 2.8 GiB on its siblings ).
-        //
-        // METIS_NodeNDP is UNDOCUMENTED in METIS and declared by STRUMPACK
-        // itself, so it is kept switchable: ( metis nodendp : false ) restores
-        // METIS_NodeND if a METIS build does not provide it. Irrelevant to
-        // PARMETIS and SCOTCH, which ignore the flag.
+        // STRUMPACK uses this flag only with serial METIS. METIS_NodeNDP returns the
+        // separator tree, avoiding reconstruction from the elimination tree and the
+        // stack-overflow risk of a deep supernodal tree. STRUMPACK declares the
+        // undocumented METIS_NodeNDP entry point. The deck option "metis nodendp: false"
+        // restores METIS_NodeND if the METIS build does not provide METIS_NodeNDP.
         bool mUseMetisNodeNDP = true ;
 
-        // Only used for PETSc, ignored otherwise.
-        //
-        // ASM ( additive Schwarz, PETSc default sub-solver ILU(0) ) rather than
-        // the former GAMG-in-parallel / JACOBI-in-serial pair, for two reasons.
-        //
-        // 1. The consumer is not the operator GAMG is built for. Smoothed
-        //    aggregation assumes a symmetric elliptic system; that describes
-        //    the PICARD thermal operator ( M/dt + K, SPD ) but not the NEWTON
-        //    tangent, which carries the non-symmetric mixed-operator term
-        //    ( B'*grad T ) (x) ( dlambda/dT * N ) from mt_thermal_h; GAMG needed ~9x
-        //    more Krylov iterations on Newton than on Picard iterates. ASM is slightly
-        //    worse on the Picard operator ( ~107 ) and does not degrade on the
-        //    Newton one, which is the trade this default takes.
-        //
-        // 2. The old pair changed the preconditioner WITH THE RANK COUNT, so a
-        //    serial and a parallel run of the same deck solved with different
-        //    numerics. Same defect class as the thermal Picard freeze, where
-        //    partition-order roundoff selected the nonlinear algorithm. ASM with one block
-        //    degenerates to ILU, so the family is now continuous in comm_size.
-        //
-        // A deck that knows its operator is symmetric can still ask for GAMG
-        // through ( preconditioner : gamg ) -- and should, since GAMG wins on
-        // the Picard operator.
+        // Only used for PETSc. Additive Schwarz uses ILU(0) by default and reduces to ILU with one
+        // block, so serial and parallel runs use the same preconditioner family. The Newton tangent
+        // in mt_thermal_h carries the nonsymmetric term ( B'*grad T ) (x) ( dlambda/dT * N ), on
+        // which GAMG needs about nine times more iterations than on the symmetric Picard operator (
+        // M/dt + K ).
+        // GAMG is faster on the Picard operator and can be selected with "preconditioner : gamg".
         Preconditioner    mPreconditioner     = Preconditioner::ASM ;
 
         // only used for PETSc and STRUMPACK. AUTO resolves to PREONLY behind a
@@ -117,25 +87,11 @@ namespace belfem
         // default while that term is in the operator.
         KrylovMethod      mKrylovMethod       = KrylovMethod::AUTO ;
 
-        // Relative tolerance: PETSc KSP rtol AND STRUMPACK outer-GMRES
-        // rel_tol, always applied ( otherwise the library's 1e-6 would become
-        // the printed nonlinear residual ).
-        //
-        // 1e-10 rather than 1e-8 because a transient solved for an ABSOLUTE
-        // field accepts an absolute error of ~rtol * |field| per step. A
-        // thermal run in kelvin therefore drifts by ~rtol * T every step, and
-        // in an adiabatic or weakly forced problem nothing pulls it back:
-        // measured from a uniform 77 K start: a drift of
-        // 8.6e-5 K in 23 steps at rtol 1e-8, and 2.6e-7 K
-        // at rtol 1e-10. The failure is silent -- no residual, no message --
-        // so the default carries the safety margin rather than the deck.
-        // ( The old reassurance "STRUMPACK pays nothing, the factorization
-        // already delivers ~2e-16" was refuted by the A/B: on an
-        // ill-conditioned matrix the raw factor gives ~4 digits and the
-        // OUTER GMRES is what reaches deep residuals. )
-        //
-        // This is a mitigation, not the cure. The cure is to solve in
-        // increment form, where the criterion becomes scale-free.
+        // Always applied as PETSc KSP rtol and as rel_tol of the outer GMRES in STRUMPACK.
+        // A transient solved for an absolute field accepts an error of about rtol * |field| per
+        // step.
+        // An adiabatic thermal run started at 77 K drifts by 8.6e-5 K in 23 steps at 1e-8 and by
+        // 2.6e-7 K at 1e-10, with no message.
         real mRelativeTolerance = 1e-10;
 
         // Set when the deck or set_relative_tolerance() stated a value.
@@ -145,20 +101,10 @@ namespace belfem
         // width 13, see the history note in synchronize() ).
         bool mHaveRelativeTolerance = false ;
 
-        // Absolute tolerance of the ITERATIVE part of a linear solve.
-        //
-        // STRUMPACK: exit test of the outer GMRES next to rel_tol. The
-        // library default is 1e-10 ( StrumpackOptions.hpp ), and BELFEM
-        // shipped with it unset for years — on a SMALL right-hand side
-        // ( transient startup, ||b|| ~ 1e-2 ) that floor sits exactly at
-        // a 1e-11 RELATIVE nonlinear target and Newton converges only by
-        // GMRES overshoot lottery.
-        // 1e-14 restores >= 3 decades of headroom while keeping GMRES:
-        // the factorization-preconditioned iteration reaches it in a few
-        // extra Arnoldi steps, and the maxit cap bounds the cost.
-        //
-        // PETSc: passed as KSP atol when stated in the deck; PETSC_DEFAULT
-        // otherwise ( the historical behavior ).
+        // STRUMPACK always applies this as the absolute exit test of the outer GMRES. Its library
+        // default of 1e-10 stops the solve too early for a nonlinear target of 1e-11 when the
+        // right-hand side is small ( ||b|| ~ 1e-2 at transient startup ). PETSc receives it as KSP
+        // atol only when the deck states it, and uses PETSC_DEFAULT otherwise.
         real mAbsoluteTolerance = 1e-14 ;
 
         // true once the deck ( or a programmatic caller ) stated an
@@ -169,12 +115,9 @@ namespace belfem
 
         bool mUseInitialGuess = false ;
 
-        // deck-stated Krylov iteration budget for ITERATIVE solvers
-        // ( "max iterations" in a linear section — distinct from the
-        // nonlinear key of the same name, which the controller parses ).
-        // 0 = not stated, keep the library default ( PETSc: 10000 ).
-        // Consumed by PETSc only; STRUMPACK's refinement cap is a fixed
-        // safety net against the refinement stall, deliberately not deck-tunable
+        // PETSc uses "max iterations" from the linear section as its Krylov budget.
+        // Zero keeps the PETSc default of 10000. The nonlinear controller parses its
+        // own key of the same name. STRUMPACK's refinement cap is fixed.
         uint mMaxNumIterations = 0 ;
 
     public:

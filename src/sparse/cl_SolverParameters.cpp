@@ -372,12 +372,9 @@ namespace belfem
     void
     SolverParameters::synchronize()
     {
-        // the have-flags travel with their tolerances so every rank holds
-        // the same record of what the deck stated. The relative have-flag
-        // gates nothing ( STRUMPACK always applies the
-        // shared value ), but it keeps its slot: the payload is positional
-        // and shrinking it from the middle is how pack/unpack desyncs are
-        // born ( width history: 7 -> 8 -> 9 -> 12 -> 13 )
+        // The tolerance flags travel with their values so every rank knows what the deck
+        // stated. STRUMPACK always applies the shared relative tolerance, but the flag
+        // keeps its slot because packing and unpacking are positional.
         Vector< uint > tIData( 13 );
         Vector< real > tRData( 3 );
 

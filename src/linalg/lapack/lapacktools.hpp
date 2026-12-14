@@ -81,7 +81,7 @@ namespace belfem
         // Fortran real-pair convention ( two consecutive floats/doubles ).
         // Under Blaze, Blaze's own clapack headers put real-pair prototypes
         // into every TU ( mkl_cblas.h does not define INTEL_MKL_VERSION, so
-        // Blaze never suppresses them ) — the glue must match Blaze there,
+        // Blaze never suppresses them ). The glue must match Blaze there,
         // also when MKL is the linked library
 #if defined( BELFEM_MKL ) && ! defined( BELFEM_BLAZE )
         typedef MKL_Complex8  cplx_float_t ;
@@ -154,10 +154,10 @@ namespace belfem
         /**
          * stride between the columns of an owning, column-major matrix,
          * as passed to LAPACK as LDA/LDB/LDC. This is a property of the
-         * stored array only — it does NOT change when the operand is used
+         * stored array only. It does not change when the operand is used
          * transposed ( trans only changes which logical dimension LAPACK
          * validates the stride against ). Under Blaze, columns are padded
-         * for SIMD alignment, so the stride may exceed the row count —
+         * for SIMD alignment, so the stride may exceed the row count, and
          * passing n_rows() instead would silently corrupt the result.
          */
         template< typename T >

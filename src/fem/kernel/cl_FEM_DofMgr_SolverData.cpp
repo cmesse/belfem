@@ -214,55 +214,22 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Allocates sparse matrices for the finite element system.
+             * The solver must be initialized. Degrees of freedom must be reordered by
+             * reorder_dofs(), and aGraphData must contain complete connectivity.
+             * @param aFreeDofs   Free degree-of-freedom vertices with reordered indices 0..n-1
+             * @param aFixedDofs  Fixed degree-of-freedom vertices with reordered indices 0..m-1
              *
-             * Purpose:
-             *   - Creates sparse matrix structures with optimized sparsity patterns
-             *   - Supports both JEDI Force matrices (J, D, E, I) and Full matrices (M, K)
-             *   - Allocates RHS vectors/matrices for solution
+             * The matrix layout is rows by columns.
+             *   Jacobian (J)       n × n  Free-free
+             *   Dirichlet (D)      n × m  Free-fixed, negative sign in assembly
+             *   Enforcement (E)    m × n  Fixed-free, for reaction forces, if mUseJediForce
+             *   Imposition (I)     m × m  Fixed-fixed self-coupling, if mUseJediForce
+             *   FullMass (M) and FullStiffness (K)  (n+m) × (n+m), if mUseFullForce
              *
-             * Matrix Types:
-             *   JEDI Force:
-             *     - Jacobian (J): n×n matrix (free-free interactions)
-             *     - Dirichlet (D): n×m matrix (free-fixed interactions, negative sign in assembly)
-             *     - Enforcement (E): m×n matrix (fixed-free, computes reaction forces) [if mUseJediForce]
-             *     - Imposition (I): m×m matrix (fixed-fixed self-coupling) [if mUseJediForce]
-             *
-             *   Full Force (if mUseFullForce):
-             *     - FullMass (M): (n+m)×(n+m) matrix (all DOFs, eigenvalue analysis)
-             *     - FullStiffness (K): (n+m)×(n+m) matrix (all DOFs, eigenvalue analysis)
-             *
-             * Workflow:
-             *   1. If mUseFullForce: allocate FullMass / FullStiffness in the combined index space
-             *   2. Allocate the Dirichlet matrix (always)
-             *   3. If mUseJediForce: allocate Enforcement and Imposition
-             *   4. Allocate the System matrix from the System graph (must be last), then
-             *      the Jacobian as its child (shared pointers and indices)
-             *   5. Allocate RHS vector or matrix
-             *
-             * Index Space Handling for Full Matrices:
-             *   - Free DOFs normally use indices 0..n-1 (SEPARATE mode)
-             *   - Fixed DOFs normally use indices 0..m-1 (SEPARATE mode)
-             *   - Full matrices require combined indexing: free=0..n-1, fixed=n..n+m-1
-             *   - Temporarily shift fixed DOF indices, merge graphs, create matrices, restore
-             *
-             * Graph Requirements:
-             *   - aFreeDofs: Contains free DOF vertices with reordered indices 0..n-1
-             *   - aFixedDofs: Contains fixed DOF vertices with reordered indices 0..m-1
-             *   - For matrix rows: Graph passed to SpMatrix must match row DOF type
-             *     • Jacobian (J) → aFreeDofs (free rows × free cols)
-             *     • Dirichlet (D) → aFreeDofs (free rows × fixed cols)
-             *     • Enforcement (E) → aFixedDofs (fixed rows × free cols)
-             *     • Imposition (I) → aFixedDofs (fixed rows × fixed cols)
-             *
-             * Preconditions:
-             *   - DOFs must be reordered (via reorder_dofs())
-             *   - aGraphData contains complete DOF-to-DOF connectivity
-             *   - Solver must be initialized
-             *
-             * Postconditions:
-             *   - All required sparse matrices allocated with correct sparsity patterns
-             *   - RHS vectors/matrices allocated
+             * The full matrices use combined indices for eigenvalue analysis. Free indices
+             * are 0..n-1, and fixed indices are temporarily shifted to n..n+m-1.
+             * The System graph must be populated last. The Jacobian shares the System
+             * matrix's pointers and indices. A right-hand-side vector or matrix is allocated.
              */
             void
             SolverData::allocate_matrices(
@@ -2240,12 +2207,10 @@ namespace belfem
                                         tDof->dof_index_on_field() ) = tDof->value();
                             }
 
-                            // recompute the residual at the UPDATED iterate, with the
-                            // same lagged-operator semantics as the Picard branch;
-                            // without this, residual() reports the pre-update residual
-                            // and every controller decision ( promotion, stagnation
-                            // guard, relaxation ) runs one iteration behind. b comes
-                            // back from the DURABLE backup — never from mRhsBackup
+                            // Recompute the residual at the updated iterate with the lagged
+                            // operator.
+                            // Otherwise the controller's promotion, stagnation guard, and
+                            // relaxation decisions run one iteration behind.
                             mRhsVector = mRhsOriginal ;
                             mSystemMatrix->multiply( mFieldValues, mRhsVector, 1.0, -1.0 );
 
@@ -2632,13 +2597,9 @@ namespace belfem
             void
             SolverData::anderson_update( IWG * aIWG, Cell< mesh::Field * > & aFields )
             {
-                // master only; mFieldValues holds the assembly-time iterate
-                // x_k ( updated in compute_jacobian_and_rhs ), mLhsVector
-                // holds the increment delta = x_k - G( x_k ) of the
-                // increment-form solve. The fixed-point residual
-                // r = G - x = -delta lives in the compact free-dof space; it
-                // is distinct from the linear residual A x - b that
-                // residual() reports.
+                // Master only. mFieldValues holds the assembly-time iterate x_k, and mLhsVector
+                // holds delta = x_k - G(x_k). The fixed-point residual r = G(x_k) - x_k = -delta
+                // lives in the compact free degree-of-freedom space.
                 const index_t tN = mFieldValues.length() ;
 
                 if ( mAndersonXNew.length() != tN )
@@ -2693,18 +2654,12 @@ namespace belfem
                 // stages, otherwise the window could never fill
                 mAndersonStaged = ( tUsed > 0 ) || ( mAndersonX->size() == 0 );
 
-                // write the mixed iterate, same masking as the legacy loop.
-                // mFieldValues is deliberately NOT refreshed: it must keep the
-                // assembly-time iterate, so that residual() reports the
-                // pre-update force residual || A(x_k) x_k - b(x_k) || / ||b||
-                // -- the published convergence criterion ( Messe et al. 2023
-                // §4, Eq. 10-11 ), identical to the depth-0 path. Since the
-                // increment-form solve, that residual is computed
-                // BEFORE the solve and restored from mRhsBackup afterwards;
-                // do NOT re-insert a post-update multiply here -- with
-                // mRhsVector holding r it would compute A x - r = b and pin
-                // epsilon at 1. Per-iterate mixing quality is exposed as
-                // fixed_point_residual() instead.
+                // Keep mFieldValues at the assembly-time iterate. residual() reports the
+                // pre-update force residual ||A(x_k) x_k - b(x_k)|| / ||b||, as at depth zero
+                // (Messe et al. 2023, Section 4, Eqs. 10–11).
+                // The pre-update residual is restored from mRhsBackup after the solve.
+                // Multiplying with mRhsVector holding r would compute A x - r = b and pin
+                // epsilon at 1. fixed_point_residual() reports per-iterate mixing quality.
                 for ( Dof * tDof: mDOFs )
                 {
                     if ( ! tDof->is_fixed() )

@@ -22,28 +22,6 @@
 #include "cl_Cell.hpp"
 #include "filetools.hpp"
 
-//-----------------------------------------------------------------------------
-// BELFEM I/O Module Tests -- HDF5 Focus
-//
-// This file tests the high-level HDF5 wrapper contract exposed by belfem::HDF5,
-// not the internal hdf5:: helper templates; section 11 uses the raw C API.
-//
-// Scope covered here:
-//   - file modes and file lifecycle
-//   - group creation / selection / tree navigation
-//   - round-trip save/load for supported public overloads
-//   - representative error paths guarded by BELFEM_ERROR
-//
-// Deferred on purpose:
-//   - parallel HDF5 / OPEN_RDONLY_PARALLEL / make_path_parallel semantics
-//   - Ascii / CsvFile / InputFile / XML
-//   - mesh-level HDF5 reader/writer integration
-//
-// NOTE:
-// The uploaded implementation exposes raw-array load overloads for index_t*
-// and real*. The draft therefore follows the implementation, even though an
-// earlier plan variant still mentioned uint* for the integer raw-array path.
-//-----------------------------------------------------------------------------
 
 #ifdef BELFEM_HDF5
 

@@ -70,31 +70,17 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     /**
-     * \brief Debug-build tripwire for the two-tags-per-pair ordering contract
-     *        of the point-to-point fabric ( see comm_tag() in commtools.cpp ).
+     * \brief Debug check of the two-tags-per-pair ordering contract (see comm_tag()).
      *
-     * Call at an exchange boundary: a point every rank passes with no exchange
-     * in flight. The check synchronizes, probes both fabric tags of every rank
-     * pair this rank belongs to ( comm_tag( rank, p ) and +1, never
-     * MPI_ANY_TAG -- solver libraries share MPI_COMM_WORLD ), folds the
-     * verdict through allreduce, and on a hit raises BELFEM_ERROR on EVERY
-     * rank -- detecting ranks name boundary/source/tag/bytes, the others point
-     * at the peer's error box. The collective verdict keeps the debug throw
-     * policy intact ( assert.cpp: debug throws, on every rank alike ) without
-     * stranding peers in a barrier, and doubles as the fence that stops a fast
-     * rank from sending the next exchange's first message into a peer's
-     * still-running sweep. So a stray dies loudly at the boundary where it was
-     * born instead of poisoning an innocent recv an arbitrary distance later.
+     * Collective at an exchange boundary that every rank reaches with no exchange
+     * in flight. The check synchronizes and probes only the pair's two tags because
+     * solver libraries share MPI_COMM_WORLD. The all-reduce keeps the next exchange
+     * from starting during the sweep and raises BELFEM_ERROR on every rank on a hit.
+     * Detecting ranks report the boundary, source, tag and byte count.
+     * A barrier does not flush unmatched messages, so a message still in flight
+     * may escape detection. The check is a no-op in release builds and serial runs.
      *
-     * aLabel names the boundary in the diagnostic and must not be null.
-     *
-     * Collective wherever assertions are active; a call site reachable by a
-     * subset of ranks is itself a deadlock, same contract as comm_barrier.
-     * Compiles to a no-op in release builds and does nothing in serial runs.
-     * Best-effort by nature: a barrier does not flush unmatched messages, so a
-     * stray still in flight when the sweep runs can escape it -- absence of an
-     * abort is not proof of a clean fabric -- and a stray carrying a tag
-     * outside the pair's two fabric tags is invisible to it.
+     * @param aLabel non-null boundary name for the diagnostic
      */
     void
     comm_drain_check( const char * aLabel );
@@ -179,19 +165,10 @@ namespace belfem
     /**
      * \brief Collective MAX-reduction visible on every rank.
      *
-     * The reduction operation is MPI_MAX and deliberately not a parameter:
-     * the wrapper exists to keep vendor tokens out of the solver files, and
-     * the sites it serves ( solver verdicts, test exit codes ) all fold
-     * "worst rank wins". A SUM consumer extends this file rather than passing an
-     * MPI_Op through it; the MIN sibling is allreduce_min() below.
-     *
-     * The count is MPI's own int, not int_t: the MPI-3 C binding takes
-     * int, and under BELFEM_INT64 an int_t count would narrow silently
-     * above 2^31-1. Payloads here are a few elements - bulk data goes
-     * through the chunked share / receive pair, as everywhere else.
-     *
-     * Collective over gComm.world(); every rank must call it, after
-     * gComm.init() like every other collective in this file.
+     * Every rank in gComm.world() must call after gComm.init(). The MPI-3 C binding
+     * takes an int count. Using int_t could narrow counts above 2^31-1 under BELFEM_INT64.
+     * The fixed operation keeps MPI_Op out of solver code. Bulk data uses chunked share
+     * and receive.
      */
     template < typename T >
     void
@@ -228,12 +205,7 @@ namespace belfem
 
     /**
      * \brief Collective MIN-reduction visible on every rank.
-     *
-     * The MIN sibling of allreduce(), for the sites that fold "the most
-     * constrained rank decides" -- a per-process memory budget, where a
-     * rank that could not measure ( 0 ) must pull every rank to 0 rather
-     * than be outvoted. Same contract as allreduce(): arithmetic types,
-     * MPI's own int for the count, collective over gComm.world().
+     * Same contract as allreduce() for arithmetic types, the int count, and collectiveness.
      */
     template < typename T >
     void
@@ -1627,12 +1599,8 @@ namespace belfem
 
         int tCommTag = comm_tag( tMyRank, aSource );
 
-        // tSize[2] is the sender's spacing()*n_cols, not n_rows*n_cols. We
-        // transfer the raw contiguous buffer including backend padding
-        // (e.g. Blaze SIMD alignment) as-is, avoiding matrix disassembly/
-        // reassembly. Both ranks use the same binary, so padding layout is
-        // identical for a given (rows, cols) pair, and after set_size below
-        // our own buffer holds at least spacing()*n_cols elements.
+        // tSize[2] is the sender's spacing()*n_cols, including backend padding.
+        // See broadcast(Matrix) for the shared padding layout.
         index_t tSize[ 3 ];
 
         comm_check(  MPI_Irecv( tSize,

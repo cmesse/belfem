@@ -22,9 +22,7 @@
  * @fn template<typename T> auto belfem::dot( const Vector<T> & aA, const Vector<T> & aB )
  * @brief Scalar product of two vectors.
  * @ingroup grp_linalg
- * @param aA left input vector; must have the same length as @p aB
- * @param aB right input vector; must have the same length as @p aA
- * @return scalar sum of the elementwise products
+ * @param aB right input vector of the same length as @p aA
  */
 
 #ifndef BELFEM_FN_DOT_HPP

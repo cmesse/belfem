@@ -88,12 +88,8 @@ namespace
 
 //-----------------------------------------------------------------------------
 
-    // build the adjacency and compare the whole degree sequence. Only
-    // compute_adjacency() is called -- never compute_MNA_matrix() or solve().
-    // Some topologies below are structurally accepted by the creators but are
-    // NOT electrically valid circuits ( a shorted source, a source with both
-    // terminals on ground ); building their adjacency is defined, solving them
-    // is not, so nothing here solves
+    // Adjacency is defined for a shorted source or a source with both terminals on ground.
+    // Solving either circuit is undefined.
     void
     expect_degrees( ElectricalCircuit & aCircuit,
                     const Cell< uint > & aExpected )

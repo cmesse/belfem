@@ -216,13 +216,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Declare what the extra row of the coefficient table holds.
-         *
-         * initialize() and update_data() set this themselves. It is needed by a
-         * caller that writes coefficients straight through matrix_data(), which
-         * bypasses them: mixing the tables of several splines mixes the extra
-         * row along with the rest, so the result carries the same quantity the
-         * parts did, but nothing on that path has said so.
+         * Declares what the extra row of the coefficient table holds.
+         * initialize() and update_data() set this themselves. Callers writing through
+         * matrix_data() must declare the quantity carried by the extra row.
          */
         inline void
         set_extra_mode( const spline::ExtraMode aMode )
@@ -267,14 +263,9 @@ namespace belfem
 
         /**
          * Recompute spline coefficients for new y-values on the same grid.
-         *
-         * @note Rank-0 only: this method executes only on rank 0
-         *       (mCommRank == 0). It does not broadcast the new coefficients;
-         *       other ranks keep the old table. synchronize() is private, so
-         *       if all ranks need the update, re-create the spline through a
-         *       constructor that takes aMasterProc. This is by design — not
-         *       every spline is constructed on all ranks, so automatic
-         *       synchronization would be incorrect in general.
+         * Only rank 0 updates its coefficients. Other ranks keep the old table.
+         * To update all ranks, re-create the spline collectively with aMasterProc.
+         * Automatic synchronization would be incorrect for splines built on only some ranks.
          */
         void
         update_data(

@@ -24,33 +24,17 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Feasibility solver for a system of difference constraints
+         * Feasibility solver for theta(head(a)) - theta(tail(a)) <= weight(a) for every arc a.
+         * Uses queue-based Bellman-Ford-Moore with a breadth-first spanning forest warm start.
+         * Only off-tree violations need relaxing. Periodic scans of the predecessor graph
+         * detect strictly negative cycles as proof of infeasibility.
          *
-         *     theta( head( a ) ) - theta( tail( a ) ) <= weight( a )
+         * Vertices are addressed by index in [0, aNumVertices). Vertices in no arc stay at
+         * theta = 0. The constraints are shift-invariant.
          *
-         * for every arc a, using the queue-based Bellman-Ford-Moore
-         * algorithm (SPFA), warm-started from a BFS spanning forest
-         * ( theta( head ) = theta( tail ) + w along tree arcs ) so that
-         * only off-tree violations need relaxing. Infeasibility is
-         * detected by amortized periodic scans of the predecessor graph;
-         * only a strictly negative predecessor cycle is accepted as proof.
-         *
-         * Vertices are addressed by index in [ 0, aNumVertices );
-         * vertices that appear in no arc are left untouched at theta = 0.
-         * The returned theta is A feasible solution ( difference
-         * constraints are shift-invariant ), not distances from a source.
-         *
-         * @param aNumVertices    size of the vertex index space
-         * @param aArcTails       tail vertex of each arc
-         * @param aArcHeads       head vertex of each arc
-         * @param aArcWeights     signed weight of each arc
-         * @param aTheta          output: feasible potentials, sized to
-         *                        aNumVertices ( valid only if return is true )
-         * @param aNegativeCycle  output: if infeasible, the arc indices of
-         *                        one negative cycle, in cycle order
-         *
-         * @return true if the system is feasible, false if a negative
-         *         cycle exists ( certificate in aNegativeCycle )
+         * @param aTheta          One feasible potential per vertex, valid only on success
+         * @param aNegativeCycle  Arc indices of one negative cycle, in cycle order, on failure
+         * @return True if the system is feasible, false if a negative cycle exists.
          */
         bool
         spfa_difference_constraints(

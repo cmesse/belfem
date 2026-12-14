@@ -16,48 +16,7 @@
  * @file cl_JcFunction.hpp
  * @brief Base class hierarchy for critical current density (Jc) and n-value functions
  *
- * This file defines the abstract base class JcFunction and its parameter system
- * for representing field-, angle-, and temperature-dependent properties in
- * high-temperature superconductors (HTS).
- *
- * ## Usage
- *
- * JcFunction objects are created by MaterialFactory and assigned to Material
- * objects. The Material takes ownership and is responsible for deletion:
- *
- * @code
- * // Create analytical Jc function (modified Kim model)
- * JcFunction* jc = factory.create_jc_function(
- *     1e9,   // Jc0 [A/m²]
- *     5.0,   // B0 [T]
- *     0.5,   // k² anisotropy
- *     2.0    // α exponent
- * );
- * material->set_jc_function(jc);  // Material takes ownership
- *
- * // Or create from database file ( same creator for jc and n tables )
- * JcFunction* n_value = factory.create_jc_function(
- *     "path/to/n_value_data.h5", "n"
- * );
- * material->set_n_function(n_value);  // Material takes ownership
- * @endcode
- *
- * ## Derived Classes
- *
- * - JcFunctionModifiedKim: Analytical model with field and angle dependence
- * - JcFunctionDatabase: Lookup table with field, angle, and temperature dependence
- *
- * ## Important Notes
- *
- * 1. OWNERSHIP: Material takes ownership - do NOT delete manually
- * 2. UNITS: Jc in [A/m²], B in [T], angle in [rad], T in [K]
- * 3. Same class used for both Jc and n-value (identical dependencies)
- * 4. Constant values stored directly in Material, not as JcFunction objects
- *
- * Dependencies:
- * - normB: Magnitude of magnetic field [T]
- * - angleNxB: Angle between surface normal and field [rad]
- * - T: Temperature [K]
+ * Constant values are stored directly in Material.
  */
 
 #include "typedefs.hpp"
@@ -160,17 +119,12 @@ namespace belfem
              * @brief Derivative of eval with respect to the field magnitude
              * @param normB Magnetic field magnitude [T]
              * @param angle Angle between surface normal and field [rad]
-             * @param T Temperature [K]
+             * @param T     Temperature [K]
              * @return d(jc)/d|B| [A/m²/T] or d(n)/d|B| [1/T]
              *
-             * The base implementation returns 0, which is EXACT for constant
-             * functions and the conservative fallback for derived classes
-             * that have not implemented an analytic form ( UserDefined ):
-             * a zero here reproduces the pre-lookup-derivative tangent
-             * for that function rather than inventing a wrong one. Unlike
-             * eval(), it does not abort — the Newton consumer
-             * ( add_rho_field_tangent ) treats 0 as "no field channel" and
-             * early-outs.
+             * The base implementation returns 0, which is exact for constant functions.
+             * For derived classes without an analytic derivative, 0 omits the field channel
+             * in add_rho_field_tangent.
              */
             virtual real
             deval_dB(
@@ -183,12 +137,12 @@ namespace belfem
              * @brief Derivative of eval with respect to the field angle
              * @return d(jc)/dθ [A/m²/rad] or d(n)/dθ [1/rad]
              *
-             * Same zero-default contract as deval_dB. NOTE: for HTS the
-             * angle is bn_angle (the field-to-tape-normal angle, unfolded [0, pi]),
-             * and the existing Newton kernel differentiates
-             * bj_angle ( field to current, the metal Kohler variable ) — so
-             * this hook must NOT be wired into add_rho_field_tangent's beta
-             * channel until a signed bn_angle d(theta)/dq chain exists there.
+             * The zero-default contract is the same as deval_dB.
+             * For high-temperature superconductors, θ is bn_angle, the unfolded
+             * field-to-tape-normal angle in [0, π]. The Newton kernel differentiates
+             * bj_angle, the field-to-current angle used in the metal Kohler model.
+             * Using this derivative in add_rho_field_tangent's beta channel requires
+             * the signed derivative dθ/dq of bn_angle.
              */
             virtual real
             deval_dbeta(

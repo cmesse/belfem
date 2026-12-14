@@ -23,17 +23,14 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * @brief Aluminum ( Al ), face centered cubic
-         *
+         * @brief Aluminum (Al), face-centered cubic
          * Registered in cl_MaterialFactory as "aluminum", "aluminium", "al".
-         * Heat capacity and thermal expansion are fitted against the Touloukian
-         * dataset, the effective Debye temperature curve against Desai 1984 and
-         * Cook 1975, the resistivity anchor against Hust 1984, the Kohler
-         * magnetoresistance against Lüthi 1960 and Fickett 1972, and the
-         * elastic moduli as quasi-harmonic K and G ( Metal::create_mech ) fitted to Kamm
-         * and Alers 1964 ( 10.1063/1.1713309 ). The implied Grueneisen parameter of the
-         * cryogenic expansion branch reads 2.19 at the split temperature,
-         * against a literature 2.1 - 2.2 for aluminum.
+         * Heat capacity and thermal expansion are fitted against the Touloukian dataset.
+         * Effective Debye temperature fit (Desai 1984 and Cook 1975).
+         * Resistivity anchor (Hust 1984).
+         * Kohler magnetoresistance fit (Lüthi 1960 and Fickett 1972).
+         * Quasi-harmonic elastic moduli K and G (Metal::create_mech), fitted to Kamm and
+         * Alers 1964 (10.1063/1.1713309).
          */
         class Aluminum : public Metal
         {

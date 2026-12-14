@@ -26,22 +26,13 @@ namespace belfem
 
 //----------------------------------------------------------------------------
         /**
-         * Creates the alpha function of a cubic equation of state for one
-         * species.
-         *
-         * The alpha function carries the whole temperature dependence of the
-         * attraction term, so which one is picked matters more than the choice
-         * between SRK and PR. The selection is by data availability, best
-         * first: a fitted Mahmoodi and Sedigh form when cubicalpha.inp has a
-         * record for the CAS number, otherwise the Coquelet, Chapoy and Richon
-         * form - from a table of 22 hard coded species where one exists, and
-         * from the generalized acentric factor correlation where it does not.
-         *
-         * The plain Soave and Peng Robinson 1978 factories are kept for
-         * benchmarking against the classical forms and are not wired into
-         * EoS_Cubic.
-         *
-         * Every function returns a heap object that the caller owns.
+         * Creates the alpha function of a cubic equation of state for one species.
+         * The alpha function carries the whole temperature dependence of the attraction term.
+         * A record in cubicalpha.inp selects the fitted Mahmoodi and Sedigh form. Otherwise,
+         * Coquelet, Chapoy and Richon use a table of 22 species or the generalized acentric
+         * factor correlation when the species is absent from the table.
+         * The plain Soave and Peng Robinson 1978 factories are kept for benchmarking.
+         * Every factory function returns a heap object that the caller owns.
          */
         class AlphaFunctionFactory
         {

@@ -49,9 +49,8 @@ namespace belfem
 #endif
 
             /**
-             * serial reverse communication driver around dnaupd / dneupd.
+             * Serial reverse communication driver around dnaupd and dneupd.
              * The whole matrix lives on the calling rank.
-             *
              * info must have gNumInfoEntries entries and is filled with
              *   0 : dnaupd flag, or a driver code >= 100 ( see check_naupd )
              *   1 : dneupd flag
@@ -62,7 +61,7 @@ namespace belfem
              *   6 : NCV,    Krylov subspace size actually used
              *
              * lambdareal and lambdaimag must have nev + 1 entries.
-             * Eigenvalues only -- the driver does not compute Ritz vectors.
+             * The driver computes eigenvalues only.
              */
             void
             arpack_standard_eigen(
@@ -82,17 +81,10 @@ namespace belfem
                 int_t * info ) ;
 
             /**
-             * symmetric counterpart of arpack_standard_eigen: dsaupd / dseupd
-             * instead of dnaupd / dneupd. Same argument list, same info
-             * layout, same fold argument -- and the SAME BUFFER SIZES, so a
-             * caller can switch between the two on the strength of the
-             * matrix alone.
-             *
-             * lambdaimag comes back as exact zeros: the spectrum of a
-             * symmetric matrix is real.
-             *
-             * The flags in info are decoded by check_saupd / check_seupd, NOT
-             * by the nonsymmetric pair -- the error tables differ.
+             * Symmetric counterpart of arpack_standard_eigen around dsaupd and dseupd.
+             * Same arguments, info layout, and buffer sizes as arpack_standard_eigen.
+             * lambdaimag comes back as exact zeros.
+             * The flags in info are decoded by check_saupd and check_seupd.
              */
             void
             arpack_symmetric_eigen(
@@ -112,22 +104,18 @@ namespace belfem
                 int_t * info ) ;
 
             /**
-             * ONE step of a shift-invert ( mode 3 ) reverse-communication
-             * loop. The loop itself lives in C++, because OP = A^-1 needs the
-             * sparse solver -- see run_shift_invert().
+             * One step of a shift-invert ( mode 3 ) reverse-communication loop.
+             * run_shift_invert() supplies the sparse solve for OP = A^-1.
+             * BMAT = 'I' and WHICH = 'LM' stay in Fortran.
+             * The caller owns every array and must leave them untouched between the last
+             * step call and the extract call.
              *
-             * Only numeric arguments cross this boundary: BMAT = 'I' and
-             * WHICH = 'LM' stay Fortran-side, so no character descriptor is
-             * passed. Every array belongs to the caller and MUST NOT be
-             * touched between the last step call and the extract call.
-             *
-             * Service the returned ido as:
+             * Service the returned ido as follows. ipntr holds one-based Fortran indices.
              *   -1 : y = A^-1 * x, x at workd[ ipntr[0] - 1 ]
-             *    1 : y = A^-1 * x, x at workd[ ipntr[2] - 1 ]   <-- ipntr(3)!
-             *    2 : y = x                       ( legal, not expected here )
+             *    1 : y = A^-1 * x, x at workd[ ipntr[2] - 1 ]
+             *    2 : y = x ( legal, not expected here )
              *   99 : done
-             * result always to workd[ ipntr[1] - 1 ]. The ipntr values are
-             * ONE-based Fortran indices
+             * Store the result in workd[ ipntr[1] - 1 ].
              */
             void
             arpack_si_step(
@@ -147,14 +135,9 @@ namespace belfem
                 int_t * info ) ;
 
             /**
-             * extract the eigenvalues after arpack_si_step returned ido = 99.
-             *
-             * The values come back ALREADY transformed to eigenvalues of A --
-             * dseupd applies lambda = 1/theta + sigma itself. Do NOT take a
-             * reciprocal afterwards; that would invert them a second time.
-             *
-             * lambdareal must hold nev entries. Eigenvalues only: no Ritz
-             * vectors are computed
+             * Extracts eigenvalues after arpack_si_step returns ido = 99.
+             * dseupd applies lambda = 1/theta + sigma to return eigenvalues of A.
+             * lambdareal must hold nev entries. The routine computes eigenvalues only.
              */
             void
             arpack_si_extract(
@@ -207,15 +190,9 @@ namespace belfem
         check_neupd( const int_t aInfo );
 
         /**
-         * decode the dsaupd / pdsaupd flag, info( gInfoNaupd ).
-         *
-         * dsaupd does NOT share dnaupd's table, which is why this exists:
-         * -5 admits 'LA', 'SA' and 'BE' that the nonsymmetric routine
-         * rejects, -13 means something different. info = 3 ( no shifts
-         * applied ) is documented by both and decoded as a warning here as
-         * well. Decoding a symmetric run with check_naupd would misreport.
-         *
-         * The driver codes >= 100 have the same meaning as in check_naupd.
+         * Decodes the dsaupd or pdsaupd flag at info[ gInfoNaupd ] using the symmetric error table.
+         * Flag 3 ( no shifts applied ) is a warning.
+         * Driver codes >= 100 have the same meaning as in check_naupd.
          */
         void
         check_saupd( const int_t aInfo );

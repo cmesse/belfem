@@ -998,13 +998,8 @@ namespace belfem
     void
     Mesh::resize_and_reset_fields( const EntityType aEntityType, const index_t aSize )
     {
-        // Guard: only touch fields whose size does not already match the
-        // current entity count. Keeps finalize() idempotent — a no-op
-        // second call (no topology change) leaves field values intact —
-        // while still catching the case where a caller adds entities and
-        // then re-finalizes without an intervening unfinalize() (e.g.
-        // CutProcessor::duplicate_nodes() followed by mMesh->finalize() in
-        // cl_CutProcessor.cpp ).
+        // The size guard keeps finalize() idempotent while still catching entity additions
+        // followed by finalize() without an intervening unfinalize().
         for ( mesh::Field * tField : mFields )
         {
             if ( tField->entity_type() == aEntityType
@@ -2034,14 +2029,6 @@ namespace belfem
         }
         // note, we are deliberately not doing this for edges and faces
         // because they need special treatment for the maxwell case
-        /*for ( mesh::Edge * tEdge : mHangingEdges )
-        {
-            tExpander.expand_sources( tEdge );
-        }
-        for ( mesh::Face * tFace : mHangingFaces )
-        {
-            tExpander.expand_sources( tFace );
-        }*/
         for ( mesh::Element * tElement : mHangingElements )
         {
             tExpander.expand_sources( tElement );

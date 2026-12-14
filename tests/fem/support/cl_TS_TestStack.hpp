@@ -49,29 +49,16 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Code-built N-layer 2-D thin-shell stack for edge-function tests.
-             *
-             * Geometry: N QUAD4TS layers stacked through-thickness, sharing the
-             * interface node rows (the greg2 identical-material configuration:
-             * shared edges, strong continuity, no ghost facets). The tape runs
-             * along the unit vector (cos a, sin a); the stacking direction is
-             * its +90-degree normal. aAngle != 0 exercises the non-axis-aligned
-             * paths (the historical bug class assumed axis alignment).
-             *
-             * Node ordering per layer follows the ThinShellFactory convention
-             * (cl_ThinShellFactory.cpp:1513): element node 3 sits above facet
-             * node 0, element node 2 above facet node 1.
-             *
-             * Edge objects are created per interface ROW (row r shared by layer
-             * r-1 top slot and layer r bottom slot). By default the edge node
-             * order matches the canonical get_nodes_of_edge() order, so all
-             * edge directions are positive; aFlipRow reverses one row's edge
-             * node order to exercise the direction logic.
-             *
-             * The fem::Elements are built with the aura constructor against a
-             * minimal real Kernel/DofManagerBase/Block chain, so the designed
-             * thickness data path ( parent()->parent()->mesh()->block()->
-             * thickness() ) is the one under test — no seams.
+             * N-layer 2-D thin-shell stack for edge-function tests.
+             * QUAD4TS layers share interface nodes and edges, with strong continuity and no ghost
+             * facets.
+             * The tape runs along ( cos aAngle, sin aAngle ), and stacking follows its +90-degree
+             * normal.
+             * Following ThinShellFactory, element node 3 sits above facet node 0 and node 2 above
+             * node 1.
+             * Row r is shared by the top of layer r-1 and the bottom of layer r. Edge directions
+             * are positive by default. aFlipRow reverses one row's edge node order.
+             * The aura constructor uses the production thickness path through the mesh block.
              */
             class TS_TestStack2D
             {
@@ -269,18 +256,11 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Single 3-D thin-shell prism ( PENTA6TS or HEX8TS ) with its
-             * mid-surface facet, canonical edges, and the same minimal real
-             * kernel chain. Edges are built from get_nodes_of_edge() in
-             * canonical order, so all directions are positive by
-             * construction; aFlipEdge reverses one edge.
-             *
-             * The default mid-surface is a flat GENERAL quad in the z = 0
-             * plane ( NOT a parallelogram — the HEX8TS nablas vary per
-             * point on it ). aCorners ( 2 x nFacetNodes, x row 0, y row 1,
-             * z = 0 plane, counterclockwise from +z ) overrides the corner
-             * coordinates, e.g. with a rotated rectangle when a test needs
-             * a constant, orthogonal in-plane frame.
+             * Single 3-D thin-shell prism ( PENTA6TS or HEX8TS ) with its mid-surface facet.
+             * Canonical edge directions are positive. aFlipEdge reverses one edge.
+             * The default HEX8TS mid-surface is a general quad, so its nablas vary by point.
+             * aCorners overrides the mid-surface coordinates ( 2 x nFacetNodes, x row 0, y row 1,
+             * z = 0 plane, counterclockwise from +z ).
              */
             class TS_TestPrism
             {
@@ -443,13 +423,12 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * HEX8TB side-connector wall with its designed data paths:
-             * block 1 = one HEX8TS layer element ( thickness ), block 2 =
-             * the wall ( block thickness carries the WIDTH ), and the
-             * READ-ONLY recovery facet with id = wall id + 1 whose master
-             * is the layer element ( cl_EF_HEX8TB.cpp:60-73 ).
-             * Wall cuboid: length L along x, width along y, layer thickness
-             * along z; nodes 0-3 bottom, 4-7 top.
+             * HEX8TB side-connector wall with length along x, width along y, and layer thickness
+             * along z. Nodes 0-3 are on the bottom, and nodes 4-7 are on the top.
+             * Block 1 stores the HEX8TS layer thickness. Block 2 stores the wall width as
+             * thickness.
+             * The read-only recovery facet has id = wall id + 1 and the layer element as master
+             * ( cl_EF_HEX8TB.cpp:60-73 ).
              */
             class TS_TestWall
             {
@@ -603,30 +582,17 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Two stacked PENTA6TS layer blocks with a ghost facet between
-             * them, over the full production Kernel/DofManager/IWG_Maxwell
-             * chain — the Calculator-level fixture for the h_ghost contract
-             * Mirrors the post-ThinShellFactory mesh state:
-             * shared middle node layer, DUPLICATED interface edges ( master
-             * top and slave bottom are distinct objects, as after
-             * cl_ThinShellFactory.cpp create() with hasDuplicates ), ghost
-             * sideset ( DomainType::Ghost ), tape sideset carrying the
-             * mid-surface reference facet the layer edge functions read
-             * their in-plane frame from, and a mesh::ThinShell container
-             * linking the layer blocks to it ( the ThinShell ctor hides
-             * both sidesets from mesh output — harmless here ).
-             *
-             * aFlipEdge ( 0..2 ): reverses the node order of local edge
-             * aFlipEdge in ALL edge rows of BOTH prisms. This is the only
-             * legal flip: ThinShellFactory extrudes every row from the same
-             * mid-surface edges, so direction patterns are identical per
-             * local index across rows and elements ( the ghost element ctor
-             * asserts the master/slave direction bitsets match,
-             * cl_FEM_Element.cpp, and the kernel algebra additionally needs
-             * co-located duplicates to agree ).
-             *
-             * The ctor saves gTbulk and sets 77 K so h_ghost skips its
-             * temperature branch; the dtor restores the saved value.
+             * Two stacked PENTA6TS layer blocks with a ghost facet for Calculator-level h_ghost
+             * tests.
+             * The layers share the middle node row, with distinct master and slave interface edges.
+             * The ghost sideset has DomainType::Ghost. The tape sideset carries the mid-surface
+             * reference facet for the in-plane frame. mesh::ThinShell links the layer blocks to
+             * the tape sideset and hides both sidesets from mesh output.
+             * aFlipEdge ( 0..2 ) reverses the same local edge in every row of both prisms.
+             * The ghost element requires matching master and slave direction bitsets, and the
+             * kernel requires co-located duplicate edges to agree.
+             * The fixture sets gTbulk to 77 K to skip the h_ghost temperature branch and restores
+             * the saved value on destruction.
              */
             class TS_TestGhostStack
             {
@@ -898,12 +864,8 @@ namespace belfem
 
                 mGhostGroup = mField->sideset( 10 );
 
-                // gate: this call used to be skipped because on a
-                // kernel without a Controller it read an uninitialized
-                // mController ( heap-lottery jump, battery-order dependent ).
-                // The read is guarded now — the link must succeed on a
-                // controller-less kernel and must leave have_thermal()
-                // false ( asserted by the consuming test )
+                // Linking on a kernel without a Controller must succeed and leave have_thermal()
+                // false.
                 mIWG->link_to_group( mGhostGroup );
             }
 
@@ -926,32 +888,18 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * One PENTA6TS layer between two TET4 volumes, over the full
-             * production Kernel/DofManager/IWG_Maxwell chain — the fixture
-             * for the thin-shell normal-field recovery ( compute_hn and
-             * compute_h_trace ) next to an h-conductor.
-             *
-             * Geometry: triangle T in the z = 0 plane ( CCW from +z ) is the
-             * tape facet. Block 1 = tet A below T ( apex at z = -aHeight ),
-             * block 2 = tet B above T ( apex at z = +aHeight ), block 3 = the
-             * layer prism extruded from T to z = aThickness ( it overlaps tet
-             * B geometrically, exactly as a ThinShellFactory layer overlaps
-             * the volume mesh it was extruded into ). The tape sideset ( id
-             * 10, DomainType::ThinShell, GeometryOnly in the dof manager )
-             * holds one facet with master = tet A ( local face 3, outward
-             * normal +z ) and slave = tet B ( local face 3 ), set explicitly:
-             * every master/slave kind combination is reachable without the
-             * factory's domain-type priority rule. aTypeA / aTypeB are
-             * DomainType::Conductor or DomainType::Air.
-             *
-             * Edge objects exist on every Conductor tet and on the prism; an
-             * Air tet has none, as in production. aFlipEdge ( 0..5 )
-             * reverses the node order of that local edge on both tets ( where
-             * they carry edges ) so the dof sign convention is exercised.
-             *
-             * No dof values are solved: the tests seed the edge_h and phi
-             * mesh fields directly, which is the live storage compute_hn
-             * reads ( Calculator::q() reads the same fields ).
+             * One PENTA6TS layer between two TET4 volumes for compute_hn and compute_h_trace tests.
+             * The tape triangle T lies in z = 0, counterclockwise from +z. Tets A and B occupy
+             * blocks 1 and 2 with apices at z = -aHeight and +aHeight. Block 3 is extruded from
+             * T to z = aThickness and overlaps tet B as in ThinShellFactory.
+             * Sideset 10 ( DomainType::ThinShell, GeometryOnly ) holds one facet with tet A as
+             * master and tet B as slave, both on local face 3. The master normal points along +z.
+             * Explicit master and slave assignment allows every Conductor and Air combination
+             * without the factory's domain-type priority rule.
+             * The prism and Conductor tets carry edges. Air tets have none. aFlipEdge ( 0..5 )
+             * reverses that local edge on both tets where they carry edges.
+             * Tests seed edge_h and phi directly in the mesh fields read by compute_hn and
+             * Calculator::q().
              */
             class TS_TestConductorShell
             {
@@ -1327,17 +1275,13 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * 2-D twin of TS_TestConductorShell: one QUAD4TS layer between
-             * two TRI3 volumes. The tape facet is the LINE2 from ( 0, 0 ) to
-             * ( aLength, 0 ); tri A below it ( apex at y = -aHeight, node
-             * order ( n1, n0, apex ) for a CCW triangle, local facet 0 =
-             * ( n1, n0 ) with outward normal +y ), tri B above ( ( n0, n1,
-             * apex ), facet 0 = ( n0, n1 ) ), the layer from y = 0 to
-             * y = aThickness. Same block ids ( 1, 2, 3 ), sideset id 10, and
-             * the same seeding helpers, with h = a + b ( -y, x ) so that
-             * the normal trace a_y + b x varies along the facet: the 2-D
-             * default line rule has no point at the midpoint, which is
-             * what the weighted mean in compute_h_trace is for.
+             * 2-D twin of TS_TestConductorShell with one QUAD4TS layer between two TRI3 volumes.
+             * Sideset 10 holds the LINE2 from n0 = ( 0, 0 ) to n1 = ( aLength, 0 ).
+             * Block 1 is tri A ( n1, n0, apex at y = -aHeight ), with local facet 0 oriented
+             * ( n1, n0 ) and outward normal +y. Block 2 is tri B ( n0, n1, apex at y = +aHeight ),
+             * with local facet 0 oriented ( n0, n1 ). Block 3 spans y = 0 to y = aThickness.
+             * Seeding h = a + b ( -y, x ) gives the normal trace a_y + b x. The default line
+             * rule has no midpoint, so compute_h_trace uses the weighted mean.
              */
             class TS_TestConductorShell2D
             {

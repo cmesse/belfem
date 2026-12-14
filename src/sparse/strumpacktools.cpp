@@ -56,19 +56,10 @@ namespace belfem
                 aOpts.set_matching( strumpack::MatchingJob::NONE );
             }
 
-            // METIS_NodeNDP returns the separator tree; METIS_NodeND does not,
-            // so STRUMPACK falls back to rebuilding a supernodal tree from the
-            // elimination tree ( "supernodal tree was built from etree" in its
-            // log ) and that reconstruction is what makes the tree deep. On
-            // tapestack3d it reached 56 levels, at which point STRUMPACK warned
-            // that it "does not handle this safely, which could lead to
-            // segmentation faults due to stack overflows" and recommended this
-            // exact flag. A deep tree is also the likely reason the factor
-            // memory concentrated on a single rank ( 23 GiB vs 2.8 GiB ).
-            //
-            // Applies to SERIAL METIS only -- PARMETIS and SCOTCH ignore it, so
-            // it is safe to set unconditionally. METIS_NodeNDP is undocumented
-            // in METIS and declared by STRUMPACK itself, hence the opt-out.
+            // METIS_NodeNDP returns the separator tree. METIS_NodeND triggers reconstruction
+            // from the elimination tree, which can make the tree deep enough to overflow the stack.
+            // Only serial METIS uses this flag. METIS_NodeNDP is undocumented in METIS
+            // and declared by STRUMPACK itself, hence the opt-out.
             if ( aParams.use_metis_nodendp() )
             {
                 aOpts.enable_METIS_NodeNDP();
@@ -151,21 +142,9 @@ namespace belfem
             {
                 case KrylovMethod::AUTO :
                 {
-                    // GMRES preconditioned by the factorization, NOT
-                    // STRUMPACK's own AUTO ( which picks Richardson-style
-                    // REFINE on the exact path ), for uniform semantics across libraries
-                    // and because GMRES is more robust here: on
-                    // a well-conditioned matrix the first preconditioned
-                    // iterate lands near machine precision ( same cost ),
-                    // while on an ill-conditioned one ( cond ~ 5e11 on
-                    // tapestack3d: the raw factor gives ~4 digits )
-                    // GMRES minimizes the residual where plain refinement
-                    // provably stalled ( the refinement floor trace ). The
-                    // maxit cap below applies to this path too.
-                    // ( krylov method : preonly ) skips the outer loop
-                    // entirely — an expert setting for measured cases
-                    // only; on an ill-conditioned matrix it returns the
-                    // four-digit factor solution, see §4.1
+                    // AUTO selects preconditioned GMRES for uniform semantics across libraries.
+                    // STRUMPACK's AUTO picks Richardson-style refinement on the exact path.
+                    // GMRES minimizes the residual where plain refinement can stall.
                     aOpts.set_Krylov_solver(
                         strumpack::KrylovSolver::PREC_GMRES );
                     break;
@@ -223,13 +202,9 @@ namespace belfem
             // headroom.
             aOpts.set_abs_tol( aParams.absolute_tolerance() );
 
-            // bound the outer loop either way: an unmeetable deck-stated
-            // target must cost minutes, not grind toward the library cap
-            // of 5000. Note: STRUMPACK returns SUCCESS at
-            // maxit with the best-effort solution ( the GMRES kernels
-            // return only the residual and the callers discard it ) — so
-            // the cap is a cost bound, NOT a named failure; the nonlinear
-            // loop above judges the true residual
+            // The cap bounds the cost of an unmeetable target before the library limit of 5000.
+            // STRUMPACK returns SUCCESS at maxit with the best-effort solution.
+            // The nonlinear loop judges the true residual.
             aOpts.set_maxit( 50 );
 #endif
         }

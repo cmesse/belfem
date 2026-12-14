@@ -78,11 +78,7 @@ namespace belfem
                 case ( ElementType::QUAD9TS ) :
                 case ( ElementType::PENTA18TS ) :
                 {
-                    // Quadratic thin-shell Nédélec basis not yet implemented.
-                    // Linear shells (QUAD4TS / PENTA6TS / HEX8TS) are
-                    // supported; quadratic shells (QUAD9TS / PENTA18TS) fall
-                    // through to this error until EF_QUAD9TS / EF_PENTA18TS
-                    // are derived from the hierarchical p=2 Nédélec space
+                    // Derive EF_QUAD9TS and EF_PENTA18TS from the hierarchical p=2 Nédélec space
                     // and the thin-shell reduction in Messe et al. 2023.
                     // TODO(cm): implement the quadratic thin-shell edge functions
                     BELFEM_ERROR( false,

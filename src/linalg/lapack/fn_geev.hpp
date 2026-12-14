@@ -328,7 +328,7 @@ namespace belfem
      *        A * v = lambda * v, via LAPACK ?geev
      *
      * @param[in,out] A     square input matrix; destroyed by the call
-     * @param[out]    W     the n eigenvalues — always complex valued
+     * @param[out]    W     the n eigenvalues, always complex valued
      * @param[out]    VL    left eigenvectors, resized to n x n for
      *                      jobvl = 'V'; untouched for 'N'
      * @param[out]    VR    right eigenvectors, likewise for jobvr.
@@ -342,11 +342,11 @@ namespace belfem
      *                      in its head ( for complex T reinterpreted in
      *                      place, two reals per entry ), the 2*n real
      *                      scratch ( wr/wi for real T, rwork for complex
-     *                      T ) in its tail — no internal allocation
+     *                      T ) in its tail. No internal allocation
      * @param[in]     jobvl 'V' or 'N'
      * @param[in]     jobvr 'V' or 'N'
      * @param[in]     AbortOnError  abort on info != 0, or return info
-     * @return info   0 on success; > 0: the QR iteration failed —
+     * @return info   0 on success; > 0: the QR iteration failed,
      *                eigenvalues info+1 .. n have converged, no
      *                eigenvectors were computed
      */
@@ -452,7 +452,7 @@ namespace belfem
      *        version above
      *
      * @param[in,out] A     square input matrix; destroyed by the call
-     * @param[out]    W     the n eigenvalues — always complex valued
+     * @param[out]    W     the n eigenvalues, always complex valued
      * @param[in,out] Work  single real-valued scratch as in the full
      *                      version; no internal allocation
      * @param[in]     AbortOnError  abort on info != 0, or return info

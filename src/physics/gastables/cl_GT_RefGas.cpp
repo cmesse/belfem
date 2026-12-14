@@ -349,16 +349,8 @@ namespace belfem
             Vector< real > tSteps( tN );
 
             // A junction counts as already smooth below this, relative to cp.
-            //
-            // It isolates one case: where a fitted low temperature interval hands
-            // over to the tabulated data, which it is constrained to meet in value
-            // and slope, and does to 1e-10 or better. Everything else stays above
-            // the threshold and still goes through the search below — a junction
-            // between two tabulated intervals, whose slope kink runs from 4e-7 up
-            // to 1e-2, and also a junction between two fitted intervals, which is
-            // constrained the same way but only agrees to about 4e-6 because
-            // evaluating either seven term polynomial there costs several digits
-            // to cancellation.
+            // A fitted low-temperature interval is constrained to meet the tabulated data in
+            // value and slope. Cancellation can leave a larger mismatch between fitted intervals.
             const real tSmooth = 1.0e-7;
 
             // loop over all original polynomials
@@ -483,15 +475,9 @@ namespace belfem
             Vector< real > tCoefficients( 6 );
             Vector< real > tExponents = { 5, 4, 3, 2, 1, 0 };
 
-            /* A junction counts as already smooth below this, relative to the
-             * property itself. Same role as the threshold in
-             * create_glue_polys_heat, and the same case: a fitted low
-             * temperature interval handing over to the tabulated data, which it
-             * is constrained to meet in value and slope. Most species of the
-             * shipped table carry such an interval, so without this test the
-             * search below hunts a sign change in round off, never finds one -
-             * the curvature condition excludes zero by construction - and runs
-             * into the error at the bottom of the loop. */
+            /* A junction counts as already smooth below this, relative to the property itself.
+             * The fitted low-temperature interval is constrained to meet the tabulated data
+             * in value and slope. The curvature condition excludes zero and can reject roundoff. */
             const real tSmooth = 1.0e-7;
 
             // loop over all original polynomials

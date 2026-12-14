@@ -9,39 +9,9 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
-//------------------------------------------------------------------------------
-// belfem::search_data_file() -- the shared data-file search order.
-//
-// These are REGRESSION cases, not the discriminating gate. They cannot run
-// red on a
-// pre-fix tree, because the function under test does not exist there; a test
-// calling it fails to compile rather than to assert. The discriminating gate
-// for the fix lives in tests/circuit/test_SourcePluginPath.cpp, which drives
-// the actual consumer.
-//
-// What these lock down is the search order itself, which used to live in
-// material::data_file() and now backs every plugin and data-file key in the
-// input contract:
-//
-//   1. the path as written, relative to the run directory, or absolute
-//   2. the same relative path below <root>/<subdirectory>
-//   3. the file name alone below <root>/<subdirectory>
-//   4. otherwise the argument, unchanged
-//
-// The root is gBelfemDataPath. Add_Test.cmake points it at the source tree's
-// share/ for every test in the suite, so share/material/bhdata.hdf5 and
-// share/fluid/gasdata.inp are the fixtures below -- real shipped files, so a
-// case cannot pass against a fixture it invented.
-//
-// NOTE on the root: it cannot be moved through the environment. Add_Test
-// forces BELFEM_DATA into the test process, and Communicator::set_globals()
-// copies it into gBelfemDataPath once, before any test body runs. Cases that
-// need a different root therefore save, set and restore the global. For the
-// same reason the empty-root case below is named for the global and not for
-// "$BELFEM_DATA unset" -- on an installed tree an unset environment variable
-// does not imply an empty root, because set_globals() then falls back to
-// BELFEM_INSTALL_DATADIR.
-//------------------------------------------------------------------------------
+// Add_Test.cmake sets BELFEM_DATA to the source tree's share/ directory.
+// Communicator::set_globals() copies it into gBelfemDataPath before the tests run.
+// Cases that need a different root save, set, and restore the global.
 
 #include <gtest/gtest.h>
 
@@ -268,12 +238,6 @@ TEST( SearchDataFile, MissingAbsolutePathStillFallsBackToTheName )
 
 //------------------------------------------------------------------------------
 
-// NAMED FOR WHAT IT ACTUALLY TESTS. An earlier version of this case was called
-// MaterialDataFileContractIsUnchanged, which both code auditors flagged: it
-// never calls material::data_file(), so it cannot pin the forwarder. It pins
-// the search order the forwarder delegates to, which is a different claim.
-// tests/io cannot include physics/materials, so the forwarder itself is
-// covered by inspection only -- one line, fn_material_data_path.cpp:44
 TEST( SearchDataFile, SearchOrderBehindTheMaterialForwarder )
 {
     EXPECT_EQ( belfem::search_data_file( tShipped, tSubdir ), shipped_path() );

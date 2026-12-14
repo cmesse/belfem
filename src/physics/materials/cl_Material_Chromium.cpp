@@ -128,13 +128,9 @@ namespace belfem
         void
         Chromium::create_cp()
         {
-            // The Sommerfeld-Debye form behind Metal::create_cp() has no magnetic
-            // channel, so it does not carry the lambda anomaly at the Neel point.
-            // cp( 293 K ) comes out at 451.0 J/(kg K) against a literature 449.
-            // The third segment carries the curve to 2103 K; the linear tail
-            // covers the last stretch to the melting point at 2180 K. The
-            // expansion Bezier ends at 1700 K and saturates above it
-            // ( Bezier::xi_by_x clamps ), so alpha is held constant from there up.
+            // The Sommerfeld-Debye form in Metal::create_cp() omits the Néel anomaly.
+            // The third segment carries the curve to 2103 K. The linear tail covers
+            // the last stretch to the melting point at 2180 K.
             Metal::create_cp( { 2.64617543054, 3.18408331589, 3.84458683165, 4.43839211142 },
                               { -0.04417315023, 0.90468784886, 3.80265419805, 4.98362873296 },
                               { 4.43839211142, 4.97747978397, 5.68163244654, 6.39404801601 },

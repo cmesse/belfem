@@ -23,25 +23,10 @@ namespace belfem
 
         /**
          * One temperature interval of the caloric description of a species.
-         *
-         * Evaluates the NASA-9 form of NASA RP-1311 Eqs. ( 4.9 ) to ( 4.11 ),
-         *
-         *     cp/R  =  a1 T^-2 + a2 T^-1 + a3 + a4 T + a5 T^2 + a6 T^3 + a7 T^4
-         *
-         * with H and S following by integration, which is where the two
-         * constants come in: mEnthalpyConstant is b1 of the record and
-         * mEntropyConstant is b2. They are not properties of the polynomial but
-         * of the reference state, and RefGas rewrites both when it stitches the
-         * intervals together, so an interval taken out of its parent is not
-         * self contained.
-         *
-         * Returns molar quantities: Cp and S in J/(mol K), H in J/mol.
-         *
-         * The subclasses cover what the tables do not: HeatPolyGlue smooths a
-         * junction between two tabulated intervals, HeatPolyCustom carries a
-         * fitted interval such as the cryogenic extrapolation, and
-         * HeatPolyEmpty stands in for a species with no caloric data at all.
-         *
+         * Evaluates the NASA-9 form of NASA RP-1311, Eqs. (4.9) to (4.11).
+         * Returns molar quantities, with Cp and S in J/(mol K) and H in J/mol.
+         * mEnthalpyConstant is b1 of the record and mEntropyConstant is b2.
+         * RefGas rewrites both reference-state constants when it stitches the intervals together.
          * @ingroup grp_physics_gastables
          * @see @ref physics_gastables_gastables_usage_guide
          */

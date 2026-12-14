@@ -388,13 +388,11 @@ namespace belfem
 
     /**
      * @brief Spherical linear interpolation between two quaternions
-     * @param aQ1 The starting quaternion (t=0)
-     * @param aQ2 The ending quaternion (t=1)
+     * @param aQ1 Starting unit quaternion (t = 0)
+     * @param aQ2 Ending unit quaternion (t = 1)
      * @param aT  Interpolation parameter in [0, 1]
-     * @return Interpolated quaternion
      *
-     * Interpolates along the shortest arc on the 4D unit sphere.
-     * Both input quaternions should be unit quaternions for meaningful results.
+     * Interpolates along the shortest arc on the four-dimensional unit sphere.
      */
     template < typename T >
     Quaternion < T > slerp ( const Quaternion < T > & aQ1, const Quaternion < T > & aQ2, T aT )

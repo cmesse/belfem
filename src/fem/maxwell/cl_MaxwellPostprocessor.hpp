@@ -144,12 +144,11 @@ namespace belfem
             const Vector< real > &
             compute_side_connector( const uint aK );
 
-            //! edge coating wall visualization: copy the tape seam values
-            //! of T, H and B onto the wall nodes' own field entries ( the
-            //! strip is thin pure metal, so the seam field IS the wall
-            //! field to sub-mT accuracy; J stays the wall's own C*q ).
-            //! Master only — assembly-side writes are rank-local and the
-            //! save-time field gather collects dof-carrying entities only
+            //! Copy tape seam values of T, H and B onto the edge coating wall nodes.
+            //! The strip is thin pure metal, so the seam field represents the wall field
+            //! to sub-millitesla accuracy. J stays the wall's own C*q.
+            //! This runs on the master rank because assembly writes are rank-local and
+            //! the save-time field gather collects only entities carrying degrees of freedom.
             void
             copy_seam_fields();
 

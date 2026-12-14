@@ -25,25 +25,8 @@
 belfem::Communicator gComm;
 belfem::Logger       gLog( 5 );
 
-// =============================================================================
-// The launcher sentinel
-//
-// A GTEST_SKIP returns 0 from RUN_ALL_TESTS(), and ctest reads nothing but the
-// process exit code ( config/scripts/Add_Test.cmake ; the tree has no
-// gtest_discover_tests ). Almost every test in test_CommMPI.cpp skips below two
-// ranks. So a binary launched WITHOUT mpirun - or with fewer ranks than it was
-// registered for - reports a green ctest line while skipping everything that
-// matters: the parallel capability would claim success having never run in
-// parallel.
-//
-// This test therefore carries no skip guard of any kind. It is the one
-// assertion that fails when the launcher does. Add_Test.cmake's Tier 2 path
-// sets BELFEM_TESTRANKS to the rank count each test was registered for.
-//
-// The second Tier 2 suite ( tests/sparse, sparsempi ) appeared on 2026-09-04,
-// so the sentinel body and the verdict fold now live in the shared header
-// tests/common/tier2_launcher_sentinel.hpp; this file only instantiates them.
-// =============================================================================
+// Add_Test.cmake sets BELFEM_TESTRANKS to the registered rank count.
+// The sentinel fails on a rank mismatch even when rank-guarded tests skip.
 
 BELFEM_TIER2_LAUNCHER_SENTINEL( 2 )   // tests/comm/CMakeLists.txt registers 2 and 4
 
@@ -55,50 +38,16 @@ main( int    argc,
 {
     gComm.init( argc, argv );
 
-    // NOTE: the two assert reactions are treated differently here, on purpose.
-    //
-    // test_comm_main.cpp sets BOTH set_throw_on_error( true ) and
-    // set_syslog_on_error( false ), because its tests exercise error paths
-    // deliberately with EXPECT_THROW. The one throw expectation in
-    // test_CommMPI.cpp ( the DrainCheck stray test ) catches what the debug
-    // policy below already throws, and skips itself in release where the
-    // check it provokes is compiled out. So neither call could be copied
-    // over on that justification.
-    //
-    // throw_on_error is therefore NOT set: forcing it true would override the
-    // RELEASE reaction, where a failed check must call MPI_Abort rather than
-    // throw a exception GoogleTest then catches.
-    //
-    // syslog IS suppressed, for a reason of its own rather than by analogy.
-    // The system log exists to recover what the terminal lost - the message and
-    // rank of a run that died after hours, whose output is gone. A test never
-    // has that problem: ctest captures it locally and the nightly job archives
-    // it. The entry would be redundant, and worse than redundant: the nightly
-    // is the highest-frequency writer that would ever reach this identity, and
-    // its failures would dilute `journalctl -t belfem` for the long production
-    // crash the hook is actually there to diagnose.
-    //
-    // Leaving throw_on_error alone keeps the framework contract exactly as
-    // ruled: gThrowOnError = BELFEM_ASSERTIONS_ACTIVE, so debug throws at any
-    // rank count and stays inspectable under one debugger per rank, while
-    // release aborts the job. A rank-local throw does strand its peers in a
-    // matching send/receive; that is the accepted price of a debuggable
-    // failure, and the CTest TIMEOUT set by Add_Test.cmake is what stops the
-    // nightly sitting on it.
+    // CTest captures test errors, so syslog is reserved for production failures.
+    // The default reaction throws in debug builds and calls MPI_Abort in release builds.
+    // A rank-local throw can strand peers in a matching call until the CTest timeout.
     belfem::assert::set_syslog_on_error( false );
 
     testing::InitGoogleTest( &argc, argv );
 
     int aResult = RUN_ALL_TESTS();
 
-    // Fold every rank's verdict into every rank's exit code.
-    //
-    // The launcher-folding assumption this removes was MEASURED on 2026-08-30:
-    // a deliberate rank-3-only failure turned commmpi_np4 red while np2 stayed
-    // green, so the reduction is what carries the verdict. belfem::allreduce
-    // is a MAX-reduction over gComm.world(), which at this point in main() is
-    // MPI_COMM_WORLD ( init has run, finalize has not ); its serial branch is
-    // the identity copy, so no #ifdef is needed here.
+    // Reduce the verdict over all ranks. The launcher may report only one exit code.
     aResult = belfem::test::fold_verdict( aResult );
 
     gComm.finalize();

@@ -116,12 +116,9 @@ namespace belfem
                 const uint aIntegrationOrder,
                 const IntegrationScheme aScheme )
         {
-            // Thin-shell elements share their facet topology with the
-            // corresponding volume element, so dispatch is by geometry type.
-            // Exception: QUAD*TS thin shells need orientation-aware slave
-            // integration (2 orientations per LINE facet), while volume
-            // TRI/QUAD use the legacy column-reversal path (orientation
-            // implicit, count = 1).
+            // Thin-shell elements share their facet topology with the corresponding volume element.
+            // QUAD4TS and QUAD9TS need two orientations per line facet. Volume TRI and QUAD
+            // use column reversal with one implicit orientation.
             switch ( mesh::geometry_type( mElementType ) )
             {
                 case ( GeometryType::TRI ) :

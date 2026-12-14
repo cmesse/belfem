@@ -446,13 +446,7 @@ namespace belfem
                 }
             }
 
-            // Build the exact neighbor set each node receives. This is the
-            // single source for both the allocation below and the population
-            // that follows: the two used to filter differently ( a denylist
-            // here, an allowlist there ), and neither counted the node-side
-            // insert of an unknown-current vertex marked (*) below. A source
-            // or switch tied to ground contributed nothing to the old size
-            // yet still inserted its branch vertex, which is the overflow.
+            // Use the same neighbor set to size and populate each node's vertex container.
             Cell< Cell< index_t > > tNodeNeighbors( mNumberOfNodes-1, Cell< index_t >() ) ;
 
             for(uint n = 0 ; n < mNumberOfNodes-1; ++n)

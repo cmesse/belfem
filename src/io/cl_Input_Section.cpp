@@ -65,23 +65,9 @@ namespace belfem
                 {
                     if( tSectionCount == 0 )
                     {
-                        // The header is the line immediately BEFORE the
-                        // brace, so it must lie inside this section's own scan
-                        // range -- that is the invariant, and mStartFlag is
-                        // where the range begins.
-                        // At the root mStartFlag is 0, and k - 1 then wraps:
-                        // index_t is unsigned, so mBuffer( k - 1 ) reads out of
-                        // bounds -- a debug assert, and undefined behaviour in
-                        // release, where Cell's bounds check is compiled out.
-                        // Reachable from ordinary input, because
-                        // remove_comments() and tidy_up() drop comment and
-                        // blank lines: a deck whose first section header is
-                        // lost to an edit begins its buffer with '{'. Observed
-                        // when examples/corc_solder lost its "mesh" header.
-                        // Nested, the same read is in bounds but reaches the
-                        // PARENT's brace and names the child "{". Not a crash,
-                        // so it survived unnoticed; one predicate covers both,
-                        // and no shipped deck has a brace without a header.
+                        // The header is the line immediately before the brace, inside this
+                        // section's scan range. At the root, k - 1 can wrap. In a nested section,
+                        // it can reach the parent's brace and name the child "{".
                         BELFEM_ERROR( k > mStartFlag,
                             "In '%s': an opening brace has no section header on the line above it. "
                             "A section is named on the line before its '{', and a comment does not "

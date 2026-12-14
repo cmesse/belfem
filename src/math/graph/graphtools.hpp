@@ -87,13 +87,11 @@ namespace belfem
                 tVertex->set_index( tCount++ );
             }
 
-            // Second pass: count total edges. Self-loops are dropped here and
-            // in the fill below: a graph built from a matrix carries one per
-            // diagonal entry, and METIS_NodeNDP corrupts its heap on them
-            // and crashes in FM_2WayNodeRefine1Sided, specifically in rpqDestroy.
-            // METIS and SCOTCH define their input as loop-free; ParMETIS passes
-            // loops through unchecked. The Graph itself keeps them: DistMatrix
-            // builds the permuted SpMatrix from the Graph and needs the diagonal
+            // Self-loops are dropped in both passes because METIS_NodeNDP corrupts its heap on
+            // them.
+            // METIS and SCOTCH define their input as loop-free. ParMETIS passes loops through
+            // unchecked. The Graph keeps them because DistMatrix needs the diagonal when it
+            // builds the permuted SpMatrix.
             tCount = 0;
             for( Vertex * tVertex : aGraph )
             {

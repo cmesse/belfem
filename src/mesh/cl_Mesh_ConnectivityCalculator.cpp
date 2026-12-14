@@ -167,12 +167,9 @@ namespace belfem
          // loop over all facets
         for ( Facet * tFacet : mFacets )
         {
-            // facets arriving from the distributor or a .bfm carry their
-            // inherited master/slave links; trust them instead of re-deriving
-            // by node identity, which fails where cut relinking made facet
-            // and master node lists diverge ( thin shell tapes at cut
-            // termini ). No set_master here: its node relink would re-inject
-            // the cut duplicates the restoration deliberately removed
+            // Facets from the distributor or a .bfm carry inherited master/slave links. Cut
+            // relinking can make facet and master node lists diverge at thin-shell tape ends.
+            // Calling set_master here would reintroduce the cut duplicates on the facet.
             if ( tFacet->has_master() )
             {
                 tFacet->element()->allocate_element_container(

@@ -23,14 +23,8 @@ namespace belfem
         /**
          * @file fn_Material_UserDefinedPolynomials.hpp
          * @brief Wrapper functions for polynomial-based material property evaluation
-         *
-         * These inline functions provide the interface between user-defined materials
-         * and the polynomial evaluation mechanism. They are used internally by
-         * UserDefinedMaterial::set_user_defined_polynomial().
-         *
-         * Each function has the signature required by MatFunc1 or MatFunc2, allowing
-         * them to be assigned as user-defined functions while delegating to the
-         * material's polynomial evaluation method.
+         * Used internally by UserDefinedMaterial::set_user_defined_polynomial().
+         * Each function has the signature required by MatFunc1 or MatFunc2.
          */
 
 //------------------------------------------------------------------------------
@@ -85,15 +79,9 @@ namespace belfem
 
         /**
          * @brief Evaluate magnetic permeability using polynomial (temperature-dependent only)
-         *
-         * Note: The magnetic field parameter H is ignored. This function evaluates
-         * mu(T) only, suitable for non-ferromagnetic materials where mu does not
-         * depend on applied field.
-         *
-         * @param Mat Material pointer
          * @param H Magnetic field strength [A/m] (ignored)
          * @param T Temperature [K]
-         * @return Magnetic permeability μ = ∂B/∂H [H/m] (absolute, not relative)
+         * @return Absolute magnetic permeability μ = ∂B/∂H [H/m]
          */
         inline real
         polyval_mu( const Material * Mat, const real H, const real T )

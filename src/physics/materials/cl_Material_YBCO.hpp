@@ -68,15 +68,12 @@ namespace belfem
         public:
 
             /**
-             * @brief Constructor - initializes YBCO with typical properties
-             *
-             * Sets up:
-             * - Tc = 92.5 K (typical)
-             * - RRR = 50 (typical for thin films)
-             * - Debye temperature θD = 275 K (fitted)
-             * - Layer thickness = 1 μm (default)
-             * - Young's modulus = 210 GPa @ RT (typical for thin films)
-             * - Poisson's ratio = 0.25 @ RT (assumed reasonable value)
+             * Critical temperature: 92.5 K (typical)
+             * Residual resistivity ratio: 50 (typical for thin films)
+             * Debye temperature θD: 275 K (fitted)
+             * Layer thickness: 1 μm (default)
+             * Young's modulus: 210 GPa at room temperature (typical for thin films)
+             * Poisson's ratio: 0.25 at room temperature (assumed)
              */
             YBCO();
 

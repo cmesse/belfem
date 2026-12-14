@@ -10,16 +10,10 @@
  */
 
 /*
- * User-defined Ic defect for the tapestack3d quench run.
- *
- * Built by src/CMakeLists.txt into src/build/userdefect.so; the deck loads it
- * through
- *
- *     materials { ybco { defect { file : src/build/userdefect.so ;
- *                                 label : MyDefect ; } } }
- *
- * The function returns the jc multiplier at ( x, y, z, t ): 1 = intact,
- * gDepth = fully degraded.
+ * The deck loads `src/build/userdefect.so` with `label : MyDefect` under
+ * `materials { ybco { defect { ... } } }`.
+ * The function returns the critical current density multiplier at (x, y, z, t).
+ * A value of 1 means intact. A value of gDepth means fully degraded.
  */
 
 #include <belfem_user_api>
@@ -27,19 +21,10 @@
 
 using namespace belfem;
 
-// =============================================================================
-// Geometry of the stack this defect is written for ( tapestack3d.geo )
-// =============================================================================
-// Eight 4 mm wide tapes in the planes y = -0.35, -0.25, ..., +0.35 mm
-// ( tapeDistance 0.1 mm ), x in [ -2, 2 ] mm, z in [ 0, 10 ] mm, solder in
-// between. Only the TOPMOST tape ( y = +0.35 mm ) is damaged: the y gate
-// below sits halfway between it and its neighbour at +0.25 mm.
-//
-// The defect is a cylinder along y, centred on x = 0, z = 5 mm ( mid-length,
-// away from the periodic end planes ), radius gRadius with an erf-smoothed
-// wall of width gEdge. On the tape it is a disk that leaves both tape edges
-// ( |x| = 2 mm ) at more than 99 % jc.
-// =============================================================================
+// In tapestack3d.geo, eight tapes at 0.1 mm spacing span y = -0.35 to +0.35 mm.
+// The y gate lies halfway between the top tape at +0.35 mm and its neighbor
+// at +0.25 mm. The defect is centered away from the periodic end planes
+// and leaves both tape edges (|x| = 2 mm) above 99% of their critical current density.
 
 namespace
 {

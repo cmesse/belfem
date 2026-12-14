@@ -28,13 +28,10 @@
 
 namespace ramps
 {
-    // ---- transport current ( boundary condition MyCurrent ) ----------------
-    // Linear ramp of the TOTAL stack current ( eight tapes in parallel ).
-    // 200 A/s reaches 2000 A at the 10 s end of the run, above the stack's
-    // self-field Ic at 77 K, so the quench happens DURING the ramp rather
-    // than depending on a plateau value guessed right. sp-ap at 77.5 K,
-    // self-field: 380 A/cm, i.e. 152 A per 4 mm tape with the table's 1 um
-    // layer convention, 243 A with the deck's 1.6 um ybco layer.
+    // MyCurrent ramps the total current of eight parallel tapes to 2000 A at 10 s,
+    // above the stack's self-field critical current at 77 K, so it quenches on the ramp.
+    // At 77.5 K in self-field, sp-ap gives 380 A/cm (152 A per 4 mm tape for a 1 um layer,
+    // or 243 A with the deck's 1.6 um layer).
     constexpr double gCurrentRate      = 200.0 ;   // A/s
     constexpr double gCurrentMax       = 2500.0 ;  // A, safety cap, not reached in 10 s
 

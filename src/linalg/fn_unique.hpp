@@ -35,11 +35,7 @@ namespace belfem
      * @brief Sorts a vector in place and drops duplicate entries.
      * @ingroup grp_linalg
      *
-     * The vector is **sorted as a side effect**, on both backends -- this is not a
-     * duplicate filter that preserves the original order. The vector shrinks to the
-     * number of distinct values.
-     *
-     * @param aVector sorted, deduplicated and resized in place
+     * The vector shrinks to the number of distinct values.
      */
     template < typename T >
     void

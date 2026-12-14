@@ -87,13 +87,10 @@ namespace belfem
             mH.revert() ;
             mV.revert() ;
 
-            // rebuild the ACCEPTED step's companions from the reverted
-            // registers, so the circuit walk's compute_current() restores
-            // the accepted current ( latent for the capacitor — its history
-            // stores voltages — but keeps the rollback state coherent ).
-            // A first-step rejection reverts to empty registers: keep the
-            // rejected shift's BDF1 seed companions ( a zero source only on
-            // a zero-voltage cold start — the pushed quantity is a voltage )
+            // Rebuild the accepted step's companions so compute_current() restores its current.
+            // A first-step rejection leaves the registers empty. Keep the rejected shift's
+            // first-order backward differentiation companions, whose source is zero only
+            // on a zero-voltage cold start.
             if ( ! mH.empty() )
             {
                 this->update_companions() ;

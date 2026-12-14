@@ -2447,29 +2447,10 @@ namespace belfem
 
 //------------------------------------------------------------------------------
             /**
-             * Temporarily splits the unified DOF container (mDOFs) into separate
-             * free and fixed DOF graphs for independent reordering.
-             *
-             * Purpose:
-             *   - Enables independent application of graph reordering (symrcm)
-             *     to free and fixed DOFs
-             *   - Simplifies sorting by separating DOF types
-             *
-             * Actions:
-             *   1. Voids index and my_index of every regular DOF (gNoIndex) so that
-             *      a stale index faults instead of aliasing; reorder_dofs() rebuilds them.
-             *      Hanging DOFs get my_index = 0..h-1
-             *   2. Populates the output containers in mDOFs order (fixed / free split)
-             *   3. Clears mDOFs (restored by restore_dof_container())
-             *
-             * Postconditions:
-             *   - aFreeDofs contains all free DOFs (size = n)
-             *   - aFixedDofs contains all fixed DOFs (size = m)
-             *   - mDOFs is empty
-             *   - index and my_index of every regular DOF are gNoIndex
-             *
-             * @param aFreeDofs  Output: graph container for free DOFs
-             * @param aFixedDofs Output: graph container for fixed DOFs
+             * Populates the free and fixed graphs in mDOFs order for independent reordering.
+             * Clears mDOFs until restore_dof_container(). Sets each regular degree of freedom's
+             * index and my_index to gNoIndex so stale indices fault before reorder_dofs()
+             * rebuilds them. Hanging degrees of freedom get my_index = 0..h-1.
              */
             void
             DofData::split_dof_container(
@@ -2527,35 +2508,9 @@ namespace belfem
             }
 
             /**
-             * Restores the unified DOF container (mDOFs) from separate free and
-             * fixed DOF graphs after reordering is complete.
-             *
-             * Purpose:
-             *   - Rebuilds mDOFs for use during assembly phase
-             *   - Maintains consistent storage layout: free DOFs first, then fixed DOFs
-             *
-             * Preconditions:
-             *   - aFreeDofs and aFixedDofs must be sorted by their reordered index
-             *   - Each DOF's my_index must be set to its final position (0..n-1 or 0..m-1)
-             *
-             * Actions:
-             *   1. Allocates mDOFs with size n+m
-             *   2. Copies free DOFs to positions 0..n-1 (in iteration order)
-             *   3. Copies fixed DOFs to positions n..n+m-1 (in iteration order)
-             *   4. Clears input graph containers
-             *
-             * Postconditions:
-             *   - mDOFs contains all DOFs in sorted order
-             *   - mDOFs[i] for i<n: free DOF with my_index=i
-             *   - mDOFs[n+j] for j<m: fixed DOF with my_index=j
-             *   - aFreeDofs and aFixedDofs are empty
-             *
-             * Storage layout after restore:
-             *   mDOFs[0..n-1]     : free DOFs in reordered sequence
-             *   mDOFs[n..n+m-1]   : fixed DOFs in reordered sequence
-             *
-             * @param aFreeDofs  Input: sorted graph of free DOFs (will be cleared)
-             * @param aFixedDofs Input: sorted graph of fixed DOFs (will be cleared)
+             * Both graphs must be sorted by reordered index, with my_index equal to the
+             * position within each graph. The inputs are cleared. In mDOFs, the free graph
+             * occupies 0..n-1 and the fixed graph occupies n..n+m-1, in reordered sequence.
              */
             void
             DofData::restore_dof_container(
@@ -2722,63 +2677,12 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Reorders DOFs to optimize matrix bandwidth for efficient solving.
-             *
-             * Purpose:
-             *   - Applies graph reordering algorithms to minimize matrix bandwidth
-             *   - Reduces fill-in during factorization and improves cache locality
-             *   - Handles free and fixed DOFs independently
-             *
-             * Algorithm:
-             *   Free DOFs:
-             *     - Symmetric Reverse Cuthill-McKee (symrcm), bandwidth reduction only.
-             *       Solver-internal nested dissection (STRUMPACK/ParMETIS) is applied
-             *       by the solver wrapper, not here.
-             *   Fixed DOFs:
-             *     - symrcm (simpler, adequate for constraint equations)
-             *
-             * Workflow - Master Rank (rank 0):
-             *   1. Initialize indices in SEPARATE mode:
-             *      - Free DOFs: index = my_index = 0, 1, ..., n-1
-             *      - Fixed DOFs: index = my_index = 0, 1, ..., m-1
-             *   2. Build Jacobian (free-free) sparsity pattern with aLinkToSelf=false
-             *   3. Apply reordering algorithm to free DOFs (updates index and sorts graph)
-             *   4. Build Imposition (fixed-fixed) sparsity pattern with aLinkToSelf=false
-             *   5. Apply symrcm to fixed DOFs (updates index and sorts graph)
-             *   6. For serial: Update my_index to match reordered positions and return
-             *   7. For parallel:
-             *      - Broadcast global DOF counts to all ranks
-             *      - Collect DOF IDs from worker ranks
-             *      - Look up reordered index for each worker's DOF
-             *      - Distribute index tables back to workers
-             *
-             * Workflow - Worker Ranks (rank > 0):
-             *   1. Collect all local DOF IDs (free first, then fixed)
-             *   2. Receive global DOF counts from master
-             *   3. Send DOF IDs to master
-             *   4. Receive reordered indices from master
-             *   5. Apply indices to graphs:
-             *      - Free DOFs: tDofIndices[0..n_local-1]
-             *      - Fixed DOFs: tDofIndices[n_local..n_local+m_local-1] (NO counter reset!)
-             *   6. Sort graphs by reordered index
-             *
-             * Index Fields After Reordering:
-             *   - index: Global matrix row/column index in SEPARATE mode (0..n-1 or 0..m-1)
-             *   - my_index: Local position in graph (0..n_local-1 or 0..m_local-1)
-             *
-             * Preconditions:
-             *   - aFreeDofs and aFixedDofs populated from split_dof_container()
-             *   - aGraphData contains global DOF-to-DOF connectivity
-             *
-             * Postconditions:
-             *   - Both graphs sorted by optimized index ordering
-             *   - DOF index field contains final matrix indices (SEPARATE mode)
-             *   - DOF my_index field contains local graph positions (SEPARATE mode)
-             *   - mDofIndexTables populated for parallel assembly (master only)
-             *
-             * Note on aLinkToSelf:
-             *   - Set to false for reordering: METIS/SCOTCH require no self-loops
-             *   - Matrix allocation later uses aLinkToSelf=true to include diagonals
+             * Collective across ranks. The free and fixed graphs must come from
+             * split_dof_container(), with global degree-of-freedom connectivity in aGraphData.
+             * Rank 0 applies symmetric reverse Cuthill-McKee to each graph independently.
+             * The graphs are sorted by global matrix index within each group. my_index is the
+             * local position within each graph. Rank 0 retains mDofIndexTables for assembly,
+             * with fixed indices offset by the global count of free degrees of freedom.
              */
             void
             DofData::reorder_dofs(

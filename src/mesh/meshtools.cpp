@@ -1446,12 +1446,10 @@ namespace belfem
             {
                 case GeometryType::QUAD:
                 {
-                    // 2D thin-shell: the bottom facet is a single LINE edge
-                    // (the bottom curve). QUAD*TS only stores two Nédélec-
-                    // carrying edges total (bottom + top curve), so attempting
-                    // to read edge(2) or edge(3) would run past the element's
-                    // edge container. edge(0) is the bottom curve by
-                    // construction for QUAD4TS/QUAD9TS.
+                    // QUAD4TS and QUAD9TS store only two Nédélec-carrying edges, the bottom and top
+                    // curves.
+                    // The bottom facet is a single edge. Slots 2 and 3 are outside the edge
+                    // container.
                     aEdges.set_size( 1, nullptr );
                     aEdges( 0 ) = aElement->edge( 0 );
                     break;

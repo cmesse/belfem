@@ -622,12 +622,9 @@ namespace belfem
                     tValues( 0 ) = tValues( 1 ) - ( tValues( 2 ) - tValues( 1 ));
 
 
-                    /* The entropy row of this spline is sdep0, an entropy
-                     * DEPARTURE, so it is anchored at zero. Anchoring it at the
-                     * standard state entropy of the component would add that
-                     * constant to every sdep0 call and, through
-                     * Gas::realgas_s, subtract the standard state entropy from
-                     * the absolute entropy of every cubic gas. */
+                    /* The entropy departure sdep0 is anchored at zero.
+                     * Anchoring it at the component's standard state entropy would subtract
+                     * that entropy from the absolute entropy returned by Gas::realgas_s. */
                     mDepartureSpline.update_data( tHelpMatrix, tValues,
                             spline::SplineBC::NoCurvature, spline::SplineBC::NoCurvature,
                             0.0, 0.0,

@@ -411,14 +411,10 @@ namespace belfem
                         }
                     }
 
-                    // quotient self-cancel:
-                    // the interior self-cancel below works on shared Face
-                    // objects and cannot see that two periodically identified
-                    // cap faces are the same quotient face. If both copies
-                    // claim the cut, the claims cancel exactly like an
-                    // interior double-flag; a single claim stays where it
-                    // fired ( one-sided emission + straight ties imposes the
-                    // jump exactly once in the quotient )
+                    // Periodically identified cap faces represent one quotient face but are
+                    // separate Face objects.
+                    // Two claims cancel like an interior double flag. One-sided emission and
+                    // straight ties impose a surviving single claim exactly once in the quotient.
                     for ( Face * tFace : mMesh->faces() )
                     {
                         if ( tFace->is_flagged() && tFace->is_periodic() )
@@ -545,12 +541,9 @@ namespace belfem
                         BELFEM_ERROR( k<1000, "Too many iterations" );
                     }
 
-                    // the pruning is a no-op when the emitted faces close into
-                    // one sheet ( a tight generator ); if the generator is not
-                    // tight the set has holes and the loop eats the surface
-                    // inward from every hole, leaving fragments that impose no
-                    // jump. Abort rather than hand the solver a cut that is not
-                    // there ( observed on corc: 7k faces -> 242 in 70 passes )
+                    // Pruning leaves a closed one-sheet cut intact. If the generator has holes,
+                    // pruning works inward from every hole and can leave fragments that impose no
+                    // jump.
                     const index_t tNumPruned = tNumEmitted - tCount ;
 
                     BELFEM_ERROR( tCount > 0,

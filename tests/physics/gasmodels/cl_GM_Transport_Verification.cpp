@@ -24,14 +24,8 @@ using namespace belfem::gasmodels;
 
 namespace
 {
-    /**
-     * viscosity and thermal conductivity at a given temperature and DENSITY.
-     *
-     * All three transport correlations are written on ( T, rho ) while the
-     * BELFEM accessors take ( T, p ), so the density is turned into a pressure
-     * with the equation of state first. Near the critical point that inversion
-     * is ill conditioned and Helmholtz::v() cannot come back, which is why no
-     * verification point on the critical isochore is used below.
+    /** The correlations use (T, rho), so pass the equation-of-state pressure to the (T, p) accessors.
+     * Near the critical point, the inverse calculation in Helmholtz::v() is ill-conditioned.
      */
     void
     eval_at_density(
@@ -52,14 +46,9 @@ namespace
 
 //----------------------------------------------------------------------------
 
-/*
- * Lemmon and Jacobsen, Viscosity and Thermal Conductivity Equations for
- * Nitrogen, Oxygen, Argon, and Air, Int. J. Thermophys. 25:21-69 ( 2004 ),
- * Table V, which the paper supplies expressly for program verification.
- *
- * The last line of each block, on the critical isochore, is deliberately
- * omitted: v( T, p ) cannot invert there. See Nitrogen_Vapor for the reach of
- * that inversion.
+/* Lemmon and Jacobsen 2004, Table V.
+ * Omit the final nitrogen and oxygen rows because v(T, p) fails to invert at those
+ * critical-isochore states.
  */
 TEST( GASMODELS, Transport_LemmonJacobsen )
 {
@@ -118,14 +107,9 @@ TEST( GASMODELS, Transport_LemmonJacobsen )
 
 //----------------------------------------------------------------------------
 
-/*
- * Muzny, Huber and Kazakov, J. Chem. Eng. Data 58:969-979 ( 2013 ), viscosity
- * of normal hydrogen, with the 2022 erratum, J. Chem. Eng. Data 67:2855.
- *
- * The values below are the erratum's Table 1, i.e. the CORRECTED ones. The
- * erratum changes three things -- a missing Avogadro number in Eq. ( 6 ), the
- * sign of the exponent in Eq. ( 7 ), and the density scale of Eq. ( 9 ) -- and
- * these three points fail if any of them is dropped.
+/* Muzny et al. 2013, 2022 erratum, Table 1.
+ * The erratum supplies the Avogadro factor in Eq. 6, the exponent sign in Eq. 7, and the density
+ * scale in Eq. 9.
  */
 TEST( GASMODELS, Transport_Hydrogen_Viscosity )
 {
@@ -146,21 +130,10 @@ TEST( GASMODELS, Transport_Hydrogen_Viscosity )
 
 //----------------------------------------------------------------------------
 
-/*
- * Assael, Assael, Huber, Perkins and Takata, Correlation of the Thermal
- * Conductivity of Normal and Parahydrogen from the Triple Point to 1000 K and
- * up to 100 MPa, J. Phys. Chem. Ref. Data 40:033101 ( 2011 ), Table 7.
- *
- * That table carries separate columns for the two isomers, so this is also the
- * check that lambda() picks the right coefficient set.
- *
- * The 35 K / 30 kg/m^3 row of Table 7 is left out on purpose. It is the only
- * state where the critical enhancement carries real weight, and the
- * enhancement was fitted in 2011 against the viscosity correlation REFPROP
- * held then, which predates Muzny et al. 2013. Evaluating it with the newer
- * background viscosity puts that row 1.9 % out for normal hydrogen and 5.9 %
- * out for parahydrogen. This is a known and documented offset, not a defect,
- * and it is described in the module README rather than pinned down here.
+/* Assael et al. 2011, Table 7, normal and parahydrogen columns.
+ * Omit the 35 K, 30 kg/m^3 row because its critical enhancement is sensitive to the
+ * difference between the viscosity used in the fit and the Muzny et al. 2013 correlation.
+ * See src/physics/gasmodels/doc/README.md for the near-critical offset.
  */
 TEST( GASMODELS, Transport_Hydrogen_Conductivity )
 {

@@ -340,17 +340,10 @@ namespace belfem
 
             Map< key_t , index_t > mEdgeMap ;
 
-            // experimental switch that fuses the side edges to the air trace.
-            // off: free rims ( validated legacy ). The fuse is branch-coherent
-            // since the single-authority fix, but suppresses the through-
-            // thickness branch transition where the upper and lower cuts
-            // differ. TODO(cm): finish or remove the fuse.
-            // Physics position:
-            // fusing is the mathematically cleaner continuity statement, yet
-            // measured runs converge slower for no better result — the fuse
-            // appears to overconstrain the rim, like enforcing a B·n = 0
-            // that the formulation already fulfills at the boundary. Both
-            // flags therefore stay false
+            // The switches fuse the side edges to the air trace. With both off, rims stay free.
+            // Fusing suppresses the through-thickness branch transition where the upper
+            // and lower cuts differ, and appears to overconstrain the rim.
+            // TODO(cm): finish or remove the fuse.
             bool mFuseEdges = false ;
             bool mFuseEdgesWhenHavingSideConnectors = false ;
 //------------------------------------------------------------------------------
@@ -358,19 +351,16 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * @param aMesh               the mesh the shell layers are built into
-             * @param aMasterNodes        the original ( non-duplicate ) nodes of the tape
-             *        surfaces, as collected by CutFactory::thin_shell_master_nodes()
-             * @param aSlaveNodes         per master node, its cut duplicate, or the master
-             *        node itself where no duplicate exists ( same ordering )
-             * @param aMaterialMap        lower-case label -> material map the layer
-             *        materials of a protoshell are resolved against
-             * @param aCreateGhostFacets  duplicate the edge / face dofs at every
-             *        interface between two different resistive layers and
-             *        create the ghost facets that couple them ( the Nitsche
-             *        ghost, mt_maxwell_h.cpp ). false = the layers share their
-             *        interface entities. Decided by the deck
-             *        ( fn_FEM_ghost_switch.hpp ), off by default
+             * @param aMasterNodes        original (non-duplicate) tape surface nodes
+             *                            collected by CutFactory::thin_shell_master_nodes()
+             * @param aSlaveNodes         cut duplicates in master-node order, or the master
+             *                            node itself where no duplicate exists
+             * @param aMaterialMap        map from lower-case layer material labels to materials
+             * @param aCreateGhostFacets  switch for duplicate edge and face degrees of freedom
+             *                            and Nitsche ghost facets at interfaces between
+             *                            different resistive layers (mt_maxwell_h.cpp).
+             *                            With false, the layers share their interface entities.
+             *                            See fn_FEM_ghost_switch.hpp for deck selection.
              */
             ThinShellFactory(
                 Mesh * aMesh,

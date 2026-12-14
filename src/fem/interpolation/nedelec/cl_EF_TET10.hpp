@@ -107,12 +107,10 @@ namespace belfem
             // additional work vector
             real mM [ 76 ];
 
-            // contracted second derivatives of the quadratic geometry map,
-            // S^(pq)_m ( IF-Voigt rows xx, yy, zz, yz, xz, xy — the mD
-            // member IS the d2N table, reused ), constant per element;
-            // filled on the CURVED branch of link(), NaN-filled on the
-            // straight branch ( the hess channel of G must never read it
-            // there — the affine map has S = 0 and the channel is skipped )
+            // Contracted second derivatives S^(pq)_m of the quadratic geometry map,
+            // constant per element, with Voigt rows xx, yy, zz, yz, xz, xy from mD.
+            // link() fills these on the curved branch. The straight branch stores NaNs,
+            // and G skips the Hessian term because the affine map has S = 0.
             real mCurv[ 6 ][ 3 ];
 
             uint mLastJ = BELFEM_UINT_MAX ;

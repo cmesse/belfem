@@ -10,20 +10,10 @@
  */
 
 /*
- * Example User-Defined Material for BELFEM
- *
- * This file demonstrates how to create a custom material that can be
- * dynamically loaded by BELFEM. Copy and modify this template for your
- * own materials.
- *
- * Compilation:
- *   1. Copy UserMaterialTemplate.cmake to your directory as CMakeLists.txt
- *   2. Edit CMakeLists.txt to set BELFEM_DIR and material name
- *   3. mkdir build && cd build && cmake .. && make
- *
- * Usage in BELFEM:
- *   MaterialFactory factory;
- *   Material* mat = factory.create_material("./libmyalloy.so", "MyAlloy");
+ * Copy and modify this template for your own dynamically loaded materials.
+ * Copy UserMaterialTemplate.cmake as CMakeLists.txt and set BELFEM_DIR and the material name.
+ * Build with `mkdir build && cd build && cmake .. && make`.
+ * Load with `factory.create_material("./libmyalloy.so", "MyAlloy")`.
  */
 
 #include <belfem_user_api>
@@ -48,21 +38,12 @@ using namespace belfem;
 // These fits are field- and angle-independent, so normB and angleNxB are unused.
 // angleNxB is the unfolded field-to-normal angle in [0, pi].
 
-// Critical temperature of THIS fit, in K.
-//
-// It is not a free parameter: the jc quartic has a root at T = 90.0371 K and is
-// NEGATIVE above it, and the n quintic falls through 1 at T = 91.8784 K and
-// through 0 at T = 92.0791 K. Both are hard failures for the piecewise power
-// law, which asserts jc > 0 and n > 1. The YBCO builtin's 92.5 K sits past both
-// roots -- using it here leaves a live superconducting window in which this
-// plugin's own fits are already invalid.
-//
-// The same number MUST be the cutoff in hts_jc / hts_n below and the value
-// handed to MaterialProperty::T_crit in hts_init(), which is why it is written
-// once. rho_piecewise() gates on T > T_crit, so the cutoff is inclusive: at
-// exactly T = T_crit the solver still takes the superconducting branch, and it
-// must find the polynomials there ( jc = 5.86e7 A/m^2, n = 9.48 ) rather than
-// the normal-state fallbacks ( jc = 1 A/m^2, n = 1, which asserts ).
+// The critical temperature of this fit is in K. The piecewise power law requires
+// jc > 0 and n > 1. The jc quartic has a root at 90.0371 K, and the n quintic
+// falls through 1 at 91.8784 K and through 0 at 92.0791 K.
+// hts_jc, hts_n, and MaterialProperty::T_crit must share the same cutoff.
+// rho_piecewise() gates on T > T_crit, so the cutoff is inclusive.
+// At T_crit the solver must find the polynomials (jc = 5.86e7 A/m^2, n = 9.48).
 const real hts_Tcrit = 90.0 ;
 
 real hts_jc(const Material* mat, real normB, real angleNxB, real T)

@@ -28,12 +28,9 @@ namespace belfem
     }
 #endif
 
-    //! how an eigenvalue diagnostic ended. The MASTER decides this and
-    //! BROADCASTS it: every branch that may call run() again has to be taken
-    //! from the same value on every rank, or the ranks part company inside a
-    //! collective. Deriving it rank-locally from Ritz data is NOT safe -- in a
-    //! multi-rank build without PARPACK the workers' Ritz buffers are stale by
-    //! construction ( see lambda_real() below )
+    //! The master broadcasts the outcome. Every rank must use it to decide whether
+    //! to call run() again. With multiple ranks and no PARPACK, workers' Ritz buffers
+    //! are stale (see lambda_real()).
     enum class EigenOutcome
     {
         Ok                  = 0,   //!< a usable value came back
@@ -88,19 +85,10 @@ namespace belfem
                 bool           mToleranceExplicit    = false ;
                 bool           mNumMaxIterExplicit   = false ;
 
-                // ARPACK accepts a Ritz value when its error bound falls below
-                // mEpsilon * |lambda|, and that bound cannot go below the
-                // backward error of the matvec, roughly eps_mach * |lambda_max|.
-                // The small end is therefore only reachable while
-                //
-                //     mEpsilon  >  eps_mach * kappa      ( ~ 1e-16 * kappa )
-                //
-                // so 1e-7 caps the usable condition number at about 1e9 -- below
-                // what an h-phi Jacobian reaches on a refined mesh, where SM then
-                // grinds to mNumMaxIter and converges nothing. 1e-4 lifts that
-                // ceiling to ~1e12 and still pins lambda to four digits, which is
-                // far more than a conditioning DIAGNOSTIC needs.
-                // Tighten only with that inequality in hand
+                // ARPACK accepts a Ritz value when its error bound falls below mEpsilon * |lambda|.
+                // The small end is reachable only while mEpsilon > eps_mach * kappa (~1e-16 *
+                // kappa).
+                // A tolerance of 1e-4 permits condition numbers up to about 1e12 and four digits.
                 real           mEpsilon      = 1e-4 ;
 
                 // floor for the Krylov subspace handed to ( p )dnaupd. Remark 4
@@ -108,18 +96,9 @@ namespace belfem
                 // OP*x count, at the price of an n x ncv basis
                 int_t          mSubspaceSize = 20 ;
 
-                // Tolerance for the FOLDED run, which is a different job from
-                // the plain one. lambda_min falls out of a cancellation,
-                // lambda_min = sigma - mu, and mu is of order sigma, so an
-                // error of tol*sigma in mu lands undivided on lambda_min:
-                //
-                //     rel_err( lambda_min )  ~  max( tol, eps_mach ) * kappa
-                //
-                // 1e-4 would therefore be worthless at the small end ( it caps
-                // kappa at ~1e4 before the answer is all noise ), while the
-                // FOLDED problem is an exterior one and can afford a tight
-                // tolerance -- it converges in a handful of restarts either way.
-                // The floor is eps_mach*kappa and cannot be bought off
+                // Cancellation in lambda_min = sigma - mu gives relative error of about
+                // max(tol, eps_mach) * kappa. At tol = 1e-4, the result is noise by kappa ~ 1e4.
+                // The folded problem is exterior and can afford a tight tolerance.
                 real           mFoldEpsilon  = 1e-10 ;
 
 
@@ -131,12 +110,8 @@ namespace belfem
                 // output
                 Vector< int_t > mInfo ;
 
-                // the SIGNED real and imaginary part of the Ritz value that won
-                // the last reduction. The function value is a magnitude, which
-                // is all the caller used to need ; the fold needs the sign to
-                // tell a positive definite spectrum from one straddling zero,
-                // and the imaginary part to notice a complex pair. Copied from
-                // the winning SLOT, so the two always describe the same value
+                // The signed real and imaginary parts come from the winning slot of the last
+                // reduction. The function returns the magnitude of that same Ritz value.
                 real            mExtremalReal = BELFEM_QUIET_NAN ;
                 real            mExtremalImag = BELFEM_QUIET_NAN ;
 
@@ -155,14 +130,9 @@ namespace belfem
                 // died cannot be acted on
                 const char *    mRunLabel = "eigenvalue" ;
 
-                // which ARPACK family drives this field. TOLD, not detected:
-                // the thermal Jacobian is symmetric by construction and the
-                // magnetic h-phi one is not. Detecting
-                // it would mean comparing A against A^T across a distribution
-                // that may be transposed column blocks already ( see the CSC
-                // note in run_parpack ), which is a bigger job than the caller
-                // simply knowing. Defaults to the SAFE answer: the nonsymmetric
-                // driver is correct for a symmetric matrix, merely slower
+                // The caller specifies symmetry. Detecting it requires comparing A with A^T
+                // across potentially transposed column blocks (see run_parpack()).
+                // The nonsymmetric driver also handles symmetric matrices, at higher cost.
                 bool            mSymmetric = false ;
 
                 // ---- shift-invert ( mode 3 ) state -------------------------
@@ -276,17 +246,8 @@ namespace belfem
 
                 ~EigenValues();
 
-                // NON-COPYABLE, NON-MOVABLE. This class owns four raw pointers
-                // and deletes all four in its destructor -- mSolver,
-                // mShiftInvertSolver, mM and ( under PARPACK ) mDistMatrix --
-                // so the implicit copy would be a shallow pointer copy and the
-                // second destructor a double free. Nothing copies it today
-                // ( DofManager holds it by pointer and news it once ), which is
-                // exactly why the hazard was latent rather than loud.
-                //
-                // Same shape and same remedy as SpMatrix ( cl_SpMatrix.hpp )
-                // and Solver ( cl_Solver.hpp ). Deleting them makes any future attempt
-                // a compile error instead of a run-time double free
+                // EigenValues owns and deletes mSolver, mShiftInvertSolver, mM, and, under
+                // PARPACK, mDistMatrix. A copy would free them twice.
                 EigenValues( const EigenValues & ) = delete ;
                 EigenValues( EigenValues && ) = delete ;
                 EigenValues & operator=( const EigenValues & ) = delete ;
@@ -305,12 +266,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
                 /**
-                 * relative accuracy demanded of each Ritz value. The small end
-                 * of the spectrum is only reachable while this stays above
-                 * eps_mach * kappa -- see the note at mEpsilon before lowering
-                 * it. Non-positive values are rejected: ARPACK reads <= 0 as
-                 * "use machine precision", which is exactly the unreachable
-                 * setting on an ill conditioned matrix
+                 * Relative accuracy demanded of each Ritz value. The small end of the spectrum
+                 * is only reachable above eps_mach * kappa. Non-positive values are rejected
+                 * because ARPACK interprets them as machine precision.
                  */
                 void
                 set_tolerance( const real aTolerance );
@@ -323,12 +281,9 @@ namespace belfem
                 set_subspace_size( const index_t aSubspaceSize );
 
                 /**
-                 * restart budget handed to ( p )dnaupd. There is no matvec
-                 * budget: one restart does NOT cost ncv - nev products
-                 * ( ARPACK boosts nev internally between restarts, so np
-                 * shrinks; measured 10.1 and 12.2 products per restart at
-                 * ncv - nev = 19 ), so this bounds the restart count and the
-                 * achieved product count is REPORTED rather than modeled
+                 * This sets the restart budget. ARPACK increases nev internally between
+                 * restarts, so the number of matrix-vector products per restart varies.
+                 * The achieved product count is reported.
                  */
                 void
                 set_max_iterations( const index_t aNumMaxIter );
@@ -377,15 +332,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
                 /**
-                 * real and imaginary parts of the values found by the last
-                 * call above. Which ranks hold them depends on the build:
-                 *
-                 *  - serial, or PARPACK: valid on every rank. pdneupd returns
-                 *    the same spectrum everywhere
-                 *  - multi-rank without PARPACK: valid on the MASTER ONLY.
-                 *    The master computes alone and only the scalar extremum
-                 *    is broadcast, so a worker's buffers stay stale
-                 *
+                 * Real and imaginary parts from the last call are valid on every rank in serial
+                 * or with PARPACK. With multiple ranks and no PARPACK, only the master has valid
+                 * values because only the scalar extremum is broadcast.
                  * The same split applies to number_of_converged_values().
                  */
                 const Vector< real > &
@@ -426,13 +375,10 @@ namespace belfem
                 compute_matrices() ;
 
                 /**
-                 * size ncv, maxit and tol for one run from ( n, nev, which end ).
-                 * aJob picks the product budget: an INTERIOR request ( job 0,
-                 * 'SM' unfolded ) is the expensive one and keeps the larger
-                 * budget the public compute_smallest_eigenvalues() has always
-                 * had. aFolded selects the tight tolerance the cancellation needs.
-                 * Returns false when no legal ncv fits mBasisBudget, in which
-                 * case the diagnostic is Infeasible and nothing is attempted
+                 * Job 0 is the unfolded interior request ('SM') and gets the larger product
+                 * budget. aFolded selects the tight tolerance the cancellation needs.
+                 * Returns false when no legal ncv fits mBasisBudget. The diagnostic then
+                 * reports Infeasible and skips the run.
                  */
                 bool
                 configure( const int_t aJob,

@@ -35,12 +35,8 @@ using namespace belfem::gasmodels;
  * this test checks the equation of state and tests if the derivatives of p
  * are correct. The derivatives are compared against spline interpolations.
  */
-// DISABLED: r2 reaches 0.99999 against a required 0.999999, so it misses by
-// one decade on a comparison between an analytic departure function and a
-// spline through it. The low temperature interval added to methane changed the
-// underlying data, and the tolerance predates it. Most likely the tolerance
-// needs revisiting rather than the code, but that is a judgement to make with
-// the numbers in hand.
+// Disabled: r2 reaches 0.99999 against a required 0.999999 since the low-temperature interval
+// was added to methane.
 TEST( GASMODELS, DISABLED_Cubic_Departure )
 {
 //------------------------------------------------------------------------------

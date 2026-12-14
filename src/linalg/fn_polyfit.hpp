@@ -14,19 +14,13 @@
  * @brief Least-squares polynomial fit.
  * @ingroup grp_linalg
  *
- * Preconditions the caller must meet: @p aX and @p aY have the same length, that length
- * exceeds the requested degree, and **the first and last entry of @p aX differ**. Both
- * backends scale the abscissa by `( n - 1 ) / ( aX(n-1) - aX(0) )` to improve the
- * conditioning of the fit and then scale the coefficients back, so equal endpoints are a
- * division by zero rather than a diagnostic.
+ * @p aX and @p aY must have the same length, which must exceed the requested degree.
+ * The first and last entry of @p aX must differ to avoid division by zero.
+ * With n samples, both backends scale the abscissa by `( n - 1 ) / ( aX(n-1) - aX(0) )`
+ * to improve conditioning and then scale the coefficients back.
  *
- * The coefficient vector is resized to degree + 1.
- *
- * **Coefficient order is descending**: `aCoeffs(0)` is the coefficient of the highest
- * power and the last entry is the constant term, so a vector of length n+1 describes a
- * polynomial of degree n. This is the convention Armadillo and MATLAB use, and it is the
- * opposite of the ascending order some other libraries take. Getting it backwards
- * produces a plausible-looking wrong answer rather than an error.
+ * The coefficient vector is resized to degree + 1. `aCoeffs(0)` is the coefficient
+ * of the highest power and the last entry is the constant term.
  */
 
 #ifndef BELFEM_FN_POLYFIT_HPP

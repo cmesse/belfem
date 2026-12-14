@@ -683,12 +683,10 @@ namespace belfem
         protected:
 //------------------------------------------------------------------------------
 
-            //! bytes of the arrays Element and its bases own. Vertices, dofs,
-            //! sources and elements are counted by their fill counter ( no
-            //! capacity is stored; the two agree once the insert loops that
-            //! follow each allocate_*() have run, which is the state memory()
-            //! is asked in ). Control points store their capacity as the
-            //! count; neighbors and facets are sized by the facet count
+            //! Bytes of the arrays Element and its bases own. Vertices, dofs, sources and
+            //! elements are counted by their fill counters, which agree with capacity once
+            //! the insert loops have run. Control points store capacity as the count.
+            //! Neighbor and facet arrays are sized by the facet count.
             size_t
             array_memory() const ;
 

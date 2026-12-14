@@ -36,30 +36,15 @@ namespace belfem
 
         /**
          * Viscosity and thermal conductivity after Lemmon and Jacobsen,
-         * Int. J. Thermophys. 25:21-69 (2004), doi 10.1023/B:IJOT.0000022327.04529.f3
-         *
-         * One functional form serves nitrogen, argon, oxygen and air; only the
-         * coefficient tables differ. This class therefore carries the fluid as
-         * a parameter rather than existing once per species, the way
-         * EoS_Hydrogen carries its three spin isomers. Nitrogen and oxygen are
-         * implemented, being the two fluids BELFEM has a Helmholtz EoS for.
-         *
-         * The structure is the same as HelmholtzTransport_Methane -- dilute gas
-         * plus residual plus a critical enhancement, served from a cache keyed
-         * on the last state -- but the equations are not Friend's; do not carry
-         * expressions across between the two.
-         *
+         * Int. J. Thermophys. 25:21-69 (2004), doi 10.1023/B:IJOT.0000022327.04529.f3.
+         * One functional form serves nitrogen, argon, oxygen and air. Only the coefficient
+         * tables differ. This class implements nitrogen and oxygen and caches the last state.
          *   eta    = eta_0( T ) + eta_r( tau, delta )                   Eq. (1)
          *   lambda = lambda_0( T ) + lambda_r( tau, delta )
-         *            + lambda_c( tau, delta )                           Eq. (4)
-         *
-         * with tau = T_crit / T and delta = rho / rho_crit. There is no
-         * critical enhancement on the viscosity: the paper judges it negligible
-         * for practical states and fits none.
-         *
-         * The paper works in micro Pa s and milli W / ( m K ); the accessors
-         * return SI, Pa s and W / ( m K ).
-         *
+         *            + lambda_c( tau, delta )                          Eq. (4)
+         * tau = T_crit / T and delta = rho / rho_crit.
+         * The paper judges the viscosity critical enhancement negligible for practical states.
+         * The paper uses micro Pa s and milli W / (m K). The accessors return Pa s and W / (m K).
          * @ingroup grp_physics_gasmodels
          */
         class HelmholtzTransport_LemmonJacobsen : public HelmholtzTransport

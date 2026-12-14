@@ -29,26 +29,14 @@ Logger       gLog( 3 );
 //------------------------------------------------------------------------------
 
 /**
- * B-spline projection driver for the HTS lookup tables.
- *
- * usage: mattest <extended-table.hdf5>
- *
- * The file is written by the theta-extension script: it carries the groups
- * jc and n with the sampled nodal values, plus a root vector "grid" holding
- * [ nT, nB, nA, dT, dB, dA, oT, oB, oA ]. Reading the grid from the file
- * keeps this driver free of hardcoded table dimensions -- the tables differ
- * in the number of field nodes.
- *
- * The projector imposes no boundary condition. The gradient condition in
- * theta comes from the extension itself, and which one depends on the table:
- * three TRANSLATED copies of one period for a pi-periodic table, so the
- * solution one period away from the open ends matches in value AND slope at
- * theta = 0 and pi; EVEN reflection at both planes for a table folded about
- * pi/2, which gives a zero gradient there instead. The driver does not care
- * which -- it projects whatever extension it is handed.
- *
- * The projected nodal values are written back as "values_bspline" beside
- * the input; the fold script picks them up.
+ * B-spline projection driver for the high-temperature superconductor lookup tables.
+ * Usage: mattest <extended-table.hdf5>
+ * The theta-extension script writes nodal values in groups jc and n, with root vector
+ * "grid" holding [ nT, nB, nA, dT, dB, dA, oT, oB, oA ].
+ * The projector imposes no boundary condition. Three translated copies of a pi-periodic
+ * table match in value and slope at theta = 0 and pi one period from the open ends.
+ * Even reflection at both planes gives a zero gradient for a table folded about pi/2.
+ * The driver writes "values_bspline" in the input file for the fold script.
  */
 int main( int    argc,
           char * argv[] )

@@ -100,13 +100,9 @@ namespace belfem
 //----------------------------------------------------------------------------
 
             /**
-             * internal state variables
-             *
-             * Logically const cache: the values are a memo of the state the
-             * caller last asked for, not part of the identity of the fluid.
-             * The const evaluators therefore write here through mutable.
-             * As a consequence, a const Helmholtz is NOT reentrant and not
-             * safe to share between threads -- see the note in cl_Gas.hpp.
+             * The const evaluators write the last requested state to this mutable cache.
+             * A const Helmholtz is neither reentrant nor safe to share between threads.
+             * See the note in cl_Gas.hpp.
              */
             mutable real mHelmholtzVals[ BELFEM_HELMHOLTZ_NUMVALS ] = { 0.0 };
             mutable Bitset< BELFEM_HELMHOLTZ_NUMVALS > mHelmholtzBits;
@@ -332,12 +328,9 @@ namespace belfem
 
             /**
              * @name Ideal gas contribution to the reduced Helmholtz energy
-             *
-             * phi0 and its first and second derivatives with respect to tau.
-             * They take no arguments: the state is whatever update_Tp or
-             * update_Tv last set, and tau = T_crit / T and delta = v_crit / v
-             * are read from the cache. Each is evaluated once per state and
-             * then served from that cache.
+             * phi0 and its first and second tau derivatives use the state last set by
+             * update_Tp or update_Tv. The cache holds tau = T_crit / T and delta = v_crit / v.
+             * Each is evaluated once per state and then served from that cache.
              * @{
              */
             const real &

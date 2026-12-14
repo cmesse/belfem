@@ -86,35 +86,14 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * How a failed check reacts: true throws the exception, false calls
-         * error_abort(). Initialized to the build's compile-time behaviour --
-         * throwing where assertions are active, aborting otherwise -- so a
-         * debug run throws and a production run aborts, at ANY rank count,
-         * with no caller involvement.
-         *
-         * DO NOT make the debug reaction depend on the rank count. It is
-         * tempting: a BELFEM_ERROR inside an `if ( rank == 0 )` block throws
-         * on one rank and leaves the others in their collective, and aborting
-         * would end the job cleanly. The parallel debugging workflow,
-         * though, is one debugger per
-         * rank ( mpirun launching an lldb per process, each in its own
-         * terminal ), and a throw is what stops that rank's debugger with a
-         * live backtrace while its peers are still inspectable. MPI_Abort
-         * tears the whole job down and the developer sees nothing -- which is
-         * the failure being debugged, made invisible. Production keeps the
-         * abort, because there is no debugger there to serve.
-         *
-         * Test executables set it to true after gComm.init(), which makes
-         * BELFEM_ERROR paths catchable with EXPECT_THROW in a release build as
-         * well. It is a test hook, not a user-facing configuration knob:
-         * a production run must keep the MPI_Abort reaction, because a throw
-         * that escapes main() terminates one rank and leaves its peers blocked
-         * in a collective.
-         *
-         * The state deliberately lives in assert.cpp. error() below is a
-         * function template instantiated in the *calling* translation unit, so
-         * a static in this header would give each TU its own copy and a test
-         * binary could not change the reaction of an already-compiled library.
+         * A failed check throws when this flag is true and calls error_abort() otherwise.
+         * By default it throws where assertions are active, at any rank count.
+         * A throw preserves the failing rank's live backtrace for its debugger and
+         * leaves peers inspectable. Production aborts the job because an uncaught
+         * throw can leave other ranks blocked in a collective.
+         * Tests set this flag after gComm.init() to catch errors in release builds.
+         * The state lives in assert.cpp so a test can change the reaction of
+         * already-compiled libraries as well as its own translation unit.
          */
         bool
         throw_on_error();
@@ -126,15 +105,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Whether a failed check also writes its message to the system log
-         * ( syslog, identity "belfem", LOG_CRIT ). Defaults to true so a
-         * crashed run leaves a trace in journalctl even when stderr is
-         * lost. Deliberately independent of throw_on_error(): a SERIAL debug
-         * build still throws -- the daily gdb and make check path -- and
-         * gating syslog on the abort branch would silence exactly those runs. Test mains that
-         * exercise error paths with EXPECT_THROW disable it alongside
-         * set_throw_on_error( true ), so purpose-triggered failures do not
-         * spam the log.
+         * Failed checks write to syslog by default (identity "belfem", LOG_CRIT),
+         * independently of throw_on_error(). Tests disable logging for expected failures.
          */
         bool
         syslog_on_error();

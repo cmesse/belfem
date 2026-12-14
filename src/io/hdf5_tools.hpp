@@ -107,12 +107,7 @@ namespace belfem
 // tree rather than only the HDF5 callers
 #ifdef BELFEM_HDF5
 
-// collect_names() and get_groups() below are written against the 1.12 link and
-// object interfaces ( H5L_info2_t, H5O_info2_t, H5Literate2,
-// H5Oget_info_by_name3 ). belfem_find_package carries no version test, so the
-// requirement is stated here, where it is created -- and this header is
-// included across the whole tree, so on an older HDF5 the failure would
-// otherwise be a wall of template errors in every module rather than one line
+// belfem_find_package carries no version test, so the requirement is checked here.
 #if ! H5_VERSION_GE( 1, 12, 0 )
 #error "BELFEM requires HDF5 1.12 or newer ( hdf5_tools.hpp uses H5Literate2 and H5Oget_info_by_name3 )."
 #endif
@@ -126,12 +121,8 @@ namespace belfem
         {
             auto * tLabels = static_cast<std::vector<std::string> *>( aData );
 
-            // GROUPS only. H5Literate2 visits every link at the location,
-            // datasets and named datatypes included, and a caller that opens
-            // each returned name as a group fails on the first one that is not.
-            // A soft or external link is skipped as well rather than followed:
-            // resolving it can leave the location, which is not what listing a
-            // location means
+            // Lists groups only. Datasets and named datatypes are skipped, and so are soft and
+            // external links, which can leave the location being listed.
             if( aInfo != nullptr && aInfo->type != H5L_TYPE_HARD )
             {
                 return 0;
@@ -997,13 +988,9 @@ namespace belfem
 
             hsize_t tNumStrings = tDim[ 0 ];
 
-            // This must match the datatype used in writing -- INCLUDING the
-            // character set: H5T_C_S1 defaults to ASCII, but h5py writes
-            // vlen strings as UTF-8, and HDF5 refuses the UTF-8 -> ASCII
-            // conversion path, failing the H5Dread below with no better
-            // diagnostic than a nonzero status. Copy the cset from the
-            // dataset itself so BELFEM-written ASCII files behave as before
-            // and Python-written UTF-8 files become readable.
+            // H5T_C_S1 defaults to ASCII, and h5py writes variable-length strings as UTF-8.
+            // HDF5 refuses conversion from UTF-8 to ASCII, so copy the character set from the
+            // dataset.
             tHandles.mDataType = H5Tcopy( H5T_C_S1 );
             H5Tset_size( tHandles.mDataType, H5T_VARIABLE );
 

@@ -19,33 +19,11 @@ namespace belfem
     namespace mesh
     {
         /**
-         * Checks whether two adjacent facets have consistent orientation.
-         *
-         * In 3D, facets are polygons and adjacency means a shared edge:
-         * consistent outward normals traverse that edge in opposite
-         * directions:
-         *
-         *     Facet A: ... → P → Q → ...
-         *     Facet B: ... → Q → P → ...   (opposite → consistent)
-         *
-         * If both traverse the shared edge in the same direction,
-         * the normals point in opposite directions (inverted).
-         *
-         * For two-node facets ( 2D line segments ), two distinct facets
-         * share a single node, never an edge — consistency there means one
-         * traversal continues the other through the shared node:
-         *
-         *     Facet A: P → Q
-         *     Facet B: Q → R          (chain continues → consistent)
-         *
-         * If both segments start, or both end, at the shared node, the
-         * normals are inverted. Coincident twins reduce to the 3D rule:
-         * reversed twin → consistent, identical twin → inverted. Nodes
-         * are compared via original() because the 2D facet-to-facet
-         * connectivity matches duplicates onto their originals.
-         *
-         * @param[in] aA  first facet
-         * @param[in] aB  second facet (must share an edge, or in 2D a node, with aA)
+         * In 3D, consistent facets traverse the shared edge in opposite directions.
+         * In 2D, one segment's traversal continues the other through the shared node.
+         * Coincident segments are consistent when reversed and inverted when identical.
+         * Nodes are compared via original() in 2D to match facet-to-facet connectivity.
+         * @param[in] aB  facet sharing an edge with aA, or a node in 2D
          * @return true if normals are consistent, false if inverted
          */
         inline bool

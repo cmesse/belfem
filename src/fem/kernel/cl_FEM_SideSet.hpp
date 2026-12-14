@@ -32,14 +32,11 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * shared Dirichlet pin for a single node dof, used by
-         * SideSet::impose_dirichlet and the Maxwell factory pre-fix loop so
-         * both sites apply ONE shape test. If the dof is condensed
-         * onto a single source with unit weight, the SOURCE is fixed to
-         * aValue / weight and the function returns true ( incrementing
-         * aNumFirstFlips when the source was still free ); a non-hanging dof
-         * returns false and the CALLER fixes it. Refuses any other condensation.
-         * Call only for non-duplicate nodes.
+         * Call only for non-duplicate nodes. If the degree of freedom is condensed
+         * onto a single source with unit weight, fix the source to aValue / weight
+         * and return true. Increment aNumFirstFlips if the source was still free.
+         * For a non-hanging degree of freedom, return false and leave fixing to
+         * the caller. Refuse any other condensation.
          */
         bool
         pin_dirichlet_dof(

@@ -251,12 +251,9 @@ namespace belfem
                             || tBlockType == ElementType::HEX8TS
                             || tBlockType == ElementType::HEX8TB ;
 
-                        // the second pass adds the aura, so that the recovery
-                        // patches of nodes on partition boundaries span the
-                        // full disc rather than only the owned side. thin shells
-                        // stay side-local: their compute path reads phi from the
-                        // master and slave volume elements, which is not
-                        // synchronized for aura copies
+                        // The aura lets recovery patches span partition boundaries.
+                        // Thin shells stay side-local because their master and slave volume
+                        // elements' phi values are unsynchronized on aura copies.
                         for ( uint a=0; a<2; ++a )
                         {
                             if ( a == 1 && tIsThinShell ) continue ;
@@ -1170,14 +1167,9 @@ namespace belfem
             BELFEM_ASSERT( tType == EntityType::NODE || tType == EntityType::EDGE || tType == EntityType::FACE,
                 "Only node, edge and face fields are supported" );
 
-            // the index lists below are ENTITY indices, but an edge or face field
-            // does not have to hold one value per entity: DofManager::create_fields
-            // sizes it as multiplicity * number_of_entities, and the quadratic
-            // Nedelec fields ( "edge_h", "face_h" ) use multiplicity 2, stored as
-            // 2*index and 2*index+1 ( see Calculator::nedelec_data_quadratic_* ).
-            // Copying one value per index would silently transfer the wrong slot
-            // and never transfer the second dof at all, so recover the stride from
-            // the field's own length rather than assuming it is one
+            // The lists contain entity indices. Quadratic Nedelec fields edge_h and face_h
+            // use multiplicity 2, with values at 2*index and 2*index+1
+            // (see Calculator::nedelec_data_quadratic_*). The field length gives the stride.
             const index_t tNumEntities =
                     tType == EntityType::NODE ?  mMesh->number_of_nodes() :
                     tType == EntityType::EDGE ?  mMesh->number_of_edges() :

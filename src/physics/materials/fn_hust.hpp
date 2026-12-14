@@ -20,23 +20,9 @@ namespace belfem
     namespace material
     {
         /**
-         *
-         * This function is a semi-empirical model used to describe the intrinsic
-         * thermal resistivity or electrical resistivity of metals,
+         * Semi-empirical model for the intrinsic thermal or electrical resistivity of metals,
          * particularly at cryogenic temperatures.
-         *
-         * The function is designed to bridge the gap between low-temperature power-law behavior
-         * (where resistivity often scales as $T^n$) and high-temperature limits.
-         *
-         * Hust, J. G., & Lankford, A. B. (1984)
-         *
-         * Update of thermal conductivity and electrical resistivity of electrolytic iron,
-         * tungsten, and stainless steel (NBS Special Publication 260-90).
-         * National Bureau of Standards.
-         *
-         * @param P
-         * @param T
-         * @return
+         * Hust and Lankford (1984), NBS Special Publication 260-90.
          */
         template< typename value > value
         hust( const Vector< value > & P, const value T )

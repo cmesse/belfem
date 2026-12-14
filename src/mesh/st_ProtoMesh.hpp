@@ -134,14 +134,6 @@ namespace belfem
                 Cell< string > mMaterials ;
             };
 
-            /*struct SourceData
-            {
-                Cell< id_t >   mNodeData ;
-                Cell< id_t >   mEdgeData ;
-                Cell< id_t >   mFaceData ;
-                Cell< id_t >   mElementData ;
-                Cell< id_t >   mFacetData ;
-            };*/
 
             struct GroupData
             {

@@ -134,24 +134,10 @@ TEST( SolverSolve, MUMPSSolveTridiagonal )
     solve_tridiag_and_verify( belfem::SolverType::MUMPS );
 }
 
-// The MUMPS symmetric-mode guard, always-active.
-//
-// Under SYM != 0 MUMPS wants exactly ONE representative of each symmetric
-// coordinate -- either triangle will do, it does not insist on the lower one --
-// and duplicate entries are SUMMED, so if both a(i,j) and a(j,i) are supplied
-// they are added together ( MUMPS 5.5.1 user guide, section 5.2.2.1 ). BELFEM
-// assembles and hands over the FULL matrix and nothing extracts a triangle, so
-// a symmetric mode would double every off-diagonal and factorize a different
-// operator -- WITHOUT FAILING. Measured 2026-08-29 on a matrix with an analytic
-// spectrum: ||Ax-b||/||b|| = 7.4e16 and a converged eigenvalue of -2.5e-19
-// against a true 2.46e-6, with the eigensolver reporting success throughout.
-//
-// The wrapper therefore refuses SYM != 0 outright. This test exists because
-// NOTHING IN THE TREE ASKS FOR A SYMMETRIC MODE -- the IWG default is
-// Unsymmetric and both direct derivers pass or inherit it -- so the guard has
-// no production path that would exercise it, and "no path reaches it" is an
-// argument rather than evidence. The test turns it into evidence, and it will
-// also catch a future default flipping back.
+// MUMPS symmetric modes accept either triangle and sum mirrored entries
+// (MUMPS 5.5.1 user guide, Section 5.2.2.1). The always-active guard rejects
+// these modes because BELFEM supplies the full matrix, which would silently double the off-diagonal
+// entries.
 TEST( SolverSymmetry, MUMPSRejectsSymmetricModes )
 {
     // The matrix here is genuinely symmetric, which is the point: the guard
@@ -193,16 +179,7 @@ TEST( SolverSymmetry, MUMPSAcceptsUnsymmetric )
     solve_tridiag_and_verify( belfem::SolverType::MUMPS );
 }
 
-// The mumpstools instance registry must RECYCLE freed slots. The old
-// allocator handed out monotonically increasing IDs and only reset once
-// EVERY instance was freed, so one long-lived solver plus a consumer that
-// creates and frees per call -- the production-solver + per-timestep
-// conditioning-diagnostic pattern -- exhausted the default pool of 8 after
-// seven cycles ( the tapestack3d step-8 abort, 2026-08-29 ). The churn
-// below drives that exact pattern past the pool size: it aborts on the
-// monotonic allocator and passes on the first-free scan. This is the only
-// executable gate for the allocator -- the production consumer now keeps
-// its instance alive, so no solver run exercises recycling.
+// The churn exceeds the pool size, so freed registry slots must be reused.
 TEST( SolverLifecycle, MUMPSPoolRecyclesFreedSlots )
 {
     const belfem::uint tN = 6 ;
@@ -242,12 +219,7 @@ TEST( SolverLifecycle, MUMPSPoolRecyclesFreedSlots )
         tChurn.free();                // ... and this releases it again
     }
 
-    // The pinned instance must still be intact. Without this the test passes
-    // even if a churn free() had destroyed the PIN's slot: first-free would
-    // simply hand that slot back to tChurn, all twelve solves would succeed,
-    // and the cross-wrapper destroy would go unnoticed. Solving through the
-    // pin after the churn is what encodes that hazard rather than describing
-    // it in a comment ( flagged by the code-audit round, 2026-08-29 )
+    // Reusing a slot can mask accidental release of tPinned's instance until tPinned solves again.
     belfem::Vector< belfem::real > tXpin2( tN, 0.0 );
     tPinned.solve( tMpin, tXpin2, tB );
 
@@ -257,33 +229,7 @@ TEST( SolverLifecycle, MUMPSPoolRecyclesFreedSlots )
     }
 }
 
-// An instance that is created and then freed WITHOUT EVER SOLVING must still
-// give its slot back. Until 2026-08-29 it did not: the Fortran slot is
-// reserved by the create, but MUMPS::mInitialized -- the only thing free()
-// consults before issuing JOB = -2 -- was set by a SOLVE. So initialize +
-// free leaked the slot, and so did an instance driven only through the
-// matrix-RHS overload, which never set the flag on success at all ( two
-// symptoms of one defect, closed by one fix ).
-//
-// Neither is reachable through Solver::solve, whose init is lazy and always
-// followed by a solve -- but Solver::wrapper() is public and the shift-invert
-// conditioning consumer already uses it, so the path is one public call away.
-// That is also what makes this test possible without new API.
-//
-// Twelve cycles against a pool of eight: on the old code the first eight leak
-// a slot each and the NINTH create finds the registry full, which aborts in
-// MUMPS::initialize because soft-fail is off by default. Twelve, not eight --
-// with no pinned occupant the eighth create still succeeds.
-//
-// This does NOT replace MUMPSPoolRecyclesFreedSlots: that one gates the
-// first-free allocator on the solve+free path. Different gap, different path.
-//
-// STILL NOT COVERED, and deliberately said out loud: the matrix-RHS overload,
-// which is the other half of the same defect ( it never set the flag on a
-// SUCCESSFUL solve ). The fix is shared -- initialize() sets the flag for both
-// overloads -- but no in-tree caller solves matrix-RHS-only, so there is
-// nothing to drive it from here without inventing a consumer. Nor is any of
-// this MPI: the exhaustion barrier and mixed-occupancy paths have no gate.
+// The loop exceeds the eight-slot pool so a slot leak would exhaust it.
 TEST( SolverLifecycle, MUMPSFreesAnInstanceThatNeverSolved )
 {
     const belfem::uint tN = 6 ;
@@ -732,14 +678,9 @@ TEST( SolverPolicy, MumpsWorkspaceActionTable )
 
 TEST( SolverParameters, CopyPreservesTuningMembers )
 {
-    // the copy ctor silently dropped metis nodendp once ( found by
-    // review, 2026-08-15 ) — Solver takes its parameters BY VALUE, so a
-    // member missing there is reset to its default before the wrapper
-    // sees it. This walks the members with public setters through a
-    // copy, each set to a NON-default value so a dropped member cannot
-    // hide behind its default. metis nodendp has no setter, so its
-    // check is default-only and would NOT catch a re-dropped member —
-    // weak by necessity, noted honestly
+    // Solver takes its parameters by value. Nondefault values expose omissions in the copy
+    // constructor.
+    // The METIS_NodeNDP flag has no setter, so this test checks only its default.
     belfem::SolverParameters tParams( belfem::SolverType::UMFPACK );
     tParams.set_compression_method( belfem::CompressionMethod::BLR );
     tParams.set_compression_cutoff( 1e-13 );

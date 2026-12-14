@@ -61,12 +61,8 @@ namespace belfem
 
         private:
 
-            //! aAllowSigns: thin-shell sidesets may carry gmsh-style negative
-            //! signs ( sidesets : -5, -6, 7:20 ; ) that request an orientation
-            //! flip. The signs are CONSUMED elsewhere
-            //! ( MaxwellFactory::read_signed_sidesets ); here they are only
-            //! stripped so the ids resolve — without this, "-5" wraps through
-            //! the unsigned parse to 4294967291 and the sideset lookup aborts
+            //! With aAllowSigns, strip thin-shell sideset orientation signs before the
+            //! unsigned parse. MaxwellFactory::read_signed_sidesets consumes the signs.
             void
             read_groups( const input::Section * aSection,
                          bool aUseBlocks  = true,

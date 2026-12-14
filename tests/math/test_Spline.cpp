@@ -250,16 +250,7 @@ TEST( HelpMatrixDebug, HelpMatrixTooFewPointsThrows )
 
 #endif // NDEBUG
 
-// =============================================================================
-// §3–§7  Spline tests — require the solver Spline::update_data actually uses
-//
-// This was gated on BELFEM_SUITESPARSE until 2026-08-10, which compiled every
-// spline construction/evaluation test OUT of the default build: SuiteSparse is
-// off by default ( legacy, not BSD-3 clean ), so spline coverage in the fast
-// gate was zero. The gate was also wrong on its own terms — production
-// Spline::update_data solves with SUPERLU, not UMFPACK ( cl_Spline.cpp:427-429 ),
-// so these tests were gated on a dependency the code under test does not use.
-// =============================================================================
+// Spline::update_data uses SuperLU.
 
 #ifdef BELFEM_SUPERLU
 
@@ -845,13 +836,8 @@ TEST( SplineColumn, ColumnOverloadsAgreeWithFindCol )
     belfem::Spline tSpline( tColN, tColXmin, tColXmax );
     make_column_spline( tSpline, true );
 
-    // the column-free forms are defined as find_col() followed by the
-    // column form, so the two must agree bit for bit, not just to a
-    // tolerance — including below x_min and above x_max, where find_col
-    // clamps to the boundary interval but the polynomial still sees the
-    // original x ( the extrapolation of §3.4 )
-    // every x stays positive — entropy takes log( x ), so the below-range
-    // sample is 0.25 rather than a negative abscissa
+    // find_col() clamps to the boundary interval, but the polynomial still sees the original x.
+    // The below-range sample stays positive because entropy takes log(x).
     const belfem::real tX[ 7 ] =
         { 0.25, tColXmin, tColXmin + 0.25, 5.5,
           tColXmax - 1e-9, tColXmax, tColXmax + 2.0 };

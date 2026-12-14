@@ -212,17 +212,9 @@ namespace belfem
                 || ( tReason == KSP_DIVERGED_BREAKDOWN )
                 || ( tReason == KSP_DIVERGED_BREAKDOWN_BICG ) ;
 
-            // PETSc documents the reason as a property of the collective KSP
-            // object, hence uniform across ranks — but neither the soft
-            // return below nor the hard abort may bet the run on a
-            // documentation claim: one rank returning while its peers enter
-            // the collectives further down ( KSPView, collect_lhs, the
-            // barrier ) is a deadlock, and under the test/debug THROW
-            // reaction even the hard path does not kill the peers. So BOTH
-            // verdicts are reduced — any rank failing makes every rank
-            // fail, and any rank seeing a hard reason makes the failure
-            // hard everywhere. STRUMPACK return codes made the
-            // uniformity bet once and lost; two ints per solve is cheap
+            // Reduce both flags so a failure on any rank stops all ranks before KSPView,
+            // collect_lhs, or the barrier. A hard failure on any rank is hard everywhere.
+            // In test or debug runs, throwing on one rank can leave its peers in a collective.
             int tVerdict[ 2 ] ;
             tVerdict[ 0 ] = ( tReason < 0 || tReasonStatus != 0 ) ? 1 : 0 ;
             tVerdict[ 1 ] = ( tReasonStatus != 0
@@ -243,14 +235,9 @@ namespace belfem
 
                     if ( this->rank() == 0 )
                     {
-                        // This lands INSIDE the controller's iteration box,
-                        // so it is drawn as a box line: "   │ " + 69 columns
-                        // + "│", matching Controller::print_line_magnetic(). Written
-                        // straight to cout for the same reason the box is —
-                        // message() would prepend its own decoration.
-                        // rank 0 may be here because a PEER diverged while
-                        // its own reason is a converged one — printing that
-                        // would be a diagnostic lie
+                        // Write directly to cout inside the controller's iteration box, matching
+                        // Controller::print_line_magnetic(). message() would prepend its own
+                        // decoration.
                         string tText = sprint(
                             "PETSc solve failed softly ( %s after %i iterations )",
                             tReason < 0 ?
@@ -290,15 +277,8 @@ namespace belfem
 
             if ( this->rank() == 0 )
             {
-                // Verbose, not Detailed: this fires once per linear solve, so
-                // several times per nonlinear iterate, and drowns the timestep
-                // boxes at the level a normal debug run uses. It sits between
-                // Detailed ( ordinary diagnostics ) and the KSPView dump gated
-                // at Everything below. The hard error on a negative reason
-                // above is NOT gated and stays active at every level —
-                // silencing the count must not silence the failure.
-                //
-                // message() prints on every rank, so gate on the master
+                // This fires once per linear solve, so Detailed would drown the timestep boxes.
+                // message() prints on every rank, so gate it on the master.
                 message( InfoLevel::Verbose,
                     "    PETSc: %s after %i iterations",
                     KSPConvergedReasons[ tReason ],
@@ -483,16 +463,9 @@ namespace belfem
 
             KSPGetPC( mData.mKSP, & mData.mPC );
 
-            // set epsilon and tolerances. A deck-stated "max iterations"
-            // replaces PETSc's default budget of 10000; zero must never
-            // reach PETSc — max_it == 0 means ZERO iterations there, not
-            // "default". KSPSetFromOptions below still lets a command-line
-            // -ksp_max_it override the deck value
-            // atol only when the deck states one — PETSc's own default
-            // ( 1e-50 ) is already far below any floor, unlike STRUMPACK's
-            // library-default absolute tolerance; an unrequested override would
-            // change long-verified
-            // behavior for no benefit
+            // PETSc's default iteration budget is 10000. A max_it of 0 allows zero iterations.
+            // KSPSetFromOptions lets -ksp_max_it override the deck value. The default absolute
+            // tolerance (1e-50) is already far below any floor.
             PetscErrorCode tStatus = KSPSetTolerances(
                     mData.mKSP,
                     mEpsilon,
@@ -577,12 +550,8 @@ namespace belfem
         PETSC::set_krylovmethod( const KrylovMethod aKrylovMethod )
         {
 #ifdef BELFEM_PETSC
-            // AUTO is a BELFEM sentinel ( "let the wrapper choose" ), not a PETSc
-            // KSP type -- handing it to KSPSetType throws error 86. Resolve it
-            // here at the PETSc boundary ( STRUMPACK resolves the same enum on
-            // its own side ): a direct LU preconditioner wants KSPPREONLY, any
-            // iterative preconditioner wants GMRES ( see KrylovMethod in
-            // en_SolverEnums.hpp ).
+            // AUTO is the BELFEM sentinel for "let the wrapper choose". Passing it to
+            // KSPSetType returns error 86 because AUTO is not a registered PETSc solver type.
             KrylovMethod tKrylovMethod = aKrylovMethod ;
             if( tKrylovMethod == KrylovMethod::AUTO )
             {
@@ -653,36 +622,23 @@ namespace belfem
             }
 
 
-            /* Available ordering schemes
-             * see https://petsc.org/release/manualpages/MatGraphOperations/MatGetOrdering/
-             *  MATORDERINGNATURAL_OR_ND - Nested dissection unless matrix is SBAIJ then it is natural
-               MATORDERINGNATURAL - Natural
-               MATORDERINGND - Nested Dissection
-               MATORDERING1WD - One-way Dissection
-               MATORDERINGRCM - Reverse Cuthill-McKee
-               MATORDERINGQMD - Quotient Minimum Degree
-               MATORDERINGEXTERNAL - Use an ordering internal to the factorzation package and do not compute or use PETSc's
+            /* https://petsc.org/release/manualpages/MatGraphOperations/MatGetOrdering/
+             *  MATORDERINGNATURAL_OR_ND - Nested dissection unless matrix is SBAIJ then it is
+             * natural
+             *  MATORDERINGNATURAL - Natural
+             *  MATORDERINGND - Nested Dissection
+             *  MATORDERING1WD - One-way Dissection
+             *  MATORDERINGRCM - Reverse Cuthill-McKee
+             *  MATORDERINGQMD - Quotient Minimum Degree
+             *  MATORDERINGEXTERNAL - Ordering internal to the factorization package
              */
             // Map BELFEM ordering to PETSc ordering
             MatOrderingType tPetscOrdering;
             switch( aReorderingMethod )
             {
-                // NATURAL for every handled method is BY DESIGN, not a
-                // placeholder: the DofManager has already ordered the free
-                // dofs before this matrix exists — symrcm for PETSc and
-                // every other non-STRUMPACK solver
-                // ( cl_FEM_DofMgr_DofData.cpp, reorder step ) — so
-                // "natural" here means KEEP that upstream RCM. Re-running
-                // RCM inside PETSc would permute an already-banded matrix
-                // to no effect, and a fill-reducing ordering ( ND/METIS )
-                // would actively hurt an incomplete factorization: it
-                // scatters fill away from the diagonal, which is exactly
-                // what ILU(0) then discards. The one thing a PETSc-side
-                // ordering could add is a sub-RCM on the OVERLAPPED ASM
-                // subdomain graph in parallel ( the overlap rows sit
-                // outside the local band ) — expected gain is small and
-                // measurable without code via
-                // -sub_pc_factor_mat_ordering_type rcm
+                // Natural ordering keeps the free degrees of freedom in the order set by
+                // graph::symrcm in cl_FEM_DofMgr_DofData.cpp. A fill-reducing ordering scatters
+                // fill away from the diagonal, where ILU(0) discards it.
                 case ReorderingMethod::AUTOMATIC:
                 case ReorderingMethod::NATURAL:
                 case ReorderingMethod::METIS:

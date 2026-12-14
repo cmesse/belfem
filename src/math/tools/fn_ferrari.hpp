@@ -21,31 +21,15 @@ namespace  belfem
 {
 //------------------------------------------------------------------------------
     /**
-     * solve a quartic equation
-     *     A(0)*x^4 + A(1)*x^3 + A(2)*x^2 + A(3)*x + A(4) = 0
-     * for its real roots using Ferrari's method.
+     * Solves A(0)*x^4 + A(1)*x^3 + A(2)*x^2 + A(3)*x + A(4) = 0 using Ferrari's method.
+     * Returns the distinct real roots in X, sorted ascending (0 to 4 entries).
+     * Degenerates to cardano() when A(0) ~ 0. The Q ~ 0 case is handled as a biquadratic.
      *
-     * Returns the distinct real roots in X, sorted ascending
-     * (0 to 4 entries; multiple roots are reported once, matching the
-     * cardano() convention). Degenerates to cardano() when A(0) ~ 0.
-     *
-     * Method: depress with x = y - a/4 to y^4 + P y^2 + Q y + R = 0,
-     * solve the resolvent cubic z^3 + 2P z^2 + (P^2 - 4R) z - Q^2 = 0,
-     * take its largest root z = s^2 (which is >= 0 because the cubic is
-     * negative at z = 0), and split into the two quadratic factors
-     *     ( y^2 + s*y + (P + z - Q/s)/2 ) * ( y^2 - s*y + (P + z + Q/s)/2 ).
-     * The Q ~ 0 case is handled separately as a biquadratic (this also
-     * covers s -> 0, which cannot occur on the general path since the
-     * resolvent's root product is Q^2).
-     *
-     * Caveats (same class as cardano):
-     * - epsilon tests are absolute; scale the coefficients to O(1) first.
-     * - near multiple roots, closed-form solvers lose about half the
-     *   working digits; slightly negative discriminants at double roots
-     *   are clamped to zero within BELFEM_EPSILON. Where guaranteed
-     *   robustness at double roots matters (e.g. grazing-eclipse
-     *   detection), prefer a 4x4 companion-matrix eigensolve instead.
-     *
+     * Epsilon tests are absolute. Scale the coefficients to O(1) first. Near multiple
+     * roots, closed-form solvers lose about half the working digits. Slightly negative
+     * discriminants at double roots are clamped to zero within BELFEM_EPSILON. Where
+     * guaranteed robustness at double roots matters, prefer a 4x4 companion-matrix
+     * eigensolve.
      */
     template < typename T >
     void

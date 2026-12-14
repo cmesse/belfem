@@ -24,20 +24,11 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Hastelloy C-276 material property implementation
-         *
-         * This alloy exhibits complex temperature-dependent behavior requiring
-         * multiple piecewise polynomial regions for accurate representation.
-         *
-         * Key features:
-         * - Electrical resistivity: Low-T polynomial + log-log fit (10.1063/1.2899058)
-         * - Thermal expansion: straight line with constant tail at high T, α ~ cp below the split
-         * - Magnetic susceptibility: χ(T) modeled as χ(1/T) with smooth transitions,
-         *   prepared in create_mu() but NOT routed — mu stays mu0 ( see the note there )
-         * - Specific heat: 6 piecewise regions + Debye tail for high T
-         * - Thermal conductivity: λ = λ_phonon + λ_electron (Wiedemann-Franz)
-         *
-         * Molar mass and impurity parameter computed from composition.
+         * Electrical resistivity uses a low-temperature polynomial and a log-log fit
+         * (10.1063/1.2899058). Thermal expansion follows a straight line with a constant
+         * high-temperature tail and α ~ cp below the split.
+         * Specific heat has six piecewise regions and a high-temperature Debye tail.
+         * Thermal conductivity is λ = λ_phonon + λ_electron (Wiedemann-Franz).
          */
         HastelloyC276::HastelloyC276() :
             Metal( "HastelloyC276", MaterialType::LookupAlloy )
@@ -239,15 +230,10 @@ namespace belfem
 
             mTMuSwitch = { 1./x1, 1./x0 };
 
-            // NOT routed on purpose. This routine once registered the curve
-            // under MaterialProperty::nu ( a slip that left mu at mu0 ), and
-            // routing it under mu is not a one-line fix: mu_custom() evaluates
-            // mMuPolys( 2 ) - the low-T constant - on the high-T branch, so it
-            // returns chi = 0.347 at 300 K instead of the Curie-Weiss value;
-            // set_custom( mu ) leaves dmudH on the constant path, which asserts
-            // once mu is no longer a constant; and the Maxwell calculator would
-            // switch this material to its non-constant-mu path. Until those
-            // three are settled, the substrate stays at mu = mu0.
+            // The substrate stays at mu = mu0. The high-temperature branch of mu_custom()
+            // returns the low-temperature constant (chi = 0.347 at 300 K).
+            // set_custom( mu ) leaves dmudH on the constant path, which asserts for nonconstant
+            // mu. The Maxwell calculator would switch this material to its nonconstant-mu path.
         }
 
         real

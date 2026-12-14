@@ -40,30 +40,10 @@ namespace belfem
         //! Pointer to the array of 64-bit blocks
         uint64_t* mData;
 
-        // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-        // two-level summary bitmap
-        //
-        // mSummary1 holds one bit per data word, mSummary2 one bit per
-        // level-1 word. where() and reset() walk the summaries instead of
-        // scanning mData, which turns both from O( mNumberOfBits / 64 ) into
-        // O( mSummary2Size + number of touched words ). For a 2.1e6-bit
-        // workspace that is 9 + O( k ) words instead of 32813.
-        //
-        // Correctness invariant ( one-directional ): every nonzero data word
-        // has its level-1 bit set, and every nonzero level-1 word has its
-        // level-2 bit set. A summary bit standing over a zero word is skipped
-        // harmlessly by the extraction loops.
-        //
-        // Tightness invariant ( maintained by every mutator, asserted by
-        // summaries_are_tight() ): a summary bit is set if and only if the
-        // word below it is nonzero. Tightness is not needed for correctness,
-        // but losing it silently degrades where() back towards a full scan,
-        // so the tests pin it.
-        //
-        // Safety rule: no level-1 bit may stand for a word index >=
-        // mMemorySize, and no level-2 bit for a level-1 index >=
-        // mSummary1Size, or the walks read past the arrays.
-        // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+        // where() and reset() walk the summaries in O(mSummary2Size + number of touched words).
+        // A summary bit is set if and only if the word below it is nonzero.
+        // The walks can skip extra bits over zero words, but those bits increase scan cost.
+        // Level-1 bits must index below mMemorySize and level-2 bits below mSummary1Size.
 
         //! level-1 summary: one bit per data word
         uint64_t* mSummary1 = nullptr ;
@@ -248,14 +228,9 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        // Returns the indices of the set bits, strictly ascending and free of
-        // duplicates. The scan walks the summary bitmaps, so it never visits a
-        // zero data word: cost is O( level-2 words + touched words + set bits ),
-        // i.e. essentially the number of set bits plus a size/262144 term.
-        //
-        // aAssumeSparse is retained for source compatibility and no longer
-        // selects a different algorithm - there is no longer a dense variant
-        // worth having, because the walk never visits a zero word.
+        // Returns the indices of the set bits, strictly ascending and free of duplicates.
+        // The scan costs O(level-2 words + touched words + set bits).
+        // aAssumeSparse is retained for source compatibility and has no effect.
         void
         where( Cell< index_t > & aBits, const bool aAssumeSparse = true ) const ;
 

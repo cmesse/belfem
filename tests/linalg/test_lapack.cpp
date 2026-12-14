@@ -153,23 +153,9 @@ namespace
         }
     }
 
-    // the Work length fn_gesvd.hpp considers sufficient, i.e. the length at
-    // which the wrapper skips the workspace query and takes the
-    // caller-provided branch: lwork entries of T in the head ( two reals per
-    // entry for the complex flavors ) plus the complex-only 5*min(m,n) real
-    // rwork tail.
-    //
-    // This mirrors the wrapper's own formula on purpose. It is not a second
-    // opinion on what LAPACK needs — LAPACK gives that verdict itself: if the
-    // formula understates the true minimum, ?gesvd returns info = -13 and the
-    // tests below fail on the info check.
-    //
-    // It is SUFFICIENT, not NECESSARY, and the difference matters: this is the
-    // reference-LAPACK minimum, and a vendor implementation may need less. MKL's
-    // dgesvd workspace query returns 7 for a 4x3 'A','A' problem where this
-    // formula gives 15, and then completes happily with lwork = 7. So a buffer
-    // of this size always works, but a QUERIED size may legitimately be smaller
-    // and must never be asserted against it.
+    // The reference LAPACK minimum is sufficient to skip the query in fn_gesvd.hpp.
+    // The buffer has lwork entries of T, followed by 5*min(m,n) reals for complex T.
+    // A vendor workspace query may legitimately return a smaller size.
     template< typename T >
     int_t
     gesvd_min_work( const int_t aM, const int_t aN )
@@ -920,21 +906,7 @@ TYPED_TEST( LapackTest, GesvdEconomy )
     EXPECT_LT( tErr, S::tol() );
 }
 
-// -----------------------------------------------------------------------------
-// gesvd — the caller-provided Work branch
-//
-// The two tests above enter gesvd with an empty Work, so every one of them
-// takes the workspace-query branch. These cover the other half of the
-// wrapper: the branch that trusts the buffer it is handed and derives lwork
-// from its length ( fn_gesvd.hpp, the else of the Work.length() test ).
-//
-// That branch is where the head/tail split can go wrong, and it is worse for
-// the complex flavors: work is reinterpreted in place as two reals per T
-// entry and rwork sits behind it, so an off-by-one in either the length
-// arithmetic or the rwork offset overruns the buffer instead of failing
-// loudly. All tests pass AbortOnError = false and assert on info, so a
-// rejected lwork surfaces as a red test rather than as an abort.
-// -----------------------------------------------------------------------------
+// In the caller-provided Work branch, a wrong complex workspace offset can overrun the buffer.
 
 TYPED_TEST( LapackTest, GesvdProvidedWorkExactMinimum )
 {
@@ -1038,13 +1010,7 @@ TYPED_TEST( LapackTest, GesvdWorkBufferReuse )
     EXPECT_LT( svd_error( tA0, tS, tU, tVT ), S::tol() );
 }
 
-// The acceptance boundary: a caller buffer of EXACTLY the reference minimum
-// ( fn_gesvd.hpp, the length test before the query ) is taken outright and
-// never regrown, on any LAPACK. The wrapper floors its own query sizing at
-// that same minimum, so wrapper-sized buffers reach the reuse branch too —
-// that path is covered by GesvdWorkBufferReuse above; this case pins the
-// exact-minimum edge, which the query branch cannot produce when the vendor
-// optimum exceeds it.
+// The query branch cannot produce the reference minimum when the vendor optimum exceeds it.
 TYPED_TEST( LapackTest, GesvdWorkBufferReuseAtReferenceMinimum )
 {
     using S = Scalar< TypeParam >;

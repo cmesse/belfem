@@ -19,14 +19,10 @@ namespace belfem
     namespace gastables
     {
         /**
-         * Return the directory holding the gas tables.
-         *
-         * If gBelfemDataPath is set, which Communicator::set_globals() does from
-         * $BELFEM_DATA and a config file may also do, its fluid subdirectory is
-         * returned without being checked, so a wrong path fails where the file is
-         * opened rather than falling through to a different directory. Otherwise
-         * share/fluid is searched relative to the working directory. Returns an
-         * empty string if neither holds the tables.
+         * If gBelfemDataPath is set from $BELFEM_DATA or a config file, its fluid subdirectory
+         * is returned unchecked so an invalid path fails when the file is opened.
+         * Otherwise share/fluid is searched relative to the working directory.
+         * Returns an empty string if the search finds no tables.
          */
         string
         data_path();

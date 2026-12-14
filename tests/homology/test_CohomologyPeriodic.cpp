@@ -396,12 +396,9 @@ TEST( CohomologyPeriodic, PeriodicBar )
     ASSERT_EQ( tHomology->get_Generators()( 1 ).size(), 1u );
     EXPECT_EQ( tHomology->get_Generators()( 2 ).size(), 0u );
 
-    // constructor = SNF generators + clean(), i.e. clean_spfa over the
-    // periodic fold — the subject under test. updatekGeneratorsFromHomology is
-    // deliberately NOT called here: its 3D contract expects the suggested
-    // homology as terminal in/out PAIRS ( [in0, out0, ...], one condition
-    // per pair ), which raw SNF generators are not; that path is covered by
-    // the 2D annulus suite, whose 2D contract is one-per-condition
+    // The constructor calls clean() on the Smith normal form generators over the periodic fold.
+    // updatekGeneratorsFromHomology expects [in0, out0, ...] in 3D, one pair per condition.
+    // The raw generators lack that layout. The 2D annulus suite supplies one per condition.
     Cohomology * tCohomology = new Cohomology( tComplex, tMesh );
 
     Cell< Cochain * > & tGenerators = tCohomology->get_Generators()( 1 );

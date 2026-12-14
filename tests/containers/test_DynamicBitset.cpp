@@ -87,18 +87,7 @@ namespace
     }
 }
 
-// =============================================================================
-// Value-parameterized test infrastructure
-// =============================================================================
-// Sizes chosen to exercise block boundaries and edge cases:
-//   1       — single bit
-//   7       — less than one byte
-//   63      — one bit short of a full block
-//   64      — exactly one block
-//   65      — one bit into second block
-//   127     — one bit short of two full blocks
-//   128     — exactly two blocks
-//   1024    — large, multi-block
+// Sizes cover single-bit and sub-byte cases, 64-bit block boundaries, and many blocks.
 
 class DynamicBitset : public ::testing::TestWithParam< belfem::index_t > {};
 
@@ -452,12 +441,7 @@ TEST( DynamicBitset, CountIgnoresTrailingBits )
     }
     EXPECT_EQ( tBs.count(), 65u );
 
-    // This test used to reach through the mutable data() to set the trailing
-    // bits of the last block by hand. That accessor is now private, because a
-    // write through it bypasses the summary bitmaps. The invariant it was
-    // probing is asserted directly instead: no public mutator can leave a bit
-    // set at or beyond size(), which is what lets where() skip its per-bit
-    // bounds check.
+    // Public mutators keep bits at or beyond size() clear, so where() can skip per-bit checks.
     tBs.flip();
     EXPECT_EQ( tBs.count(), 0u );
     EXPECT_TRUE( tBs.summaries_are_tight() );
@@ -1337,13 +1321,8 @@ TEST( DynamicBitset, FullResetCyclingMatchesReference )
 
 TEST( DynamicBitset, PerBitClearingKeepsSummariesTight )
 {
-    // Regression tripwire. A summary design that lets reset( aPos ) leave a
-    // stale bit behind is still *correct*, so no equivalence test catches it —
-    // but a caller that clears bits one by one instead of calling reset() then
-    // saturates the summaries and where() silently decays to a full scan. That
-    // is exactly what the sparsity-pattern builders and the shortest-path
-    // solver do, so it is pinned here with an exact predicate rather than a
-    // wall-clock threshold.
+    // Stale summary bits after reset( aPos ) can make where() scan the full data array.
+    // Sparsity-pattern builders and the shortest-path solver clear bits one at a time.
     const belfem::index_t tN = 1u << 20;
 
     belfem::DynamicBitset tBs( tN );

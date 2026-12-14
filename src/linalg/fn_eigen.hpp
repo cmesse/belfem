@@ -16,31 +16,20 @@
  */
 
 /**
- * @fn int_t belfem::eigen( const Matrix<real> & aMatrix, Vector<real> & aValues, const bool aAbortOnComplex )
- * @brief Eigenvalues of a general (not necessarily symmetric) square matrix.
+ * @fn int_t belfem::eigen( const Matrix<real> & aMatrix, Vector<real> & aValues,
+ *                          const bool aAbortOnComplex )
+ * @brief Eigenvalues of a general square matrix.
  * @ingroup grp_linalg
  *
- * A general matrix may have complex eigenvalues, which a real Vector cannot hold. By
- * default that is treated as a caller error and aborts with a BELFEM_ERROR naming the
- * offending index and its imaginary part -- an always-active check, not an assert, so it
- * survives release builds.
+ * An eigenvalue counts as complex when the magnitude of its imaginary part exceeds
+ * BELFEM_EPSILON. By default, BELFEM_ERROR reports the first such index and its
+ * imaginary part. With @p aAbortOnComplex set to false, complex entries are written
+ * as BELFEM_QUIET_NAN.
  *
- * Pass @p aAbortOnComplex as false to handle the case instead: the complex entries are
- * then written as BELFEM_QUIET_NAN and the return value counts them. This mirrors the
- * `AbortOnError` argument of belfem::gesv and belfem::posv.
- *
- * If the matrix is symmetric, prefer belfem::eigen_sym(), whose eigenvalues are real by
- * construction, so the question cannot arise, and whose solver is faster.
- *
- * @param aMatrix          square matrix; not modified
- * @param aValues          resized to the matrix order and filled with the eigenvalues,
- *                         in the order the backend returns them, which is not sorted
- * @param aAbortOnComplex  abort on the first complex eigenvalue (default); pass false to
- *                         receive a count instead
- * @return the number of eigenvalues found to be complex; 0 when all are real
- *
- * @note An eigenvalue counts as complex when the magnitude of its imaginary part exceeds
- * BELFEM_EPSILON. Both backends use that same threshold.
+ * @param aMatrix          square matrix
+ * @param aValues          eigenvalues in backend order, resized to the matrix order
+ * @param aAbortOnComplex  flag for aborting on the first complex eigenvalue (default true)
+ * @return the number of eigenvalues found to be complex
  */
 
 /**

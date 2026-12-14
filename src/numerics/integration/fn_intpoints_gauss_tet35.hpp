@@ -24,12 +24,9 @@ namespace belfem
     {
 // ----------------------------------------------------------------------------
 
-        // 7th order in the Shunn and Ham numbering ( leading error term delta^7,
-        // their Table 1 ): exact for polynomials up to degree 6. This table is unused:
-        // requested order 7 uses the degree-8 Witherden and
-        // Vincent table ( fn_intpoints.cpp ), because "order" means the exactness
-        // degree there and this table falls one short of it.
-        // source Shunn and Ham, 10.1016/j.cam.2012.03.032
+        // Shunn and Ham, Table 1, 10.1016/j.cam.2012.03.032.
+        // Their 7th order denotes leading error delta^7. The rule is exact through degree 6.
+        // Requested order 7 uses the degree-8 Witherden and Vincent table in fn_intpoints.cpp.
         inline void
         gauss_tet35(
                 Vector <real> & aWeights,

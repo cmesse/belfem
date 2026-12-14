@@ -110,12 +110,8 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-        // This object can own a dlopen handle ( mHandle ) and a function
-        // pointer into that library ( mUserFunction ). Copying either would
-        // give two objects one mapping and close it twice. Nothing in the tree
-        // copies or moves one -- production always allocates and passes a
-        // pointer, and the tests default-construct on the stack, which needs
-        // neither -- so deleting these costs nothing today and keeps it that way
+        // This object can own a dlopen handle and a function pointer into that library.
+        // Copying the handle would give two objects one mapping and close it twice.
         SourceFunction( const SourceFunction & ) = delete ;
         SourceFunction & operator=( const SourceFunction & ) = delete ;
         SourceFunction( SourceFunction && ) = delete ;

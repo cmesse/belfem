@@ -48,15 +48,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * evaluate the objective at the design point aX.
-             *
-             * @param aX        design vector, length dimension()
-             * @param aGradient gradient output. For derivative-free algorithms
-             *                  this vector has length zero and must be ignored.
-             *                  For gradient-based algorithms it has length
-             *                  dimension() and the implementation must fill it
-             *                  with d(objective)/d(aX).
-             * @return          the scalar objective value at aX
+             * @param aX        design vector of length dimension()
+             * @param aGradient gradient output of length dimension() for gradient-based
+             *                  algorithms, empty and ignored for derivative-free algorithms
              */
             virtual real
             compute_objective(

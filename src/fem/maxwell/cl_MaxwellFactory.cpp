@@ -656,13 +656,10 @@ namespace belfem
         }
         else
         {
-            // the fresh path fills the type map inside create_cuts(), BEFORE
-            // the enrichment factories run. On the reloaded (enriched) mesh
-            // we must reproduce that pre-enrichment view: skip the thin-shell
-            // layer/buffer blocks and tape/ghost sidesets, and do not
-            // re-detect sideset types. synchronize_maps() is the COLLECTIVE
-            // broadcast of the map — without it the non-root ranks have an
-            // empty type map and groups(Conductor) fails.
+            // Reproduce the type map that create_cuts() fills before enrichment.
+            // Skip thin-shell layer and buffer blocks and tape and ghost sidesets without
+            // reclassification.
+            // synchronize_maps() is collective and supplies the type map to non-root ranks.
             mTopology->run_on_enriched_mesh() ;
             mTopology->synchronize_maps() ;
 
@@ -906,15 +903,9 @@ namespace belfem
                             Dof * tDof = mMagneticKernel->dofmgr()->dof(
                                     mMagneticKernel->dofmgr()->calculate_dof_id( tNode, 0 ) );
 
-                            // a single-source unit-weight condensation
-                            // must pin its SOURCE, or the source stays
-                            // FREE when initialize() freezes the split
-                            // and the per-timestep imposition can no
-                            // longer reroute safely. The
-                            // shared helper applies the SAME shape test
-                            // as SideSet::impose_dirichlet, so the set
-                            // pre-pinned here is exactly the set the
-                            // per-timestep path reroutes
+                            // A single-source unit-weight condensation must pin its source before
+                            // initialize() freezes the split. SideSet::impose_dirichlet uses the
+                            // same helper to reroute the per-timestep imposition.
                             index_t tNumFirstFlips = 0 ;
                             if ( ! pin_dirichlet_dof(
                                     mMagneticKernel->dofmgr(), tDof, 0.0,
@@ -967,19 +958,11 @@ namespace belfem
 
         this->delete_unused_materials();
 
-        // create one mesh global variable per labeled boundary condition
-        // whose type publishes one ( has_block_global ). The terminal
-        // conditions — including the circuit terminal pairs, which the
-        // circuit factory pushed into the same container — carry a label
-        // too, but it is consumed by Controller::save_IV, which writes
-        // their I/U pairs. Only rank 0 stores them: the
-        // globals' consumers — the Exodus writer, the memdump, ParaView —
-        // all read rank 0's mesh, no worker code reads them, and keeping
-        // worker copies meant replicating label strings over MPI for
-        // nothing. update_global() no-ops on ranks where the variable does
-        // not exist. A pre-existing variable at this point is a duplicate
-        // BC label, never a restart leftover: the executables load the
-        // memdump AFTER factory construction
+        // Controller::save_IV uses terminal labels, including circuit terminal pairs,
+        // to write current and voltage pairs. The Exodus writer and memdump use rank 0's
+        // globals, and update_global() does nothing where the variable is absent.
+        // The executables load the memdump after factory construction, so an existing
+        // global at this point signals a duplicate boundary condition label.
         if ( comm_rank() == 0 )
         {
             for ( PhysicalBoundaryCondition * tBC :
@@ -1596,12 +1579,9 @@ namespace belfem
         {
             BELFEM_ASSERT( mCommRank == 0, "This function should only be called on rank 0" );
 
-            // same-type propagation is 3D-only: in 2D the sole consumer of
-            // same-type facet orientation is the thin-shell cut pipeline,
-            // which needs a UNIFORM master side per tape ( inherited from
-            // the per-block element numbering ) — selective pairwise flips
-            // can only break it. Cross-type facets are still normalized by
-            // domain type below
+            // In 2D, the thin-shell cut pipeline needs a uniform master side per tape,
+            // inherited from the per-block element numbering. Selective pairwise flips
+            // would break that uniformity.
             const bool tPropagate = mMesh->number_of_dimensions() == 3 ;
 
             bool tHaveFacetToFacet = mMesh->test_connectivity( Connectivity::FacetToFacet );
@@ -2159,13 +2139,9 @@ namespace belfem
                         tFacet->flag();  // Mark facet as processed
                     }
 
-                    // the h-side is coupled to the phi-side by the condensation
-                    // above, not by a weak form, so this sideset must not become
-                    // an active group. InterfaceCondAir never reaches one because
-                    // it is not admitted to the magnetic equation, but
-                    // InterfaceCondFerro is, so it needs the same explicit
-                    // deactivation as InterfaceFerroAir below. HPhi is implied
-                    // by the branch condition
+                    // Condensation couples the h-side to the phi-side. Deactivate
+                    // InterfaceCondFerro to prevent weak-form assembly. The magnetic equation
+                    // excludes InterfaceCondAir.
                     if ( tType == DomainType::InterfaceCondFerro )
                     {
                         tSideSet->set_domain_type( DomainType::Inactive );
@@ -2228,12 +2204,8 @@ namespace belfem
                 Cell< mesh::Element * > & tElementsBottom = tShell->blocks().first()->elements() ;
                 Cell< mesh::Element * > & tElementsTop = tShell->blocks().last()->elements() ;
 
-                // Process air-master facets FIRST (node-based coupling).
-                // At conductor/air transition boundaries, shared edges must
-                // resolve to node DOFs (phi), not stay as independent H-edge
-                // DOFs.  Processing air before conductor ensures transition
-                // edges get edge-to-node coupling; pure conductor-interior
-                // edges are never touched by the air path.
+                // Process air-master facets first so shared conductor/air transition edges
+                // resolve to phi nodes. The air path leaves conductor-interior edges untouched.
                 tBitset.flip();
                 tBitset.where( tIndices );
 
@@ -2343,13 +2315,9 @@ namespace belfem
             Cell< mesh::Node * > & tNodesOnVolume    = aWork.NodesOnVolume;
             Cell< mesh::Edge * > & tEdgesOnThinShell = aWork.EdgesOnThinShell;
 
-            // Shell-side nodes and edges on the bottom layer. The helpers
-            // return them in the natural label order of the shell's bottom
-            // nodes (0, 1, ...), which — under the thin-shell extrusion
-            // convention — is position-wise aligned with the air-below's
-            // top-facet ordering. This hides the CW/CCW asymmetry baked
-            // into get_nodes_of_facet(bottom) (stored CW for the outward-
-            // down normal in normal_penta's Jacobian formula).
+            // The helpers use the shell's bottom-node label order, which aligns with the
+            // top-facet order of the air below. The shell's get_nodes_of_facet(bottom)
+            // uses clockwise order for the downward outward normal in normal_penta.
             mesh::get_bottom_nodes( aElement, tNodesOnThinShell );
 
             // get volume nodes (index_on_master is correct here because
@@ -2671,16 +2639,9 @@ namespace belfem
         void
         MaxwellFactory::set_block_types_in_magnetic_equation()
         {
-            // coil blocks are excluded: they are magnetically inert by design
-            // ( no material, and the FieldList's Coil dof list is empty, so
-            // they carry no dofs ). Handing them to the equation anyway made
-            // the dof manager build blocks and calculators for them, and the
-            // MaxwellData constructor then dereferenced their null material.
-            // The kernel-parameter selection in create_magnetic_kernel already
-            // excludes them; this closes the same hole on the equation side.
-            // Only Coil is skipped -- the two lists are deliberately NOT
-            // identical: the coating blocks, for instance, belong here even
-            // though the kernel-parameter filter omits them
+            // Coil blocks are magnetically inert by design. They have no material, and the
+            // FieldList's Coil degree-of-freedom list is empty. Coating blocks belong in
+            // the equation even though create_magnetic_kernel omits them from its filter.
             index_t tNumBlocks = 0;
             for ( mesh::Block *tBlock : mMesh->blocks() )
             {
@@ -3470,18 +3431,10 @@ namespace belfem
                 const string         & aKey,
                 Protoshell           * aShell )
         {
-            // gmsh-style signed sideset list, e.g.
-            //     sidesets : -5, -6, 7:20 ;
-            // A NEGATIVE id requests that the orientation of every facet of
-            // that sideset be flipped after the master normalization ( see
-            // flip_thin_shell_sidesets ). This exists because the layer stack
-            // is laid along the facet normal, and the domain-type master rule
-            // is mirror-symmetric: a tape stack bounded by air on both faces
-            // cannot come out uniform — one outer tape always flips. Which
-            // side the layers face is user intent that no geometry rule can
-            // derive ( a corc wrap has no meaningful mean normal at all ), so
-            // the sign carries it per sideset, and an unsigned deck behaves
-            // exactly as before.
+            // A negative ID flips every facet of that sideset after master normalization
+            // (see flip_thin_shell_sidesets). The layer stack is laid along the facet normal.
+            // The domain-type master rule flips one outer tape when air bounds both faces,
+            // so the sign specifies the intended layer direction per sideset.
             Cell< string > tWords = string_to_words( search_and_replace(
                 aSection->get_string( aKey ), " ", "" ), ',' );
 

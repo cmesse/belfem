@@ -24,13 +24,9 @@ namespace belfem
         {
             this->init_tables();
 
-            /* Anchored on the CEA reference state like the other Helmholtz
-             * fluids, so that h and s agree with the ideal gas model of the
-             * same species at 298.15 K and 1 bar. This used to anchor on the
-             * normal boiling point instead, which put methane alone on a
-             * different scale from hydrogen, oxygen and nitrogen. A consumer
-             * that wants boiling-point referenced enthalpy subtracts
-             * h( T_vap( 1 atm ), 1 atm ) itself. */
+            /* The standard-state reference makes h and s agree with the ideal gas model at
+             * 298.15 K and 1 bar. For boiling-point referenced enthalpy, subtract
+             * h( T_vap( 1 atm ), 1 atm ). */
             this->set_reference_point();
         }
 

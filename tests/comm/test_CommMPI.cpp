@@ -729,20 +729,8 @@ TEST( CommChunking, MultipleConsecutiveTransfers )
     belfem::comm_barrier();
 }
 
-// =============================================================================
-// §6  share / receive  [semantic] — the chunked, ASYMMETRIC transfer
-//
-// Added 2026-08-30. `belfem::share` had no test call site anywhere under
-// tests/ ( searched tests/**/*.cpp for `share(` ), despite being the path
-// doc/coding_philosophy.md MANDATES for large Vector/Cell payloads, and despite
-// its share/receive pair being non-collective: calling either on the wrong rank
-// is a deadlock, not a wrong answer.
-//
-// Payloads deliberately cross the 64 K chunk boundary with a partial tail
-// ( 2 * gMaxCommChunkLength + 7 → three chunks ), because the whole reason
-// share() exists rather than broadcast() is that it chunks. A payload that fits
-// in one chunk would exercise none of that.
-// =============================================================================
+// The noncollective share() must be matched by receive() on every other rank.
+// The payload spans two full 64 K chunks and a partial tail.
 
 TEST( ShareReceive, ShareVectorCrossesChunkBoundary )
 {
@@ -901,15 +889,9 @@ TEST( DrainCheck, StrayScalarFiresOnEveryRank )
         belfem::send( tStray, 0 );
     }
 
-    // The check folds its verdict through allreduce before any rank throws,
-    // so on the hit/miss path every rank throws in the same sweep or none
-    // does and the loop needs no communication of its own. Only a failing
-    // MPI call inside the probe itself ( comm_check ) can throw on one rank
-    // ahead of the fold; that is the broken-MPI path and not what this test
-    // exercises. A barrier does not guarantee an eager message is already
-    // visible to the probe, so the sweep is repeated; each probe drives
-    // progress and the bound turns a flake into a loud failure that names
-    // the sweep count.
+    // The reduction makes every rank throw in the same sweep if a probe finds a message.
+    // An MPI probe error can throw on one rank before the reduction.
+    // A barrier cannot guarantee message visibility. Repeated probes drive progress.
     const int   tMaxSweeps = 1000;
     bool        tCaught    = false;
     std::string tMessage;

@@ -523,14 +523,9 @@ namespace belfem
                 }
             }
 
-            // 5b: source-closure fixpoint.
-            // Ghost the SOURCES of every selected entity ( node, edge, face, facet ),
-            // transitively, until no bitset grows. A source only needs to exist as a
-            // basis ( plus its own sub-nodes, which select_sources adds ), so this does
-            // NOT expand the geometric aura -- the node->element->edge/face halo was
-            // already grown one layer above and must stay one layer, or the closure
-            // would walk the whole mesh. The old loop closed node sources only; this
-            // also closes the hanging edge/face/facet sources that were missed.
+            // Ghost each source as a basis with its own nodes, as selected by select_sources.
+            // Expanding the one-layer geometric halo during source closure would walk
+            // the whole mesh.
             index_t tPrevTotal = 0 ;
             while ( true )
             {

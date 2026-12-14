@@ -29,15 +29,12 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Copper material property implementation
-         *
-         * Data sources:
-         * - Mechanical: Ledbetter 1981 (10.1002/pssa.2210660209), quasi-harmonic closure of Metal::create_mech
-         * - Thermal expansion: Touloukian dataset
-         * - Specific heat: Touloukian dataset
-         * - Resistivity: Matula, Bloch-Grüneisen model with reference at 273.15K
-         * - Thermal conductivity: Hust 1984 (10.6028/nbs.ir.84-3007)
-         * - Magnetoresistance (Kohler): De Launey 1959, Benz 1969, Arentz 1982
+         * Mechanical fit (Ledbetter 1981, 10.1002/pssa.2210660209), with the
+         * quasi-harmonic closure of Metal::create_mech.
+         * Thermal expansion and specific heat (Touloukian dataset).
+         * Resistivity (Matula), Bloch-Grüneisen model with reference at 273.15 K.
+         * Thermal conductivity (Hust 1984, 10.6028/nbs.ir.84-3007).
+         * Kohler magnetoresistance (De Launey 1959, Benz 1969, Arentz 1982).
          */
         Copper::Copper( const real RRR, const bool aBuildTables ) :
             Metal( "Copper", MaterialType::PureMetal, aBuildTables )
@@ -105,13 +102,9 @@ namespace belfem
 
 
         /**
-         * Create thermal expansion coefficient α(T)
-         *
-         * A cubic Bezier for dL/L( T ) referred to 293.15 K ( Touloukian ),
-         * alpha = L'/L above the split temperature; below it the Grueneisen
-         * branch alpha = C( T )·cp( T ) from create_cryo_expansion(). The
-         * alpha spline and its integral ( for l( T ) ) are built by
-         * finish_cryo_expansion().
+         * The cubic Bézier for dL/L(T) is referred to 293.15 K (Touloukian).
+         * Above the split, α = L′/L. Below it, the Grüneisen branch gives α = C(T)·cp(T).
+         * finish_cryo_expansion() builds the α spline and its integral for l(T).
          */
         void
         Copper::create_alpha()

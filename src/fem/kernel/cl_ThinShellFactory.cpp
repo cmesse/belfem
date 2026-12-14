@@ -2148,13 +2148,9 @@ namespace belfem
                 "to compute the binomial vectors",
                 ( long unsigned int ) aCurve->id() );
 
-            // note: the tape-side sign is anchored to a terminal curve below.
-            // There is no reliable closure test here — is_closed() is
-            // overloaded by the CutFactory ( "not shared with another shell" )
-            // and the node list may or may not repeat the start node,
-            // depending on which pipeline built the curve. The terminal
-            // search below fails loudly if no anchor exists, which also
-            // covers closed-loop tapes.
+            // The tape-side sign is anchored to a terminal curve.
+            // CutFactory uses is_closed() to mean the curve is unshared, and the node
+            // list may or may not repeat the start node. A closed rim has no anchor.
 
             Vector< real > P( 3 );  // point 0
             Vector< real > Q( 3 );  // point 1

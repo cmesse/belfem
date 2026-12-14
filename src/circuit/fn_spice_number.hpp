@@ -23,31 +23,19 @@ namespace belfem
         /**
          * Convert one SPICE number token into its SI value.
          *
-         * Implements the ngspice number grammar (ngspice manual, "Ngspice
-         * scale factors" table and the "Letters following a number" rule):
-         * an integer (12, -44), a floating point number (3.14159), either
-         * followed by an integer exponent (1e-14, 2.65e3), optionally
-         * followed by a case-insensitive scale factor
+         * Implements the ngspice manual's "Ngspice scale factors" table and
+         * "Letters following a number" rule. An integer or floating-point number
+         * may have an integer exponent and a case-insensitive scale factor.
          *
          *   T = 1e12   G = 1e9    Meg = 1e6   K = 1e3    mil = 25.4e-6
          *   m = 1e-3   u = 1e-6   n = 1e-9    p = 1e-12  f = 1e-15  a = 1e-18
          *
-         * with longest match first (Meg and mil win over m). Letters
-         * immediately after the number or the scale factor are ignored, so
-         * 10, 10V, 10Volts and 10Hz are the same number and 1k, 1kOhm and
-         * 1kHz the same value. SPICE values are dimensionless SI: F is the
-         * femto scale factor, never Farad -- a 100 F capacitor is written
-         * "100", while "100F" is 100 fF. The same trap exists for currents:
-         * A is the atto scale factor, never Ampere -- a 1 A source is
-         * written "1", while "1A" is 1e-18.
-         *
-         * Errors (BELFEM_ERROR): empty token, no leading number ("abc",
-         * "inf", "0x10"), a magnitude outside [DBL_MIN, DBL_MAX] other than
-         * exact zero, before or after the scale factor is applied ("1e999",
-         * "1e-999", "1e300T", and subnormals like "1e-320"), or any
-         * non-letter character after the number/scale factor -- including
-         * the old-style embedded suffix "2k5" (write "2.5k") and embedded
-         * whitespace. Conversion is locale-independent (std::from_chars).
+         * Longest match wins. Letters after the number or scale factor are ignored.
+         * F is the femto scale factor and A is the atto scale factor.
+         * Conversion is locale-independent (std::from_chars).
+         * BELFEM_ERROR rejects a missing leading number, non-letter suffix characters,
+         * and magnitudes outside [DBL_MIN, DBL_MAX] other than exact zero, before or
+         * after scaling.
          *
          * @param aToken   one whitespace-free token from a netlist card
          * @return         the value in SI units

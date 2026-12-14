@@ -36,12 +36,9 @@ namespace belfem
                 aCalc->mesh()->field_data( "element_rho" )( aCalc->element()->element()->index() ) = aRhoM  ;
             }
 
-            // ohmic dissipation of one element, added into the mesh-wide
-            // "dotQ" global. This is a POWER in watts ( rho |j|^2 dV ), not an
-            // energy: an AC loss per cycle is the time integral of it, which
-            // nothing in the tree takes. The global is zeroed before every
-            // assembly by Controller::reset_dotQ(), so what reaches the Exodus
-            // file is the value from that timestep's LAST assembly
+            // Add one element's ohmic power in watts to the mesh-wide "dotQ" global.
+            // Controller::reset_dotQ() zeros it before every assembly, so Exodus records
+            // the value from the timestep's last assembly.
             inline void
             save_dotQ( Calculator * aCalc , const real aDotQ )
             {

@@ -88,12 +88,9 @@ TEST( AndersonMixing, empty_history_is_plain_relaxed_step )
 
 TEST( AndersonMixing, affine_map_converges_in_one_mixed_step )
 {
-    // uniform contraction: one committed pair makes the secant exact,
-    // so the first mixed step must land on the fixed point.
-    // NOTE when retuning ( tA, tBeta ): the mixing coefficient is
-    // gamma = ( 1 + beta ( a - 1 ) ) / ( beta ( a - 1 ) ) — here -19; a
-    // choice with |gamma| > gAndersonGammaMax would trip the guard and
-    // fail this test for the wrong reason
+    // One committed pair makes the secant exact for a uniform contraction.
+    // Retuning tA or tBeta must keep |gamma| <= gAndersonGammaMax, with
+    // gamma = ( 1 + beta ( a - 1 ) ) / ( beta ( a - 1 ) ) = -19 here.
     const real tA = 0.9 ;
     Vector< real > tC( tN );
     for ( index_t k = 0; k < tN; ++k )

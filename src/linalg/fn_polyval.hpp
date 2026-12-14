@@ -14,11 +14,8 @@
  * @brief Evaluates a polynomial.
  * @ingroup grp_linalg
  *
- * **Coefficient order is descending**: `aCoeffs(0)` is the coefficient of the highest
- * power and the last entry is the constant term, so a vector of length n+1 describes a
- * polynomial of degree n. This is the convention Armadillo and MATLAB use, and it is the
- * opposite of the ascending order some other libraries take. Getting it backwards
- * produces a plausible-looking wrong answer rather than an error.
+ * `aCoeffs(0)` is the coefficient of the highest power and the last entry is the
+ * constant term.
  */
 
 #ifndef BELFEM_FN_POLYVAL_HPP

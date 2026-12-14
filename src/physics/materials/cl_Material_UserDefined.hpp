@@ -64,74 +64,18 @@ namespace belfem
         /**
          * @brief User-defined material loaded from external shared library
          *
-         * This class enables users to define custom materials by implementing property
-         * functions in a separate shared library (.so on Linux, .dylib on macOS).
-         * The library is dynamically loaded at runtime using dlopen.
+         * The library is dynamically loaded at runtime using dlopen (.so on Linux,
+         * .dylib on macOS). It must export `extern "C" void <label>_init(Material* mat)`,
+         * where `<label>` is the material label provided to the constructor.
          *
-         * LOADING MECHANISM:
-         * The library must contain an initialization function with the signature:
-         * @code
-         * extern "C" void \<label\>_init(Material* mat);
-         * @endcode
-         * where \<label\> is the material label provided to the constructor.
+         * The initialization function registers custom functions, temperature
+         * polynomials, constant properties, or superconducting jc and n functions.
+         * Magnetic permeability can be registered as mu(H,T).
          *
-         * PROPERTY DEFINITION:
-         * Within the init function, users can define material properties using:
-         * - set_user_defined_function() - For custom property functions
-         * - set_user_defined_polynomial() - For polynomial temperature dependencies
-         * - set_constant() - For constant property values
-         * - set_jc_function() / set_n_function() - For superconductor properties
-         *
-         * SUPPORTED PROPERTIES:
-         * - Mechanical: E(T), nu(T), Rp02(T), alpha(T)
-         * - Thermal: cp(T), lambda(T) or lambda(T,B,angle), rho(T) or rho(T,B,angle)
-         * - Magnetic: mu(H,T)
-         * - Superconducting: jc(B,angle) or jc(B,angle,T), n(B,angle) or n(B,angle,T)
-         *
-         * Example user library (mymat.cpp):
-         * @code
-         * #include "cl_Material.hpp"
-         * using namespace belfem;
-         *
-         * // Custom resistivity function
-         * real my_rho(const Material* mat, real T) {
-         *     return 1.7e-8 * (1.0 + 0.004 * (T - 293.0));
-         * }
-         *
-         * // Initialization function (must be extern "C")
-         * extern "C" void MyAlloy_init(Material* mat) {
-         *     // Set constant properties
-         *     mat->set_constant(MaterialProperty::E, 200e9);
-         *     mat->set_constant(MaterialProperty::nu, 0.3);
-         *
-         *     // Set custom resistivity function
-         *     mat->set_user_defined_function(MaterialProperty::rho,
-         *                                     MaterialDependency::T,
-         *                                     &my_rho);
-         *
-         *     // Set polynomial for specific heat: cp = 385 + 0.12*T  (DESCENDING order: T¹, T⁰)
-         *     std::vector<real> cp_coeffs = {0.12, 385.0};
-         *     mat->set_user_defined_polynomial(MaterialProperty::cp, cp_coeffs);
-         * }
-         * @endcode
-         *
-         * Compile as shared library. An installed BELFEM keeps the module
-         * layout under include/belfem, and the headers include each other by
-         * bare name, so three directories are needed:
-         * @code
-         * g++ -shared -fPIC mymat.cpp -o libmymat.so \
-         *     -I<prefix>/include/belfem/core \
-         *     -I<prefix>/include/belfem/containers \
-         *     -I<prefix>/include/belfem/physics/materials
-         * @endcode
-         * The shipped share/belfem/templates/UserMaterialTemplate.cmake does
-         * this for both an installed prefix and a source tree.
-         *
-         * Usage in BELFEM:
-         * @code
-         * MaterialFactory factory;
-         * Material* mat = factory.create_material("libmymat.so", "MyAlloy");
-         * @endcode
+         * The shipped `share/belfem/templates/UserMaterialTemplate.cmake` supports both
+         * an installed prefix and a source tree. Installed headers include each other
+         * by bare name and use `core`, `containers`, and `physics/materials` under
+         * `include/belfem`.
          */
         class UserDefinedMaterial : public Material
         {

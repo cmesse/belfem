@@ -10,14 +10,10 @@
  */
 
 /*
- * User plugin for the tape_with_contact deck: the REBCO/Ag contact layer
- * ( material label "rint" ) and the Jc defect that forces current through it
- * ( defect label "Defect" ).
- *
- * A contact resistance is modeled as a thin resistive layer of the tape stack.
- * Its resistivity is rho = R_ct / h, so that the layer's resistance to current
- * crossing it, rho * h per unit area, equals the measured specific contact
- * resistance R_ct.
+ * The tape_with_contact deck loads the REBCO/Ag contact as material "rint" and
+ * the critical-current-density defect that forces current through it as "Defect".
+ * The layer resistivity is rho = R_ct / h, where R_ct is the measured specific
+ * contact resistance.
  */
 
 #include <belfem_user_api>
@@ -70,19 +66,12 @@ extern "C" void rint_init( Material * mat )
                                     &rint_k ) ;
 }
 
-// Jc multiplier of a permanent defect, coordinates in m.
-//
-// Axes from tape.geo: z runs along the tape ( 10 mm ), x across it ( 4 mm ),
-// y is the tape normal. The defect sits mid-length, inside the refined box.
-//
-// The defect spans the full width, a local loss of REBCO thickness as in
-// Wozniak et al. 2025, Sec. III-E. With no superconducting path around it,
-// every ampere above its Ic must cross the contact twice.
-//
-// Sizing: sp-ap gives Icw = 38 kA/m at 77.5 K, self field, for a 0.87 um
-// film; with the 1.6 um film of the deck that is ~280 A over 4 mm before the
-// self-field reduction. Depth 0.35 leaves Ic_d ~ 100 A, so at 150 A
-// transport about 50 A runs in the stabilizer past the defect.
+// Returns the critical current density multiplier of a permanent defect.
+// Coordinates are in m. In tape.geo, z runs along the 10 mm tape, x runs
+// across its 4 mm width, and y is the tape normal.
+// The defect spans the full width and represents a local loss of REBCO thickness
+// (Wozniak et al. 2025, Sec. III-E). With no superconducting path around it,
+// every ampere above its critical current must cross the contact twice.
 real my_defect( const real x, const real y, const real z, const real t )
 {
     const real depth = 0.35 ;

@@ -21,22 +21,12 @@ namespace belfem
     {
         /**
          * Fundamental Helmholtz equation of state for hydrogen, after
-         * Leachman, Jacobsen, Penoncello and Lemmon 2009,
-         * doi 10.1063/1.3160306.
-         *
-         * Covers all three spin variants - parahydrogen, normal hydrogen and
-         * orthohydrogen - selected by the HelmholtzModel passed to the
-         * constructor, which swaps the whole coefficient set including the
-         * critical point and the vapor pressure ancillary. Normal hydrogen is
-         * the one that carries CAS 1333-74-0 and is what the gas tables resolve
-         * by default.
-         *
+         * Leachman, Jacobsen, Penoncello and Lemmon 2009, doi 10.1063/1.3160306.
+         * The constructor's HelmholtzModel selects the coefficient set, critical point and
+         * vapor pressure ancillary for parahydrogen, normal hydrogen or orthohydrogen.
+         * The gas tables resolve normal hydrogen (1333-74-0) by default.
          * Valid from the triple point to 1000 K and to 2000 MPa.
-         *
-         * Unlike its methane and oxygen siblings the tau exponents of this
-         * formulation do not sit on a half integer grid, so the powers are
-         * evaluated with std::pow rather than the hpow helper of the base.
-         *
+         * The tau exponents require std::pow because they fall outside the half-integer grid.
          * @ingroup grp_physics_gasmodels
          * @see @ref physics_gasmodels_gasmodels_usage_guide
          */

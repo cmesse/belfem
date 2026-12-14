@@ -24,15 +24,10 @@ namespace belfem
 
         /**
          * @brief Copper (Cu) material implementation
-         *
-         * Implements temperature and field-dependent properties for copper
-         * using piecewise polynomial fits and empirical models.
-         *
-         * All properties use experimental data from standard sources
-         * (Touloukian, Matula, copper.org, etc.) with smooth interpolation.
-         *
-         * Magnetoresistance is implemented via Kohler's rule with Bezier
-         * curves for longitudinal field and polynomials for transverse field.
+         * Implements temperature- and field-dependent properties using piecewise polynomial
+         * fits and empirical models. Data sources include Touloukian, Matula, and copper.org.
+         * Magnetoresistance is implemented via Kohler's rule with Bezier curves for
+         * longitudinal field and polynomials for transverse field.
          */
         class Copper : public Metal
         {

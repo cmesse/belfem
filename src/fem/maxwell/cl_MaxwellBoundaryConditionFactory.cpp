@@ -49,13 +49,8 @@ namespace belfem
             BELFEM_ERROR( aSection->type()=="boundary conditions" || aSection->parent()->type()=="boundary conditions" ,"Maxwell Boundary Condition Factory should be defined with a Boundary Condition section" ) ;
             uint n = aSection->num_sections();
 
-            // pre-count the global-name bases so repeated sections get a
-            // section ordinal on EVERY occurrence ( "background_1",
-            // "background_2" ), never only on the second: a bare base sitting
-            // next to an ordinal-suffixed one reads as an inconsistent naming
-            // scheme, and the ordinal is what tells two same-typed sections
-            // apart. Terminal sections are not counted: they publish no block
-            // global ( see has_block_global and the labelling loop below )
+            // Pre-count the global-name bases so every occurrence of a repeated base
+            // gets a section ordinal, including the first. See has_block_global().
             for ( uint d=0; d<n; ++d )
             {
                 const input::Section * tSection = aSection->section( d ) ;
@@ -223,14 +218,9 @@ namespace belfem
                     }
                     default:
                     {
-                        // no boundary condition was pushed for this section,
-                        // but the loop below still runs tNumCondition times and
-                        // indexes mPhysicalBoundaryConditions( tCount - i ) --
-                        // which would reach into a previously created condition,
-                        // or underflow the unsigned index when this is the
-                        // first one. Refuse the type instead of corrupting a
-                        // neighbor ( this is how "background dirichlet" used
-                        // to behave )
+                        // Without a condition for this section, the loop below would index a
+                        // previously created condition or underflow tCount - i on the first
+                        // section.
                         BELFEM_ERROR( false,
                                       "Unsupported boundary condition type: %s",
                                       tSection->type().c_str() );
@@ -239,18 +229,10 @@ namespace belfem
 
                 }
 
-                // Name the mesh global this section publishes ( written by
-                // impose_bc ): the section header label wins
-                // ( "background : outer { }" — existing grammar ), else the
-                // section type. If the base name repeats in the deck, EVERY
-                // occurrence carries its section ordinal ( pre-counted
-                // above ). A section publishes ONE global however many groups
-                // it has — see the labelling loop below. Bearing imposes a
-                // bare node constraint with no evaluated scalar — no global;
-                // Gauge publishes its imposed potential. Current and voltage
-                // sections publish no block global either: Controller::save_IV
-                // writes one I/U pair per condition, and takes the section
-                // label from the condition to name it
+                // impose_bc() writes one mesh global per section. The section header label names
+                // it, else the section type. Every occurrence of a repeated name carries its
+                // section ordinal. Gauge publishes its imposed potential. Bearing, current and
+                // voltage publish none.
                 string tGlobalBase ;
                 if ( has_block_global( tType ) )
                 {
@@ -272,29 +254,19 @@ namespace belfem
                     if ( tType == BoundaryConditionType::Current
                       || tType == BoundaryConditionType::Voltage )
                     {
-                        // terminal conditions: EVERY member carries the section
-                        // label ( empty if the section has none ), because
-                        // Controller::save_IV names each condition's I/U pair
-                        // after it and adds a running suffix where a label
-                        // repeats — the groups of one section, or two sections
-                        // sharing a label. No block global exists for these, so
-                        // update_global() no-ops on the label
+                        // Every terminal condition carries the section label, empty if absent.
+                        // Controller::save_IV uses it to name each I/U pair and adds a running
+                        // suffix for repeated labels. Terminal labels must not publish block
+                        // globals.
                         mPhysicalBoundaryConditions( tCount - i )->set_label( tSection->label() );
                     }
                     else if ( tGlobalBase.size() > 0 && i == tNumCondition )
                     {
-                        // Only ONE member of a group carries the label, and so only
-                        // one mesh global is published per section: every condition
-                        // of a section shares that section's value function, so
-                        // per-member ordinals would write copies of one number. i
-                        // runs the conditions in reverse creation order, so the
-                        // first-created member is the one reached at
-                        // i == tNumCondition; the others keep an empty label, which
-                        // update_global() already no-ops on. Caveat accepted
-                        // deliberately: a "userdefined" section builds one
-                        // SourceFunction per member from the same ( file, label ),
-                        // so a source library that is impure in those arguments
-                        // would show only the first member's value
+                        // Only the first-created member publishes a mesh global. Members of a
+                        // section share its value function. For `userdefined`, a separate
+                        // SourceFunction is built per member from the same file and label, so
+                        // differing results from the source library would leave only the first
+                        // member's value visible.
                         mPhysicalBoundaryConditions( tCount - i )->set_label( tGlobalBase );
                     }
 
@@ -324,31 +296,11 @@ namespace belfem
                         {
                             tUnits = "A/m" ;
 
-                            // A background field is naturally written as a flux
-                            // density, so a Tesla-family amplitude is accepted and
-                            // read as B. The condition is imposed on a far-field
-                            // boundary, where B = mu0*H, so H = B/mu0 = nu0*B. The
-                            // factor rides on the condition's scale, which impose_bc
-                            // applies once ( mValue = compute( t ) * mScale ).
-                            //
-                            // The token is matched by NAME rather than by dimension.
-                            //
-                            // The whitelist is KEPT because it is what was audited,
-                            // not because it is still required. Switching to
-                            // check_unit would be a small behaviour change, not a
-                            // refactor: it would additionally accept compound
-                            // spellings such as "V*s/m^2" and "kg/(s^2*A)". Make that
-                            // change deliberately, with its own round -- do not slip
-                            // it in as a cleanup.
-                            //
-                            // userdefined carries its dimension on a separate `units`
-                            // key and never reads `amplitude`, so the key to inspect
-                            // follows the waveform, not a precedence order.
-                            // Gated on `type` as a whole: with no `type` key the
-                            // waveform parser below reads NOTHING, so converting
-                            // here would flag a condition that never acquires a
-                            // source function -- and would raise the ferro warning
-                            // for a section that is going to fail anyway
+                            // At the far-field boundary, H = B/mu0 = nu0*B. The conversion factor
+                            // goes into mScale, which impose_bc() applies once.
+                            // Match the unit token by name. `userdefined` carries its dimension in
+                            // `units`. Without `type`, the condition never acquires a source
+                            // function.
                             const string tAmplitudeKey = ! tSection->key_exists( "type" ) ?
                                     "" :
                                     tSection->get_string( "type" ) == "userdefined" ?
@@ -406,12 +358,8 @@ namespace belfem
                         case BoundaryConditionType::Neumann :
                         case BoundaryConditionType::Dirichlet :
                         {
-                            // 'expk' was parsed and stored for years without ever reaching the
-                            // waveform. Refusing it beats dropping the read in silence, which is
-                            // what this check exists to close. This sits BEFORE the type switch
-                            // on purpose: the key was only ever read on the sigmoid branch, so a
-                            // sigmoid-only check would leave it silently ignored on every other
-                            // source shape, and on a section with no 'type' at all
+                            // Reject `expk` before the waveform switch so the check covers every
+                            // source shape and sections without `type`.
                             BELFEM_ERROR( ! tSection->key_exists( "expk" ),
                                 "'expk' is no longer accepted, and it never affected the waveform: "
                                 "function_sigmoid takes its rate from 'fuzzyness' and 'period' alone. "

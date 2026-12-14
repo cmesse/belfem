@@ -30,9 +30,8 @@ namespace belfem
         {
 
             /**
-             * adds the rho(|B|,beta) field-derivative tangent row for
-             * field-dependent normal conductors ( Kohler metals, alloy
-             * tables ): dKdx += ( C^T j ) (x) Row with
+             * Adds the rho(|B|,beta) field-derivative tangent for field-dependent normal
+             * conductors: dKdx += ( C^T j ) (x) Row with
              *
              *   Row = drho/d|B| * ( mu + |h| dmu/dh ) * hhat^T E
              *       + drho/dbeta * dbeta/dq
@@ -41,10 +40,9 @@ namespace belfem
              *              [ (1/|h|) ( jhat - c bhat )^T E
              *              + (1/|j|) ( bhat - c jhat )^T C ]
              *
-             * The beta term exists only in 3D
-             * ( 2D: beta = pi/2 by convention ) and is dropped near the
-             * beta = 0 / pi/2 kinks of the abs() in bj_angle; the whole row
-             * is dropped at the small-field cutoffs of bj_angle.
+             * The beta term exists only in 3D ( 2D: beta = pi/2 ) and is dropped near the
+             * beta = 0 and pi/2 kinks in bj_angle. The whole row is dropped at the
+             * small-field cutoffs of bj_angle.
              */
             static void
             add_rho_field_tangent(
@@ -477,36 +475,14 @@ namespace belfem
                 real eta = aCalc->group()->parent()->iwg()->penalty( 0 ) ;
                 const real k_reg = aCalc->group()->parent()->iwg()->penalty( 1 ) ;   // Ohm, deck key: nitsche ghost penalty { k_reg }
 
-                // -----------------------------------------------------------
-                // Penalty coefficient: regularized harmonic mean of the
-                // per-layer stiffnesses k = rho/h.
+                // The plain harmonic mean (Burman & Zunino 2006) collapses to zero when
+                // one layer is superconducting. Adding k_reg to each stiffness gives
+                // the following limits for the penalty coefficient alpha.
                 //
-                // The plain harmonic mean  2 km ks / ( km + ks )  is the
-                // standard heterogeneous-DG choice (Burman & Zunino 2006).
-                // It is bounded above by  2 * min( km, ks ),  which keeps
-                // alpha well behaved when one layer is an insulator
-                // (rho -> infinity, k -> infinity). But it collapses to
-                // zero when one layer is a superconductor (rho -> 0).
-                //
-                // Adding a small offset k_reg to each stiffness before the
-                // harmonic mean turns both singular limits into bounded
-                // smooth limits:
-                //   - k_reg -> 0          recovers Burman-Zunino
-                //   - both k tiny         alpha = eta k_reg (no collapse)
-                //   - one layer superconducting (k -> 0), the other a metal
-                //     with k >> k_reg     alpha -> 2 eta k_reg
-                //   - one k huge          alpha -> 2 eta ( other_k + k_reg )
-                //                                                (no blow-up)
-                //
-                // k_reg should be chosen as a small fraction of the typical
-                // "real" conductor stiffness for the problem class. For HTS
-                // tapes at 77 K (Cu / Ag / Hastelloy at the few-micron scale)
-                // k_conductor ~ 1e-3 .. 1e-2 Ohm, so k_reg = 1e-3 sits at
-                // the low end of the conductor range: invisible for
-                // metal-metal interfaces, large enough to keep YBCO from
-                // collapsing, small enough to be dominated by metal physics
-                // wherever metal physics is real.
-                // -----------------------------------------------------------
+                //   k_reg -> 0                 Burman & Zunino harmonic mean
+                //   Both k tiny                alpha approaches eta * k_reg
+                //   One k -> 0, other k >> k_reg  alpha approaches 2 * eta * k_reg
+                //   One k -> infinity          alpha approaches 2 * eta * (other k + k_reg)
 
                 real km = ( hm > BELFEM_EPSILON ) ? rho_m / hm : 0.0 ;
                 real ks = ( hs > BELFEM_EPSILON ) ? rho_s / hs : 0.0 ;

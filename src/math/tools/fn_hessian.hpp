@@ -21,40 +21,24 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     /**
-     * Assemble the 9x9 chain-rule matrix H that maps physical first and second
-     * shape-function derivatives onto reference-space first and second
-     * derivatives for a 3D isoparametric element:
+     * Assembles the 9x9 chain-rule matrix H that maps physical first and second
+     * shape-function derivatives onto reference-space derivatives for a 3D
+     * isoparametric element. Recover physical derivatives by solving H \ rhs.
      *
-     *     | dN/dxi   |       | dN/dx   |
-     *     | d2N/dxi2 |  =  H | d2N/dx2 |
+     *   Indices | H rows (reference space) | H columns (physical space)
+     *   0..2    | dN/dxi, dN/deta, dN/dzeta | dN/dx, dN/dy, dN/dz
+     *   3..5    | d2N/dxi2, d2N/deta2, d2N/dzeta2 | d2N/dx2, d2N/dy2, d2N/dz2
+     *   6..8    | d2N/(deta dzeta), d2N/(dxi dzeta), d2N/(dxi deta)
+     *           |                         | d2N/(dy dz), d2N/(dx dz), d2N/(dx dy)
      *
-     * Row ordering of H (reference space):
-     *   - rows 0..2 : dN/dxi,   dN/deta,   dN/dzeta
-     *   - rows 3..5 : d2N/dxi2, d2N/deta2, d2N/dzeta2
-     *   - rows 6..8 : d2N/(deta dzeta), d2N/(dxi dzeta), d2N/(dxi deta)
+     * The upper blocks are J and 0. The lower blocks are K and the quadratic-in-J
+     * operator built from products of Jacobian entries.
      *
-     * Column ordering of H (physical space):
-     *   - cols 0..2 : dN/dx,   dN/dy,   dN/dz
-     *   - cols 3..5 : d2N/dx2, d2N/dy2, d2N/dz2
-     *   - cols 6..8 : d2N/(dy dz), d2N/(dx dz), d2N/(dx dy)
-     *
-     * Block structure:
-     *   - upper-left  3x3 block : J
-     *   - lower-left  6x3 block : K
-     *   - upper-right 3x6 block : 0
-     *   - lower-right 6x6 block : quadratic-in-J operator built from products
-     *                             of Jacobian entries (chain rule)
-     *
-     * Physical derivatives are obtained from reference derivatives by solving
-     * the corresponding 9x9 linear system with H (e.g. via H \ rhs).
-     *
-     * @param[in]  J   3x3 Jacobian with layout J(i,j) = dx_j / dxi_i,
-     *                 where xi_0, xi_1, xi_2 = (xi, eta, zeta) and
-     *                 x_0, x_1, x_2 = (x, y, z).
-     * @param[in]  K   6x3 matrix of second derivatives of the geometry
-     *                 mapping, K(i,j) = d2 x_j / d(xi-pair)_i, with row
-     *                 pairing (xi2, eta2, zeta2, eta*zeta, xi*zeta, xi*eta).
-     * @param[out] H   9x9 assembled transformation matrix (resized internally).
+     * @param[in]  J   3x3 Jacobian, J(i,j) = dx_j / dxi_i, with xi_i in (xi, eta, zeta)
+     *                 and x_j in (x, y, z)
+     * @param[in]  K   6x3 geometry derivatives, K(i,j) = d2 x_j / d(xi-pair)_i,
+     *                 with rows (xi2, eta2, zeta2, eta*zeta, xi*zeta, xi*eta)
+     * @param[out] H   9x9 assembled transformation matrix (resized internally)
      */
     template < typename T >
     void

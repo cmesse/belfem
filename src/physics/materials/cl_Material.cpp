@@ -395,12 +395,9 @@ namespace belfem
     void
     Material::set_custom( const MaterialProperty aProperty )
     {
-        // jc and n are evaluated through a JcFunction ( jc_eval / n_eval
-        // route on its own dependency flags ), so a T-only custom callback
-        // is never reached on the assembly path, which calls the full
-        // ( normJ, T, normB, angleNxB ) overloads. The two former cases
-        // wrote into the rho_i and debye dispatch slots. Checked before the
-        // have-flag is raised so a rejected call leaves the material as it was
+        // A temperature-only custom callback is never reached on the assembly path.
+        // The full (normJ, T, normB, angleNxB) overloads evaluate jc and n through JcFunction.
+        // Check before raising the have-flag, so a rejected call leaves the material unchanged.
         BELFEM_ERROR( aProperty != MaterialProperty::jc && aProperty != MaterialProperty::n,
             "Material::set_custom must not be called for %s of %s: "
             "use set_jc_function() / set_n_function()",
@@ -715,16 +712,9 @@ namespace belfem
 
         mNFunction = aFunction ;
 
-        // load-time sanity check on measured n tables: near T_crit they
-        // soften toward the ohmic limit. Values at or below 1 are floored by
-        // n_eval, and the piecewise Bezier blend degenerates below n ~ 4 —
-        // both are handled, but the user should know their table gets there.
-        // The threshold is 1.01, not higher: the shipped tables deliberately
-        // ramp to a 1.02 nodal floor at T_crit (with the interpolant held
-        // above 1.01 by their Bernstein control net), so a stricter test
-        // would fire on every correctly built table. min_value() is the
-        // NODAL minimum, which does not bound the interpolant — below 1.01
-        // the flooring may genuinely engage.
+        // The threshold is 1.01 because the shipped tables ramp to a 1.02 nodal floor at T_crit,
+        // and their Bernstein control net holds the interpolant above 1.01. min_value() is the
+        // nodal minimum, which does not bound the interpolant.
         real tNmin = aFunction->min_value() ;
         if ( comm_rank() == 0 && tNmin < 1.01 )  // NaN ( no bound known ) fails the test
         {

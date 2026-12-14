@@ -44,14 +44,12 @@ namespace belfem
             // flag telling if we have been initialized
             bool mIsInitialized = false ;
 
-            //! soft-fail contract: when armed, a failed factorization/solve
-            //! is RECORDED instead of raising BELFEM_ERROR, and the caller
-            //! ( the nonlinear Controller ) treats the event as a failed
-            //! trial and cuts the timestep. Default off — standalone users
-            //! keep the loud abort. Rank-uniformity: MUMPS propagates errors
-            //! to every rank ( non-failing ranks see INFO(1) = -1 ), and the
-            //! STRUMPACK wrapper reduces its verdict across ranks, so the recorded
-            //! failure is uniform. UMFPACK, PARDISO, SuperLU abort regardless.
+            //! When enabled, a failed factorization or solve is recorded for the nonlinear
+            //! controller, which treats it as a failed trial and cuts the timestep.
+            //! MUMPS propagates failures to every rank (INFO(1) = -1 on non-failing ranks).
+            //! The STRUMPACK wrapper reduces failures across ranks.
+            //! The default is to raise BELFEM_ERROR. UMFPACK, PARDISO, and SuperLU abort
+            //! regardless of this setting.
             bool mSoftFail = false ;
             bool mFailed   = false ;
 
@@ -208,14 +206,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * estimated FORWARD error of the last solve, || dx || / || x ||, if
+         * Estimated forward error of the last solve, || dx || / || x ||, if
          * supported by the solver and computation was requested.
-         *
-         * Distinct from the condition numbers above: those bound the worst
-         * case the matrix admits, this reports how many digits the solve
-         * actually lost. That makes it the cheaper thing to steer on -- a
-         * timestepper can read it directly -- while the condition number is
-         * the more descriptive figure to show a user
          */
         virtual real
         get_forward_error() const ;
@@ -235,13 +227,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * the SECOND half of that backward error on its own, if supported.
-         * Zero means the term it weights contributes nothing to the forward
-         * error, so the matching second condition number is inert for this
-         * solve. Deliberately stated in terms of the ERROR BOUND and not of
-         * any one solver's internals -- what makes a row of the split empty
-         * is the implementation's business, and MUMPS documents its own rule
-         * on the override
+         * The second component of the backward error, if supported.
+         * When zero, the matching condition number contributes nothing to
+         * the forward error bound.
          */
         virtual real
         get_omega2() const ;
@@ -259,39 +247,13 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * arm the frozen state: subsequent solves reuse the factorization
-         * that the LAST SUCCESSFUL solve built, instead of rebuilding it.
-         *
-         * This is a scope, not a hint, and the caller owns the whole of it:
-         *
-         *   solve( A, x, b )          <- builds the factorization
-         *   freeze_factorization( A ) <- arm, only after that succeeded
-         *   solve( A, y, c ) ...      <- reuse, values of A must NOT change
-         *   unfreeze_factorization()  <- always, including on every failure
-         *
-         * Why a scope rather than a flag: if the values of A change while
-         * frozen, the solver returns a valid-LOOKING solution of the wrong
-         * matrix, with no error anywhere. Pointer identity cannot detect that
-         * -- the wrapper already treats the same pointer as "same structure,
-         * different values" and deliberately re-factorizes for exactly this
-         * reason. So the contract is that NO assembly may happen inside the
-         * scope, the caller guarantees it, and the wrapper checks everything
-         * about the matrix it cheaply can ( structure and identity, not an
-         * O( nnz ) values scan on every solve ).
-         *
-         * Checks are ALWAYS-ACTIVE errors rather than assertions: a silent
-         * stale-factor solve is precisely the failure that must not survive
-         * into a release build.
-         *
-         * Rank behaviour: only the rank that owns the matrix can record its
-         * identity -- on every other rank the matrix argument is a local
-         * submatrix or empty, and the distributed solvers never read it. So a
-         * worker records only that it is frozen. Uniformity comes from the
-         * caller arming and dropping the scope at the same point of the same
-         * code path on every rank, never from a rank-local decision.
-         *
-         * The default implementation throws: a wrapper that does not support
-         * reuse must be asked via supports_factorization_reuse() first
+         * Check supports_factorization_reuse() first. The default implementation throws.
+         * Freeze only after a successful solve. Subsequent solves reuse its factorization.
+         * Use the same matrix and do no assembly while frozen. The wrapper checks
+         * structure and identity in release builds. The caller guarantees unchanged values.
+         * Only the matrix-owning rank records its identity. Workers record the frozen state.
+         * Freeze and unfreeze at the same point in the code path on every rank.
+         * Always call unfreeze_factorization(), including on failure.
          */
         virtual void
         freeze_factorization( const SpMatrix & aMatrix );

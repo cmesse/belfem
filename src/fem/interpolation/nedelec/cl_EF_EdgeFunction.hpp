@@ -59,41 +59,17 @@ namespace belfem
             //! matrix containing the curl for the H-Function
             Matrix< real > mC ;
 
-            //! matrix containing the gradient operator for the H-Function.
-            //! Named mGrad rather than mG because seven subclasses already
-            //! carry a private shape-coefficient matrix mG ( the mF/mG/mH
-            //! triple ) that would shadow a base-class mG.
-            //!
-            //! Layout ( one convention for every subclass, do not deviate ):
-            //! G( aIndex ) returns the ( d*d ) x nDofs matrix of the basis
-            //! function gradients at integration point aIndex, d being the
-            //! spatial dimension. Column e is the column-major vectorization
-            //! of the d x d tensor grad( w_e ) with the convention
-            //! ( grad h )_ij = d h_j / d x_i :
-            //!
-            //!     G( i + d*j , e ) = d ( w_e )_j / d x_i
-            //!
-            //! shapes and row order:
-            //!   3D -> 9 x nDofs, rows: dHx/dx dHx/dy dHx/dz
-            //!                          dHy/dx dHy/dy dHy/dz
-            //!                          dHz/dx dHz/dy dHz/dz
-            //!   2D -> 4 x nDofs, rows: dHx/dx dHx/dy dHy/dx dHy/dy
-            //!
-            //! derived quantities:
-            //!   divergence : div h = sum_i G( i + d*i, : ) * q
-            //!   curl tie ( all components explicit — do NOT cycle the row
-            //!   integers, cycle (x,y,z) in the formula G(i+3j)-G(j+3i) ):
-            //!     3D: ( curl h )_x = [ row(7) - row(5) ] * q
-            //!         ( curl h )_y = [ row(2) - row(6) ] * q
-            //!         ( curl h )_z = [ row(3) - row(1) ] * q
-            //!     2D:   curl h     = [ row(2) - row(1) ] * q
-            //!   Must reproduce C() to round-off — this is the anchor test
-            //!   for every implementation.
-            //! The matrix is sized in the subclass constructors alongside
-            //! mE and mC — except EF_LINE3, which deliberately leaves it
-            //! unsized until its 1D-manifold gradient contract is decided
-            //! ( same pattern as its unsized mC ). The base class does not
-            //! allocate it.
+            //! G( aIndex ) returns a ( d*d ) x nDofs matrix of basis gradients at integration
+            //! point aIndex, where d is the spatial dimension and nDofs counts degrees of freedom.
+            //! Column e stores grad( w_e ) in column-major order.
+            //!     G( i + d*j, e ) = d ( w_e )_j / d x_i
+            //! For coefficients q, div h = sum_i G( i + d*i, : ) * q.
+            //! Curl must reproduce C() to round-off. In 3D its components are
+            //! ( G( 7, : ) - G( 5, : ), G( 2, : ) - G( 6, : ), G( 3, : ) - G( 1, : ) ) * q.
+            //! In 2D, curl h = ( G( 2, : ) - G( 1, : ) ) * q.
+            //! Subclass constructors size mGrad alongside mE and mC. EF_LINE3 leaves mGrad
+            //! and mC unsized pending a gradient contract for its one-dimensional manifold.
+            //! The name mGrad avoids shadowing by the subclasses' shape-coefficient matrix mG.
             Matrix< real > mGrad ;
 
             //! sum of all weights

@@ -108,14 +108,8 @@ namespace belfem
 
             ~ElectricalCircuit() override ;
 
-            // NON-COPYABLE, NON-MOVABLE. This class owns every entry of
-            // mNodes and mComponents plus the two matrices mJ and mMNA,
-            // and deletes all of them in its destructor, so the implicit
-            // copy would be a shallow pointer copy and the second
-            // destructor a double free. Copy assignment is already
-            // implicitly deleted through the by-value mSolver member,
-            // whose own assignment is deleted -- these declarations state
-            // the invariant instead of leaving it to that chain
+            // This class owns and deletes every entry of mNodes and mComponents, plus mJ and mMNA.
+            // A shallow copy would free the same pointers twice.
             ElectricalCircuit( const ElectricalCircuit & ) = delete ;
             ElectricalCircuit( ElectricalCircuit && ) = delete ;
             ElectricalCircuit & operator=( const ElectricalCircuit & ) = delete ;

@@ -26,30 +26,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * YBCO (YBa₂Cu₃O₇) material property implementation
-         *
-         * This is the most complex material in the database, combining:
-         * - Normal-state metallic properties (Bloch-Grüneisen resistivity)
-         * - Superconducting properties (d-wave gap, power law resistivity)
-         * - Advanced thermal conductivity (Callaway model with multiple scattering mechanisms)
-         *
-         * Key implementation features:
-         * - Mechanical: Normalized curves from Lei & Ledbetter scaled to user values
-         * - Thermal expansion: Polynomial with constant tail at high T
-         * - Specific heat: 4 piecewise regions (polynomial, log-log fits)
-         * - Electrical: Bloch-Grüneisen + RRR model (fitted to Sommerfeld 2003)
-         * - Thermal conductivity: Callaway model including:
-         *   * Phonon-phonon umklapp scattering
-         *   * Boundary scattering (layer thickness dependent)
-         *   * Electron-phonon scattering
-         *   * Optical phonon scattering (Raman active mode at 501 cm⁻¹)
-         *   * D-wave superconducting gap effects
-         *
-         * Data sources:
-         * - Lei & Ledbetter 1991 (NISTIR 3980) - mechanical
-         * - Salomons et al. 1987 (10.1016/0378-4363(87)90092-1) - thermal expansion
-         * - Baak 1989, Lang et al. 1988 - specific heat
-         * - Sommerfeld et al. 2003 (10.1103/PhysRevB.67.174520) - fitted parameters
+         * Mechanical properties (normalized curves): Lei & Ledbetter 1991 (NISTIR 3980, Fig. 4.3).
+         * Thermal expansion: Salomons et al. 1987 (10.1016/0378-4363(87)90092-1).
+         * Specific heat: Baak 1989, Lang et al. 1988.
+         * Bloch-Grüneisen resistivity fit: Sommerfeld et al. 2003 (10.1103/PhysRevB.67.174520).
          */
         YBCO::YBCO() :
             Metal( "YBCO", MaterialType::HTS )
@@ -132,14 +112,9 @@ namespace belfem
 
 
         /**
-         * Create mechanical properties using normalized curves
-         *
-         * Uses Lei & Ledbetter 1991 (NISTIR 3980, Fig 4.3) which provides
-         * normalized E(T)/E(RT) and ν(T)/ν(RT) curves. These are then scaled
-         * by user-specified reference values via set_young() and set_poisson().
-         *
-         * Young's modulus: Bezier curve for T < 100K, linear for T > 100K
-         * Poisson's ratio: Cubic polynomial for T < 100K, linear for T > 100K
+         * Uses normalized E(T)/E(RT) and ν(T)/ν(RT) curves from Lei & Ledbetter 1991
+         * (NISTIR 3980, Fig. 4.3). These are then scaled by user-specified reference
+         * values via set_young() and set_poisson().
          */
         void YBCO::create_mech()
         {
@@ -467,17 +442,10 @@ namespace belfem
 
             double params[ 20 ];
 
-            // Fitted against measurements from Sommerfeld et al. 2003
-            // (10.1103/PhysRevB.67.174520).
-            //
-            // b, d and Gamma are fitted to the optical channel of debye.f90 with alpha( T ) below the
-            // split following cp ( grueneisen( T ) ~2.1 at 2 K ).
-            // The fit is DEGENERATE: the electronic term k_e = L0 T / rho( T )
-            // below alone reproduces the data to 10 % rms, and every fit
-            // reaches the same floor by suppressing k_ph ( ~ 1 W/(m K) ). The
-            // phonon parameters are therefore interim values, not measurements;
-            // the open modelling question is the electronic term, whose
-            // resistivity anchor sits well below the literature and dominates.
+            // Fitted against measurements from Sommerfeld et al. 2003 (10.1103/PhysRevB.67.174520).
+            // b, d and Gamma are fitted to the optical channel of debye.f90 with alpha(T) below
+            // the split following cp. The electronic term dominates, leaving the phonon
+            // parameters as interim values.
 
             params[  0 ] = T ;                        // Temperature in K
 

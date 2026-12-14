@@ -1043,38 +1043,13 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     /**
-     * REFERENCE PRESSURE CONVENTION OF THE REAL GAS FUNCTIONS
-     *
-     * The heat spline holds the CEA standard state: the IDEAL gas at
-     * gPref = 1 bar. The ideal gas functions evaluate the spline directly and do
-     * not use departure functions, so idgas_cp is the spline derivative. The real
-     * gas functions below add the departure at ( T, p ) and subtract the departure
-     * at ( T, gPref ).
-     *
-     * The subtraction enforces continuity between models. At 1 bar, the two
-     * departure terms cancel, the result is the spline value, and SRK and PR reduce
-     * exactly to the ideal gas model at the reference pressure. The departure
-     * splines are rebuilt whenever the gas model changes, so the convention holds
-     * for each cubic model. Helmholtz does not use this path because it takes
-     * caloric properties from the equation of state.
-     *
-     * The subtraction also defines what the spline represents. If the spline held
-     * the REAL gas value at 1 bar, this assembly would be exact:
-     *
-     *     h( T, p ) = h_real( T, gPref ) + hdep( T, p ) - hdep( T, gPref )
-     *
-     * The spline instead holds the ideal gas value at 1 bar. The result therefore
-     * differs from the real gas enthalpy by the departure at 1 bar, which varies
-     * with temperature. Dropping the subtraction gives the other self consistent
-     * choice:
-     *
-     *     h( T, p ) = h_ideal( T ) + hdep( T, p )
-     *
-     * That expression gives the true real gas property, but it introduces a step
-     * when switching from the ideal gas model to a cubic model at 1 bar. The step is
-     * the real departure from ideality, not an artifact. This path cannot provide
-     * both model continuity and the exact real gas property relative to the ideal
-     * spline.
+     * The heat spline holds the CEA standard state for the ideal gas at gPref = 1 bar.
+     * The real gas functions add the departure at (T, p) and subtract it at (T, gPref).
+     * At 1 bar, the two departure terms cancel and the cubic models reduce to
+     * the ideal gas model. The subtraction offsets the real gas enthalpy by the
+     * temperature-dependent departure at 1 bar.
+     * The departure splines are rebuilt whenever the gas model changes. Helmholtz takes
+     * its caloric properties directly from the equation of state.
      */
     real
     Gas::realgas_cp( const real T, const real p ) const
@@ -1142,14 +1117,9 @@ namespace belfem
     real
     Gas::realgas_s( const real T, const real p ) const
     {
-        // Entropy includes an ideal gas pressure term; enthalpy and heat capacity do not.
-        // The ideal gas change is:
-        //     s2^0 - s1^0 = int cp^0/T dT - R ln( p2/p1 )
-        // Therefore mR*log( gPref/p ) belongs to the IDEAL GAS contribution,
-        // referenced to gPref = 1 bar. It is not a departure term and is not sdep.
+        // The pressure and mixture terms are identical to those in idgas_s. At gPref the cubic
+        // models reduce to the ideal gas up to the constant that anchors sdep0 at gTref.
         // See the reference pressure note above Gas::realgas_cp.
-        // The pressure and mixture terms are identical to the ones in idgas_s,
-        // so the cubic models reduce to the ideal gas at gPref.
         return ( std::log( gastables::gPref / p ) + mMixtureEntropy )
                * this->R( T, p )
                + mHeatSpline.entropy( T, this->spline_col( T ) )

@@ -132,12 +132,8 @@ namespace belfem
             void mark_dirty()                 { mIWG.mCoeffsDirty = true ; }
 
             /**
-             * The five-line rotation of shift_fields, WITHOUT the field
-             * machinery ( which needs a DofManager ). The warm-start
-             * round-trip below must exercise exactly this rotation: a
-             * restore-then-compute test with no shift would go green while
-             * the restart still injected the fresh-object mDeltaTime = 1.0
-             * into the history ( the P0 of the 2026-08-15 review ).
+             * This reproduces the shift_fields history rotation without a DofManager.
+             * The warm-start round trip needs the shift to consume the restored mDeltaTime.
              */
             void
             shift()
@@ -157,17 +153,8 @@ namespace belfem
 namespace
 {
     /**
-     * The quantity every BDF scheme exists to produce: the approximation of
-     * dq/dt at t_n, assembled the way the solver assembles it —
-     *
-     *     ( alpha*q( t_n ) - qhist ) / h,
-     *     qhist = beta0*q0 - beta1*q1 + beta2*q2 - beta3*q3 + beta4*q4
-     *
-     * with q0 the previous step. The alternating signs live in collect_qhist,
-     * not in mBeta, so they are applied here too.
-     *
-     * Sample abscissae: t_n, then t_n - h, t_n - h - h1, and so on, since
-     * mDeltaTime is the upcoming step and mH(0) the one before it.
+     * The history has the alternating signs applied by collect_qhist.
+     * aDeltaTime is the upcoming step, and aH starts with the preceding step.
      */
     template< typename F >
     belfem::real
@@ -334,18 +321,7 @@ TEST( BdfTimestepDebug, CrankNicolsonAndGalerkinAreRejected )
 
 TEST( BdfCoefficients, ConstantStepReducesToTextbook )
 {
-    // At uniform step size the variable-step Lagrange formulas must collapse
-    // onto the classical BDF coefficients. Written out with the sign
-    // convention of collect_qhist ( beta stored as magnitudes, alternating
-    // signs applied there ), the schemes are
-    //
-    //   BDF2   3/2    q_n - 2 q_1 + 1/2 q_2
-    //   BDF3  11/6    q_n - 3 q_1 + 3/2 q_2 - 1/3 q_3
-    //   BDF4  25/12   q_n - 4 q_1 + 3   q_2 - 4/3 q_3 + 1/4 q_4
-    //   BDF5 137/60   q_n - 5 q_1 + 5   q_2 - 10/3 q_3 + 5/4 q_4 - 1/5 q_5
-    //
-    // Independent reference, not a restatement of the implementation: these
-    // are the published constants ( Hairer & Wanner 1996, II.4 ).
+    // Classical constant-step coefficients ( Hairer & Wanner 1996, Section II.4 ).
     const real tH = 2.5e-4 ;
     const real tHist[ 4 ] = { tH, tH, tH, tH };
 
@@ -388,25 +364,7 @@ TEST( BdfCoefficients, ConstantStepReducesToTextbook )
 
 TEST( BdfCoefficients, VariableStepIsExactOnPolynomials )
 {
-    // The property that actually defines a BDF-p scheme, and the one the
-    // constant-step check above cannot reach: with NON-uniform step sizes the
-    // formula must still differentiate every polynomial of degree <= p
-    // exactly. That is the whole content of "Lagrange derivative formula" in
-    // the implementation comments, and it is what a mistyped cumulative sum
-    // would break while leaving the uniform case intact.
-    //
-    // Deliberately ragged history — growing, shrinking and a sharp cut, the
-    // shapes an adaptive controller actually produces.
-    //
-    // WHY THE STEPS ARE O( 0.1 ) AND NOT A REALISTIC 1e-4. Exactness is scale
-    // free ( exact is exact, down to roundoff ), but the FAILURE this test
-    // must be able to see is not: a scheme of the wrong order misses by
-    // O( h^p ), which at h = 3e-4 is around 1e-13 — indistinguishable from
-    // the roundoff of a correct answer. Measured: with a 3e-4 history, BDF5
-    // reproduces the derivative of t^6 to 2e-13, so the test would have
-    // passed for a scheme it is supposed to reject. At these step sizes the
-    // separation is fifteen orders of magnitude ( ~1e-15 exact against
-    // 16-73 % wrong ), which is what the assertions below rely on.
+    // Steps of order 0.1 keep the error on degree p + 1 above roundoff.
     const real tDeltaTime = 0.30 ;
     const real tHist[ 4 ] = { 0.50, 0.125, 0.80, 0.20 };
 

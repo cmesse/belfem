@@ -126,17 +126,6 @@ namespace belfem
 
     /**
      * @brief All material properties that can be defined
-     *
-     * Properties are organized by category:
-     * - Physical: density, M (molar mass), q (atoms per molecule)
-     * - Mechanical: E, nu, alpha, Rp02
-     * - Thermal: cp, lambda, debye, gamma, beta
-     * - Electric: rho, rho_i, rho_0, kohler_trans, kohler_long, RRR
-     * - Magnetic: mu
-     * - Superconductor: jc, n, ec, T_crit, layer_thickness
-     * - Reference values: ref_density, T_ref_density, rho_i_ref, T_ref_rho_i, debye0K
-     * - Gas: R (specific gas constant), Gamma (impurity parameter)
-     * - Limits: T_max
      */
     enum class MaterialProperty
     {
@@ -201,13 +190,13 @@ namespace belfem
     /**
      * @brief E-J law used for a superconductor's resistivity
      *
-     * PowerLaw  — power-law channel parallel to the normal-state channel
-     *             ( Duron et al. 2004 ); the historical default.
-     * Piecewise — three-regime law: raw power law, Bézier flux-flow blend,
-     *             normal state ( Rhyner 1993 exponent, log-log blend ).
-     * Riva      — same parallel model as PowerLaw, but total over the full
-     *             jc/n table range ( Riva 2021, EPFL thesis 8754 ): guarded
-     *             against dead defects, under-/overflow and n → 1.
+     * PowerLaw is the default, with a power-law channel parallel to the normal-state
+     * channel (Duron et al. 2004).
+     * Piecewise uses a raw power law, a Bézier flux-flow blend, and the normal state
+     * (Rhyner 1993 exponent, log-log blend).
+     * Riva uses the same parallel model over the full jc/n table range, with guards
+     * for vanishing critical current density, underflow, overflow, and n → 1
+     * (Riva 2021, EPFL thesis 8754).
      */
     enum class ResistivityLaw
     {
@@ -227,30 +216,9 @@ namespace belfem
     /**
      * @brief Base class for all materials in BELFEM
      *
-     * The Material class provides a unified interface for accessing physical properties
-     * of materials. Properties can be constant, temperature-dependent, or depend on
-     * multiple variables (field, current, etc.) depending on the material type.
-     *
-     * Key features:
-     * - Automatic property function dispatching based on dependencies
-     * - Support for both constant and variable properties
-     * - Spline-based interpolation for tabulated data
-     * - Custom functions for complex material behavior
-     * - Ownership management for B-H curves and Jc functions
-     *
-     * Usage:
-     * @code
-     * MaterialFactory factory;
-     * Material* cu = factory.create_material("copper");
-     * cu->set_RRR(100);
-     * real rho = cu->rho(77.0);  // Resistivity at 77K
-     * @endcode
-     *
-     * IMPORTANT NOTES:
-     * - For HTS materials, use rho_powerlaw() instead of rho()
-     * - For thermal M-matrix, use ref_density() or density(gTroom), not density(T)
-     * - Material owns and deletes assigned B-H curves and Jc/n functions
-     * - Variable names in material functions are exempt from BELFEM naming rules
+     * For high-temperature superconductors, use rho_powerlaw() to evaluate resistivity.
+     * For the thermal mass matrix, use ref_density() or density(gTroom).
+     * Material owns and deletes assigned B-H curves and Jc/n functions.
      *
      * @ingroup grp_physics_materials
      * @see @ref physics_materials_materials_usage_guide
@@ -447,12 +415,9 @@ namespace belfem
 
         /**
          * @brief Activate a B-H curve as the permeability source (ferromagnets)
-         * @param aCurve Concrete B-H curve; the material takes ownership.
-         *
-         * Kept free of the concrete curve type: the caller (MaterialFactory)
-         * builds the linalg-backed BhSplineCurve, so base Material never depends
-         * on Spline/linalg. Stores the curve via set_bh_curve() and routes
-         * mu/H/dmudH through it.
+         * @param aCurve Concrete B-H curve owned by the material after this call
+         * The caller builds BhSplineCurve, keeping spline dependencies out of the interface.
+         * Stores the curve via set_bh_curve() and routes mu, H, and dmudH through it.
          */
         void
         load_bh_curve( const material::BhCurve * aCurve );
@@ -610,13 +575,8 @@ namespace belfem
 
         /**
          * @brief Power law resistivity for HTS (constant jc and n)
-         *
-         * Parameters and return value are documented on the definition in
-         * powerlaws.hpp, together with the derivation and its references.
-         *
-         * Computes ρ = ( 1/ρ_n + 1/ρ_PL )^-1 with ρ_PL = (Ec/jc)·(J/jc)^(n-1)
-         * for constant jc and n ( parallel combination with the normal-state
-         * resistivity ρ_n, see powerlaws.hpp ).
+         * Computes ρ = (1/ρ_n + 1/ρ_PL)^−1 with ρ_PL = (Ec/jc)·(J/jc)^(n−1).
+         * See powerlaws.hpp for parameters, return value, derivation, and references.
          * Use this for HTS materials instead of rho(T).
          */
         real
@@ -716,19 +676,13 @@ namespace belfem
         rho_piecewise( const real normJ, const real T, const real x, const real y, const real z, const real t  ) const ;
 
         /**
-         * @brief Riva-law resistivity: the superconducting power-law channel
-         *        in parallel with the normal-state channel
-         * @return ρ = ρ_PL·ρ_n / ( ρ_PL + ρ_n ) [Ω·m]
-         *
-         * The parallel combination of Duron et al. 2004, used by Riva 2021
-         * (EPFL thesis 8754, Eq. 5.4). Same model core as rho_powerlaw, but
-         * total over the full table range: jc_eff ≤ 0 or nonfinite (dead
-         * defect, underflow) falls back to the fully normal branch, the
-         * power-law channel is evaluated in log10 space with an overflow
-         * early-out, and n arrives pre-floored at 1 from n_eval (ohmic
-         * limit ρ_PL = ec/jc, J-independent). Only the assembly-path
-         * signatures (J,T,|B|,θ) ± defect exist; jc and n arrive through
-         * the usual dependency routing ( table or constants ).
+         * @brief Riva-law resistivity for power-law and normal-state channels in parallel
+         * @return ρ = ρ_PL·ρ_n / (ρ_PL + ρ_n) [Ω·m]
+         * Duron et al. 2004 and Riva 2021 (EPFL thesis 8754, Eq. 5.4).
+         * Nonpositive or nonfinite jc_eff falls back to the fully normal branch.
+         * The power-law channel is evaluated in log10 space with an overflow early-out.
+         * n_eval floors n at 1, giving the J-independent ohmic limit ρ_PL = ec/jc.
+         * jc and n arrive through the usual dependency routing (table or constants).
          */
         real
         rho_riva( const real normJ, const real T, const real normB, const real angleNxB  ) const ;
@@ -830,14 +784,10 @@ namespace belfem
 
         /**
          * @brief Derivative of power-law resistivity with respect to |B|
-         *        at fixed J, T, θ ( jc = jc(T,|B|,θ), n = n(T,|B|,θ) )
+         *        at fixed J, T, θ (jc = jc(T,|B|,θ), n = n(T,|B|,θ))
          * @return dρ/d|B| [Ω·m/T]
-         *
-         * Chain: dρ/d|B| = (r/p)² · [ ∂p/∂jc·djc/d|B| + ∂p/∂n·dn/d|B| ]
-         * with p the power-law resistivity, r the parallel combination with
-         * ρ_n, ∂p/∂jc = −n·p/jc and ∂p/∂n = p·ln(J/jc). Parallel factor and
-         * floor convention mirror drho_powerlaw_dJ exactly ( floored p in
-         * the factor, unfloored law differentiated ).
+         * The parallel factor uses the floored power-law resistivity, as in drho_powerlaw_dJ.
+         * The derivative uses the unfloored law.
          */
         real
         drho_powerlaw_dB( const real normJ, const real T, const real normB, const real angleNxB  ) const ;
@@ -1099,16 +1049,7 @@ namespace belfem
 
         /**
          * @brief Set a user-defined function with two dependencies (for UserDefinedMaterial)
-         *
-         * This method is primarily used by UserDefinedMaterial to assign custom property
-         * evaluation functions for two-parameter properties like mu(H,T) or jc(B,angle).
-         *
-         * @param Property The material property to define
-         * @param Dependency1 First dependency
-         * @param Dependency2 Second dependency
-         * @param Function Pointer to user function with signature: real(const Material*, real, real)
-         *
-         * @note This is a virtual method overridden by UserDefinedMaterial
+         * This method assigns custom property functions for properties like mu(H,T) or jc(B,angle).
          */
         virtual void
         set_user_defined_function(
@@ -1119,17 +1060,7 @@ namespace belfem
 
         /**
          * @brief Set a user-defined function with three dependencies (for UserDefinedMaterial)
-         *
-         * This method is primarily used by UserDefinedMaterial to assign custom property
-         * evaluation functions for three-parameter properties like rho(T,B,angle).
-         *
-         * @param Property The material property to define
-         * @param Dependency1 First dependency
-         * @param Dependency2 Second dependency
-         * @param Dependency3 Third dependency
-         * @param Function Pointer to user function with signature: real(const Material*, real, real, real)
-         *
-         * @note This is a virtual method overridden by UserDefinedMaterial
+         * This method assigns custom property functions for properties like rho(T,B,angle).
          */
         virtual void
         set_user_defined_function(
@@ -1184,15 +1115,7 @@ namespace belfem
 
         /**
          * @brief Evaluate a polynomial for a given property (for UserDefinedMaterial)
-         *
-         * Internal method used by UserDefinedMaterial to evaluate polynomial-based
-         * property functions. Uses Horner's method for efficient evaluation.
-         *
-         * @param Property The material property
          * @param T Temperature [K]
-         * @return Property value at temperature T
-         *
-         * @note This is a virtual method overridden by UserDefinedMaterial
          */
         virtual real
         evaluate_polynomial(
@@ -1206,16 +1129,8 @@ namespace belfem
 
         /**
          * @brief Set a polynomial function for a property (for UserDefinedMaterial)
-         *
-         * Defines a property as a polynomial in temperature: f(T) = c₀T^n + c₁T^(n-1) + ... + c_n
-         * This is a convenience function for user-defined materials.
-         *
-         * IMPORTANT: Coefficients are in DESCENDING order (MATLAB style), highest degree first.
-         *
-         * @param Property The material property to define
-         * @param Coefficients Polynomial coefficients [c₀, c₁, c₂, ...] in DESCENDING order (highest degree first)
-         *
-         * @note This is a virtual method overridden by UserDefinedMaterial
+         * Defines a property as a polynomial in temperature, f(T) = c₀T^n + c₁T^(n−1) + ... + c_n.
+         * @param Coefficients Polynomial coefficients [c₀, c₁, c₂, ...], highest degree first
          */
         virtual void
         set_user_defined_polynomial(
@@ -2213,13 +2128,8 @@ namespace belfem
 
 #include "powerlaws.hpp"
 
-// The pop MUST mirror the push at the top of this header condition for
-// condition. It used to test BELFEM_CLANG / BELFEM_GCC / BELFEM_INTEL, which
-// are BELFEM build defines, while the push tests compiler builtins. A
-// translation unit that includes this header without those defines -- every
-// user-material plugin built from UserMaterialTemplate.cmake -- therefore
-// pushed and never popped, silently disabling -Wformat, -Wunused-variable and
-// -Wunused-parameter for the rest of the file.
+// The diagnostic pop must match every push condition at the top of this header.
+// A mismatch can leave warnings disabled after a user-material plugin includes this header.
 #if defined(__clang__)
 #pragma clang diagnostic pop
 

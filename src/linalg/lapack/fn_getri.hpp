@@ -15,7 +15,7 @@
  * @ingroup grp_linalg
  *
  * Thin wrapper over the Fortran routine: BELFEM containers are passed straight through
- * after their leading dimensions are worked out. Arguments are not copied -- see each
+ * after their leading dimensions are worked out. Arguments are not copied. See each
  * parameter for what is overwritten in place.
  */
 

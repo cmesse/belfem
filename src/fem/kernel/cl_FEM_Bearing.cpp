@@ -93,14 +93,10 @@ namespace belfem
         void
         Bearing::impose_dirichlet( const real aValue, const uint aDofType )
         {
-            // Empty bearings are legitimate on WORKER ranks: linking is
-            // master-only, and synchronize_dirichlet_bcs() redistributes the
-            // authoritative fixed set before the graphs are built. On the
-            // MASTER — which holds the full mesh and every dof — a deck-named
-            // bearing that resolved to nothing is a usage error, and the old
-            // silent return here is what let a dead bearing run for months.
-            // mID == 0 is the empty-lookup sentinel: gmsh point tags
-            // start at 1.
+            // Bearing linking is master-only. The master holds the full mesh and all degrees of
+            // freedom.
+            // synchronize_dirichlet_bcs() redistributes the fixed set before the graphs are built.
+            // Gmsh point tags start at 1, so mID == 0 marks an empty lookup.
             if ( mNumDofs == 0 )
             {
                 // mID == 0 is the empty-lookup sentinel: the requested id was
@@ -130,17 +126,11 @@ namespace belfem
 
             Dof * tDof = mDOFs[ aDofType ];
 
-            // A condensed ( hanging ) dof never enters the free/fixed split,
-            // so pinning it directly is a silent no-op — the original defect: a
-            // bearing on the periodic TARGET face. Alias and source share ONE
-            // independent dof; pin the SOURCE, and compute_hanging_dofs()
-            // writes the value back onto the alias unconditionally. Only the
-            // single-source unit-weight shape ( the periodic pair ) is safely
-            // pinnable this way — any other condensation shape would be
-            // over-constrained, and a hanging source violates the flattening
-            // invariant of the T-matrix construction. Bearings hold dofs on the master only.
-            // The first fix must precede initialize(); later calls only update the value, and a
-            // first fix after the free/fixed split is refused.
+            // A hanging degree of freedom never enters the free/fixed split.
+            // Pin the source of a unit-weight periodic pair. compute_hanging_dofs() writes
+            // the value back onto the alias. Other condensation shapes would be overconstrained.
+            // A hanging source violates the flattening invariant of the T-matrix construction.
+            // The first fix must precede initialize(). Later calls only update the value.
             if ( tDof->is_hanging() )
             {
                 BELFEM_ERROR( tDof->number_of_sources() == 1,
