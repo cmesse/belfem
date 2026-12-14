@@ -21,6 +21,7 @@ set( SOURCES
         test_Integration.cpp
         test_IntegrationExactness.cpp
         test_AndersonMixing.cpp
+        test_TimestepControl.cpp
         test_BdfTimestepMethod.cpp
         test_DofSeeding.cpp
         test_DirichletPin.cpp
@@ -74,6 +75,7 @@ if( USE_MAXWELL )
     list( APPEND SOURCES test_ThinShellAlignment.cpp )
     list( APPEND SOURCES test_AutoPinGauge.cpp )
     list( APPEND SOURCES test_WarmRestartFrameIndex.cpp )
+    list( APPEND SOURCES test_ControllerTimestep.cpp )
     list( APPEND SOURCES test_ConductorBoundary.cpp )
     list( APPEND LIBLIST maxwell )
 endif()

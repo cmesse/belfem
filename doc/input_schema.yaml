@@ -88,11 +88,13 @@
 #   inert                    parses, yields a type, and nothing consumes it.
 #   silent_noop              parses and is deliberately skipped given mesh state.
 #                            e.g. topology curves when the mesh already has curves.
+#   deprecated_no_effect     parses, prints a notice and is ignored, until a later release refuses it.
 #   corrupts                 parses and damages unrelated state.
 #   rejected                 refused at parse with a hard error, on purpose.
 #                            e.g. topology `cut`, bc type `background dirichlet`.
 #
-# Validator policy: `live` passes; `silent_noop` warns; everything else errors.
+# Validator policy: `live` passes; `silent_noop` and `deprecated_no_effect` warn; everything else errors.
+# belfem-conf reads `value_runtime_status` only, so it does not yet warn about a deprecated key.
 #
 # The `inert` and `corrupts` tiers currently have no members: every instance
 # found in the 2026-08-10 audit was fixed on 2026-08-11, either by making the
@@ -588,14 +590,14 @@ sections:
             case_sensitive: true
             default: Picard
             anchor: '"algorithm"'
-          max iterations:     {type: int, default: 100, constraint: "> 0, and >= min iterations; rejected at setup since 2026-08-28 (negatives wrapped silently before)", anchor: '"max iterations"'}
+          max iterations:     {type: int, default: 100, constraint: "> 0, and >= min iterations; rejected at setup since 2026-08-28 (negatives wrapped silently before)", anchor: '"max iterations"', note: "dt can grow only when an accepted step uses fewer than half of max iterations"}
           min iterations:     {type: int, default: 2,   constraint: ">= 0, and <= max iterations; rejected at setup since 2026-08-28", anchor: '"min iterations"', note: "since 2026-08-29 counts BODY solves under the DR-127 certified exit (anchor: 'MAGNETIC HEAD', cl_FEM_Controller.cpp); min 0 = a zero-solve predictor accept is possible; the coupled path now also honors the THERMAL min iterations before a thermal co-certificate"}
           target iterations:
             type: int
-            default: 20
+            runtime_status: deprecated_no_effect
             constraint: "> 0"
             anchor: '"target iterations"'
-            note: drives dt adaptation; rejected at setup if not positive
+            note: Setup rejects a value that is not positive; otherwise the controller ignores the key and prints a notice. Remove it from the deck. A future release will reject it.
           max relaxation:     {type: real, default: 1.0,   anchor: '"max relaxation"'}
           min relaxation:     {type: real, default: 0.001, anchor: '"min relaxation"'}
           stall window:       {type: int,  default: 5, constraint: ">= 0; values 0 and 1 are silently clamped to 2 (negatives rejected at setup since 2026-08-28)", anchor: '"stall window"'}
@@ -794,12 +796,12 @@ sections:
             required: true
             anchor: '"initial timestep"'
             note: >
-              Two roles. (1) the step a cold start begins at. (2) since
-              2026-08-19 it also CAPS the first step after a warm restart
-              (DR-92): load_memdump keeps a dumped delta_time only up to this
-              cap, because measured tapestack3d restarts failed when the first
-              post-restart step was large, and shrinking it after solver
-              initialization did not recover the run. The run then grows
+              Sets the first timestep of a cold start. Since 2026-08-19 it also
+              limits the first timestep after a warm restart (DR-92).
+              load_memdump applies this limit to the saved timestep.
+              In tapestack3d tests, restarts failed when the first step was
+              large. Reducing the timestep after solver initialization did
+              not restore convergence. The run then grows
               back under the existing BDF growth limiter. A deck whose initial
               timestep sits far below its working step therefore pays a longer
               recovery after every restart; that is the knob to raise if
@@ -818,7 +820,7 @@ sections:
             anchor: '"simulation time"'
             note: read unconditionally — no key_exists guard
           adapt timestep:   {type: bool, default: true, default_member: mAdaptTimestep, anchor: '"adapt timestep"'}
-          save every:       {type: value, dimension: time, anchor: '"save every"'}
+          save every:       {type: value, dimension: time, constraint: "> 0", anchor: '"save every"', note: "If omitted, save every step. With adapt timestep enabled, no step exceeds this interval."}
           scheme:
             type: enum
             values: [bdf1, bdf2, bdf3, bdf4, bdf5, explicit, crc, crank-nicolson, galerkin]
@@ -857,10 +859,11 @@ sections:
             anchor: '"restart"'
             note: >
               Reads back memdump.hdf5 (fixed name) next to the results. It
-              restores time, fields, and BDF history. The dumped delta_time is
-              restored only up to the initial-timestep cap (DR-92). If adapt
-              timestep is false, the cap is permanent because no growth path
-              exists.
+              restores time, fields, and BDF history. The controller restores
+              delta_time_wish, or delta_time if delta_time_wish is absent. The
+              restored timestep cannot exceed the initial-timestep cap (DR-92).
+              With adapt timestep it is also limited to twice the last step;
+              without it, the cap is permanent because no growth path exists.
 
               Since 2026-08-30 the BDF triple is MANDATORY: a dump lacking
               bdf_h / bdf_step_count / bdf_last_dt is refused by name rather

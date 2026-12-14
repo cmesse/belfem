@@ -111,15 +111,20 @@ coefficients depend on the *upcoming* step and the *already shifted* history.
   stability results are standard ODE literature). For the strongly damped
   magneto-thermal systems targeted here, the A(α) restriction is rarely binding; caution is
   only warranted for weakly damped oscillatory modes.
-- Variable-step zero-stability requires bounded step-size ratios, and the admissible
-  ratio bound shrinks with the BDF order (BDF2: 1+√2 ≈ 2.41; roughly 1.48 at order 3
-  and near 1 at orders 4–5 for arbitrary sequences — Grigorieff 1983, quoted in
-  Hairer & Wanner; smoothly varying sequences remain stable at all orders, which is
-  how production BDF codes run order 5). The controller's growth clamp is therefore
-  order-aware (`Controller::adjust_timestep`): ≤ 1.5 per step at active order ≤ 2,
-  ≤ 1.4 at order 3, ≤ 1.2 at orders 4–5; shrinking (≥ 0.5) is always allowed.
-  Savepoint alignment can still override an individual step outside the
-  ratio clamp, bounded only by the min/max step limits.
+- Zero stability with variable timesteps requires a limit on the ratio of successive step sizes.
+  This limit decreases as the BDF order increases. Hairer et al. 1993, §III.5, give two sets
+  of bounds for BDF2 to BDF5, both from Grigorieff 1983.
+  - 2.414, 1.127, 1.019 and 1.003 ensure stability for arbitrary sequences (Table 5.1). The book describes these bounds as unrealistic because they
+    allow even extreme variations in step size.
+  - 2.414, 1.618, 1.280 and 1.127 are the limits if all steps grow by the same ratio (Exercise 2).
+
+  The factors by which the controller increases the requested Δt are below the second set of bounds. The maximum factor is 1.5 for orders 1 and 2,
+  1.4 for order 3, 1.2 for order 4 and 1.1 for order 5 (`timestep_growth_limit`).
+  An actual step can be twice the previous step when fewer steps are needed to reach the next save point,
+  after a rejection, or after a very short step (`divide_timestep`, `grow_timestep`).
+  Neither set of bounds covers these isolated increases at orders 3 to 5.
+  Numerical searches with the equation y' = 0 found only bounded solutions.
+  The controller prevents consecutive increases of this size because they are unstable at orders 4 and 5.
 - **Implicit schemes overestimate unstable modes.** For a locally unstable mode
   dy/dt = λy with λ > 0 (thermal runaway during a quench), implicit Euler produces the
   growth factor 1/(1 − λh), which exceeds the exact e^{λh} and diverges as λh → 1.

@@ -275,29 +275,20 @@ start from a state that moved during the freeze diverges.
 
 ## 5. Adaptive timestep control
 
-After a converged step, the next step size targets a fixed iteration cost (Messe et al. 2023, Sec. 4):
+The controller follows the step-size rule of Messe et al. 2023, Section 4.
+Δt can increase when an accepted step uses fewer than half of `max iterations`.
+After a rejection, the controller halves Δt and retries from the savepoint.
 
-```
-Δt ← Δt · clamp( φ, 0.5, φ_max ),   φ = (e₁/e₀)^kP · (1/e₀)^kI · (e₁²/(e₀e₂))^kD,   e = N_iterations / N_target
-```
-
-bounded by `minimum timestep` / `maximum timestep`, with save-point alignment (`save every`)
-temporarily overriding and restoring Δt. A lost attempt halves Δt and re-runs from the
-savepoint. With a save grid configured, `save()` **verifies** that the converged time
-actually lies on the grid instead of trusting the sticky flag armed when the step was
-trimmed — a timestep cut skips the adjust phase, and the retry would otherwise store an
-off-grid frame. The controller is a log-space PID on the cost error e (kP = 0.15, kI = 0.30,
-kD = 0; Valli, Carey & Coutinho 2002); the legacy rule sqrt( target / used ) is its pure-I point
-kI = 0.5 and is kept behind an internal switch. φ_max is order-aware — 1.5 at active BDF order
-≤ 2, 1.4 at order 3, 1.2 at orders 4–5 — which keeps the step-size ratios inside the BDF
-zero-stability bounds (see `bdf_timestepping_theory.md`); growth is also held at φ ≤ 1 for the
-two accepted steps after a cut (see `src/fem/doc/timestepping_strategy.md`).
+The maximum growth factor is 1.5 for BDF orders 1 and 2, 1.4 for order 3, 1.2 for order 4 and 1.1 for order 5.
+After a rejection, growth pauses for three accepted steps. The controller divides the time remaining
+until the next save point (`save every`) into equal steps. Each step is at most twice the previous step.
+BDF orders 4 and 5 require both limits. See `bdf_timestepping_theory.md` §5 and
+`src/fem/doc/timestepping_strategy.md` §3.
 
 Two configuration warnings are worth calling out:
 
-- A large `target iterations` value (e.g. 100) steers Δt to the edge of the convergence
-  basin, so the controller favors a few very large, marginally convergent steps. Values
-  near the default 20 usually give several cheap steps instead of one expensive failure.
+- `max iterations` limits the iterations allowed per attempt. It also sets the threshold for timestep growth.
+  A small value prevents growth. A large value makes failed attempts expensive.
 - The nonlinear `tolerance` interacts with physics quality: Messe et al. 2023 requires ε ≈ 1e-11 in the
   Newton stage to prevent element-wise current-density checkerboarding in HTS simulations.
   Runs at looser tolerance should verify the current-density field visually.
@@ -311,7 +302,7 @@ Two configuration warnings are worth calling out:
 | `tolerance switch` | 1e-4 (magnetic), 1e-3 (thermal) | Picard → Newton promotion threshold |
 | `algorithm` | Picard | terminal scheme: `Picard` or `Newton` |
 | `min/max iterations` | 2 / 100 | iteration bounds for each attempt. In coupled mode, the thermal maximum counts completed thermal solves. These solves run in lockstep with the magnetic iterates while the update gate permits. A spent thermal budget cuts the attempt only when the magnetic field has reached its target at least once in the attempt, using a per-attempt latch since 2026-08-28, and the thermal field has not reached either of its own targets. Both keys are validated at setup since 2026-08-28 (positive maximum, nonnegative minimum, maximum at least minimum). See the divergence-rules row in Section 4 |
-| `target iterations` (magnetic section only) | 20 | iteration cost the Δt adaptation aims for |
+| `target iterations` (magnetic section only) | – | ignored with a notice. A future release will reject this key. |
 | `min/max relaxation` | 1e-3…1 (magnetic), 0.1…1 (thermal) | ω clamp |
 | `stall window` / `stall tolerance` (magnetic section only) | 5 / 0.2 dB (default raised from 0.001 dB on 2026-08-09 — the band must sit above the noise of a floored residual or the Newton→Picard demotion never fires) | flat-band stall guard |
 | `watchdog window` | 30 | no-new-minimum watchdog with the relaxation-growth spare; 0 disables |

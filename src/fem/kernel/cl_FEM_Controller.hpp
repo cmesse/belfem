@@ -48,8 +48,12 @@ namespace belfem
 
             real mTime = 0.0 ;
             real mDeltaTime = BELFEM_QUIET_NAN ;
-            real mDeltaTimeTemporary = BELFEM_QUIET_NAN ; //Temporary time step to reach the time steps to be saved
+
+            //! last accepted step
             real mDeltaTime0 = BELFEM_QUIET_NAN ;
+
+            //! the wish: the timestep the control asks for. The step taken, mDeltaTime, can be shorter
+            real mDeltaTimeWish = BELFEM_QUIET_NAN ;
 
             //! the deck's "initial timestep", kept as parsed. It is the
             //! re-entry cap for a warm restart: load_memdump keeps a dumped
@@ -67,7 +71,6 @@ namespace belfem
 
             real  mTime2 =  0.0 ;
             real  mDeltaTime2 = BELFEM_QUIET_NAN ;
-            real mDeltaTimeTemporary2 = BELFEM_QUIET_NAN ; //Temporary time step to reach the time steps to be saved
 
             // - - - - - - begin user settings - - - - - -
 
@@ -77,7 +80,6 @@ namespace belfem
 
             uint mMinNumIterations = 2 ;
             uint mMaxNumIterations = 100 ;
-            uint mIterationTarget = 20 ;
 
             //! consecutive iterates with epsilon above the +10 dB divergence
             //! bar; the cut fires at 3, so the Eq.-14 alpha damping gets two
@@ -121,7 +123,6 @@ namespace belfem
 
             uint mMinNumIterations2 = 2 ;
             uint mMaxNumIterations2 = 100 ;
-            uint mIterationTarget2 = 20 ;
 
             uint mMaxNumIterationsDiv = 10 ; //Number of diverging iterations before resetting the relaxation
             uint mNumIterationsDiv = 0; //Number of diverging iterations
@@ -216,8 +217,6 @@ namespace belfem
             real mSimulationTime = BELFEM_REAL_MAX ;
             bool mAdaptTimestep = true ;
             real mSaveEvery = 0.0 ;
-            bool mLastSave = false ;
-            bool mSave = true ;
             
             // - - - - - - end user settings - - - - - -
 
@@ -339,38 +338,9 @@ namespace belfem
             //! in finalize() on every successful timestep.
             uint mSolverFailCount = 0 ;
 
-            //! timestep-control mode: true restores the legacy behaviour
-            //! ( iteration-target sqrt rule, no rejection memory ). Internal
-            //! switch by design — no input key until the PID mode is
-            //! validated; see src/fem/doc/timestepping_strategy.md
-            bool mUseLegacyTimestepControl = false ;
-
-            //! PID gains on the cost error e = N_iterations / N_target,
-            //! applied multiplicatively ( log-space PID, Valli, Carey &
-            //! Coutinho 2002, CNM 18:131, doi:10.1002/cnm.475 ). The legacy
-            //! sqrt rule is the pure-I point ( kP=0, kI=0.5, kD=0 ) of this
-            //! controller. Derivative ships disabled: the iteration count is
-            //! quantized and D-action amplifies its noise
-            real mCtrlKp = 0.15 ;
-            real mCtrlKi = 0.30 ;
-            real mCtrlKd = 0.0 ;
-
-            //! cost-error history e_n, e_{n-1}, e_{n-2} of ACCEPTED steps
-            //! only; 1.0 = on target. Reset to 1.0 on every timestep cut —
-            //! a rejected attempt's cost carries no information about the
-            //! next accepted one, and stale samples would kick the P/D terms
-            real mCtrlErr0 = 1.0 ;
-            real mCtrlErr1 = 1.0 ;
-            real mCtrlErr2 = 1.0 ;
-
-            //! post-rejection growth hold ( SUNDIALS practice ): number of
-            //! adjust_timestep calls after a cut in which the ratio is
-            //! capped at 1, so the controller cannot re-climb the cliff it
-            //! just fell off. Note the first accepted step after a cut skips
-            //! adjust_timestep entirely ( the mIteration0 gate ), so growth
-            //! resumes on the fourth accepted step after the cut
-            uint mPostFailureHold      = 0 ;
-            uint mPostFailureHoldSteps = 2 ;
+            //! accepted steps without growth after a rejected attempt; mGrowthHold counts those left
+            uint mGrowthHoldSteps = 3 ;
+            uint mGrowthHold      = 0 ;
 
             //! floor escalation: each cut requested at mDeltaTimeMin doubles the iteration budgets,
             //! up to mFloorEscalationCap x the deck values; reset by the next accepted step
@@ -697,6 +667,11 @@ namespace belfem
             void
             reset_thermal();
 
+            //! returns the same value on every rank
+            real
+            next_timestep() const ;
+
+            //! call after an accepted step. Can change the coupling factor
             void
             adjust_timestep();
 

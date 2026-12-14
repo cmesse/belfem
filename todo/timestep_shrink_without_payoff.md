@@ -1,258 +1,271 @@
 # The Timestep Shrinks Although Shrinking Saves No Iterations
 
 **Date:** 2026-12-13
-**Purpose:** Keep the timestep of a hard but healthy transient at a useful size. The step control
-cuts Δt until the iteration count meets `target iterations`; where the count barely depends on Δt it
-cuts without end. The plan stops a cut that has not paid. A smoother relaxation rule was tried with it
-and is not ready; it is kept here as an open item.
+**Purpose:** Bring back the step rule of Messe et al. 2023, §4. The present controller cuts Δt until the iteration count
+meets `target iterations`; where the count barely depends on Δt, a healthy run slows down until it does not finish.
 **Module:** `src/fem/kernel` (`cl_FEM_Controller.{hpp,cpp}`), `tests/fem`, documents
-**AIs involved:** Claude (investigation, plan); Codex gpt-6.3-astra / high and Grok grok-4.7 / high (plan jury, round 1)
-**Status:** HIGH PRIORITY (DR-217, P1). PLAN, audited once (both auditors: revise), rule revised twice (§6.1); the second version collapsed on the reproducer at 296.6 ms, the third reached 300 ms but fails the same pattern in the replay (D3). R1 as written in §6.1 is therefore not proposed for approval; the rule of Messe et al. 2023 (§6.4) is being run. Not approved. No source modified. The prototypes live in a sandbox.
+**AIs involved:** Claude Opus 5.5 (investigation, plan); plan jury round 1: Codex gpt-6.3-astra / high, Grok grok-4.7 / high;
+round 2: the same two at xhigh and Claude Fable 5.2 (blind entry first); mathematics: a second Claude session (Lean, Maxima)
+**Status:** HIGH PRIORITY (DR-217, P1, blocks 1.0). Fourth version approved by Christian on 2026-12-14, with the source edits and
+O1. R1 to R5 are in the source, reviewed by the code jury, `make check` passed in two sandbox builds. Owed: the open runs of §7, then R7.
 
 > **Scope guards:**
-> - No change of the convergence test, of the cut after a rejected attempt, of the guards (stall,
->   watchdog, divergence), of the accept test of the line search, or of the legacy step rule.
+> - No change of the convergence test, of the halving after a failed attempt, of the guards (stall, watchdog,
+>   divergence) or of the line search.
 > - No new `input.conf` key.
-> - The missing field-angle term of the HTS tangent is a separate, larger item (O4).
-> - No error estimator for the time integration. BELFEM has none today, and this plan does not
->   claim one (O3).
+> - The step up to and after a save point (DR-216) is part of this change: with R1 alone it can give an unstable BDF5
+>   sequence (§6.1).
+> - The relaxation ramp (§4, R7) and the field-angle term of the HTS tangent (O4) are separate changes with their own gates.
+> - No error estimator for the time integration. BELFEM has none; this plan does not claim one (O3).
 
 ---
 
 ## 1. Current Behaviour and How It Fails
 
-Reproducer: `examples/tape_with_contact_and_defect` from its 280 ms checkpoint. `target iterations`
-is 6, `max iterations` 30, BDF5. Above 110 A the defect pushes current into the stabilizer.
+Reproducer: `examples/tape_with_contact_and_defect` from a 280 ms checkpoint, one thread. `target iterations` 6,
+`max iterations` 30, BDF5.
 
 | Failure | Mechanism | Evidence |
 |---|---|---|
-| Δt falls from 0.83 ms to 0.0065 ms by 286.1 ms; at that step the rest of the run is some 110 000 steps | `Controller::adjust_timestep` sizes Δt from e = N / N_target of this and the previous step (PID). It never asks whether the last cut lowered N | `cl_FEM_Controller.cpp`, `adjust_timestep`, the `mCtrlErr0` block |
-| ω is halved after a Newton step that did its job | the adaptation tail compares `mEpsilon` with `mEpsilon0`, the result of the previous trip, measured with the previous matrix. The accept test of the line search uses the pre-update residual of the current assembly | `iterate_coupled`: `tLogEpsilonRef` against the tail `if( mEpsilon < mEpsilon0 )` |
-| A residual 6 % higher costs half of ω, one 4 % higher costs nothing | Messe et al. 2023, Eq. 14, has a smooth growth branch and a fixed factor 0.5 as its other branch; the 5 % band moves the jump, it does not remove it | same tail, `tOmega *= mAlpha` |
+| Δt falls from 0.83 ms to 0.0065 ms at 286 ms of 1 s, with no rejected attempt | `Controller::adjust_timestep` sizes Δt after an accepted step from e = N / N_target (PID). While N stays above target it keeps shrinking Δt, also when that does not lower N | run log; a model of the rule gives 46 of 49 steps within 1 % (Fable) |
+| N does not fall with Δt | most of N is the relaxation ramp. The factor is halved to 0.25 after the first Newton solve in 47 of 50 steps and grows back by some 20 % per solve | run log and source (§6.2) |
+| The last step before a save point is cut to the rest, the next one returns to full size: ratios up to 155 in logs | the kept Δt is put back after the growth limit | `adjust_timestep`, `mDeltaTimeTemporary` (DR-216) |
+| A step longer than the save interval skips save points and can pass the end time | the save grid takes the last point in reach | same |
+| On BDF5 a growing Δt is not zero-stable | the growth limit is 1.2 at order 4 and above; the largest stable steady ratio is 1.281 at order 4 and 1.127 at order 5 | computed twice, independently (§6.1) |
 
-**The numbers for the first row.** Fit N ∝ Δt^p over the accepted steps of the hard phase:
+The fall ends where N equals the target: at 0.0065 ms and 6 iterations, 128 times below the start, at some 920 iterations
+per simulated millisecond. A fixed step of 0.5 ms needs 28. If N cannot reach the target at all, the steps of the
+present rule add up to a bounded time however many are taken (proved in Lean for the rule with its clamps; the lower
+limit of Δt is not in the model).
 
-| Run | Δt range (ms) | p |
-|---|---|---|
-| shipped | 0.008 to 0.53 | 0.07 |
-| `target iterations : 12` | 0.05 to 1.03 | 0.23 |
-| smooth relaxation | 0.007 to 0.64 | 0.13 |
-| smooth relaxation, field angle of Jc frozen per step | 0.07 to 0.21 | 0.11 |
-| constant Jc | 0.56 to 7.4 | 0.14 |
+Fit N ∝ Δt^p over the hard phase: p = 0.07 (shipped), 0.23 (target 12), 0.14 (constant Jc).
 
-A controller that drives N to N_target settles at Δt* = Δt (N_target / N)^(1/p). With N = 11,
-N_target = 6 and p = 0.1 that is a factor of about 400 (14 at p = 0.23, so the size is an
-illustration, the direction is not). It is a fixed point of the rule, not a property
-of the physics. The cost of the interval 284 to 286 ms, in iterations per simulated millisecond:
+**Bottom line:** the rule regulates a quantity that has a floor. With the target near that floor the step pays for it.
 
-| Run | iterations per ms | Δt (ms) |
-|---|---|---|
-| shipped | 97 | 0.36 down to 0.015 |
-| fixed Δt = 0.5 ms | 26 | 0.5 |
-| `target iterations : 12` | 17 | 1.0 |
-| smooth relaxation only | 28 | 0.29 to 0.48 |
+## 2. Architecture: the Published Rule
 
-The smooth relaxation alone then collapses as well: 144 iterations per ms between 286 and 288 ms, Δt
-down to 0.007 ms. It lowers N, and leaves p small.
+Messe et al. 2023, §4: halve Δt after a failed attempt; grow it when a step took fewer than half of the allowed
+iterations; otherwise keep it. An accepted step never shrinks Δt. BELFEM adds its growth limit by BDF order and
+the hold of two steps after a failure; both stay.
 
-U_1 at 290 ms is 1.55124e-4 V with the fixed step and 1.55110e-4 V with target 12: 0.01 % apart
-at two large step sequences. No small-step reference exists at that time, because the shipped rule does
-not get there.
-
-**Bottom line:** the collapse comes from a step rule that assumes a smaller step is a cheaper step.
-In this regime it is not. The relaxation rule raises N above the target and so starts the fall.
-
-## 2. Architecture: Stop a Cut That Has Not Paid
-
-Keep the PID on the iteration count. Add one veto: while the count stays above target, remember the
-step and the count at which shrinking began, and hold Δt once a cumulative cut has not lowered the
-count in proportion. The rule needs no new signal. It blocks shrinking only; a growing φ of the PID passes as today.
+The rule was in the controller from 2025-12-04 to 2025-12-09 and was replaced without a recorded reason (§6.4). Later
+comments and documents cite the paper for the target rule, which it does not contain.
 
 Rejected alternatives:
 
-- **Raise `target iterations` in the deck.** It works here (the table above) and is the advice for a user
-  today. As a fix it moves the same fixed point to another N.
-- **Minimize N / Δt directly.** With p < 1 the cheapest step is always a larger one, so the rule
-  would climb until an attempt is rejected, and nothing in BELFEM bounds the time error on the way.
-- **The textbook step length** (Nocedal & Wright, Eq. 3.58) as relaxation rule. Run in the sandbox: near
-  the residual floor it drove ω to 0.01 and Δt to 0.03 ms.
-
-Literature: step sizes should change by small amounts and continually, and step-ratio bounds matter for
-multistep methods (Arévalo & Söderlind 2017, J. Comput. Math., doi:10.4208/jcm.1611-m2015-0404,
-Section 3 and 4). Gustafsson & Söderlind 1997 (SIAM J. Sci. Comput. 18(1):23-40,
-doi:10.1137/S1064827595287109) treats the coordination of the nonlinear solver with the step control.
-**It was not opened**; it has to be read before the thresholds of §6.1 are called literature-based.
+- **A veto on cuts that do not pay.** Three versions failed (§6.5). No rule on the history of Δt and N can tell a cut
+  that paid from a count that fell by itself: for each there is a second model with counts that ignore Δt and the same
+  history (proved in Lean).
+- **Raise `target iterations` in the deck.** Advice for a user today (12 on this deck, run to 293 ms). As a fix it moves
+  the fixed point to another N.
+- **Never shrink, keep the target for growth.** Run in the sandbox: one failure at 291.7 ms halved Δt, and with
+  N of 22 above the target of 6 it never grew back.
 
 ## 3. Gap Table
 
-| # | State | Needed for | Handled today? | Class | Citation / rationale |
+| # | State | Needed for | Handled today? | Class | Rationale |
 |---|---|---|---|---|---|
-| G1 | Δt and N at the start of a shrinking episode | R1 | no | (c) | new members, accepted steps only |
-| G2 | The last three iteration counts | R1 | partly (`mCtrlErr0..2`, reset to 1 on a cut) | (c) | the count scatters (12, 12, 16, 22); means of three, of ln Δt and ln N over the same steps, so that a count is never paired with a step it does not belong to |
-| G3 | Reset on a rejected attempt | R1 | `reset_timestep` resets `mCtrlErr*` | (c) | the window is emptied, the record stays: a cleared record would grant one more free cut after the halving |
-| G4 | Steps trimmed to the save grid | R1 | `mDeltaTimeTemporary` overrides φ afterwards | (c) | `mDeltaTimeTemporary` is set at entry exactly when the step just solved was trimmed; such a step enters neither record nor window. The veto acts on φ before the BDF growth clamp, in the PID branch only |
-| G5 | Warm restart | R1 | `mCtrlErr*` start at 1 | (a) | the record starts empty, so each restart may cost one more unpaid cut of 20 % or more; accepted and documented |
-| ~~G6~~ | Residual of the committed state at the previous head, and the ω used since | R2 | `tEpsilonHead` is local | (c) | valid only if the previous trip ran a Newton body; with R2 out of the delivery, not needed |
-| ~~G7~~ | Segregated loops and the thermal relaxation | R2 | same tail in `iterate_magnetic`, `iterate_thermal`, thermal part of `iterate_coupled` | (b) | O5; R1 sits in `adjust_timestep` and serves all loops |
-
-### 3.1 Cross-cutting findings
-
-- `adjust_timestep` must return the same φ on every rank. N and Δt are the same on every rank today;
-  R1 uses nothing else.
-- The hold can be a ratchet: a rejected attempt halves Δt, and at a steady count above target nothing grows
-  it again. (After a sharp drop of the count the proportional term does, today and with R1.) O1 asks
-  whether the hold should allow a return.
-- Shrinking has been an unintended guard of the time error in hard phases. R1 removes part of it
-  (O3).
+| G1 | The allowed iterations of the deck | R1 | `mMaxNumIterations`, doubled for retries at the minimum step and restored in `finalize` | (a) | `finalize` restores the deck value before it calls `adjust_timestep`; keep that order, else the threshold is up to 4 times too large for one step |
+| G2 | Wish and step taken are two numbers | R2b | one number and a temporary; only the step is in the checkpoint | (c) | R2b |
+| G3 | Three accepted steps without growth after a failure | R1 | a gate on `mIteration0` plus a hold of two, inside the non-legacy branches | (c) | one counter, see R2b |
+| G4 | Warm restart | R1 | `mCtrlErr*` start at 1 | (c) | the count history goes; hold, wish and BDF history stay. Test a restart inside the hold |
+| G5 | All ranks take the same φ | R1 | N and limits yes; `order_active()` is cached per rank at the first assembled element | (c) | `order_pending()` follows from the history, which every rank shifts |
+| G6 | Thermal state | R1 | the thermal count only lowers `mCouplingFactor`; keep that block | open | O2 |
 
 ## 4. Ordered Steps
 
-- [x] **R0** Prototype in the sandbox: R1 alone, and R1 with R2, from the 280 ms checkpoint. Result in
-      §4.0.
-- [ ] **R1** (after: R0) The veto in `adjust_timestep`, as a free function with no controller state in its
-      signature other than the record and the window, so that it can be tested alone (§6.1). Counts are
-      floored at 1, as in the PID.
-- [ ] ~~**R2** Smooth relaxation of the coupled magnetic Newton (§6.2).~~ Not part of this plan's
-      delivery: it fails on a residual that stops falling (§4.0, D1). Goes on as O5.
-- [ ] **R3** Unit tests. Must fail against the shipped rule: a count that does not depend on Δt; N ∝ Δt^0.1;
-      the repeating counts 7, 7, 6, 6 at target 6; a slow rise from 7 to 20. Must hold before and after: N ∝ Δt
-      reaches its target; counts below target; one outlier; a trimmed step; a rejected attempt; the legacy
-      rule untouched.
-- [ ] **R4** Documents: `src/fem/doc/timestepping_strategy.md` §3,
-      `src/fem/kernel/doc/nonlinear_controller_theory.md` §5, the note of `target iterations` in
-      `doc/input_schema.yaml` and `doc/input_file_reference.md`; `doc/literature_references.md` for any new
-      source. Then the language sweep.
-- [ ] **R5** A/B, shipped binary against the new one (§7).
+- [x] **R0** Prototype from the 280 ms checkpoint, with and without the growth limit (§4.0).
+- [x] **R1** The rule of §2 in `adjust_timestep`, as a free function of N, k_max and the active order, so that it can be
+      tested alone. The PID, its gains and history, and the legacy square-root switch go: nothing would use them.
+- [x] **R2** Growth limit 1.1 at active order 5; 1.2 at order 4, 1.4 at 3 and 1.5 below stay. R1 multiplies by the full
+      limit, so R1 must not land without it.
+- [x] **R2b** Steps that fit the save grid (§6.1), computed at the start of every attempt in `initialize_timestep` and `initialize_magnetic`. Closes
+      DR-216. In detail:
+      - The wish w is a member of its own. `mDeltaTime` stays the step taken; `adjust_timestep` and `reset_timestep` write w only.
+      - d is the way to the next save point or to the end time, whichever comes first. The next save point is the first one more
+        than 1e-6 intervals ahead; the division count is ceil( d / c - 1e-6 ). The last step of a division is computed as grid minus
+        time; the time is never assigned, because the segregated loop compares two clocks with 1e-12 s.
+      - The floor logic of `reset_timestep` tests w. After a failure w = max( s/2, min( Δt_min, s ) ); a floor retry is counted when the next s is not shorter than
+        the failed one.
+      - `save()` loses the term Δt_min in its tolerance; else a short step before a save point is stored as well.
+      - The hold becomes a counter of three accepted steps, armed by a failure. It replaces the `mIteration0` gate, which takes an accepted step
+        with N = 0 for a failure.
+      - The order comes from `order_pending()`, not `order_active()`, which is stale on a rank without elements.
+      - Checkpoint: w gets a field; a file without it reads `delta_time`. The limit of 2 uses the last step in the stored BDF history. The hold is not stored.
+      - With `adapt timestep : false` the step is not divided, as today.
+      - `save every` must be positive: `BELFEM_ERROR` at setup.
+- [x] **R3** `target iterations`: O1.
+- [x] **R4** Unit tests of the function: 2 N below, equal to and above k_max, odd k_max; each order; hold; limits; an accepted
+      step with N = 0, kept apart from a failure. Replay tests of wish and grid: first step 6, largest 11, save interval 12, N = 6, BDF5
+      (R1 with the trim of today: 11, 1, 11, 1) must give equal steps; restart 1 before a save point with w = 10 must give one doubling and then growth by g ( after the code jury; before: 1, 2, 4, 4, 5, 5, 10 ); 100 intervals
+      of 0.02 in 100 steps; no ratio above 2; every save point and the end time are met; way shorter
+      than the wish; s below the minimum step. Tests of the controller: failure, hold, restart inside the hold, return from the minimum
+      step, the same Δt on two ranks. Reference values: the rows of the Lean table that do not involve a trim; they predate R2b.
+- [x] **R5** Documents: `src/fem/doc/timestepping_strategy.md` §2 and §3, `src/fem/kernel/doc/nonlinear_controller_theory.md` §5,
+      `src/fem/kernel/doc/bdf_timestepping_theory.md` §5, `doc/input_file_reference.md`, `doc/input_schema.yaml`, decks and READMEs
+      under `examples/` that set the key, CHANGELOG. The wrong citation of Messe et al. 2023 goes. Language sweep.
+- [x] **R2c** Fixes of the code jury, approved by Christian on 2026-12-14: the wish is at most twice the step just taken; g follows the order of the
+      next step; a failure never raises the wish; the limit of the wish at a restart holds with adaptive steps only; the last thermal substep takes the rest of the way to the magnetic time; a step that does not advance the time is an error.
+- [ ] **R6** A/B against the shipped rule (§7).
+- [ ] **R7** (separate plan and review, after R6) The relaxation ramp, §6.2. A model predicts 7 iterations per step
+      instead of 10 at 0.2 ms. It does not replace R1: 7 is above the target of 6.
 
-### 4.0 Result of the prototype (2026-12-13)
+### 4.0 Result of the prototypes
 
-Forty minutes each, from the 280 ms checkpoint, one thread. The veto was the first
-version of §6.1 (median of the counts, record closed at target), which the audit refuted afterwards.
+`tape_with_contact_and_defect` from the 280 ms checkpoint ( BDF5, nonlinear tolerance 1e-7 ). N counts solves.
 
-| Run | Reached | Δt (ms) | Rejected | iterations per ms, 284-286 / 286-288 / 288-290 |
+| Run | Reached (ms) | Δt (ms) | Failed attempts | U_1 at 290 ms against fixed 0.1 ms |
 |---|---|---|---|---|
-| R1 alone | 290.4 ms | 0.53, from 288 ms on 0.36 | 0 | 22 / 28 / 35 |
-| R1 with R2 | 288.1 ms | 0.64 down to 0.09 | 2 | 19 / 54 / - |
-| shipped, for comparison | 286.2 ms | 0.36 down to 0.0065 | 0 | 97 / - / - |
+| shipped | 286.2, stopped | 0.83 down to 0.0065 | 0 | not reached |
+| release 0.9.3 | 285.2, stopped | identical to shipped in Δt and N for the 11 steps compared | 0 | not reached |
+| R1 without R2 | 301, stopped | 1.44, after the failure 0.72 | 1 | +0.036 % |
+| R1 with R2 | 302, stopped | 0.83 to 1.11 | 0 to 300 ms, then 1 | +0.058 % |
+| R1, R2, R2b ( the rule of §6.1 ) | 360, stopped | 0.48 to 1.11 | 3 ( 2 of them after 300 ms ) | +0.075 % |
+| fixed 0.2 ms / 0.5 ms | 290 / 295.5 | | | -0.011 % / +0.032 % |
 
-U_1 at 290 ms is 1.55110e-4 V with R1, against 1.55124e-4 V (fixed 0.5 ms) and 1.55110e-4 V (target
-12).
+R1 with R2 takes 360 solves from 280 to 300 ms, 18 per simulated millisecond. The failure came on the first full step after
+a trimmed one ( 0.028 to 1.108 ms ); whether the jump caused it is not shown. From 284.7 ms on N is 21 or 22 of 30, and some 15 of
+these solves are the relaxation factor climbing from 0.08 back to 1 (R7). So the size of 1.1 ms is set by that
+defect: **R7 will move the step, and has to repeat the accuracy gates.** The failure with R2b
+shows the same: the attempt with 1.094 ms spent its 30 iterations at -66 dB ( -70 needed ) after ω had reached 1, the residual had risen by 5 dB
+and ω had been halved three times. The run without R2b passed the same stretch with 1.108 ms and 22 iterations; the first 20 iterations of the
+two are alike within about 3 dB. At this step size success or failure of an attempt is close to chance. At 300 ms the peak temperature is only 0.19 K above the bath.
 
-- **The second cut to 0.36 ms** at 288 ms came from the reopening test: counts 13, 14, 20, median 14, record
-  N_r = 9, and 14 > 13.5. The record was taken when the phase was still cheap. The cut was 33 %; one step
-  can cost up to half, and nothing gives it back (O1).
-- **D2 (HIGH, first version).** In the longer run two steps in a row took 22 iterations (295.4 and 295.7 ms). The
-  median opened the record at 22, the count went back to 12 by itself, and the rule counted that as a
-  saving: Δt fell from 0.36 to 0.07 ms at 297.2 ms. Hence the three samples in §6.1.
-- **The second version** (paired means, reopening on the mean) reached 290.3 ms in 40 minutes at 0.35 ms, no
-  rejection, 31 / 38 / 44 iterations per ms. U_1 at 290 ms is 1.55089e-4 V.
-- **D3 (HIGH, second and third version).** Three steps in a row at 22 iterations (295.9 to 296.6 ms) and a return to 12
-  took the second version from 0.35 to 0.063 ms. The third version reopens on three such steps as well
-  (replay: 0.13 of the start). Its run from 290 ms reached 300 ms at 0.22 ms with no rejection, but the
-  longest burst it met was 18, 19, 17, just below its threshold. A count that falls by itself after a cut
-  looks the same as a cut that paid, so a longer window only moves the fault to a longer burst. Taking each
-  paid cut as the new record is worse when bursts repeat (4e-4).
-- **D1 (HIGH, R2 only).** Where the residual stops falling near -60 dB, ω runs a closed cycle between 0.72 and
-  1.0: the residual rises by 1.7 dB, ω falls to 0.72, the residual falls by 1.7 dB, the factor is the inverse
-  one and ω is back at 1. The step ends at the iteration limit. A factor that is symmetric in ln r has no
-  memory and undoes its own damping. The shipped rule does not show this cycle, because a halving takes
-  several steps to earn back.
+Against fixed 0.2 ms steps from 300 ms on, the complete rule agrees in U_1 to 0.02 % at 310 and 320 ms and to 0.01 % at 330 and 340 ms.
+Largest ratio of successive steps: 1.25.
+
+`costheta` ( Picard only, BDF1, 100 allowed, target 20 by default, no save grid; whole run of 12 s ), the deck where a large step does fail:
+
+| Rule | Accepted | Failed | Iterations, accepted + failed |
+|---|---|---|---|
+| shipped | 54 | 5 | 618 + 62 = 680 |
+| R1 | 54 | 12 | 603 + 172 = 775, 14 % more |
+| R1, R2, R2b | 53 | 11 | 625 + 234 = 859, 26 % more |
+
+`disk_ramp` ( bulk disk, BDF2, isothermal, constant Jc ) with the tolerance tightened to 1e-11:
+
+| Rule | Δt (ms) | Failed | Iterations per 100 ms |
+|---|---|---|---|
+| shipped | 1.0, for a while 0.1; N of about 5 | 0 | 425 ( to 820 ms, stopped at 880 ) |
+| R1 | 20, the maximum, N of 10 to 16 | 0 | 57.5 ( whole run ) |
+
+At 0.4 s both agree to 0.02 % rms in B, 0.09 % rms in J and 0.06 % in the loss. At the shipped tolerance of 1e-7 this deck cannot
+compare anything: the shipped rule does not reproduce its own J ( DR-218 ), and both rules run at 20 ms. With R2b the run gives the
+same loss to 0.02 % and J to 0.006 % rms, 1149 against 1150 solves, and the largest ratio falls from 16.8 to 2.6. The complete rule: whole run in 110
+steps and 1146 solves, no failure, largest ratio 2.000. `disk_pulse` at 1e-11: both rules at the
+maximum of 5 ms, same loss to 320 ms.
+
+`tapestack2d_racetrack` ( target 50, maximum 100, tolerance 1e-7 ), fields not compared:
+
+| Rule | Accepted | Failed | Solves | Reached (ms) | Largest ratio |
+|---|---|---|---|---|---|
+| shipped | 428 | 22 | 14994 | 19.93 | 82 |
+| R1 | 373 | 46 | 13269 | 20.0 | 332 |
+| R1, R2, R2b | 350 | 30 | 12655 | 17.0, running | 2.0 |
+
+Work per time: N ∝ Δt^p with p between 0.2 and 0.5 in all Newton runs, from the trimmed steps, so shrinking raises the cost there.
 
 ## 5. Open Design Questions (not silently decided)
 
-- **O1** May Δt grow back while N stays above target? (i) no, as today; (ii) yes, by at most 10 % per
-  step after five held steps, never above the Δt at which the episode began. (i) loses Δt for good
-  at each reopening, see §4.0. Proposal: (i) now, because (ii) climbs back towards rejected steps and was not
-  tried.
-- **O2** Reopening at 1.5 N_r lets a slowly rising count cut a few times (7 to 20 at p = 0.1: Δt ends at 0.31 of its
-  start, against 1e-5 shipped). Lower thresholds were not better in the replay. Proposal: keep 1.5.
-- **O3** Is an iteration-based control without an error estimate acceptable for hard phases? The plan
-  keeps the present state and says so in the document. An estimator is a separate item.
-- **O4** The field-angle term of the HTS tangent. With the angle frozen Newton takes 6 iterations at every
-  step, and larger steps are then rejected. It lowers N; the fits above do not show that it raises p.
-- **O5** The relaxation rule. The tail compares with the wrong residual (§1), and the jump at the edge of
-  the noise band is real; both stay for now. A smooth rule needs a memory: growth slower than decay, or
-  a ceiling at the ω where the residual last rose. It would replace both branches of Messe et al. 2023,
-  Eq. 14, for the coupled magnetic Newton, so it is Christian's decision. Not decided.
-- **O6** The step after a save point is not limited. `adjust_timestep` clamps φ (1.2 at active order 4 and above, for
-  zero stability) and then puts back the Δt from before the trim. Logged ratios between the two steps: 3 to 155 at
-  save points from 250 ms on. The iteration counts after those steps are mostly those of the steps before the trim
-  (one 22 after a ratio of 10.8), so it does not explain the stall. The effect on the time error is not measured.
-  Not part of R1; filed as DR-216.
+- **O1** What becomes of `target iterations`? (i) accepted, without effect, with a notice when a deck sets it; (ii) the
+  count below which Δt grows, default k_max / 2; (iii) refused at start, as the schema does with `expk`, which was parsed and never used.
+  17 of 21 example decks set the key. Proposal: (i) for one release, then (iii). With (ii) a deck that sets 6, as eight examples do,
+  keeps the fault of the third rejected alternative. **Decided by Christian, 2026-12-14: (i) for one release, then (iii); the example decks drop
+  the key now.**
+- **O2** May Δt grow after a step that was accepted although the thermal problem had stalled or spent its iterations? The code
+  allows such a step. Proposal: no growth after it. In the segregated loop the thermal step is Δt over the coupling factor, so halving that
+  factor can more than double the thermal step: existing behaviour, to be tested, not changed here.
+- **O3** The present rule also limited the time error in hard phases, by accident and without a measure. R1 gives that up;
+  `maximum timestep` remains, and nothing else. Proposal: accept it, state it in the documents, show the size on the reproducer (§7), and
+  keep an error estimate as a separate item.
+- **O6** Decks that set no limit get k_max = 100 and a target of 20 today. Under R1 their Δt grows until N reaches 50. That means
+  larger steps than today in easy phases, more iterations per step and a larger time error. Proposal: accept, with `maximum timestep`
+  as the user's handle; the A/B must show the size on one such deck.
+- **O7** On a deck with a sharp limit R1 pays for the failures: 14 and 26 % more iterations on `costheta` in two runs. Proposal: accept; the shipped rule
+  costs 4 to 8 times too much on the other side.
+- **O5** 2 `min iterations` ≥ k_max stops all growth. Stated in the reference; not refused, since a deck with few iterations can be
+  meant so.
+- **O4** The field-angle term of the HTS tangent. In a thin shell it needs the unknowns of the neighbouring volumes
+  (derived, not tested). Separate.
 
 ## 6. Design
 
-### 6.1 Veto (R1)
-
-Let a = ln Δt and b = ln max( N, 1 ) of the accepted, untrimmed step just taken, (x_r, y_r) the record, and x, y
-the means of a and b over the last one to three steps after the record, y_min the smallest b of three.
+### 6.1 The rule
 
 ```
-no record, or a >= x_r                          record = ( a, b ), window empty, use phi
-otherwise append ( a, b ) to the window; with fewer than two samples use phi
-three samples and y_min > y_r + ln 1.5          the problem got harder: record = ( x, y_min ), window empty,
-                                                use phi
-x_r - a > ln 1.25  and  y_r - y < 0.5 ( x_r - x )
-                                                the cut has not paid: phi = max( phi, 1 )
-otherwise                                       use phi
+attempt s failed              w = max( s / 2, min( Δt_min, s ) ), no growth for three accepted steps
+accepted, 2 N < k_max         w = min( g w, Δt_max, 2 s ),  g = 1.5, 1.4, 1.2, 1.1 at order ≤ 2, 3, 4, 5 of the next step
+accepted, otherwise           w = min( w, 2 s )
+start of every attempt        c = min( w, Δt_max, 2 × last accepted step );  s = d / ceil( d / c )
+                              d = way to the next save point or the end time
 ```
 
-The record survives a step at or below target. Closing it there was the fault of the first version: counts
-7, 7, 6, 6 took Δt to 1 % in 200 steps.
+Since s ≤ c, two successive accepted steps never have a ratio above 2, also after a restart close to a save point. The order limit g bounds the wish; s follows it
+in whole divisions. A step can no longer be longer than the save interval: on `tape_with_contact_and_defect` and `tapestack3d` that halves the
+largest possible step.
 
-Replay with the shipped PID, target 6, 200 steps, final Δt over initial Δt / mean of the last 20 counts:
+**Why w is tied to s.** Without the term 2 s a step far below the wish is followed by a row of doublings. That happens when a run ended shortly
+behind a save point and is extended. At BDF5, 100 ns behind a save point of 20 ms, a disturbance then grows by 2e13; over 400 random starts the worst
+figure was 1e15 at BDF5 and 3e9 at BDF4. With the term the worst figures are 61 and 27. The price is paid only there: about 120 short steps
+instead of 17 from 100 ns to 20 ms at BDF5.
 
-| Count | shipped | first version | this version |
-|---|---|---|---|
-| 12 at every Δt | 1e-18 / 12 | 0.48 / 12 | 0.59 / 12 |
-| 7, 7, 6, 6 repeating | 0.01 / 6.5 | 0.01 / 6.5 | 0.78 / 6.5 |
-| 11 Δt^0.1 | 0.005 / 6 | 0.53 / 10 | 0.63 / 11 |
-| 12 Δt^0.5 | 0.28 / 6 | 0.55 / 9 | 0.65 / 10 |
-| 11 Δt | 0.58 / 6 | 0.58 / 6 | 0.58 / 6 |
-| 7, then 20 Δt | 0.32 / 6 | 0.32 / 6 | 0.31 / 6 |
-| one count of 7, then 11 Δt | 0.57 / 6 | 0.72 / 8 | 0.76 / 8 |
-| 12, with two steps at 22 now and then | 1e-20 / 13 | 0.14 / 13 | 0.59 / 13 |
-| the counts logged on the reproducer | 1e-19 / 12 | 0.10 / 12 | 0.50 / 12 |
-| 12 Δt^0.2 with outliers | 0.015 / 6.5 | 0.06 / 8.4 | 0.08 / 8.4 |
+**Why a failure never raises w.** With w = max( s/2, Δt_min ) a failed step below the minimum sets w back to the minimum. A failure before every accepted step
+then doubles the step 15 times in a row ( replay by the Cohomologies session ); with the form above at most three ratios above g follow each other.
 
-A count that ignores Δt, with up to 30 % scatter, 400 random sequences of 300 steps: smallest Δt 1e-48 shipped, 2e-6
-first version, 0.05 this version.
+The order is the larger one of the two equations. s can fall below the minimum step while w does not; it is not clamped then, or the grid would be missed.
 
-The row "one count of 7" is a hold where a cut would still pay. It costs nothing while attempts are accepted: N / Δt
-is the same within 5 %. It leaves the count closer to the iteration limit.
+**Why the save grid belongs here.** With the trim of today, first step 6, largest 11, save interval 12 and N = 6 give
+11, 1, 11, 1, … under R1; at BDF5 a disturbance grows by 26 % per save interval ( Codex; own replay: 7.7e5 over 50 intervals ). Divided
+evenly the steps are 6, 6, 6. Replay of 400 decks per order, half of them with failed
+attempts, half started off the grid: largest ratio 2.000 at every order, worst amplification 4, 11, 30 and 64 at orders 2 to 5. For the steps of 11
+and 1 alone the period map gives 1.262 per interval; the replay figure contains the start-up as well.
 
-The constants 1.25, 0.5 and 1.5 are choices, checked by the replay and one deck, not derived from a
-source. 0.5 asks for a saving of at least the square root of the cut.
+Largest steady growth ratio with zero stability: 2.414, 1.618, 1.281, 1.127 for BDF2 to BDF5 (Maxima, and an own
+recomputation from the interpolating polynomial). At order 5 and 1.2 the parasitic root
+is 1.1997, a factor of 38 in 20 steps ( 203 from the worst start in the maximum norm ), in the limit without diffusion. Any
+sequence of steps with ratios in (0, g] is stable for y' = 0 at g = 2.4, 1.5, 1.2 and 1.1 for BDF2 to BDF5 ( Lyapunov certificates checked in
+integers over the whole range; not audited; without the start-up of the order ). So reductions of any size are harmless. At BDF2 this covers the ratio of 2
+at a save point as well; at order 3 the rule was checked exactly
+afterwards; at order 4 the worst pattern found decays by 0.92 to 0.93 per step, without a proof; at order 5 only a search exists ( largest
+amplification 5.4, then decay ). Stability at orders 4 and 5 needs both limits, g and 2; neither 1.2 nor 1.1 may be raised. `nonlinear_controller_theory.md` §5 says that the present limit keeps the ratios inside the
+zero-stability bounds; at order 5 it does not. `bdf_timestepping_theory.md` gives the bounds for arbitrary sequences and
+needs the steady ones beside them. Whether this has harmed a run is not known.
 
-### 6.2 Smooth relaxation (R2, tried, not delivered)
+**No stall** (Lean, not audited, for an earlier rule without the term 2 s; not proved for the present one, where an accepted short step lowers w). Let D be a step size such that no attempt at or below D fails, whatever its count. Then the
+wish never falls below m = min( w_0, D/2 ), a save interval P takes at most ceil( P/m ) accepted steps, and any end time is reached after a
+bounded number of attempts. Conditions: Δt_min ≤ D/2, and none of the other stops of the controller fires first ( eight failures of the linear solver in a
+row, the limit of retries at the minimum step ). With a sharp limit one attempt in 11.3, 7.8, 6.1 and 5.7 fails for g = 1.1, 1.2, 1.4 and 1.5.
+That such a D exists for a given problem is not proved; the runs test it.
 
-With r = ε_head(k+1) / ε_head(k), the ratio of two residuals of committed states:
+What to expect of the rule, for N = max( N_min, c Δt^p ):
 
-```
-omega <- clamp( omega * exp( -1/2 asinh( 2 ln r ) ), omega_min, omega_max )
-```
+- Without a save grid and g^p ≤ 2, that is p below 1.7 at g = 1.5 and 3.8 at g = 1.2: no failure after the first accepted step. With a grid s can
+  double where the division count falls from 2 to 1, so a failure is possible there.
+- If attempts fail with a chance that does not depend on Δt, the rule can shrink without end once more than one attempt in 11.3 fails at BDF5 ( one in 5.7 to
+  7.8 below ). The failures of the reproducer near 1.1 ms are of this kind in part (§4.0), one more reason for R7.
+- A sharp limit on Δt: it cycles between growth and failure, the share of failures as above. A failed attempt can cost up to k_max solves, so
+  decks with k_max = 100 pay most. The cost stays bounded.
+- N_min at or above k_max / 2: Δt never grows, and every failure halves it for good. A deck with a small `max iterations`
+  can get there; the document must say so.
 
-The factor is 1 at r = 1 and behaves like 1/r next to it. It is 1.76 at r = 1/2, 0.57 at r = 2 and 0.33
-at r = 10. There is no jump and no noise band. It fails by D1.
+### 6.2 Why the count does not fall (for R7, not changed here)
 
-### 6.3 No shrinking on the count (candidate)
+After a Newton solve `SolverData::solve_from_residual` recomputes the residual at the updated unknowns with the matrix
+assembled before the update. For a power law with exponent n and no mass that gives (1 - ω/n) times the old residual, against
+(1 - ω) at the new state (Maxima); measured on the reproducer: 1 - 0.18 ω. So the value the controller reads is close to the residual
+before the solve, although the comment at that place says that the recomputation avoids this. The relaxation test after the first
+Newton solve therefore judges the last Picard solve and halves Newton's factor. The doubling of the factor needs the
+residual to halve twice; a damped exact Newton step gives 1 - ω, so it cannot qualify at ω ≤ 0.5. Candidate test for R7,
+with the residual at the new state: accept the solve if the ratio is at most 1 - ω/2 (proved for a power law without mass, from above the
+solution; not for mass, vectors, temperature or Jc( B, angle )), and not near the residual floor.
 
-phi = max( phi, 1 ) in the PID branch. A count above target stops growth but does not shrink Δt; a rejected attempt
-still halves it. The cost per simulated time is N / Δt, proportional to Δt^(p-1) for N proportional to Δt^p, so a cut
-lowers the cost only for p > 1. Measured here: p = 0.07 to 0.23.
-
-What it gives up: for p near 1 the count stays above target (11 Δt stays at 11, 20 Δt at 20 in the replay), closer to
-the iteration limit, so more attempts may be rejected; and Δt no longer falls in hard phases, which
-also guarded the time error (O3). It needs no record and no thresholds. To be shown: the reproducer past
-300 ms, a deck with p near 1, and the accuracy gate of §7.
-
-### 6.4 What the literature does (2026-12-13)
+### 6.3 What the literature does (2026-12-13)
 
 | Source (opened) | After an accepted step with many iterations | After a failed attempt | Growth |
 |---|---|---|---|
 | Messe et al. 2023, §4 | Δt kept | Δt / 2 | × 1.5 if fewer than half of the allowed iterations |
 | Dular et al. 2020 (authors' preprint), HTS, h and a | Δt kept | Δt / 2 | × 2 if fewer than a quarter (limit 60 for h) |
-| CVODE, Mathematical Considerations | no rule on the count; an error test sets Δt | Δt / 4 | error test |
+| CVODE, Mathematical Considerations | no rule on the count; an error test sets Δt | Δt / 4 if the solver fails with a current Jacobian | error test |
 | Stokke, Kumar, Radu 2026 (arXiv 2601.16640), Alg. 4 | Δt kept | Δt / 2, from an estimator | × 2 if fewer than 5 or 10 |
 | Olm, Badia, Martin 2017 (arXiv 1707.09783), §5.2, HTS | Δt × κ / N, shrinks for N above κ = 5 | not stated there | same formula |
 | Gupta et al. 2019 (arXiv 1905.12978), §4.1.3 | × 0.75 above 8 iterations, kept from 4 to 8 | not read | × 1.1 below 4 |
@@ -268,10 +281,7 @@ rate that worsens without a change of Δt points to the Jacobian, whose remedy i
 step. BELFEM's tangent lacks the field-angle term (O4), so this may apply here; not shown.
 Not opened: Valli et al. 2002, Gustafsson & Söderlind 1997, D'Haese et al. 2007, the Abaqus manual.
 
-Candidate from this, replacing §6.3: keep Δt above half of `max iterations`, grow below it, halve on a failed attempt. It
-also gives Δt a way back after a halving (O1). Runs on the reproducer are under way, with and without the growth limit of the BDF order. Open: what `target iterations` means then.
-
-### 6.5 How the rule changed (archive of the older history and this repository)
+### 6.4 How the rule changed (archive of the older history and this repository)
 
 | Commit, date, author | Rule after an accepted step | Reason on record |
 |---|---|---|
@@ -285,26 +295,64 @@ also gives Δt a way back after a halving (O1). Runs on the reproducer are under
 
 Since 865a222a a constant count above target shrinks Δt without end.
 
+### 6.5 The veto that failed (first version of this plan)
+
+Hold Δt once a cumulative cut has not lowered N in proportion to a record of Δt and N. Version 1 (median of three counts):
+counts 7, 7, 6, 6 at target 6 take Δt to 1 % in the replay; on the reproducer two steps at 22 iterations took it from 0.36 to
+0.07 ms at 297 ms. Version 2 (paired means): three such steps took it from 0.35 to 0.063 ms. Version 3 (three counts in a
+row above the record): reached 300 ms at 0.22 ms, fails the burst of three in the replay. A smooth relaxation rule, ω
+multiplied by exp( -asinh( 2 ln r ) / 2 ), was run with it: where the residual stops falling, ω runs a closed cycle
+between 0.72 and 1 and the step ends at the iteration limit.
+
 ## 7. Definition-of-Done Checklist
 
-- [x] R0 shows Δt staying above 0.1 ms to 290 ms on the reproducer, with no new rejections (R1 alone).
-- [ ] The unit tests of §4 R3 pass; the first group fails against the shipped rule.
-- [ ] `make check` passes on both build trees (run by Christian or on his word).
-- [ ] A/B on decks with `target iterations` 6, 20 and 50, among them one that converges well today:
-      accepted steps, rejected attempts, iterations per simulated time, and the U(t) curve. A healthy
-      deck must keep its step sequence, because the veto must not fire there.
-- [ ] Time error on the reproducer, at 285 and 290 ms: fixed steps of 0.2 and 0.1 ms agree within 0.5 % in U_1
-      and 1 mK in T_max, and the new rule agrees with the 0.1 ms run within 1 % and 5 mK. U_1 is a
-      first-order backward difference over the last step, so each value is reported with that step.
-- [ ] The run passes 300 ms.
+- [x] Reproducer from 280 ms with R1, R2 and R2b: passes 300 ms; at most 28 solves per simulated millisecond, the cost of fixed 0.5 ms steps, failed
+      attempts included; U_1 at 290 ms within 0.5 % of fixed 0.1 ms.
+- [ ] Reproducer through the fast phase: the time at which the peak temperature passes 80 K and U_1 at equal times within 1 % of fixed
+      0.2 ms. If the deck does not get there in a reasonable time, say so and take `tape_quench_usermat`.
+- [ ] One deck of each class of limits. Same end time, failures counted and reported:
+      30 / 6 `disk_ramp` at 1e-11, B, J and loss within 1 % rms, not more iterations than shipped;
+      100 / 20 `costheta` and `tape_quench_usermat`, at most 30 % more iterations (set after the prototype, which took 26 %), voltage or field within 1 %;
+      60 / 6 `rutherford` or `corc_twolayer`, the same limits;
+      100 / 50 `tapestack2d_racetrack`, the same limits; if the shipped rule does not reproduce itself within 1 % the deck is
+      inconclusive and is repeated at a tighter tolerance.
+- [ ] No ratio of successive steps above 2 in any of these logs, from full-precision values; every save point and the end time met once.
+- [x] DR-216: the same deck with a short and a long save interval against small fixed steps at a common time.
+- [x] Work is compared in calls of the linear solver, with failed attempts and line-search trials; N counts bodies only.
+- [x] A segregated run: the sequences of magnetic and thermal steps are reported.
+- [x] The unit tests of R4 pass; the first group fails against the shipped rule. 387 tests of `test_fem` pass in debug with Armadillo, 385 of 385 that
+      run in release with Blaze before the last two were added. Each mutant of the new functions makes a test fail.
+- [x] `make check` passes on both build trees (run by Christian or on his word). Sandbox, 2026-12-14, 17 of 17 each.
+- [x] Both input documents say what `target iterations` does; no document cites Messe et al. 2023 for a target count.
+
+### 7.1 Results with the code of the checkout ( sandbox build, 2026-12-14 )
+
+| Run | Result |
+|---|---|
+| reproducer | 300 ms with one failed attempt, 364 solves, 18 per simulated ms; U_1 at 290 ms +0.07 % against fixed 0.1 ms |
+| `disk_ramp`, 1e-11 | 107 steps, 1150 solves, no failure; loss within 0.01 %, J 1.2e-4 rms against the prototype; largest ratio 2.000 |
+| `costheta` | 53 accepted, 9 failed, 705 solves, 4 % more than shipped; B within 0.75 % rms; ends at 12 s |
+| `rutherford`, coarse mesh | 160 steps and 411 solves, shipped 163 and 417; same voltage; shipped has a ratio of 12.8 and ends at 15.1 s of 15 |
+| DR-216, `disk_ramp` with `save every` 7 and 210 ms | against fixed 2 ms at 0.21 and 0.42 s: B 4.0e-4, J 1.9e-3 rms; loss within 0.3 % |
+| segregated, reproducer deck, factor 4 | magnetic 5 ms, after three failures 2.5 and 1.25 ms; the factor falls from 4 to 1 as before, then both steps are equal |
+| segregated, factor 14 | magnetic 5, then 10 ms; every last thermal substep meets the magnetic time |
+| `disk_ramp` at BDF5, stopped at 100.0001 ms, extended | no failure; growth by 1.1 per step back to 20 ms |
+| `disk_ramp` on 1 and 2 ranks | same 30 steps; B and J agree to 3e-7 rms |
+| `tapestack2d_racetrack` at 4.4 ms | 74 accepted, 4 failed, 2780 solves; shipped 89, 3 and 3161, 12 % fewer; largest ratio 1.63 |
+| `tape_quench_usermat` at 1.67 ms | 130 solves, shipped 123; the rule without the grid at 22 ms: 708 solves, shipped 853. Stopped there: both rules stay near 0.03 to 0.06 ms, and 300 ms are out of reach |
+
+Still running: the reproducer beyond 300 ms and `tapestack2d_racetrack`.
 
 ## 8. Audit Trail
 
-- Exchange thread: `tmp/ai_exchange/review_timestep_payoff.md`. Codex: the median pairs a count with the wrong
-  step; counts around the target defeat the rule; the accuracy gate had no number. Grok: prose and formula
-  of the hold differ; where the veto sits against the save-grid restore and the BDF clamp; the reopening is
-  not tested. All confirmed against source or by replay and taken in.
-- Earlier plans on collapsing steps: `todo/cancelled/timestep_collapse_mitigation_design.md`,
-  `todo/cancelled/timestep_collapse_residual_floor_plan.md`. Those collapses came from guards that cut
-  steps and from a penalty that scales with Δt. Here no attempt of the shipped rule was rejected between
-  284 and 286 ms; the fall comes from accepted steps.
+- Code jury: `tmp/ai_exchange/review_timestep_code.md` (Codex gpt-6.3-astra, Grok grok-4.7, verification) and `review_timestep_code_fable.md`. Comments
+  swept by Codex gpt-6.2-sol / high, documents by gpt-6.3-astra / high.
+
+- Round 3, save grid: `tmp/ai_exchange/review_timestep_grid.md` (Codex, Grok) and `review_timestep_grid_fable.md`.
+- Round 2, second version: `tmp/ai_exchange/review_timestep_rule.md` (Codex, Grok, verification) and `review_timestep_rule_fable.md`.
+- Round 1 on the veto: `tmp/ai_exchange/review_timestep_payoff.md`. Both auditors asked for a revision; their counterexamples
+  were reproduced and led to §6.5.
+- Blind entry for round 2 and the trace of the halving: `tmp/ai_exchange/review_timestep_payoff_fable.md`.
+- Mathematics (not audited): `tmp/cohomologies/doc/reports/report_17_timestep_mathematics.md`.
+- Earlier plans on collapsing steps, with other causes (guards that cut steps, a penalty that scales with Δt):
+  `todo/cancelled/timestep_collapse_mitigation_design.md`, `todo/cancelled/timestep_collapse_residual_floor_plan.md`.

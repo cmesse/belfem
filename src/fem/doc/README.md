@@ -6,7 +6,7 @@ Submodule-specific documentation lives in `src/fem/<submodule>/doc/`.
 
 | Document | Content |
 |---|---|
-| [timestepping_strategy.md](timestepping_strategy.md) | Time integration schemes (BDF1–5, ratio clamps, startup ramp), the PID step-size controller and its legacy fallback, failure/floor policy, warm-start persistence of Δt AND the BDF order/step-size history (2026-08-15), literature (PI/PID step control) |
+| [timestepping_strategy.md](timestepping_strategy.md) | Time integration schemes (BDF1–5, growth limits, startup ramp), step-size selection, alignment with save times, failed steps and retries at the minimum timestep, restoration of Δt and BDF history after a restart, literature |
 
 Related:
 - `src/fem/kernel/doc/nonlinear_controller_theory.md` — the inner nonlinear loop

@@ -6,8 +6,26 @@ All notable changes to BELFEM are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Timestep control: Δt can grow when an accepted step uses fewer than half of `max iterations`. The iteration
+  count of an accepted step no longer reduces Δt; a rejected attempt halves it. The previous rule reduced Δt until the iteration count reached
+  `target iterations`. Some runs became so slow that they never finished. Adaptive runs now use different
+  step sizes, often larger ones. Set `maximum timestep` according to the time scale of the problem.
+- For BDF5, the maximum growth factor per step has decreased from 1.2 to 1.1.
+- With `adapt timestep : true`, the controller divides the time remaining until the next save point or the end of the run into equal steps.
+  Each step is at most `save every` and at most twice the previous step. The run ends at `simulation time`.
+- `save every` must be positive.
+
+### Deprecated
+
+- The controller ignores `target iterations` and prints a notice. A future release will reject this key.
+  The example decks no longer use it.
+
 ### Fixed
 
+- In segregated coupling, the last thermal substep now ends exactly at the magnetic time.
+  Previously, rounding errors could cause the thermal loop to continue indefinitely.
 - Two-point Gauss–Lobatto rule: `IntegrationScheme::LOBATTO` at integration order 0 or 1 returned
   weights of {1, 4/3} instead of {1, 1}, so it did not integrate even a constant correctly. Rules
   with three or more points were correct. No shipped code path or input key selects LOBATTO.

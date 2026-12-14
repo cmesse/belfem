@@ -1,0 +1,136 @@
+/*
+ * BELFEM -- The Berkeley Lab Finite Element Framework
+ * Copyright (c) 2026, The Regents of the University of California,
+ * through Lawrence Berkeley National Laboratory (subject to receipt of any required
+ * approvals from the U.S. Dept. of Energy).  All rights reserved.
+ *
+ * Developers: Christian Messe, Gregory Giard
+ *
+ * See the top-level LICENSE file for the complete license and disclaimer.
+ */
+
+#ifndef BELFEM_FN_FEM_TIMESTEP_CONTROL_HPP
+#define BELFEM_FN_FEM_TIMESTEP_CONTROL_HPP
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+#include "typedefs.hpp"
+
+namespace belfem
+{
+    namespace fem
+    {
+//------------------------------------------------------------------------------
+
+        constexpr real gTimestepRatioMax = 2.0 ;
+
+        //! relative tolerance for times on the save grid and for step counts
+        constexpr real gTimestepGridSlack = 1e-6 ;
+
+//------------------------------------------------------------------------------
+
+        /**
+         * Growth factor per accepted step. BDF2 to BDF5 lose zero stability at steady ratios of
+         * 2.414, 1.618, 1.280 and 1.127 ( Hairer et al. 1993, §III.5, Exercise 2 )
+         */
+        inline real
+        timestep_growth_limit( const uint aOrder )
+        {
+            return aOrder >= 5 ? 1.1 :
+                   aOrder == 4 ? 1.2 :
+                   aOrder == 3 ? 1.4 : 1.5 ;
+        }
+
+//------------------------------------------------------------------------------
+
+        /**
+         * The wish grows only after fewer than half of the allowed iterations ( Messe et al. 2023, §4 ).
+         * The cap of twice the step taken prevents a row of doublings after a very short step;
+         * BDF4 and BDF5 are unstable on such a row.
+         */
+        inline real
+        grow_timestep(
+                const real aWish,
+                const real aStep,
+                const uint aNumIterations,
+                const uint aMaxNumIterations,
+                const uint aOrder,
+                const bool aHold,
+                const real aDeltaTimeMax )
+        {
+            const real tWish = aHold || 2 * aNumIterations >= aMaxNumIterations ?
+                aWish : std::min( timestep_growth_limit( aOrder ) * aWish, aDeltaTimeMax );
+
+            return std::min( tWish, gTimestepRatioMax * aStep );
+        }
+
+//------------------------------------------------------------------------------
+
+        /**
+         * Divides the way to the next save point or the end time into equal steps.
+         * They can be shorter than the minimum timestep.
+         * @param aLast        last accepted step, NaN if there is none
+         * @param aSaveEvery   save interval, 0 if there is no save grid
+         */
+        inline real
+        divide_timestep(
+                const real aTime,
+                const real aWish,
+                const real aLast,
+                const real aDeltaTimeMax,
+                const real aSaveEvery,
+                const real aEndTime )
+        {
+            real tStep = std::min( aWish, aDeltaTimeMax );
+            if ( aLast > 0.0 )
+            {
+                tStep = std::min( tStep, gTimestepRatioMax * aLast );
+            }
+
+            real tTarget = aEndTime ;
+            if ( aSaveEvery > 0.0 )
+            {
+                const real tSavePoint = aSaveEvery
+                    * ( std::floor( aTime / aSaveEvery + gTimestepGridSlack ) + 1.0 );
+
+                // a save point within rounding of the end time is the end time
+                if ( tSavePoint < aEndTime - gTimestepGridSlack * aSaveEvery )
+                {
+                    tTarget = tSavePoint ;
+                }
+            }
+
+            const real tWay = tTarget - aTime ;
+            if ( tWay <= 0.0 )
+            {
+                return tStep ;
+            }
+
+            const real tCount = std::ceil( tWay / tStep - gTimestepGridSlack );
+            if ( tCount > 1.0 )
+            {
+                // the count can overflow if no end time is set
+                return std::isfinite( tCount ) ? tWay / tCount : tStep ;
+            }
+
+            // time + step must not round to a value below the end time, or the run takes one more step
+            return aTime + tWay < tTarget ?
+                   std::nextafter( tWay, std::numeric_limits< real >::max() ) : tWay ;
+        }
+
+//------------------------------------------------------------------------------
+
+        //! the last thermal substep takes the whole rest of the way to the magnetic time
+        inline real
+        land_substep( const real aWay, const real aSubstep )
+        {
+            return aWay < ( 1.0 + gTimestepGridSlack ) * aSubstep ? aWay : aSubstep ;
+        }
+
+//------------------------------------------------------------------------------
+    }
+}
+
+#endif //BELFEM_FN_FEM_TIMESTEP_CONTROL_HPP

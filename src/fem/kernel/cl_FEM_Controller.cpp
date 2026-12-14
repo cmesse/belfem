@@ -24,6 +24,7 @@
 #include "cl_FEM_Controller.hpp"
 #include "fn_FEM_ghost_switch.hpp"
 #include "fn_FEM_resume_iv_trace.hpp"
+#include "fn_FEM_timestep_control.hpp"
 #include "cl_Map.hpp"
 #include "constants.hpp"
 #include "cl_Mesh.hpp"
@@ -240,6 +241,7 @@ namespace belfem
 
             mTime0 = mTime ;
 
+            mDeltaTime = this->next_timestep() ;
             mTime += mDeltaTime ;
 
             mKernel->mesh()->time_stamp() = mTime ;
@@ -366,6 +368,7 @@ namespace belfem
 
             mTime0 = mTime ;
 
+            mDeltaTime = this->next_timestep() ;
             mTime += mDeltaTime ;
 
             mKernel->mesh()->time_stamp() = mTime ;
@@ -425,7 +428,8 @@ namespace belfem
         Controller::initialize_thermal()
         {
 
-            mDeltaTime2 = mDeltaTime/mCouplingFactor ;
+            const real tWay = mTime - mTime2 ;
+            mDeltaTime2 = land_substep( tWay, mDeltaTime / mCouplingFactor );
 
             mTimer->reset();
             mOmegaPicard2 = mOmega0 ;
@@ -467,7 +471,8 @@ namespace belfem
 
             mTime02 = mTime2 ;
 
-            mTime2 += mDeltaTime2 ;
+            // equal clocks at the last substep: the driver compares them
+            mTime2 = mDeltaTime2 == tWay ? mTime : mTime2 + mDeltaTime2 ;
 
             mKernel2->mesh()->time_stamp() = mTime2 ;
             mEquation2->delta_time() = mDeltaTime2 ;
@@ -2357,7 +2362,7 @@ namespace belfem
 
             if ( std::isnan( tEpsilonTHead ) )
             {
-                if ( mDeltaTime2 < mDeltaTime/20 )
+                if ( mCouplingFactor > 20.0 )
                 {
                     mCouplingFactor = 20 ;
                     this->reset_timestep( ResetReason::NaN ) ;
@@ -2405,7 +2410,7 @@ namespace belfem
                 BELFEM_ERROR( ++mSolverFailCount < 8,
                     "thermal solver failed on %u consecutive timestep attempts - the cause is in the solver messages above ( e.g. a singular system, non-convergence, or repeated workspace exhaustion )",
                     ( unsigned int ) mSolverFailCount );
-                if ( mDeltaTime2 < mDeltaTime/20 )
+                if ( mCouplingFactor > 20.0 )
                 {
                     mCouplingFactor = 20 ;
                     this->reset_timestep( ResetReason::SolverFailure ) ;
@@ -2433,7 +2438,7 @@ namespace belfem
 
             if( mIteration2 > mMaxNumIterations2 || ((mEpsilon2 > 1E1 && mIteration2 > mMinNumIterations2) || std::isnan( mEpsilon2 ) ) )
             {
-                if (mDeltaTime2 < mDeltaTime/20)
+                if ( mCouplingFactor > 20.0 )
                 {
                     mCouplingFactor = 20 ;
                     this->reset_timestep( ResetReason::Budget ) ;
@@ -2447,7 +2452,7 @@ namespace belfem
             // progress watchdog: same consequence as the divergence rule above
             if ( this->watchdog_thermal( tOmega ) )
             {
-                if (mDeltaTime2 < mDeltaTime/20)
+                if ( mCouplingFactor > 20.0 )
                 {
                     mCouplingFactor = 20 ;
                     this->reset_timestep( ResetReason::Watchdog ) ;
@@ -2655,107 +2660,86 @@ namespace belfem
                 std::cout << "   └───────────────────────────────────────────────────────────────────────┘"<< std::endl ;
             }
 
-            // the minimum timestep is a hard floor in BOTH control modes:
-            // never run below it. A cut demanded while Delta t already sits
-            // AT the floor cannot change the timestep — instead of aborting,
-            // WIDEN the iteration budgets ( doubling per floor retry, capped
-            // at mFloorEscalationCap x the deck values ) and retry at the
-            // minimum: a slowly converging attempt gets the iterations it
-            // needs, and the budgets return to the deck values with the next
-            // accepted step ( finalize ). A residual that cannot reach the
-            // tolerance at ANY budget keeps retrying at the floor — the
-            // deck-side accept for that case is the "absolute tolerance"
-            // escape ( sidecoatings: a Delta-t-independent residual floor
-            // above the relative tolerance )
-            if ( 0.5 * mDeltaTime < mDeltaTimeMin )
+            // if the next attempt would not be shorter, raise the iteration budgets instead.
+            // The next accepted step restores them
+            mTime = mTime0 ;
+            // a step can be shorter than the minimum: a rejection must not lengthen it
+            mDeltaTimeWish = std::max( 0.5 * mDeltaTime, std::min( mDeltaTimeMin, mDeltaTime ) );
+            const real tNextStep = this->next_timestep() ;
+
+            // the slack keeps rounding in the division from counting as a shorter step
+            if ( tNextStep >= ( 1.0 - gTimestepGridSlack ) * mDeltaTime )
             {
-                if ( mDeltaTime <= mDeltaTimeMin )
+                // the retry count and the budgets must be the same on every rank
+                ++mFloorRetries ;
+
+                BELFEM_ERROR( mMaxFloorRetries == 0
+                              || mFloorRetries <= mMaxFloorRetries,
+                    "the floor retry limit ( %u ) is exhausted: the timestep stayed\n"
+                    "       at %.3e s ( minimum %.3e s ) with the iteration budgets\n"
+                    "       raised up to %ux the deck values, and the nonlinear residual\n"
+                    "       still does not respond to the timestep size.\n"
+                    "       Results up to the last save point are on disk.\n"
+                    "       Diagnose with 'compute conditioning : true' in the solver\n"
+                    "       section ( a residual floor near kappa * machine epsilon is a\n"
+                    "       conditioning limit, not a timestep one ), accept a floored\n"
+                    "       residual with 'absolute tolerance' in the nonlinear section,\n"
+                    "       or set 'floor retries : 0' to keep retrying indefinitely.",
+                    ( unsigned int ) mMaxFloorRetries,
+                    ( double ) tNextStep,
+                    ( double ) mDeltaTimeMin,
+                    ( unsigned int ) mFloorEscalationCap );
+                uint tFactor = 1 ;
+                for ( uint k = 0; k < mFloorRetries
+                                  && tFactor < mFloorEscalationCap; ++k )
                 {
-                    // escalation factor 2^retries, capped; identical member
-                    // math on every rank ( only the print is rank-guarded )
-                    ++mFloorRetries ;
+                    tFactor *= 2 ;
+                }
+                mMaxNumIterations  = mMaxNumIterationsDeck  * tFactor ;
+                mMaxNumIterations2 = mMaxNumIterations2Deck * tFactor ;
+                mWatchdogWindow    = mWatchdogWindowDeck    * tFactor ;
+                mWatchdogWindow2   = mWatchdogWindow2Deck   * tFactor ;
 
-                    // backstop: escalating forever is not a strategy. A
-                    // residual that ignores both the timestep and a 4x
-                    // iteration budget will not converge by repeating the
-                    // attempt, and an unattended job would spend its whole
-                    // allocation here. Everything up to the last accepted
-                    // step is already saved
-                    BELFEM_ERROR( mMaxFloorRetries == 0
-                                  || mFloorRetries <= mMaxFloorRetries,
-                        "the floor retry limit ( %u ) is exhausted: the timestep stayed\n"
-                        "       pinned at the minimum ( %.3e s ) with the iteration budgets\n"
-                        "       raised up to %ux the deck values, and the nonlinear residual\n"
-                        "       still does not respond to the timestep size.\n"
-                        "       Results up to the last accepted step are saved.\n"
-                        "       Diagnose with 'compute conditioning : true' in the solver\n"
-                        "       section ( a residual floor near kappa * machine epsilon is a\n"
-                        "       conditioning limit, not a timestep one ), accept a floored\n"
-                        "       residual with 'absolute tolerance' in the nonlinear section,\n"
-                        "       or set 'floor retries : 0' to keep retrying indefinitely.",
-                        ( unsigned int ) mMaxFloorRetries,
-                        ( double ) mDeltaTimeMin,
-                        ( unsigned int ) mFloorEscalationCap );
-                    uint tFactor = 1 ;
-                    for ( uint k = 0; k < mFloorRetries
-                                      && tFactor < mFloorEscalationCap; ++k )
-                    {
-                        tFactor *= 2 ;
-                    }
-                    mMaxNumIterations  = mMaxNumIterationsDeck  * tFactor ;
-                    mMaxNumIterations2 = mMaxNumIterations2Deck * tFactor ;
-                    mWatchdogWindow    = mWatchdogWindowDeck    * tFactor ;
-                    mWatchdogWindow2   = mWatchdogWindow2Deck   * tFactor ;
+                // a raised budget does not help if the stall guard ends the attempt with iterations left
+                if ( aReason == ResetReason::Stall )
+                {
+                    mStallSuspended = true ;
+                }
 
-                    // a stall-guard cut cannot be answered with iterations alone: the guard fires as soon
-                    // as its window is full, before a raised ceiling is consulted. Identical on every rank
+                if ( mCommRank == 0 && gLog.info_level() > 0 )
+                {
+                    std::cout << "   ┌───────────────────────────────────────────────────────────────────────┐" << std::endl ;
+                    std::cout << sprint( "   │%-71s│",
+                        " WARNING: the minimum timestep rules out a shorter attempt" ) << std::endl ;
+                    string tLine = sprint(
+                        " raising the iteration budget to %u ( %u x deck value )",
+                        ( unsigned int ) mMaxNumIterations,
+                        ( unsigned int ) tFactor );
+                    std::cout << sprint( "   │%-71s│", tLine.c_str() ) << std::endl ;
+
+                    tLine = mMaxFloorRetries == 0 ?
+                        sprint( " floor retry %u ( no limit set )",
+                            ( unsigned int ) mFloorRetries ) :
+                        sprint( " floor retry %u of %u before the run stops",
+                            ( unsigned int ) mFloorRetries,
+                            ( unsigned int ) mMaxFloorRetries );
+                    std::cout << sprint( "   │%-71s│", tLine.c_str() ) << std::endl ;
                     if ( aReason == ResetReason::Stall )
                     {
-                        mStallSuspended = true ;
+                        std::cout << sprint( "   │%-71s│",
+                            " stall guard suspended: it cut the attempt at the floor" ) << std::endl ;
                     }
-
-                    if ( mCommRank == 0 && gLog.info_level() > 0 )
+                    else if ( mStallSuspended )
                     {
-                        std::cout << "   ┌───────────────────────────────────────────────────────────────────────┐" << std::endl ;
                         std::cout << sprint( "   │%-71s│",
-                            " WARNING: timestep is pinned at the configured minimum" ) << std::endl ;
-                        string tLine = sprint(
-                            " raising the iteration budget to %u ( %u x deck value )",
-                            ( unsigned int ) mMaxNumIterations,
-                            ( unsigned int ) tFactor );
-                        std::cout << sprint( "   │%-71s│", tLine.c_str() ) << std::endl ;
-
-                        tLine = mMaxFloorRetries == 0 ?
-                            sprint( " floor retry %u ( no limit set )",
-                                ( unsigned int ) mFloorRetries ) :
-                            sprint( " floor retry %u of %u before the run stops",
-                                ( unsigned int ) mFloorRetries,
-                                ( unsigned int ) mMaxFloorRetries );
-                        std::cout << sprint( "   │%-71s│", tLine.c_str() ) << std::endl ;
-                        if ( aReason == ResetReason::Stall )
-                        {
-                            std::cout << sprint( "   │%-71s│",
-                                " stall guard suspended: it cut the attempt at the floor" ) << std::endl ;
-                        }
-                        else if ( mStallSuspended )
-                        {
-                            std::cout << sprint( "   │%-71s│",
-                                " stall guard stays suspended for the floor regime" ) << std::endl ;
-                        }
-                        std::cout << sprint( "   │%-71s│",
-                            " hint: an 'absolute tolerance' accepts a floored residual" ) << std::endl ;
-                        std::cout << "   └───────────────────────────────────────────────────────────────────────┘" << std::endl ;
+                            " stall guard stays suspended for the floor regime" ) << std::endl ;
                     }
+                    std::cout << sprint( "   │%-71s│",
+                        " hint: an 'absolute tolerance' accepts a floored residual" ) << std::endl ;
+                    std::cout << "   └───────────────────────────────────────────────────────────────────────┘" << std::endl ;
                 }
-                mDeltaTime = mDeltaTimeMin ;
-            }
-            else
-            {
-                mDeltaTime *= 0.5 ;
             }
 
-            // report the rejection after the Δt update, so it shows the retry value ( a halving
-            // or a floor clamp )
             if( mCommRank == 0 && gLog.info_level() > 0 )
             {
                 // +1: reset_timestep decremented mRunningTimeStep at entry,
@@ -2767,24 +2751,12 @@ namespace belfem
                 std::cout << sprint(
                     "   │ timestep rejected  │  retrying step %6u   │   Δ t = %10.4f ms  │",
                     ( unsigned int ) mRunningTimeStep + 1u,
-                    mDeltaTime * 1000.0 ) << std::endl ;
+                    tNextStep * 1000.0 ) << std::endl ;
                 std::cout << "   └────────────────────┴─────────────────────────┴────────────────────────┘" << std::endl ;
             }
 
-            if ( ! mUseLegacyTimestepControl )
-            {
-                // the failed attempt's cost history is meaningless for the
-                // next accepted step, and stale samples would kick the PID
-                // through the P/D terms; hold growth for the following
-                // accepted steps ( see mPostFailureHold )
-                mCtrlErr0 = 1.0 ;
-                mCtrlErr1 = 1.0 ;
-                mCtrlErr2 = 1.0 ;
-                mPostFailureHold = mPostFailureHoldSteps ;
-            }
+            mGrowthHold = mGrowthHoldSteps ;
 
-            mDeltaTimeTemporary = BELFEM_QUIET_NAN ;
-            mTime = mTime0 ;
             mTime2 = mTime0 ;
             mTime02 = mTime0 ;
 
@@ -2840,131 +2812,52 @@ namespace belfem
 
         }
 
-        void Controller::adjust_timestep()
+        real
+        Controller::next_timestep() const
         {
-            // Ensure adjustments only happen after a couple of iterations
+            const real tStep = mAdaptTimestep ?
+                divide_timestep( mTime, mDeltaTimeWish, mDeltaTime0, mDeltaTimeMax,
+                                 mSaveEvery, mSimulationTime ) :
+                mDeltaTimeWish ;
+
+            BELFEM_ERROR( mTime + tStep > mTime,
+                "a timestep of %.3e s does not advance the time t = %.3e s",
+                ( double ) tStep, ( double ) mTime );
+
+            return tStep ;
+        }
+
+        void
+        Controller::adjust_timestep()
+        {
+            auto tNextOrder = []( const IWG_Timestep * aEquation )
+            {
+                // timestepping_order() is public in IWG and private in IWG_Timestep
+                const IWG * tBase = aEquation ;
+                return std::min( aEquation->order_pending() + 1, tBase->timestepping_order() );
+            };
+            uint tOrder = tNextOrder( mEquation );
+            if ( mEquation2 != nullptr )
+            {
+                tOrder = std::max( tOrder, tNextOrder( mEquation2 ) );
+            }
+
+            // a step accepted on a stalled thermal residual is no evidence that a longer one converges
+            mDeltaTimeWish = grow_timestep( mDeltaTimeWish, mDeltaTime, mIteration, mMaxNumIterations,
+                                            tOrder, mGrowthHold > 0 || mThermalStalled, mDeltaTimeMax );
+            if ( mGrowthHold > 0 )
+            {
+                --mGrowthHold ;
+            }
+
+            // mIteration0 is zero after a rejected attempt: the coupling factor stays
             if ( mIteration0 > 0 )
             {
-
-                // Size the next step to keep the solver near its target iteration
-                // count: cheap steps grow it, expensive ones shrink it ( Messe et al.
-                // 2023, Section 4 ). Non-converged steps are halved separately
-                // in reset_timestep().
-                // both branches divide by these ( guarded by the mIteration0
-                // gate in practice )
-                BELFEM_ASSERT( mIteration > 0 && mIterationTarget > 0,
-                    "adjust_timestep called with a zero iteration count or target" );
-
-                real tPhi ;
-                if ( mUseLegacyTimestepControl )
+                if ( mIteration2 < mMaxNumIterations2 / 4 )
                 {
-                    // legacy: memoryless I-control with gain 0.5; the sqrt
-                    // damps the response to iteration noise
-                    tPhi = std::sqrt( static_cast< real >( mIterationTarget ) / mIteration ) ;
+                    mCouplingFactor = std::ceil( mCouplingFactor / 2 );
                 }
-                else
-                {
-                    // shift the cost-error history and load this step's
-                    // sample; the max() floors a degenerate zero sample so it
-                    // cannot poison the P/D terms of the following steps
-                    mCtrlErr2 = mCtrlErr1 ;
-                    mCtrlErr1 = mCtrlErr0 ;
-                    mCtrlErr0 = static_cast< real >( std::max( mIteration, 1u ) )
-                              / static_cast< real >( mIterationTarget ) ;
-
-                    // multiplicative PID ( Valli, Carey & Coutinho 2002,
-                    // CNM 18:131 ): phi = (e1/e0)^kP * (1/e0)^kI
-                    //                   * (e1^2/(e0*e2))^kD
-                    // The memory smooths the quantized iteration-count signal
-                    // that the memoryless sqrt rule overreacts to
-                    tPhi = std::pow( mCtrlErr1 / mCtrlErr0, mCtrlKp )
-                         * std::pow( 1.0 / mCtrlErr0, mCtrlKi )
-                         * std::pow( ( mCtrlErr1 * mCtrlErr1 )
-                                     / ( mCtrlErr0 * mCtrlErr2 ), mCtrlKd );
-
-                    // a recent cut vetoes growth until the hold expires, so
-                    // the controller cannot re-climb the cliff it just fell
-                    // off ( note the first accepted step after a cut skips
-                    // this method entirely via the mIteration0 gate above )
-                    if ( mPostFailureHold > 0 )
-                    {
-                        tPhi = std::min( tPhi, 1.0 ) ;
-                        --mPostFailureHold ;
-                    }
-                }
-
-                // growth clamp: 1.5x is safe against the BDF2 zero-stability
-                // ratio bound ( 1+sqrt(2), Grigorieff 1983; Hairer & Wanner ).
-                // The admissible ratios shrink with the BDF order, so at
-                // higher ACTIVE orders the step must grow more carefully —
-                // shrinking ( 0.5x ) is always benign
-                uint tOrderActive = mEquation->order_active() ;
-                if ( mEquation2 != nullptr )
-                {
-                    tOrderActive = std::max( tOrderActive, mEquation2->order_active() );
-                }
-                const real tPhiMax = tOrderActive >= 4 ? 1.2 :
-                                     tOrderActive == 3 ? 1.4 : 1.5 ;
-
-                tPhi = std::clamp( tPhi, 0.5, tPhiMax ) ;
-
-                // Adapt the number of thermal time steps between magnetic ones
-                if ( mIteration2 < mMaxNumIterations2/4 )
-                {
-                    mCouplingFactor = ceil( mCouplingFactor/2) ;
-                }
-
-                // Compute next timestep ensuring it doesn't exceed min/max limit
-                mDeltaTime = std::clamp( mDeltaTime*tPhi, mDeltaTimeMin,mDeltaTimeMax);
-                mCouplingFactor = std::max(mCouplingFactor, 1.0) ;
-
-                //Remember previous mDeltaTime if it was changed due to save point
-                if (!std::isnan( mDeltaTimeTemporary ))
-                {
-                    mDeltaTime = mDeltaTimeTemporary ;
-                    mDeltaTimeTemporary = BELFEM_QUIET_NAN ;
-                }
-
-                // Check if we need to adapt the time step to make a save file at the next time step
-                if ( mSaveEvery != 0.0 )
-                {
-                    // Check if we go pass a time to be saved
-                    real tValue1 = mTime/mSaveEvery ;
-                    real tValue2 = (mTime+mDeltaTime)/mSaveEvery ;
-                    real tValue1Floor = std::floor(tValue1) ;
-                    real tValue2Floor = std::floor(tValue2) ;
-
-                    //Catch X.99999 floating point cases
-                    if (tValue1-tValue1Floor > 1.0 - 1e-10)
-                    {
-                        tValue1Floor += 1 ;
-                    }
-
-                    if (tValue2-tValue2Floor > 1.0 - 1e-10)
-                    {
-                        tValue2Floor += 1 ;
-                    }
-
-                    //Adapt mDeltaTime if we pass a save point
-                    if (tValue1Floor != tValue2Floor )
-                    {
-                        mDeltaTimeTemporary = mDeltaTime ; //Save the time steps for next iteration
-                        mDeltaTime = std::clamp(tValue2Floor*mSaveEvery - mTime, mDeltaTimeMin,mDeltaTimeMax) ;
-                        mLastSave = mSave ;
-                        mSave = true ; //Save next time step
-                    }
-                    else
-                    {
-                        mLastSave = mSave ;
-                        mSave = false ; //Don't save next time step
-                    }
-                }
-                else
-                {
-                    mLastSave = mSave ;
-                    mSave = true ; //Save next time step
-                }
-
+                mCouplingFactor = std::max( mCouplingFactor, 1.0 );
             }
         }
 
@@ -3518,13 +3411,7 @@ namespace belfem
             // it must look good in 80 columns!
             std::cout << std::endl ;
             std::cout <<     "   ┌────────────────────┬─────────────────────────┬────────────────────────┐"<< std::endl ;
-            // label the box with the order that is ACTUALLY running this step.
-            // During the startup ramp a BDF-p run executes BDF1, BDF2, ... until
-            // p states of history exist, so printing the configured p would
-            // misreport the first p-1 steps. order_active() is the same value
-            // the step-growth clamp reads below, so the label cannot drift away
-            // from the scheme in use. The order can also drop back mid-run
-            // whenever the history is invalidated, which the label now shows.
+            // the first p - 1 steps of a BDF-p run use lower orders
             string tScheme ;
             switch ( mTimeStepping )
             {
@@ -3836,7 +3723,7 @@ namespace belfem
                 std::cout << tMessage << std::endl ;
             }
 
-            // mPostProcessed, not the mSave shadow: the row must report a
+            // a saved step can have no postprocessing: the row must report a
             // measurement that was actually taken, and mPostprocesingTime is
             // only written where the postprocessor ran
             if ( mPostProcessed )
@@ -4267,11 +4154,16 @@ namespace belfem
 
             if ( tNonLinear->key_exists( "target iterations" ) )
             {
-                // validate BEFORE the signed value wraps into the uint member
-                int tTarget = tNonLinear->get_int( "target iterations" );
+                const int tTarget = tNonLinear->get_int( "target iterations" );
                 BELFEM_ERROR( tTarget > 0,
                     "target iterations must be positive ( is %i )", tTarget );
-                mIterationTarget = ( uint ) tTarget ;
+
+                if ( mCommRank == 0 )
+                {
+                    message( InfoLevel::Default,
+                        "    NOTICE: 'target iterations' has no effect and will be refused in a later release.\n"
+                        "            The timestep grows after a step that took fewer than half of 'max iterations'." );
+                }
             }
 
             if ( tNonLinear->key_exists( "max relaxation" ) )
@@ -4567,6 +4459,7 @@ namespace belfem
                 BELFEM_ERROR( mDeltaTime >= mDeltaTimeMin && mDeltaTime <= mDeltaTimeMax,
                     "initial timestep ( %.3e s ) must lie within the minimum/maximum window",
                     ( double ) mDeltaTime );
+                mDeltaTimeWish = mDeltaTime ;
 
                 value tSimulationTime = tTimestep->get_value( "simulation time", "s");
                 mSimulationTime = tSimulationTime.first ;
@@ -4668,10 +4561,9 @@ namespace belfem
                             check_unit( tValue, "s" ),
                             "required unit for the offset of the boundary condition is: s" );
                     mSaveEvery = tTimestep->get_value( "save every", "s").first;
-                }
-                else
-                {
-                    mSave = true ;
+                    BELFEM_ERROR( mSaveEvery > 0.0,
+                        "save every must be positive ( is %.3e s ); leave it out to save every step",
+                        ( double ) mSaveEvery );
                 }
             }
 
@@ -4998,22 +4890,12 @@ namespace belfem
             // without a save grid, every converged step is stored
             if ( mSaveEvery == 0.0 )
             {
-                return mSave ;
+                return true ;
             }
 
-            // verify rather than predict: mSave is armed by adjust_timestep
-            // when the NEXT step is trimmed to land on the save grid, but the
-            // flag is sticky — a timestep cut skips the adjust phase and the
-            // retry converges at a halved, off-grid time with the stale flag
-            // still set ( observed: a stored frame at 13.08087 ms next to the
-            // legitimate 13.0 ms save ). A save happens only when the time
-            // actually sits on the grid. Tolerance: FP accumulation plus the
-            // minimum-timestep clamp, which can land the trimmed step just
-            // past the grid point when the remaining distance is below
-            // mDeltaTimeMin
-            real tGrid = mTime / mSaveEvery ;
-            return std::abs( tGrid - std::round( tGrid ) ) * mSaveEvery
-                 < mDeltaTimeMin + 1e-6 * mSaveEvery ;
+            // a retried step can end at another time than the failed one
+            const real tGrid = mTime / mSaveEvery ;
+            return std::abs( tGrid - std::round( tGrid ) ) < gTimestepGridSlack ;
         }
 
         void
@@ -5120,22 +5002,14 @@ namespace belfem
                 tFile.create_group( "meta" );
                 mMesh->save_meta( tFile.active_group(), mRunningTimeStep );
 
-                // Persist the controller's next-step timestep. The warm-restart
-                // work changed the READ side: load_memdump caps a restored value at the
-                // deck's initial timestep before the first post-restart solve.
-                // The dumped value remains useful for diagnostics and for a
-                // future loader that can safely re-enter at the earned step.
-                // The BDF history below is still restored verbatim; that is
-                // the order-cliff fix.
-                // finalize() has already adjusted Delta t for the next step.
-                // The helper
-                // needs an lvalue: active_group() returns hid_t by value
+                // active_group() returns by value, the helper needs an lvalue
                 hid_t  tGroup  = tFile.active_group() ;
                 herr_t tStatus = 0 ;
                 hdf5::save_scalar_to_file( tGroup, "delta_time", mDeltaTime, tStatus );
+                hdf5::save_scalar_to_file( tGroup, "delta_time_wish", mDeltaTimeWish, tStatus );
 
                 // BDF state lets a warm start resume at full order. bdf_last_dt is the last completed
-                // step h_n, not the delta_time above ( the next step ).
+                // step h_n of each equation.
                 {
                     Vector< real > tH ;
                     uint tStepCount ;
@@ -5234,20 +5108,19 @@ namespace belfem
                     tFile.select_group( "meta" );
                     mRunningTimeStep = mMesh->load_meta( tFile.active_group() );
 
-                    // restore the dumped timestep if present ( older dumps
-                    // lack the key — they fall back to the deck's initial
-                    // value ). Read while the meta group is still selected;
-                    // lvalue required, cf. save_memdump
+                    // dumps without delta_time_wish hold the next timestep under delta_time
                     hid_t tGroup = tFile.active_group() ;
-                    if ( hdf5::dataset_exists( tGroup, "delta_time" ) )
+                    const string tLabel = hdf5::dataset_exists( tGroup, "delta_time_wish" ) ?
+                                          "delta_time_wish" : "delta_time" ;
+                    if ( hdf5::dataset_exists( tGroup, tLabel ) )
                     {
                         herr_t tStatus = 0 ;
-                        hdf5::load_scalar_from_file( tGroup, "delta_time", mDeltaTime, tStatus );
+                        hdf5::load_scalar_from_file( tGroup, tLabel, mDeltaTimeWish, tStatus );
 
                         // a corrupt dump must fail here, not propagate a NaN
                         // through the clamp into the time loop
-                        BELFEM_ERROR( std::isfinite( mDeltaTime ) && mDeltaTime > 0.0,
-                            "corrupt delta_time in memdump %s", aPath.c_str() );
+                        BELFEM_ERROR( std::isfinite( mDeltaTimeWish ) && mDeltaTimeWish > 0.0,
+                            "corrupt %s in memdump %s", tLabel.c_str(), aPath.c_str() );
                     }
 
                     // BDF integrator state ( read here while /meta is open;
@@ -5377,17 +5250,17 @@ namespace belfem
                 // warm-start timestep: rank 0 holds the dumped value ( or the
                 // deck initial for older dumps ) — every rank takes this
                 // collective, no HDF5 on non-root
-                broadcast( mDeltaTime );
-                mDeltaTime = std::clamp( mDeltaTime, mDeltaTimeMin, mDeltaTimeMax );
+                broadcast( mDeltaTimeWish );
+                mDeltaTimeWish = std::clamp( mDeltaTimeWish, mDeltaTimeMin, mDeltaTimeMax );
 
                 // cap the RE-ENTRY step at the deck's initial
                 // timestep. This is a restart-entry cap, not the normal growth
                 // limiter: it prevents the first post-restart solve from
                 // initialising at a large dt. Not announced on its own: the
                 // WARM RESTART banner below prints the delta t that results
-                if ( mDeltaTime > mDeltaTimeInitial )
+                if ( mDeltaTimeWish > mDeltaTimeInitial )
                 {
-                    mDeltaTime = mDeltaTimeInitial ;
+                    mDeltaTimeWish = mDeltaTimeInitial ;
                 }
 
                 // initialize the dof manager if it has not been already.
@@ -5449,6 +5322,12 @@ namespace belfem
                             tBdfH, tBdfStepCount, tBdfLastDt ),
                         "invalid BDF history in memdump %s ( magnetic )",
                         aPath.c_str() );
+
+                    mDeltaTime0 = tBdfLastDt ;
+                    if ( mAdaptTimestep )
+                    {
+                        mDeltaTimeWish = std::min( mDeltaTimeWish, gTimestepRatioMax * mDeltaTime0 );
+                    }
                 }
                 // flag already broadcast and required above -- re-broadcasting
                 // it here would be a second collective against the ranks' one
@@ -5504,7 +5383,7 @@ namespace belfem
                         " resuming at t = %.4f ms, next step %u, delta t = %.4f ms",
                         mTime * 1000.0,
                         ( unsigned int ) ( mRunningTimeStep + 1 ),
-                        mDeltaTime * 1000.0 );
+                        this->next_timestep() * 1000.0 );
                     std::cout << sprint( "   │%-71s│", tLine.c_str() ) << std::endl ;
                     std::cout << "   └───────────────────────────────────────────────────────────────────────┘" << std::endl ;
                 }

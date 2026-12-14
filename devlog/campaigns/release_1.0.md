@@ -78,6 +78,7 @@ Details: dl20260814_doc_sweep_fixes_and_release_packaging. Owed gates: real
 - **2026-12-12** — DR-210 struck ( `U` of the first step after a start or restart has its inductive part ); DR-211 filed ( pyramid shape functions not continuous across triangular faces ) and DR-212 ( a conductor without boundary elements is silently uncoupled ) — live 6 ( DR-29, DR-71, DR-207, DR-208, DR-211, DR-212 ), archive 201. `dl20261212_iv_first_voltage`.
 - **2026-12-13** — DR-211 struck ( PYRA5 / PYRA13 / PYRA14 carry rational Lagrange functions that are the TRI3 / TRI6 functions on the triangular faces; `make check-fast` in a sandbox ) — live 5 ( DR-29, DR-71, DR-207, DR-208, DR-212 ), archive 202. `dl20261213_pyramid_conforming_shape_functions`.
 - **2026-12-13** — DR-212 struck ( setup stops if a conductor facet against air, buffer or ferro has no element in the mesh or a sideset that does not couple ) — live 4 ( DR-29, DR-71, DR-207, DR-208 ), archive 203. `dl20261213_conductor_boundary_elements`.
+- **2026-12-14** — DR-216 struck ( the steps divide the way to the next save point ); DR-217 ( step control, blocks 1.0 ) is in the source, two long runs owed; DR-218 ( deck tolerances, blocks 1.0 ) decided, not done — live 10 ( DR-29, DR-71, DR-207, DR-208, DR-213, DR-214, DR-215, DR-217, DR-218, DR-219 ). `dl20261214_timestep_rule`.
 
 todo/debt_register.md (the row-level lens) · dl20260615_architecture_structure_review ·
 dl20260805_cross_review_tooling · dl20260809_todo_currentness_sweep ·
