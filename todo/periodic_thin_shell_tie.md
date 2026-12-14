@@ -47,7 +47,7 @@ Evidence from files:
 | Source | Finding |
 |---|---|
 | Probe at setup, `tapestack3d` and `corc_twolayer` | Lists 0 / 0 when the shells are built; of 9784 and 21720 tape surface nodes, 0 have a partner; every tape and buffer block has 0 periodic nodes and 0 periodic cap edges; air and bulk conductors are tied |
-| Saved mesh ( `.bfm` ) of `tapestack3d`, `tape_with_contact_and_defect` and `corc_twolayer` | `periodic/nodes` and `periodic/edges` contain no cap node and no cap edge of any tape level ( 288, 36 and 108 cap edges per inner level ). The outer levels and the levels at the buffer are listed as hanging, the others are free unknowns |
+| Saved mesh ( `.bfm` ) of `tapestack3d`, `tape_with_contact_and_defect` and `corc_twolayer` | `periodic/nodes` and `periodic/edges` contain no cap node and no cap edge of any tape level ( 288, 36 and 228 cap edges per level, both planes together ). The outer levels and the levels at the buffer are listed as hanging, the others are free unknowns |
 | `corc_twolayer`, one saved step | The buffer's period jump is uniform to 10⁻⁵ of its value without a tie ( the solve finds it ); the current direction at the cap level differs by about 1 % from mid-period |
 | `tape_with_contact_and_defect`, three checkpoints | The two caps differ by at most 0.003 A on any level. This says nothing about the defect: the deck is mirror-symmetric about mid-period, and a symmetric solution has equal caps without a tie |
 
