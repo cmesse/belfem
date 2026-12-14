@@ -483,13 +483,9 @@ namespace belfem
                 unique( tNeighbors ) ;
             }
 
-            // Count the unknown-current vertices each node receives at (*).
-            // These are NODE COUNTS ONLY -- never fold the branch vertices into
-            // tNodeNeighbors: the first voltage source carries index
-            // mNumberOfNodes-1, the same number as ground, so mNodes( index )
-            // would silently resolve to the ground node. Iterating
-            // mComponentsUnknown rather than testing component types keeps this
-            // matched to (*) if that list ever gains a type.
+            // Keep branch vertices out of tNodeNeighbors. The first unknown-current vertex
+            // shares ground's index, mNumberOfNodes-1, in the separate node index space.
+            // Count from mComponentsUnknown to match the insertions marked (*).
             Cell< uint > tNumUnknownPerNode( mNumberOfNodes-1, 0 ) ;
 
             for (uint u = 0 ; u < mNumberOfUnknownCurrents; ++u)

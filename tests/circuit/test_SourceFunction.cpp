@@ -180,15 +180,8 @@ TEST( SourceFunction, SawtoothWrapsBelowZero )
 
 //-----------------------------------------------------------------------------
 
-// DISCRIMINATOR. The +3T/4 shift inside function_triangle only raises the
-// threshold, it does not wrap: once |offset| exceeds 3T/4 the negative tau
-// escapes the fabs reduction and the wave leaves its declared amplitude.
-// The +1.8 overshoot on an amplitude of 1 was measured before the fmod fix,
-// with the mirror-image case of a POSITIVE phase under the old delay
-// convention; under the advance convention a negative phase is what reaches
-// it. Against an intermediate tree ( fmod wrapped, advance convention not
-// yet applied ) this same call returns -0.2, so the assertion discriminates
-// the sign flip.
+// Under the advance convention, the negative phase puts the shifted argument below zero before
+// wrapping.
 TEST( SourceFunction, TriangleStaysInsideItsAmplitude )
 {
     SourceFunction tFun ;

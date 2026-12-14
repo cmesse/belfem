@@ -1306,12 +1306,9 @@ namespace belfem
         void
         EF_TET10::G_term1( const uint aIndex )
         {
-            // reference partials with the nablas held fixed, in EXACTLY
-            // C()'s sequence: the fork, then the three combines ( the
-            // combines are idempotent — E_xi_* already combined — but the
-            // sequence is bound to C()'s to stay immune to refactors; the
-            // face partial columns are ZERO before combine ). The tables
-            // are PRE-SIGNED and orientation-combined for this class.
+            // Reference partials with the coordinate gradients held fixed. Keep C()'s
+            // sequence. The repeated combines are idempotent because the dispatch has
+            // already applied the edge signs and combined the face orientations.
             ( this->*mFunDerivatives )( aIndex );
             this->combine_functions( mExi,   mFxi );
             this->combine_functions( mEeta,  mFeta );

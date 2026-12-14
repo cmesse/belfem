@@ -456,20 +456,9 @@ namespace belfem
         }
 
         /**
-         * Thermal conductivity using Callaway model
-         *
-         * Implements λ = λ_e + λ_ph where:
-         * - λ_e: Electronic contribution via Wiedemann-Franz law
-         * - λ_ph: Phonon contribution via Callaway model
-         *
-         * The Callaway model includes:
-         * 1. Umklapp scattering (phonon-phonon): τ_U ∝ exp(θD/(b·T))
-         * 2. Boundary scattering: τ_B = v·L (layer thickness dependent)
-         * 3. Electron-phonon scattering: temperature and carrier dependent
-         * 4. Optical phonon scattering: Raman mode at 501 cm⁻¹
-         * 5. D-wave superconducting gap: Δ₀/(kB·Tc) factor
-         *
-         * All parameters fitted to Sommerfeld et al. 2003 (10.1103/PhysRevB.67.174520)
+         * The electronic contribution uses the Wiedemann-Franz law. The phonon
+         * contribution uses the Callaway model with boundary relaxation time L₀/v_g.
+         * Fitted against measurements from Sommerfeld et al. 2003 (10.1103/PhysRevB.67.174520).
          */
         real
         YBCO::lambda_custom(const real T) const

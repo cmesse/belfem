@@ -30,15 +30,9 @@ namespace belfem
      * @brief Appends one vector onto the end of another, in place.
      * @ingroup grp_linalg
      *
-     * @warning @p aA and @p aB must be different objects. In assertion-enabled builds the
-     * Blaze path checks this with BELFEM_ASSERT; the Armadillo path has no such check,
-     * and in a release build neither does. Self-appending would silently produce a
-     * doubled vector. Do not rely on either backend's aliasing behaviour.
-     *
-     * The overload taking @p aB by const reference carries exactly the same hazard.
-     *
-     * @param aA grown by the length of @p aB, with @p aB's entries copied onto its end
-     * @param aB the vector to append; not modified, despite the non-const reference
+     * @warning @p aA and @p aB must be different objects in both overloads.
+     * Blaze checks this with BELFEM_ASSERT. Armadillo has no such check.
+     * @param aB source vector, unmodified despite the non-const reference
      */
     template< typename T >
     void

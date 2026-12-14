@@ -2113,19 +2113,8 @@ namespace belfem
         inline real
         Calculator::dV_ts( const uint aIndex )
         {
-            // Formulation discriminator (not element-specific):
-            //   - Magnetic solve: an edge function is attached, and its
-            //     most recent C(aIndex) call has already cached the
-            //     Jacobian determinant at this integration point in
-            //     mDetJ. Reuse it.
-            //   - Thermal solve (or any Nedelec-free path): no edge
-            //     function; fall back to computing det(J) from the
-            //     scalar Lagrange shape on demand.
-            // Used by PENTA6TS (where the edge function caches
-            // thickness*surface as the element-level volume) and by
-            // HEX8TS (where the edge function caches the per-IP
-            // determinant of the 3D Jacobian); in both cases the
-            // edge-function value is the correct dV weight.
+            // PENTA6TS caches thickness * surface as the element volume in link().
+            // For HEX8TS, call C(aIndex) first to cache the 3D Jacobian determinant at that point.
             if (mEdgeFunction != nullptr)
             {
                 return mEdgeFunction->det_J() ;

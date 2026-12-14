@@ -33,25 +33,14 @@ namespace belfem
 
         /**
          * Builds RefGas objects from the shipped data tables.
+         * The factory owns four readers and parses records as species are created.
+         * create_refgas connects tabulated intervals, extrapolates below and above them, and
+         * synthesizes missing viscosity and conductivity with the Lucas and Chung correlations
+         * when caloric and critical data are available.
          *
-         * The factory owns the four readers for the lifetime of the object, so
-         * the tables are parsed once however many species are created. Its work
-         * is more than lookup: a raw record covers only the temperature range
-         * the source data covers, and create_refgas fills the rest in - glue
-         * polynomials across interval junctions, a cryogenic interval below the
-         * lowest tabulated one, a hot extrapolation above the highest, and, for
-         * species that have a critical point but no transport record,
-         * viscosity and conductivity synthesized from the Lucas and Chung
-         * correlations.
-         *
-         * The returned RefGas is owned by the caller and must be deleted by it.
-         * The factory holds no reference to what it produced and may be
-         * destroyed first.
-         *
-         * The data path defaults to gastables::data_path(), which resolves
-         * $BELFEM_DATA and otherwise searches for share/fluid relative to
-         * the working directory.
-         *
+         * The caller owns and must delete the returned RefGas. The factory may be destroyed first.
+         * gastables::data_path() uses $BELFEM_DATA or searches for share/fluid relative
+         * to the working directory.
          * @ingroup grp_physics_gastables
          * @see @ref physics_gastables_gastables_usage_guide
          */

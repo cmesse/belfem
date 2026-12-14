@@ -344,19 +344,13 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Batched lookup: positions of aNumCols entries of one slice
-         * ( a row for CSR, a column for CSC ) in a single merge join over the
-         * slice, instead of aNumCols independent searches.
+         * Finds positions in a single merge join over the slice.
          *
          * @param aSlice     row index (CSR) or column index (CSC)
-         * @param aCols      the other index of each entry, STRICTLY ascending
-         * @param aNumCols   number of entries
-         * @param aPos       output, one position per entry; an entry absent
-         *                   from the pattern gets mNumNonZeros
+         * @param aCols      the other index of each entry, strictly ascending
+         * @param aPos       output positions, one per entry, with mNumNonZeros for absent entries
          *
-         * aCols must be strictly ascending - within one element the dof
-         * indices are unique, so equal neighbors cannot occur and the merge
-         * join does not handle them. Asserted in debug builds.
+         * Strict ordering is asserted in debug builds.
          */
         void
         positions_in_slice( const index_t   aSlice,
@@ -369,12 +363,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Ensure that the indices within each row (CSR) or column (CSC)
-         * are sorted in ascending order. Unsorted entries are reordered
-         * in place together with their values. This is required for
-         * binary search in the index() methods.
-         *
-         * Called automatically when loading from HDF5 or constructing
+         * Sorts indices in ascending order within each row (CSR) or column (CSC).
+         * Unsorted entries are reordered in place together with their values for binary search.
+         * Called automatically when loading an unlinked matrix from HDF5 or constructing
          * from external arrays.
          */
         void

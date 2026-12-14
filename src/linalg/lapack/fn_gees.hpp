@@ -14,9 +14,10 @@
  * @brief Schur decomposition of a general square matrix (LAPACK ?gees).
  * @ingroup grp_linalg
  *
- * Thin wrapper over the Fortran routine: BELFEM containers are passed straight through
- * after their leading dimensions are worked out. Arguments are not copied -- see each
- * parameter for what is overwritten in place.
+ * This is a thin wrapper over the Fortran routine. BELFEM containers are passed straight
+ * through after their leading dimensions are worked out, except that the wrapper packs
+ * the real driver's separate eigenvalue arrays into W. See each parameter for what is
+ * overwritten in place.
  */
 
 #ifndef BELFEM_FN_GEES_HPP

@@ -44,16 +44,9 @@ using namespace belfem;
  * @return Electrical resistivity [Ω·m]
  */
 
-// -----------------------------------------------------------------------------
-// jc and n take the THREE-dependency signature ( normB, angleNxB, T ), which is
-// the only one that builds a JcFunctionUserDefined and populates mJcFunction /
-// mNFunction. The one-dependency ( T ) overload stores the pointer but leaves
-// mJcFunction null, so jc_eval() falls back to constant_property( jc ) -- which
-// set_custom() has just set to NaN, i.e. the fit is loaded and unreachable.
-//
+// Register jc and n with (normB, angleNxB) or (normB, angleNxB, T).
 // These fits are field- and angle-independent, so normB and angleNxB are unused.
-// angleNxB is the UNFOLDED field-to-normal angle in [0, pi].
-// -----------------------------------------------------------------------------
+// angleNxB is the unfolded field-to-normal angle in [0, pi].
 
 // Critical temperature of THIS fit, in K.
 //
@@ -382,33 +375,19 @@ extern "C" void hts_init(Material* mat)
 
 }
 
-// =============================================================================
-// NOTES
-// =============================================================================
+// The init function must be extern "C" to prevent name mangling.
+// Use <MaterialName>_init, where MaterialName matches usage.
+// Within your functions, you can call mat->property(args) to access other properties.
 //
-// 1. FUNCTION NAMING:
-//    - The init function must be extern "C" to prevent name mangling
-//    - Name pattern: <MaterialName>_init where MaterialName matches usage
-//    - Example: MyAlloy_init for create_material("libmyalloy.so", "MyAlloy")
+// Properties for set_constant or set_user_defined_function
+// Mechanical    E, nu, alpha, Rp02
+// Thermal       cp, lambda
+// Electrical    rho
+// Physical      ref_density, T_ref_density
 //
-// 2. AVAILABLE PROPERTIES (for set_constant or set_user_defined_function):
-//    - Mechanical: E, nu, alpha, Rp02
-//    - Thermal: cp, lambda
-//    - Electrical: rho
-//    - Physical: ref_density, T_ref_density
-//
-// 3. DEPENDENCIES:
-//    - MaterialDependency::T         - Temperature [K]
-//    - MaterialDependency::normB     - Magnetic field magnitude [T]
-//    - MaterialDependency::angleBxJ  - Angle between B and J [rad]
-//    - MaterialDependency::angleNxB  - Angle between normal and B [rad]
-//    - MaterialDependency::normH     - Magnetic field strength [A/m]
-//
-// 4. MULTI-PARAMETER FUNCTIONS:
-//    See README.md for examples of mu(H,T), rho(T,B,angle), jc(B,angle,T)
-//
-// 5. ACCESSING OTHER PROPERTIES:
-//    Within your functions, you can call mat->property(args) to access
-//    other material properties, enabling coupled property definitions.
-//
-// =============================================================================
+// MaterialDependency values
+// T          Temperature [K]
+// normB      Magnetic field magnitude [T]
+// angleBxJ   Angle between B and J [rad]
+// angleNxB   Angle between normal and B [rad]
+// normH      Magnetic field strength [A/m]

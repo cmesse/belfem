@@ -10,20 +10,10 @@
  */
 
 /*
- * Background-field pulse for the disk magnetization experiment.
- *
- * Ramp the applied flux density from zero to B0, hold it, then cut it to zero
- * in one step. The screening currents induced in the disk have nowhere to go
- * and keep circulating, so the disk stays magnetized after the applied field
- * is gone -- that persistence is what the run is meant to show.
- *
- * The function returns a FLUX DENSITY in tesla, which is what the deck's
- * `units : T ;` declares. BELFEM converts it to the field strength the weak
- * form imposes, H = B/mu0, and it is that H which appears in the solver.
- *
- * Build:
- *   mkdir build && cd build
- *   cmake -DBELFEM_DIR=/path/to/belfem .. && make
+ * Background-field pulse for the disk magnetization experiment. Screening currents keep
+ * circulating after the applied field is gone, so the disk stays magnetized.
+ * The function returns flux density in tesla (`units : T ;`). BELFEM converts it to
+ * the field strength the weak form imposes, H = B/mu0.
  */
 
 #include <belfem_user_api>

@@ -32,39 +32,22 @@ namespace belfem
 #endif
 
             /**
-             * distributed reverse communication driver around pdnaupd /
-             * pdneupd. Every rank owns a contiguous block of ROWS, and PARPACK
-             * distributes the Arnoldi basis with it, so the n x ncv basis is
-             * split across ranks rather than held whole.
+             * Distributed reverse communication driver around pdnaupd / pdneupd.
+             * PARPACK splits the n x ncv Arnoldi basis across ranks by row.
+             * Collective over MPI_COMM_WORLD. Every rank must call this.
              *
-             * COLLECTIVE over MPI_COMM_WORLD. Every rank must call this.
+             * The caller supplies contiguous row blocks ordered by rank. Every rank
+             * owns at least one row (info = 102 otherwise). Local pointers and global
+             * column indices are one-based. pointers( 1 ) == 1 and pointers( nloc + 1 ) == nnz + 1.
              *
-             * Row distribution contract, owned by the caller:
-             *   - pointers are LOCAL and one-based, so pointers( 1 ) == 1 and
-             *     pointers( nloc + 1 ) == nnz + 1
-             *   - indices are GLOBAL and one-based, NOT rebased: a local row
-             *     may reference any column of the global vector
-             *   - row blocks are contiguous and ordered by rank, so rank p
-             *     owns the rows following rank p-1
-             *   - every rank owns at least one row ( else info = 102 )
+             * nglobal, nev, job, ncvmin, tol, maxit and sigma must be identical on every rank.
+             * A mismatched nglobal is caught by the row map check (info = 101).
+             * The caller is responsible for the other arguments. A divergent nev or job
+             * can hang the job. A divergent sigma puts ranks on different problems.
              *
-             * Cross-rank uniformity, also owned by the caller and NOT enforced:
-             * nglobal, nev, job, tol, maxit and sigma must be identical on every
-             * rank -- sigma changes the operator, so a divergent value would put the
-             * ranks on different problems.
-             * PARPACK runs one algorithm whose control flow is executed
-             * redundantly on all ranks, and they stay in lockstep only because
-             * they take the same branches. A divergent nev or job changes the
-             * trip count inside pdnaupd and HANGS the job rather than failing.
-             * ( nglobal is the exception -- it falls out of the row map check
-             * and surfaces as info = 101. )
-             *
-             * info must have arpack::gNumInfoEntries entries; see
-             * arpack::check_naupd() for the driver codes 100-105.
-             *
-             * lambdareal and lambdaimag must have nev + 1 entries and come back
-             * identical on every rank. Eigenvalues only -- the driver does not
-             * compute Ritz vectors.
+             * info must have arpack::gNumInfoEntries entries. See arpack::check_naupd()
+             * for driver codes 100-105. lambdareal and lambdaimag must have nev + 1 entries
+             * and come back identical on every rank. The driver computes eigenvalues only.
              */
             void
             parpack_standard_eigen(

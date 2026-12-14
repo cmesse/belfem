@@ -107,22 +107,11 @@ namespace belfem
         void
         Chromium::create_alpha()
         {
-            // dL/L referred to 293.15 K, fitted primarily against
-            // 10.1051/e3sconf/202459202009, with the Touloukian dataset as the
-            // secondary source. dL/L( 293.15 K ) = 0 holds exactly, and
-            // basis_y(0) == basis_y(1) gives a zero derivative at 0 K.
-            //
-            // Below the split temperature this curve is NOT used - alpha comes
-            // from the cryogenic branch instead. That matters here more than for
-            // any other material: a cubic Bezier with basis_y(0) == basis_y(1) is
-            // linear in T near the origin, whereas alpha must follow cp and fall
-            // off far more steeply. Measured against the fitted cp, this curve
-            // overstates alpha by 2.1x at 100 K, 4.1x at 77 K and 12.4x at 50 K.
-            // Chromium has the highest Debye temperature in the roster, so the
-            // defect reaches further up in temperature than anywhere else.
-            //
-            // The anomalies at the Neel point ( 311 K ) and the spin flip
-            // ( 123 K ) are not represented - see the class documentation.
+            // dL/L is referred to 293.15 K, where it is approximately zero. The fit uses
+            // 10.1051/e3sconf/202459202009, with the Touloukian dataset as the secondary source.
+            // Equal first two ordinates give a zero derivative at 0 K and alpha linear in T
+            // near 0 K. Below the split, alpha comes from the cryogenic branch to follow cp.
+            // The fit omits the Néel (311 K) and spin-flip (123 K) anomalies.
             mThermalExpansion = new Bezier( );
             mThermalExpansion->basis_x() = { 0., 100., 1024.15381264, 1700. };
             mThermalExpansion->basis_y() = { -0.13338499e-2, -0.13338499e-2,

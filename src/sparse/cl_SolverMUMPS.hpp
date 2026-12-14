@@ -53,18 +53,10 @@ namespace belfem
             // pointer to matrix
             SpMatrix * mMatrix = nullptr ;
 
-            //! frozen-factorization scope. While armed, a solve runs JOB 3
-            //! ( solve only ) against the factors the last successful JOB 5/6
-            //! built, instead of rebuilding them.
-            //!
-            //! This is its OWN struct rather than extra loose members on
-            //! purpose: MUMPS re-declares mMatrix above, shadowing
-            //! Wrapper::mMatrix, and hanging the record off either of those
-            //! two would make it ambiguous which one it describes.
-            //!
-            //! Only the master can fill mIdentity -- on a worker the matrix
-            //! argument is a local submatrix that the distributed solve never
-            //! reads, so a worker records mArmed alone
+            //! While armed, a solve runs JOB 3 against the factors the last successful JOB 5 or 6
+            //! built.
+            //! Only the master records matrix identity. Workers record mArmed alone because the
+            //! distributed solve never reads their local submatrices.
             struct FrozenFactorization
             {
                 bool             mArmed    = false ;
@@ -153,16 +145,11 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * the workspace-failure retry's single decision point, shared by
-             * BOTH solve overloads so their policies cannot drift apart
-             * ( same argument as select_job ). Reads the rank-uniform mInfoG
-             * and applies mumps::next_workspace_action(): first the machine
-             * budget ( mMeasuredBudgetMB ) as ICNTL(23), then the ICNTL(14)
-             * ladder ( bounded by gMaxMemoryRelaxation ), give-up on -19.
-             * Returns true when the caller should re-enter the collective
-             * solve, with aJob rewritten to 5. Every input is rank-uniform,
-             * so every rank returns the same answer; nothing collective
-             * happens inside
+             * Both solve overloads use rank-uniform inputs and get the same decision without a
+             * collective.
+             * On true, aJob is rewritten to 5 and the caller re-enters the collective solve.
+             * For -8 and -9, the measured budget can set ICNTL(23) before increasing ICNTL(14).
+             * For -17 and -20, only ICNTL(14) increases, up to gMaxMemoryRelaxation. -19 gives up.
              */
             bool
             escalate_workspace( int_t & aJob );

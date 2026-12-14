@@ -90,44 +90,10 @@ namespace belfem
 
         /**
          * @brief Base class for critical current density (Jc) and n-value functions
-         *
-         * This abstract base class provides the interface for computing:
-         * - Jc(B, angle, T): Critical current density [A/m²]
-         * - n(B, angle, T): Power law exponent [-]
-         *
-         * The same class is used for both properties since they have identical
-         * functional dependencies and evaluation signatures.
-         *
-         * ## Derived Classes
-         *
-         * - JcFunctionModifiedKim: Analytical modified Kim model
-         *   * Dependencies: normB, angleNxB
-         *   * Overrides: eval(B, angle), deval_dB
-         *
-         * - JcFunctionDatabase: Lookup table from HDF5 file
-         *   * Dependencies: normB, angleNxB, T
-         *   * Overrides: eval(B, angle, T)
-         *
-         * ## Virtual Function Behavior
-         *
-         * Both eval() methods have default implementations that throw errors.
-         * Derived classes override the appropriate method(s) based on their
-         * dependency set:
-         * - If depends on T: Override eval(B, angle, T)
-         * - If no T dependence: Override eval(B, angle)
-         *
-         * The Material class calls the appropriate eval() based on the
-         * dependency flags queried via depends_on().
-         *
-         * ## Ownership and Lifetime
-         *
-         * Material takes ownership of assigned JcFunction objects:
-         * @code
-         * JcFunction* jc = factory.create_jc_function(1e9, 5.0, 0.5, 2.0);
-         * hts->set_jc_function(jc);  // Material deletes jc in destructor
-         * // Do NOT call delete jc!
-         * @endcode
-         *
+         * Jc is in A/m² and the power law exponent n is dimensionless.
+         * The default eval() overloads report an error. Derived classes override
+         * eval(B, angle, T) if the function depends on T, or eval(B, angle) otherwise.
+         * Material selects the overload via depends_on() and owns assigned JcFunction objects.
          * @ingroup grp_physics_materials
          * @see @ref physics_materials_materials_usage_guide
          */

@@ -1742,16 +1742,10 @@ namespace belfem
                 return tSortedEdges( tIndex - 1 );
             };
 
-            // normalize 1:1 edge-on-edge hangs onto the tie representative:
-            // the slot reconstruction hands tied element slots to the LAST
-            // twin, so a hang that was created against the other sheet would
-            // reference an edge no element flags for dofs — the side
-            // connector inner copies are the first such consumers ( the dof
-            // machinery would abort with "invalid number of dofs on source
-            // edge : 0" ). At a tied station the surviving twin carries the
-            // trace, so the hang follows it. Layer twins are same-oriented
-            // by construction, so the weight transfers unchanged; sources
-            // with a unique key resolve to themselves ( no-op )
+            // The last twin carries the trace for the inner side connector copies.
+            // A hanging edge on the other sheet can reference a source without degrees of freedom.
+            // Layer twins have the same orientation by construction, so the weight transfers
+            // unchanged.
             for ( Edge * tEdge : tEdges )
             {
                 if ( ! tEdge->is_hanging() ) continue ;

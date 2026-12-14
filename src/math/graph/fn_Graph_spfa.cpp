@@ -202,15 +202,8 @@ namespace belfem
             index_t tQueueTail  = 0 ;
             index_t tQueueCount = 0 ;
 
-            // warm start: instead of the cold virtual super source ( all
-            // theta = 0, every arc of the excess landscape violated ), grow a
-            // BFS spanning forest over the out-arc adjacency and set
-            // theta( head ) = theta( tail ) + w along tree arcs. Both arcs of
-            // a difference-constraint pair are then satisfied at init, so
-            // only off-tree arcs carry violations and the relax work scales
-            // with the actual excess instead of the potential range. Tree
-            // arcs enter the predecessor graph with tight invariant
-            // theta( head ) = theta( tail ) + w.
+            // The spanning forest leaves only off-tree arcs eligible for initial relaxation.
+            // For paired cut constraints, both directions of each tree edge start satisfied.
             {
                 DynamicBitset tVisited( aNumVertices );
 

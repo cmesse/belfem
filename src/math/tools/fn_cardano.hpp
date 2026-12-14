@@ -22,28 +22,15 @@ namespace belfem
 {
 //------------------------------------------------------------------------------
     /**
-     * solve a cubic equation
-     *     a*x^3 + b*x^2 + c*x + d = 0
-     * for its real roots (Cardano / trigonometric method).
-     *
-     * Returns the distinct real roots in X, sorted ascending: 1 root for
-     * positive discriminant, 3 for the casus irreducibilis, 1 or 2 for
-     * repeated roots, and 0-2 via the quadratic/linear cascade when the
-     * leading coefficients vanish. Complex roots are never returned.
-     *
-     * Caveats:
-     * - the epsilon tests on the coefficients and the discriminant are
-     *   ABSOLUTE; callers should scale the polynomial to O(1) coefficients
-     *   (the EoS and material solvers do).
-     * - the exact D == 0.0 repeated-root test only fires for exactly
-     *   representable cases; NEAR-multiple roots take the D > 0 or D < 0
-     *   branch and lose roughly half the working digits to cancellation —
-     *   inherent to closed-form solvers. In the D < 0 branch a near-double
-     *   root can push the acos argument marginally outside [-1, 1] through
-     *   roundoff; callers needing guaranteed behavior at multiple roots
-     *   should prefer a companion-matrix eigensolve.
-     * - the quadratic fallback uses the naive formula and loses precision
-     *   on the small root when c^2 >> |4*b*d|.
+     * Solves a*x^3 + b*x^2 + c*x + d = 0 by Cardano's trigonometric method.
+     * Returns the distinct real roots in X, sorted ascending. The quadratic and linear
+     * fallbacks return zero to two roots when the leading coefficients vanish.
+     * The coefficient tolerances are absolute. Scale the polynomial to O(1) coefficients.
+     * The discriminant is compared directly with zero. Near-multiple roots can lose
+     * roughly half the working digits to cancellation. In the D < 0 branch, roundoff
+     * can push the acos argument outside [-1, 1]. For guaranteed behavior at multiple
+     * roots, use a companion-matrix eigensolve.
+     * The quadratic fallback loses precision on the small root when c^2 >> |4*b*d|.
      */
 
     // forward declaration of the scalar interface, so that the vector

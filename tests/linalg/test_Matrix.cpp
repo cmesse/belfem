@@ -425,13 +425,6 @@ TEST( Matrix, SubmatReadsCorrectly )
     EXPECT_NEAR( tSub( 1, 1 ), 11.0, tEps );
 }
 
-// --- BUG-L1 regression test ---
-// submat() bounds check compares row indices against n_cols() instead of
-// n_rows(), and reuses aLastRow where aLastCol is intended.
-// A non-square matrix (3×5) where row index 2 < 5 (n_cols) but 2 < 3 (n_rows)
-// exposes the bug: the buggy assert passes but the correct assert also passes.
-// If the bug were fixed to compare against n_rows(), a row index of 3 on a
-// 3-row matrix would correctly fail.
 
 TEST( Matrix, SubmatOnNonSquareMatrix )
 {

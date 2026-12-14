@@ -35,34 +35,20 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * The mesh CONFIGURATION tag: a fingerprint of the settings that decide
-         * how a .msh is turned into an enriched mesh -- cuts, thin-shell layers,
-         * edge-coating walls, periodicity.
+         * The mesh configuration tag covers cuts, thin-shell layers, edge-coating walls, and
+         * periodicity. Cache reuse also checks Mesh::checksum() for base mesh coordinates and
+         * connectivity.
          *
-         * It exists because the .bfm reuse test compares only Mesh::checksum(),
-         * which is the identity of the BASE mesh ( node coordinates and element
-         * connectivity ). The two answer different questions and both are needed:
-         * the checksum catches a changed .msh under an unchanged deck, this tag
-         * catches a changed deck under an unchanged .msh.
+         * Solver settings, timestepping, tolerances, output, and boundary-condition amplitudes
+         * can change without invalidating the cache. Terminal IDs feed cut construction.
+         * The thin-shell ghost switch (`nonlinear magnetic { nitsche ghost penalty { eta } }`)
+         * determines whether layer interfaces carry duplicate degrees of freedom.
          *
-         * Deliberately NOT covered, so the user can retune a run against a cached
-         * mesh: solver, timestepping, tolerances, output, and boundary-condition
-         * amplitudes. Terminal ids ARE covered, because they feed cut construction,
-         * and so is the thin-shell ghost switch ( nonlinear magnetic {
-         * nitsche ghost penalty { eta } } ), because it decides whether the
-         * layer interfaces carry duplicate dofs -- a discretization, not a
-         * tuning.
+         * The tag covers material labels. Adding or removing `rho` inside a material definition
+         * can change thin-shell node duplication without changing the tag.
          *
-         * Known gap, accepted: a change INSIDE a material definition ( one that
-         * adds or removes rho ) can alter thin-shell node duplication while every
-         * layer label stays the same. Material labels are covered, definitions are
-         * not.
-         *
-         * The tag must be reproducible on another machine, because a .bfm travels
-         * with its deck and mesh. Hence FNV-1a over fixed-precision TEXT rather
-         * than std::hash over raw values: std::hash is unspecified across standard
-         * libraries, and raw IEEE bytes would carry endianness plus last-ulp noise
-         * ( 100 um and 0.1 mm must give the same tag ).
+         * FNV-1a over fixed-precision text avoids library-dependent std::hash results,
+         * byte order, and rounding differences. The tag must agree for 100 µm and 0.1 mm.
          */
 
 //------------------------------------------------------------------------------
@@ -91,14 +77,8 @@ namespace belfem
         namespace config_tag
         {
             /**
-             * True if the WHOLE word is a single decimal number.
-             *
-             * The whole word matters: id lists are written "1,3,5,7,9,11" and
-             * ranges "1:3", both of which begin with a digit. Testing only the
-             * first character would send them through to_real(), which stops at
-             * the first separator -- so "1,3,5,7,9,11" and "1,3,5,7,9,13" would
-             * both collapse to 1 and produce the SAME tag. Anything carrying a
-             * separator must stay a string and be compared verbatim.
+             * The whole-word filter keeps ID lists ("1,3,5") and ranges ("1:3") as strings.
+             * Passing them to to_real() would stop at the first separator and collapse both to 1.
              */
             inline bool
             looks_numeric( const string & aWord )

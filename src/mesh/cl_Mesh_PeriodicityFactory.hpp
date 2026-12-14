@@ -21,14 +21,11 @@ namespace belfem
     namespace mesh
     {
         /**
-         * Creates a Periodicity object by matching nodes on two periodic
-         * boundary planes. The planes are defined by three .geo Point IDs
-         * each. Nodes on sidesets lying on each plane are detected
-         * automatically. Master-to-slave correspondence is established
-         * by projecting both sides into a shared in-plane coordinate
-         * system: facets are paired through their centroids with a 2D
-         * k-d tree nearest-neighbor search, and nodes are then matched
-         * within each facet pair.
+         * Creates a Periodicity object by matching nodes on two periodic boundary planes.
+         * Each plane is defined by three .geo point IDs or three mesh nodes. Nodes on
+         * sidesets lying on each plane are detected automatically. Facets are paired by
+         * centroid using a two-dimensional k-d tree in shared in-plane coordinates.
+         * Nodes are then matched within each facet pair.
          */
         class PeriodicityFactory
         {

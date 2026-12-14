@@ -1193,20 +1193,7 @@ TEST( DynamicBitset, IndexSurvivesMoveAssignment )
     EXPECT_EQ( tSource.index(), belfem::gNoIndex );
 }
 
-// =============================================================================
-// §2.12  Summary Bitmaps  [semantic]
-// =============================================================================
-//
-// where() and reset() walk a two-level summary bitmap instead of scanning the
-// whole data array. The tests below pin the two properties that make that
-// safe: the summaries stay tight under every mutator, and where() still agrees
-// with a naive per-bit reference.
-//
-// Sizes here deliberately exceed the parameterized set at the top of this file:
-// with 64 bits per data word and 64 data words per level-1 word, a bitset must
-// pass 4096 bits before it uses more than one level-1 word, and 262144 before
-// it uses more than one level-2 word. Every size in the Sizes/ suite is below
-// 4096, so none of them exercise the walk at all.
+// More than one level-1 summary word requires over 4096 bits, and level-2 requires over 262144.
 
 TEST( DynamicBitset, SummariesTightAcrossAllMutators )
 {

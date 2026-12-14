@@ -29,20 +29,9 @@ namespace belfem
     /**
      * @brief Upper bound for the thermal expansion split temperature [K]
      *
-     * The split is 0.618 * theta_Debye, capped here. The Debye factor keeps the
-     * anchor above the steep part of cp, where dln(C)/dT would be negative; the
-     * cap keeps it inside the range where expansion measurements still carry
-     * signal, and limits how far a single anchor has to extrapolate. For a
-     * high-theta material the cap binds, for a low-theta one the Debye factor does.
-     *
-     * The value must not undercut the temperature at which dln(C)/dT changes
-     * sign, which sits at roughly 0.43 - 0.51 * theta for the fitted metals -
-     * 0.618 * theta clears it by construction, but a flat cap breaks that
-     * relationship once theta exceeds about 425 K ( aluminum, chromium ). The
-     * ice point clears the sign change for every material in the roster, and
-     * the choice of anchor inside the admissible window is uncritical: moving
-     * it shifts the cryogenic alpha by less than the scatter of the underlying
-     * expansion data ( under 5 % for copper, aluminum, iron and nickel ).
+     * The default split is 0.618 * theta_Debye, capped here to limit extrapolation
+     * from the anchor and keep it in the range supported by expansion measurements.
+     * The split must clear the dln(C)/dT sign change even when the cap binds.
      */
     constexpr real gTAlphaSwitchMax = 273.15 ;
 
@@ -99,14 +88,15 @@ namespace belfem
     /**
      * @brief Material classification based on physical behavior
      *
-     * Material types determine which properties are available and their dependencies:
-     * - UserDefined: Custom material with user-specified properties
-     * - Ferro: Ferromagnetic materials where permeability depends on H (T dependence planned)
-     * - HTS: High-temperature superconductors where rho and lambda depend on j, T, n×B and n·B
-     * - PureMetal: Noble metals where rho and lambda depend on j, T, and B
-     * - LookupAlloy: Metallic alloys where rho and lambda depend only on T (tabulated)
-     * - CompositeAlloy: Composite materials with orthotropic rho and lambda that depend on T
-     * - NonMetal: Non-metallic materials (e.g. Magnesia)
+     * - Ferro: Ferromagnetic materials with field-dependent permeability
+     * - HTS: High-temperature superconductors with current-, temperature-, and
+     *   field-dependent power-law resistivity
+     * - PureMetal: Metals with temperature-dependent properties and, where modeled,
+     *   field-dependent resistivity and thermal conductivity
+     * - LookupAlloy: Alloys with tabulated temperature-dependent resistivity
+     *   and thermal conductivity
+     * - CompositeAlloy: Composites with temperature-dependent orthotropic
+     *   resistivity and thermal conductivity
      */
     enum class MaterialType
     {
@@ -348,13 +338,9 @@ namespace belfem
     protected:
 
         /**
-         * O1 "full-signature policy" helpers: the assembly path always passes
-         * the full ( T, normB, angleNxB ) set; the material consumes what its
-         * Jc / n functions depend on and ignores the rest. JcFunction
-         * subclasses override either eval( B, angle ) or eval( B, angle, T ) —
-         * the respective other default throws — so we route on the declared
-         * T-dependence. Falls back to the plain constants when no function is
-         * attached.
+         * The assembly path passes ( T, normB, angleNxB ) for Jc and n. The declared
+         * T-dependence selects eval( B, angle, T ) or eval( B, angle ). The unused base
+         * overload fails with BELFEM_ERROR. With no function attached, the constants apply.
          */
         real
         jc_eval( const real T, const real normB, const real angleNxB ) const ;
@@ -546,15 +532,15 @@ namespace belfem
 
         /**
          * @brief Thermal conductivity for noble metals with magnetoresistance
-         * @param T Temperature [K]
-         * @param B Magnetic field magnitude [T]
+         * @param T    Temperature [K]
+         * @param B    Magnetic field magnitude [T]
          * @param beta Angle between field and current [rad]
          * @return Thermal conductivity [W/(m·K)]
          *
-         * NOTE: metals evaluate Kohler's rule directly; when a metal was
-         * constructed with tables enabled, set_RRR() builds <label>_RRR<n>.hdf5
-         * and the field-dependent evaluation reads it instead. Alloys require
-         * the table.
+         * Metals evaluate
+         * Kohler's rule directly with tables disabled. With tables enabled, set_RRR()
+         * loads or builds the <label>_RRR<n>.hdf5 cache for in-memory evaluation.
+         * Alloys require the table.
          */
         virtual real
         lambda( const real T, const real B, const real beta ) const ;
@@ -601,15 +587,14 @@ namespace belfem
 
         /**
          * @brief Electrical resistivity for noble metals with magnetoresistance
-         * @param T Temperature [K]
-         * @param B Magnetic field magnitude [T]
+         * @param T    Temperature [K]
+         * @param B    Magnetic field magnitude [T]
          * @param beta Angle between field and current [rad]
          * @return Electrical resistivity [Ω·m]
          *
-         * NOTE: metals evaluate Kohler's rule directly; when a metal was
-         * constructed with tables enabled, set_RRR() builds <label>_RRR<n>.hdf5
-         * and the field-dependent evaluation reads it instead. Alloys require
-         * the table.
+         * Metals evaluate Kohler's rule directly with tables disabled. With tables enabled,
+         * set_RRR() loads or builds the <label>_RRR<n>.hdf5 cache for in-memory evaluation.
+         * Alloys require the table.
          */
         virtual real
         rho( const real T, const real B, const real beta ) const ;
@@ -862,17 +847,13 @@ namespace belfem
         drho_powerlaw_dB( const real normJ, const real T, const real normB, const real angleNxB, const real x, const real y, const real z, const real t  ) const ;
 
         /**
-         * @brief Derivative of power-law resistivity with respect to T
-         *        at fixed J, |B|, θ ( T-leg: jc(T), n(T) AND ρ_n(T)
-         *        all move — the quench-feedback tangent )
+         * @brief Derivative of power-law resistivity with respect to T at fixed J, |B|, θ
          * @return dρ/dT [Ω·m/K]
          *
-         * Chain: dρ/dT = dp₀/dT / (1+ρ_PL/ρ_n)² + dρ_n/dT · (ρ_PL/(ρ_n+ρ_PL))²
-         * with dp₀/dT = p₀·( −(n/jc)·djc/dT + ln(J/jc)·dn/dT ). Floor
-         * convention mirrors drho_powerlaw_dB ( floored ρ_PL in the parallel
-         * factors, unfloored law differentiated ). No (djc==0 && dn==0)
-         * early-out: the ρ_n term is the only correct T-dependence of a
-         * constant-jc material and must survive.
+         * dρ/dT = dp₀/dT / (1+ρ_PL/ρ_n)² + dρ_n/dT · (ρ_PL/(ρ_n+ρ_PL))².
+         * Here dp₀/dT = p₀·( −(n/jc)·djc/dT + ln(J/jc)·dn/dT ) differentiates the
+         * unfloored law. The parallel factors use floored ρ_PL. The ρ_n term survives
+         * when both djc/dT and dn/dT vanish.
          */
         real
         drho_powerlaw_dT( const real normJ, const real T, const real normB, const real angleNxB  ) const ;
@@ -882,21 +863,14 @@ namespace belfem
         drho_powerlaw_dT( const real normJ, const real T, const real normB, const real angleNxB, const real x, const real y, const real z, const real t  ) const ;
 
         /**
-         * @brief Derivative of piecewise resistivity with respect to |B|
-         *        at fixed J, T, θ
+         * @brief Derivative of piecewise resistivity with respect to |B| at fixed J, T, θ
          * @return dρ/d|B| [Ω·m/T]
          *
-         * Exact per regime where the regime's law permits, staged where it
-         * does not:
-         * - power-law regime ( J ≤ j1 ): dp/d|B| WITHOUT the parallel
-         *   factor, because rho_piecewise returns the RAW power law there —
-         *   consistency is with the residual, not with drho_powerlaw_dB.
-         * - normal regime ( J > j3 ) and T > T_crit: exactly 0 ( ρ = ρ_n is
-         *   independent of jc, n ).
-         * - Bézier blend ( j1 < J ≤ j3 ): 0 for now — the boundaries j1..j3
-         *   and the control points also move with jc, and that derivative is
-         *   deferred; a zero here is today's global behaviour, locally.
-         *   The tangent therefore has a jump at j1.
+         * - Power-law regime ( J ≤ j1 ): derivative of the unfloored law
+         *   without the parallel factor.
+         * - Normal regime ( J > j3 or T > T_crit ): zero because ρ = ρ_n.
+         * - Bézier blend ( j1 < J ≤ j3 ): zero approximation. The boundaries and
+         *   control points also move with jc. The tangent can jump at j1.
          */
         real
         drho_piecewise_dB( const real normJ, const real T, const real normB, const real angleNxB  ) const ;
@@ -906,19 +880,18 @@ namespace belfem
         drho_piecewise_dB( const real normJ, const real T, const real normB, const real angleNxB, const real x, const real y, const real z, const real t  ) const ;
 
         /**
-         * @brief Derivative of piecewise resistivity with respect to T
-         *        at fixed J, |B|, θ ( T-leg )
+         * @brief Derivative of piecewise resistivity with respect to T at fixed J, |B|, θ
          * @return dρ/dT [Ω·m/K]
          *
-         * Follows rho_piecewise's OWN residual branch by branch:
-         * - T > T_crit and normal regime ( J > j3 ): exactly dρ_n/dT.
-         * - power-law regime ( J ≤ j1 ): raw-law derivative, NO parallel
-         *   factor and NO ρ_n term — consistency is with the residual.
-         * - Bézier blend ( j1 < J ≤ j3 ): BOTH parts — the frozen-knot
-         *   partial and the knot motion dtParam/dT through j1(T)..j3(T);
-         *   the knot motion dominates. Degrades to the frozen part alone at
-         *   the degenerate n−1 == mNff transition. Jumps at j1 and T_crit
-         *   are inherited from the residual itself.
+         * - Normal regime ( J > j3 or T > T_crit ): dρ_n/dT.
+         * - Power-law regime ( J ≤ j1 ): unfloored derivative without the parallel
+         *   factor or ρ_n term.
+         * - Bézier blend ( j1 < J ≤ j3 ): frozen-knot partial and knot motion
+         *   dtParam/dT through j1(T), j2(T), and j3(T). Only the frozen part is
+         *   retained when the discriminant guard triggers, including at the upper
+         *   knot when n−1 == mNff.
+         *
+         * The tangent can jump at T_crit.
          */
         real
         drho_piecewise_dT( const real normJ, const real T, const real normB, const real angleNxB  ) const ;
@@ -1115,16 +1088,8 @@ namespace belfem
 
         /**
          * @brief Set a user-defined function with one dependency (for UserDefinedMaterial)
-         *
-         * This method is primarily used by UserDefinedMaterial to assign custom property
-         * evaluation functions. Most users should not call this directly; instead, use
-         * MaterialFactory::create_material() with a user library.
-         *
-         * @param Property The material property to define
-         * @param Dependency The dependency type (typically MaterialDependency::T)
-         * @param Function Pointer to user function with signature: real(const Material*, real)
-         *
-         * @note This is a virtual method overridden by UserDefinedMaterial
+         * @param Dependency MaterialDependency::T
+         * @param Function   Callback with temperature in K as its second argument
          */
         virtual void
         set_user_defined_function(
@@ -1186,12 +1151,10 @@ namespace belfem
 
         /**
          * @brief Read a defect from the library
-         *
-         * @param aLibraryPath path to the shared library holding the defect,
-         *                     resolved through material::data_file(): the run
-         *                     directory first, then $BELFEM_DATA/material, and
-         *                     otherwise handed to dlopen unchanged
-         * @param aLabel       name of the defect to read
+         * @param aLibraryPath Shared library path resolved by material::data_file().
+         *                     Search order is the run directory, then the configured data root's
+         *                     material directory by path and then by basename. On a miss, dlopen
+         *                     receives the original path.
          */
         void
         read_defect( const string & aLibraryPath,
@@ -1208,13 +1171,12 @@ namespace belfem
 
         /**
          * @brief Read a heating function from a plugin library
-         *
-         * @param aLibraryPath path to the shared library holding the heating
-         *                     function, resolved through material::data_file():
-         *                     the run directory first, then $BELFEM_DATA/material,
-         *                     and otherwise handed to dlopen unchanged
-         * @param aLabel       name of the heating function; the library must
-         *                     export <label>_init( Material * )
+         * @param aLibraryPath Shared library path resolved by material::data_file().
+         *                     Search order is the run directory, then the configured data root's
+         *                     material directory by path and then by basename. On a miss, dlopen
+         *                     receives the original path.
+         * @param aLabel       Heating function name used in the required <label>_init( Material * )
+         *                     export
          */
         void
         read_heating( const string & aLibraryPath,
@@ -1265,19 +1227,6 @@ namespace belfem
             const MaterialProperty Property,
             const Cell< real > & Coefficients ) ;
 
-        /**
-         * PROTECTED INTERFACE FOR DERIVED MATERIALS
-         *
-         * This section contains utility functions for derived material classes
-         * to set up their properties. The Material class uses a strategy pattern
-         * where properties can be:
-         * 1. Constant - stored directly in mConstantProperties
-         * 2. Spline-interpolated - using tabulated data
-         * 3. Custom - using specialized functions in derived classes
-         *
-         * When a property is set up, the appropriate function pointer is assigned
-         * (e.g., mFunctionRho points to rho_const, rho_spline, or rho_custom).
-         */
 
         /**
          * @brief Set material label (for derived classes)
@@ -1353,17 +1302,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
         /**
-         * PROPERTY EVALUATION FUNCTIONS
-         *
-         * These functions are called via function pointers for property evaluation.
-         * Each property has up to four variants:
-         * - *_const:  Returns constant value
-         * - *_spline: Interpolates from spline
-         * - *_custom: Calls derived class's custom implementation
-         * - *_table:  Uses lookup table (for field-dependent properties)
-         *
-         * The appropriate function is selected during material initialization
-         * based on how the property is defined.
+         * The appropriate property evaluation function is selected during material
+         * initialization based on how the property is defined.
          */
 
         /**

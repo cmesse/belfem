@@ -184,19 +184,19 @@ extern "C" void MySuperconductor_init(Material* mat)
     mat->set_constant(MaterialProperty::ref_density, 6390.0);
     mat->set_constant(MaterialProperty::T_ref_density, 293.15);
 
-    // ec is required by every E-J law reachable from here: the two- and
-    // three-dependency jc registration bypasses the default-ec path, so
+    // ec is required by every E-J law reachable from here. The two- and
+    // three-dependency jc registration bypasses the default ec setup, so
     // constant_property( ec ) asserts in debug and yields NaN in release when
     // it was never set.
     //
     // T_crit is required by the Piecewise and Riva laws, which gate on it. The
-    // plain PowerLaw never reads it. Omitting it is NOT a loud failure: the
-    // default is a quiet NaN, and `T > NaN` is FALSE, so a piecewise material
-    // silently stays on its superconducting branch at every temperature.
+    // plain PowerLaw never reads it. Omitting it triggers a debug assertion.
+    // With assertions disabled, the default is a quiet NaN. The comparison
+    // `T > NaN` is false, so Piecewise stays on its superconducting branch.
     //
-    // T_crit must sit strictly INSIDE the validity window of your own fits --
-    // below the root of jc and below where n falls through 1 -- because the
-    // cutoff is inclusive. See my_jc above.
+    // For Piecewise, T_crit must sit strictly inside the validity window of your own
+    // fits, below the root of jc and below where n falls through 1. The cutoff is
+    // inclusive. See my_jc above. Riva accepts n ≤ 1.
     mat->set_constant(MaterialProperty::T_crit, 90.0);   // < Tc0 = 92.5 above
     mat->set_constant(MaterialProperty::ec, 1e-4);       // critical field [V/m]
 

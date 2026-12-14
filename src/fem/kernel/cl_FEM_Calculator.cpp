@@ -270,20 +270,13 @@ namespace belfem
                     }
                     else if ( tIsHTS )
                     {
-                        // jc(T,|B|,θ) / n(T,|B|,θ) from a lookup table
-                        // make rho field-dependent, so the |B| channel of the
-                        // Newton tangent must be bound — for constant jc/n
-                        // the derivative evaluates to exactly zero and the
-                        // kernel early-outs, so those decks are unchanged.
-                        // The T channel is bound
-                        // per law as well: it feeds T_h_newton's
-                        // quench-feedback block and, unlike |B|, keeps a
-                        // nonzero rho_n term for constant-jc materials.
-                        // mFundRhodBeta deliberately STAYS return_zero: the
-                        // HTS angle is bn_angle ( field to tape normal ),
-                        // while add_rho_field_tangent differentiates
-                        // bj_angle ( field to current, metal Kohler ) —
-                        // binding it would apply the wrong ∂β/∂q rows
+                        // Field-dependent jc or n contributes to the |B| Newton tangent. For
+                        // constant jc and n that derivative is zero, so the kernel skips it. The
+                        // temperature tangent in T_h_newton can still receive a contribution from
+                        // rho_n(T).
+                        // Leave mFundRhodBeta at return_zero. add_rho_field_tangent differentiates
+                        // bj_angle (field to current, metal Kohler), while these laws use bn_angle
+                        // (field to tape normal).
                         if ( mMaterial->have_defect() )
                         {
                             if ( mMaterial->use_piecewise() )
@@ -373,12 +366,9 @@ namespace belfem
 
                     mFunB = & MaxwellData::compute_b_bulk ;
 
-                    // Every branch must bind mFundRhodT, exactly as the thin
-                    // shell branch above does. It is the thermal Newton tangent
-                    // channel ( T_h_newton needs drho/dT for the Joule term ),
-                    // so a magnetic-only run never touches it and a missing
-                    // assignment stays invisible until the first coupled Newton
-                    // iteration calls through a null member pointer.
+                    // Every branch must bind mFundRhodT because T_h_newton needs drho/dT for
+                    // the Joule term. The constructor checks the binding when assertions are
+                    // active.
                     if ( tIsMetal )
                     {
                         mFunRho       = & MaxwellData::compute_rho_metal ;

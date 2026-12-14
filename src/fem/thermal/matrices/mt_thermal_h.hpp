@@ -25,18 +25,14 @@ namespace belfem
     namespace fem
     {
         /**
-         * Collapsed thermal Picard kernel: all per-point material math is
-         * delegated to aCalc->maxwell() ( thermal-side instance; the Maxwell
-         * peer element is linked automatically by Calculator::link ), whose
-         * constructor-time dispatch covers the bulk/thin-shell, metal/alloy/
-         * HTS, defect, and piecewise axes. Dispatch in
-         * IWG_MaxwellThermal::link_to_group() is by domain type only.
+         * Per-point material math is delegated to the thermal-side aCalc->maxwell().
+         * Calculator::link links the Maxwell peer element. Constructor-time dispatch covers bulk
+         * and thin-shell materials, metals, alloys, superconductors, defects, and piecewise laws.
+         * IWG_MaxwellThermal::link_to_group() selects the conductor and thin-shell kernels by
+         * solver algorithm.
          *
-         * The Newton companion T_h_newton adds the consistent tangent
-         * blocks ( dcp/dT with qhist contraction, the dlambda/dT
-         * mixed-operator outer product, and the drho/dT quench feedback —
-         * B and beta are frozen per thermal solve, not thermal dofs );
-         * derivation in thermal_matrices_cleanup_and_newton_plan.md §3.
+         * T_h_newton adds dcp/dT with the qhist contraction, the dlambda/dT mixed-operator outer
+         * product, and drho/dT quench feedback. B and beta are frozen per thermal solve.
          */
         void
         T_h_picard( Calculator * aCalc, TimestepMatrices * aMatrices );

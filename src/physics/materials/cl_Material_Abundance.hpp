@@ -31,7 +31,7 @@
  *
  * where:
  * - X_i: Molar fraction of element i
- * - A_j^i: Natural abundance of isotope j of element i [%]
+ * - A_j^i: Natural abundance of isotope j of element i as a fraction (percent divided by 100)
  * - M_j^i: Atomic mass of isotope j of element i [u]
  * - M̄_i: Average atomic mass of element i [u]
  * - M̄: Average molar mass of the alloy [u]
@@ -47,12 +47,13 @@
  * // Example: Hastelloy C-276 (Ni-Mo-Cr alloy)
  * Abundance db;
  * Cell<string> elements = {"Ni", "Mo", "Cr"};
- * Vector<real> mass_fractions = {0.0, 0.16, 0.155};  // fractions; the 0 marks the balance element (Ni)
+ * // These are fractions. The 0 marks the balance element (Ni).
+ * Vector<real> mass_fractions = {0.0, 0.16, 0.155};
  * real M, Gamma;
  * db.compute_molar_mass_and_impurity_from_masses(
  *     elements, mass_fractions, M, Gamma
  * );
- * // M ≈ 0.0593 kg/mol, Γ used in Callaway conductivity model
+ * // M ≈ 0.06128 kg/mol, Γ used in Callaway conductivity model
  * @endcode
  *
  * Reference: Zou & Balandin, J. Appl. Phys. 89, 2932 (2001) for τ_M formulation
@@ -151,8 +152,8 @@ namespace belfem
              * @brief Compute molar mass and impurity parameter from volume fractions
              * @param[in] aElements Element symbols (e.g., {"Ni", "Cr", "Fe"})
              * @param[in] aVolumeFractions Stoichiometric counts per formula unit
-             *            ( NOT normalized: the returned molar mass is Σ X_i·M̄_i,
-             *            i.e. the formula-unit mass when the counts are integers )
+             *            (not normalized; the returned molar mass is Σ X_i·M̄_i,
+             *            i.e. the formula-unit mass when the counts are integers)
              * @param[out] aMolarMass Average molar mass [kg/mol]
              * @param[out] aImpurity Mass-difference impurity parameter Γ [-]
              *
@@ -170,7 +171,7 @@ namespace belfem
              * Vector<real> vol = {1.0, 2.0, 3.0, 7.0};  // Stoichiometric ratios
              * real M, Gamma;
              * db.compute_molar_mass_and_impurity_from_volumes(elem, vol, M, Gamma);
-             * // M ≈ 0.6658 kg/mol (for YBa₂Cu₃O₇)
+             * // M ≈ 0.6662 kg/mol (for YBa₂Cu₃O₇)
              * @endcode
              *
              * Used by: the YBCO constructor ( cl_Material_YBCO.cpp )
@@ -208,7 +209,8 @@ namespace belfem
              * @code
              * Cell<string> elem = {"Ni", "Mo", "Cr", "Fe", "W"};
              * Vector<real> wt = {0.0, 0.16, 0.155, 0.055, 0.04};  // fractions, Ni = balance
-             * // percent lists must sum to exactly 100; an unbalanced list needs exactly one 0
+             * // Percent lists require |Σ(wt%) - 100| < 1e-6.
+             * // An unbalanced list needs exactly one 0.
              * real M, Gamma;
              * db.compute_molar_mass_and_impurity_from_masses(elem, wt, M, Gamma);
              * @endcode

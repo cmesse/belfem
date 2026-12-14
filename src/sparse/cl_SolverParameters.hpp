@@ -50,12 +50,12 @@ namespace belfem
         // default in the headroom check
         bool mHaveCompressionCutoff = false ;
 
-        // MUMPS only: per-process working-memory cap in MB, handed to
-        // ICNTL(23) before the first factorization. 0 = not stated; the
-        // wrapper then measures the machine itself in initialize() ( see
-        // MUMPS::memory_budget_mb ) and applies that number as ICNTL(23)
-        // on the first out-of-workspace failure. An explicit value wins
-        // over that measurement
+        // MUMPS only. The per-process working-memory cap in MB is handed to
+        // ICNTL(23) before the first factorization. Zero leaves the cap unspecified.
+        // The wrapper then measures the machine itself in initialize() (see
+        // MUMPS::memory_budget_mb) and applies that number as ICNTL(23) on the first
+        // -8 or -9 workspace failure if it meets the factorization estimate.
+        // An explicit value wins over that measurement.
         uint mMemoryBudget = 0 ;
         bool mHaveMemoryBudget = false ;
 

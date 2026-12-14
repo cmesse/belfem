@@ -29,18 +29,20 @@ namespace belfem
     {
         /**
          * Inverse of the Gram matrix of a patch-recovery fit whose basis is one
-         * in slot 0 at the node ( postprocessor_recovery_theory.md §3.2 ). The
-         * constant is eliminated through the Schur complement S of G( 0, 0 ); S is
+         * in slot 0 at the node (postprocessor_recovery_theory.md §3.2). The
+         * constant is eliminated through the Schur complement S of G(0, 0). S is
          * inverted by a truncated SVD, so a constant field is always reproduced.
          *
-         * @param[in]  aGram          m x m Gram matrix, m >= 2, G( 0, 0 ) > 0
+         * @param[in]  aGram          m × m Gram matrix, m >= 2, G(0, 0) > 0
          * @param[in]  aMaxCondition  truncation limit for S
-         * @param[out] aInverse       m x m, sized by the caller
-         * @param[out] aCondition     sigma_max / sigma_min of S ( BELFEM_REAL_MAX if
-         *                            sigma_min is zero ); test the return value instead
-         * @param      aSchur, aCoupling, aSchurCoupling, aSvdU, aSvdVT, aSvdS,
-         *             aSvdWork       caller-owned scratch; aSchur ( m-1 ) x ( m-1 ),
-         *                            vectors of length m-1
+         * @param[out] aInverse       m × m, sized by the caller
+         * @param[out] aCondition     sigma_max / sigma_min of S (BELFEM_REAL_MAX if
+         *                            sigma_min is zero)
+         * @param      aSchur         caller-owned scratch, (m-1) × (m-1)
+         * @param      aCoupling, aSchurCoupling
+         *                            caller-owned scratch vectors of length m-1
+         * @param      aSvdU, aSvdVT, aSvdS, aSvdWork
+         *                            caller-owned decomposition scratch sized by gesvd
          * @return true if a direction of S was dropped
          */
         inline bool

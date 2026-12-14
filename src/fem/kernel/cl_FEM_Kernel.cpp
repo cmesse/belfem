@@ -895,27 +895,14 @@ namespace belfem
                 }
             }
 
-            // Thin-shell layer volumes are facet area x layer thickness.
-            // The correspondence element <-> facet is NOT positional on a
-            // worker: the distributed block holds a subset of the layer
-            // elements while the shell's facet container does not shrink the
-            // same way ( observed 40100 elements vs 40145 facets, np = 4 ).
-            // What IS invariant on every rank is the ID arithmetic: within a
-            // layer block the elements were created facet by facet with
-            // consecutive ids ( ThinShellFactory::create_elements_on_blocks_* ),
-            // so master facet ordinal = element id - first element id of the
-            // block. Rank 0 owns the full mesh, measures the facets in master
-            // order, and shares areas + first-ids; workers never touch their
-            // own facet subset at all.
-            // The exchange is ONE flat payload for all shells, done before
-            // the shell loop. A worker only holds the shells it has elements
-            // of ( ProtoMesh::create_thinshells drops the others ), so any
-            // communication inside a per-shell loop pairs rank 0's shell k
-            // with a different shell on such a worker. Shells and blocks are
-            // therefore looked up by id, never by position.
-            // header layout, per shell, in rank-0 shell order:
-            //   shell id, area offset, facet count, block count,
-            //   ( block id, first element id ) x block count
+            // Layer elements have consecutive IDs in facet order within each block
+            // (ThinShellFactory::create_elements_on_blocks_*). Workers use element ID minus
+            // the block's first element ID to index the areas in rank-0 facet order.
+            // Rank 0 sends areas and the header separately before the shell loop because
+            // workers hold only the shells they have elements of. Shell and block lookups use IDs.
+            // Header per shell, in rank-0 shell order
+            //   shell ID, area offset, facet count, block count,
+            //   (block ID, first element ID) × block count
             Vector< real >    tAllSurfaces ;
             Vector< index_t > tHeader ;
 

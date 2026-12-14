@@ -48,17 +48,11 @@
  * @brief Eigenvalues of a symmetric matrix.
  * @ingroup grp_linalg
  *
- * A real symmetric matrix has real eigenvalues, so there is no complex case to handle and
- * no NaN to guard against. Prefer this over belfem::eigen whenever the matrix is known to
- * be symmetric -- which covers most of what a finite-element code produces.
+ * Both backends compute eigenvalues from the upper triangle. Armadillo may warn about
+ * asymmetry before solving.
  *
- * The symmetry of @p aMatrix is **not** checked. Only the **upper** triangle is read, on
- * both backends, so passing a non-symmetric matrix yields the eigenvalues of the
- * symmetric matrix implied by that triangle rather than an error.
- *
- * @param aMatrix square, symmetric matrix; not modified
- * @param aValues resized to the matrix order and filled with the eigenvalues in ascending
- *                order
+ * @param aMatrix square, symmetric matrix
+ * @param aValues eigenvalues in ascending order, resized to the matrix order
  */
 
 #ifndef BELFEM_FN_EIGEN_HPP

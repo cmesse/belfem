@@ -87,13 +87,8 @@ namespace belfem
     real
     Bezier::xi_by_x( const real aX ) const
     {
-        // The curve is only defined for -1 <= xi <= 1, and a Bezier interpolates
-        // its first and last control point, so mX( 0 ) and mX( 3 ) are the ends
-        // of the x-range. Searching outside that range is not merely inaccurate:
-        // if the outer control-point spans are lopsided, the cubic folds back on
-        // itself just past the end, the bisection below sees a second root, and
-        // it can return a xi from the wrong branch without any sign of trouble.
-        // Queries outside the range therefore saturate at the end of the curve.
+        // A Bezier curve interpolates its first and last control points at xi = -1 and 1.
+        // Queries outside the endpoint range saturate at the end of the curve.
         if ( aX <= mX( 0 ) ) return -1.0 ;
         if ( aX >= mX( 3 ) ) return  1.0 ;
 

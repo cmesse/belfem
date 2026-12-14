@@ -324,36 +324,17 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * print a warning ( the turtle ) when the MPI ranks sharing a node ask
-             * for more OpenMP threads than the node has PHYSICAL cores. Each rank
-             * spawns omp_get_max_threads() BLAS/solver threads, and the runtimes
-             * cannot see each other: with OMP_NUM_THREADS unset each one defaults
-             * to its affinity mask, which counts every hyperthread.
+             * Rank zero warns when the requested OpenMP solver threads exceed the physical core
+             * budget. With OMP_NUM_THREADS unset, the runtime default can count every hyperthread
+             * in its affinity mask. Extra solver threads cannot help element assembly.
              *
-             * The cost is time and memory, not a hang.
-             * BELFEM's element loop carries no omp pragmas, so the extra threads
-             * cannot help the assembly at all -- only STRUMPACK and MKL consume them.
+             * The budget uses this rank's affinity mask on Linux and machine cores on Apple.
+             * Disjoint per-rank slices must fit inside the machine. A shared mask can pass
+             * the same test and be treated as slices, suppressing a warning.
              *
-             * Self-checking: a no-op unless oversubscribed, a no-op when the
-             * physical core count cannot be established ( an unknown budget must
-             * never become a recommendation ), and a no-op entirely when built
-             * without OpenMP.
-             *
-             * The budget comes from THIS rank's affinity mask, which no rank can
-             * compare against its siblings' without a node-local communicator.
-             * The two configurations separate arithmetically instead: disjoint
-             * per-rank slices must fit inside the machine, a shared mask cannot,
-             * so `cores_in_my_mask * ranks_on_node <= cores_on_machine` classifies
-             * them. Ambiguity is resolved toward NOT warning -- a false alarm on a
-             * correctly bound run teaches the reader to ignore the box.
-             *
-             * LIMITATIONS: a shared cgroup smaller than the machine can look like
-             * a set of slices and be under-warned; `cpu_set_t` is fixed at
-             * CPU_SETSIZE, so a mask wider than that yields no budget at all. In
-             * that last case the warning still fires when OMP_NUM_THREADS was
-             * never set and several ranks share the node -- it just names no
-             * number, because a budget it could not measure must never become a
-             * recommendation.
+             * A Linux mask wider than CPU_SETSIZE yields no budget. With an unknown budget,
+             * rank zero warns without a numeric recommendation if OMP_NUM_THREADS is unset
+             * and several ranks share the node. The function is a no-op without OpenMP.
              */
             void
             hatch_turtle();

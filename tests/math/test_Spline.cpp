@@ -730,24 +730,9 @@ TEST( SplineVariant, EmptyContainerConstructor )
 // §8  Explicit column overloads — no solver needed
 // =============================================================================
 
-// eval, deval, ddeval, entropy and dentropy each have a second form taking
-// the coefficient column explicitly. That form skips find_col() and must
-// therefore use the column it is given and no other — also for an x that
-// lies outside that interval, which is exactly what makes it usable as the
-// reference in §3.4 and as the fast path for a caller that has already
-// located its interval.
-//
-// The contract has two halves, and only the first is testable without
-// trusting the class:
-//
-//   1. eval( x, k ) is the polynomial of column k evaluated at x. Checked
-//      here against coefficients written by hand through matrix_data(),
-//      so the expected value is known in closed form.
-//   2. eval( x ) is eval( x, find_col( x ) ). Checked as an exact identity,
-//      since both sides are the same arithmetic in the same order.
-//
-// Writing the table directly keeps the solver out of the loop, so these
-// tests stay outside the SuperLU gate above and run in every configuration.
+// The explicit overloads use the given column even outside its interval.
+// Coefficients written by hand through matrix_data() give closed-form reference values
+// and keep the solver out of the test.
 
 namespace
 {

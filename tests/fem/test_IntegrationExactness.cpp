@@ -108,12 +108,7 @@ namespace
         }
     }
 
-    // every monomial of total degree <= aOrder must be integrated to
-    // machine precision. The tolerance is 1e-12 absolute below |exact| = 1
-    // and relative above it: the largest exact moment is 8 ( HEX, degree 0 ),
-    // the roundoff of a 1331-point sum of cancelling O(1) terms is ~1e-13,
-    // and an under-integrating table misses by 1e-8 or more, so the margin
-    // is four decades on either side
+    // The 1e-12 tolerance allows for ~1e-13 roundoff in a 1331-point sum of canceling O(1) terms.
     void
     check_moments( const GeometryType aGeometry, const uint aOrder,
                    const Vector< real > & tW, const Matrix< real > & tP )

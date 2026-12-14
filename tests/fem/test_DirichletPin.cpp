@@ -65,7 +65,7 @@ namespace
     }
 
     //! two unit squares NOT sharing interface nodes; R's interface nodes hang on
-    //! L's by single sources ( a periodic pair )
+    //! L's by single sources by default ( a periodic pair )
     //!
     //!   4---3  6---8      node 5 ( 1, 0 ) hangs on node 2 ( 1, 0 )
     //!   | L |  | R |      node 6 ( 1, 1 ) hangs on node 3 ( 1, 1 )

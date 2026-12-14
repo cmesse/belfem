@@ -29,19 +29,13 @@ namespace belfem
      * @brief Inverse of a 3x3 matrix from the closed-form adjugate.
      * @ingroup grp_linalg
      *
-     * Computes the determinant and the adjugate directly, without a backend or LAPACK
-     * call. Returning the determinant is deliberate: element Jacobians need it anyway,
-     * so it comes for free rather than being recomputed.
+     * With assertions enabled, det^2 must exceed BELFEM_EPSILON^2 times the product of
+     * the squared row norms. Without the check, singular or nearly singular inputs can
+     * produce invalid or very large values.
      *
-     * The singularity check is **relative**, not absolute: in debug builds BELFEM_ASSERT
-     * requires det^2 > BELFEM_EPSILON^2 times the product of the squared row norms, so
-     * the tolerance scales with the magnitude of @p aA. Release builds compile the check
-     * out; a singular or nearly singular matrix then produces invalid or very large
-     * floating-point values rather than a diagnostic.
-     *
-     * @param aA the matrix to invert; not modified
-     * @param aB filled with the inverse; must already be 3x3
-     * @return the determinant of @p aA
+     * @param aA 3x3 input matrix distinct from @p aB
+     * @param aB preallocated 3x3 matrix filled with the inverse
+     * @return the determinant of @p aA, needed for element Jacobians
      */
     inline real
     inv3( const Matrix< real > & aA, Matrix< real > & aB )

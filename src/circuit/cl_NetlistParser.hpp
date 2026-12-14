@@ -103,42 +103,23 @@ namespace belfem
          * Lexes an ngspice netlist into the intermediate representation the
          * NgspiceCircuitFactory consumes.
          *
-         * Handled here: the mandatory title line ( always consumed, never
-         * parsed ); full-line '*' comments; "* belfem:" directives ( single
-         * line, recognized before the comment strip, whitespace tolerated
-         * before the colon ); end-of-line comments ';', '$' and
-         * token-leading '//' ( PSPICE compatibility decks, where '$' is an
-         * ordinary character, are not supported ); leading '+'
-         * continuations; '(' ')' ',' normalized to spaces and whitespace
-         * around '=' removed before tokenizing; case-folding of every
-         * identifier; ".end" ( exactly that token -- trailing tokens
-         * hard-error ) after which remaining lines are ignored; the ordered
-         * first-appearance node-name list ( restart contract ),
-         * including nodes introduced only by a directive's n+/n- keys.
+         * The first line is always consumed as the title. Full-line '*' comments and
+         * end-of-line comments starting with ';', '$' or token-leading '//' are stripped.
+         * PSpice decks that use '$' as an ordinary character are unsupported.
+         * Leading '+' continues a card across blank and comment lines. A single-line
+         * '* belfem:' directive is recognized before comment stripping, allows whitespace
+         * before the colon, and completes the pending card and its continuation chain.
+         * Parentheses and commas become spaces. Whitespace around '=' is removed, and
+         * identifiers are case-folded. Node names are kept in first-appearance order for
+         * restart, including names introduced by a directive's n+/n- keys.
+         * End of file or a standalone ".end" terminates the deck. Trailing tokens on
+         * ".end" are errors. Lines after ".end" are ignored.
          *
-         * Two deliberate BELFEM extensions beyond the manual's strict
-         * wording ( the manual both demands that continuations "immediately
-         * follow" and declares empty lines ignored and comment lines legal
-         * anywhere ): comment and blank lines may sit between a card and
-         * its '+' continuation, and EOF terminates a deck that has no
-         * ".end". Both accept strictly more than stock ngspice and never
-         * reinterpret a deck ngspice accepts. A "* belfem:" DIRECTIVE is a
-         * statement, not a comment: it completes the pending card ( so
-         * node collection follows line order ) and ends the
-         * continuation chain.
-         *
-         * Hard errors ( BELFEM_ERROR, each naming source, line and card ):
-         * unsupported element letters -- controlled switches S/W ( use the
-         * "* belfem: switch" directive ), subcircuit instances X, and every
-         * other letter beyond R/C/L/V/I/D; every control card except
-         * ".model", ".tran" and ".end" ( .subckt/.control/.ac/.dc/.op/
-         * .param/.ic/... -- v1 refuses rather than silently altering the
-         * deck, plan §12.2 ); a continuation with no card to continue; an
-         * element card with fewer than two nodes; a deck with no cards.
-         *
-         * Parameter-level policy ( e.g. rejecting "ic=" on a supported
-         * card ) is deliberately NOT enforced here -- the factory owns
-         * card semantics.
+         * Element cards are limited to R, C, L, V, I and D, with at least two nodes.
+         * Use "* belfem: switch" for timed switches. Control cards are limited to
+         * ".model", ".tran" and ".end". A continuation requires a pending card.
+         * These errors report the source, line and card. A deck with no element cards
+         * is rejected with a source-only diagnostic. The factory owns card semantics.
          */
         class NetlistParser
         {

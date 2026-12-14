@@ -67,14 +67,11 @@ namespace belfem
             using Material::dlambdadT;
 
             /**
-             * @brief Electrical resistivity with magnetoresistance (Kohler's rule)
-             * @param T Temperature [K]
-             * @param B Magnetic field magnitude [T]
+             * @brief Tabulated electrical resistivity with magnetoresistance
+             * @param T    Temperature [K]
+             * @param B    Magnetic field magnitude [T]
              * @param beta Angle between current and field [rad]
              * @return Electrical resistivity [Ω·m]
-             *
-             * Applies Kohler's rule: ρ(B,T) = ρ₀(T) · [1 + K(B·S, β)]
-             * where S = ρ_ref/ρ₀(T) is the similarity parameter.
              */
             real
             rho( const real T, const real B, const real beta ) const override ;

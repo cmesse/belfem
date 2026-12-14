@@ -65,23 +65,10 @@ namespace belfem
     namespace gasmodels
     {
         /**
-         * The per state property cache of a Gas.
-         *
-         * A thermodynamic state is fixed by ( T, p ), and the properties that
-         * follow from it are expensive - a real gas equation of state solves
-         * for v by Newton iteration before anything else can be evaluated. This
-         * class holds one value slot per property together with a bit that says
-         * whether the slot is valid. Changing the state clears every bit at
-         * once, so each property is computed at most once per state and callers
-         * may ask for them in any order.
-         *
-         * Two consequences are easy to get wrong. A slot that was never written
-         * reads as its default rather than as an error, so a property must
-         * always be requested through its accessor and never read from the
-         * array directly. And anything that invalidates the state without
-         * clearing the bits - changing the mixture composition, for instance -
-         * leaves the cache holding values that belong to a gas that no longer
-         * exists; remix() therefore has to reset it.
+         * The per-state property cache of a Gas.
+         * Changing the state clears every validity bit at once, so callers may request
+         * properties in any order. Use the property accessors to avoid reading invalid slots.
+         * Changing the mixture composition also invalidates the cache, so remix() must reset it.
          */
         class Statevals
         {

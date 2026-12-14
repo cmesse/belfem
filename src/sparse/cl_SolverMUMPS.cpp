@@ -734,16 +734,12 @@ namespace belfem
         {
             if( mFrozen.mArmed )
             {
-                // everything we can check without an O( nnz ) scan. A values
-                // CHANGE is not detectable here at any acceptable cost -- that
-                // is the caller's half of the contract ( no assembly inside
-                // the scope ) -- but a different matrix, a resized one, or one
-                // whose storage has been reallocated underneath us all show up
-                // in these pointers and counts.
-                //
-                // Always-active, not BELFEM_ASSERT: solving with stale factors
-                // returns a plausible answer to the wrong question, and that
-                // must not be a release-build behaviour
+                // The caller must keep matrix values and structure fixed while the factors are
+                // frozen.
+                // These always-active checks compare identity, shape, and the value and pointer
+                // arrays.
+                // They cannot detect in-place edits or a reallocation of only the coordinate
+                // indices.
                 if( mFrozen.mHaveIdentity )
                 {
                     BELFEM_ERROR( mFrozen.mSource == &aMatrix,
@@ -933,18 +929,10 @@ namespace belfem
             // ended in a segfault.
             if( mInfoG( 0 ) < 0 )
             {
-                // soft-fail contract: record and return uniformly on all
-                // ranks ( the branch keys on the rank-uniform INFOG, and a
-                // -9 only reaches here after the escalate_workspace() ladder
-                // gave up ); the controller treats the event
-                // as a failed trial and cuts the timestep. The shim instance
-                // stays alive and is REUSED by the next attempt ( JOB 5/6 on
-                // the same solver id ).
-                //
-                // mInitialized is NOT set here any more: initialize() sets it
-                // when the instance is created, which is when free() starts
-                // owing a JOB = -2. Setting it at the first solve was what
-                // made an unsolved -- or matrix-RHS-only -- instance leak
+                // Soft failure records and returns uniformly on all ranks because INFOG is
+                // rank-uniform.
+                // A -9 reaches here after workspace escalation gives up. The next attempt reuses
+                // the solver instance with JOB 6.
                 if ( this->soft_fail() )
                 {
                     this->flag_failure() ;
@@ -1149,18 +1137,8 @@ namespace belfem
             // ended in a segfault.
             if( mInfoG( 0 ) < 0 )
             {
-                // soft-fail contract: record and return uniformly on all
-                // ranks ( the branch keys on the rank-uniform INFOG, and a
-                // -9 only reaches here after the escalate_workspace() ladder
-                // gave up ); the controller treats the event
-                // as a failed trial and cuts the timestep. The shim instance
-                // stays alive and is REUSED by the next attempt ( JOB 5/6 on
-                // the same solver id ).
-                //
-                // mInitialized is NOT set here any more: initialize() sets it
-                // when the instance is created, which is when free() starts
-                // owing a JOB = -2. Setting it at the first solve was what
-                // made an unsolved -- or matrix-RHS-only -- instance leak
+                // The same soft-failure contract applies as in the vector overload. All ranks
+                // return uniformly, and the next attempt reuses the solver instance with JOB 6.
                 if ( this->soft_fail() )
                 {
                     this->flag_failure() ;
@@ -1947,32 +1925,14 @@ namespace belfem
         void
         MUMPS::check_warnings()
         {
-            // INFO(1) = +1 means MUMPS found indices in IRN or JCN outside the
-            // matrix, DROPPED those entries and factorized anyway. The solve then
-            // succeeds on a different matrix than the one BELFEM assembled, and
-            // nothing downstream can notice: the residual is measured against the
-            // assembled operator, so no tolerance ever sees the missing entries.
-            //
-            // BELFEM never hands MUMPS an out-of-range index on purpose. Fixed
-            // dofs are not discarded through a sentinel index, they live in their
-            // own matrix ( mDirichletMatrix is free x fixed, mSystemMatrix is
-            // free x free ), so there is no discard idiom for this to break.
-            // That makes +1 an indexing defect in the assembly, not a numerical
-            // condition, and a warning is the wrong tier for it.
-            //
-            // Test the BIT, never mInfo( 0 ) > 0: MUMPS returns the warnings as a
-            // sum of flags, and +8 ( iterative refinement did not converge ) is
-            // expected on ill-conditioned HTS systems. Aborting on any positive
-            // INFO(1) would kill runs that are behaving normally.
-            //
-            // BELFEM_ERROR, not BELFEM_ASSERT: the latter compiles out under
-            // NDEBUG, which would leave the release build quietly solving the
-            // wrong matrix - exactly what the always-active tier exists for.
-            //
-            // MPI: the matrix is centralized on the host ( ICNTL(18) = 0, only
-            // the master binds irn/jcn/A ), so +1 can only be raised where the
-            // indices are. Aborting from that one rank is intended; unlike the
-            // soft-fail path, this one does not return into another collective
+            // INFO(1) bit 1 means MUMPS dropped out-of-range entries. Fixed degrees of freedom
+            // belong in mDirichletMatrix (free by fixed), so dropped entries are an indexing
+            // defect.
+            // MUMPS sums warning flags. Bit 8 alone is expected on ill-conditioned superconducting
+            // systems.
+            // The matrix is centralized on the host (ICNTL(18) = 0), where bit 1 must abort even in
+            // release builds. That rank cannot return into another collective with factors for the
+            // wrong matrix.
             if( mInfo( 0 ) & 1 )
             {
                 // INFO(2) carries the faulty-entry count, but +16 writes INFO(2)
@@ -2093,18 +2053,9 @@ namespace belfem
         real
         MUMPS::get_backward_error() const
         {
-            // RINFOG( 7 ) and RINFOG( 8 ), zero based: omega1 and omega2.
-            // These are not two rival measures -- they are ONE componentwise
-            // backward error split by row. Arioli, Demmel & Duff measure row i
-            // as | r_i | / ( |A||x| + |b| )_i, but that denominator becomes
-            // meaningless where the row nearly cancels, so rows below a
-            // threshold move to omega2 with a denominator padded by
-            // ||A_i||_inf * ||x||_inf instead. Rows above it stay in omega1.
-            //
-            // They therefore ADD rather than compete, which is also how MUMPS
-            // builds the forward error it reports:
-            //
-            //     RINFOG( 9 )  =  omega1 * COND1  +  omega2 * COND2
+            // RINFOG(7) and RINFOG(8) are omega1 and omega2, the Arioli, Demmel and Duff
+            // componentwise backward error split by row. The denominator (|A||x| + |b|)_i
+            // is padded by ||A_i||_inf * ||x||_inf for rows below the threshold (omega2).
             if( mIParameters( static_cast< index_t >( mumps::Parameter::ErrorAnalysis ) ) != 1 )
             {
                 return BELFEM_SIGNALING_NAN ;
@@ -2118,35 +2069,10 @@ namespace belfem
         real
         MUMPS::get_omega2() const
         {
-            // RINFOG( 8 ), zero based: omega2 on its own. It exists as its
-            // own accessor because it is what says whether the COND2 beside
-            // it CONTRIBUTES anything.
-            //
-            // MUMPS builds the forward error as
-            //
-            //     ERX  =  omega1 * COND1  +  omega2 * COND2
-            //
-            // so omega2 == 0 means the second term is empty, whatever COND2
-            // holds. That is the statement this accessor supports, and the
-            // only one it supports.
-            //
-            // It does NOT tell you whether MUMPS estimated COND2 or skipped
-            // it. Those are close but not the same, and an earlier version of
-            // this comment claimed the stronger thing. The membership test is
-            // IW( i, 1 ), which is internal: DMUMPS_SOL_OMEGA assigns
-            // IW( i, 1 ) = 2 OUTSIDE the IF ( TAU > 0 ) guard that updates
-            // omega2 ( dsol_aux.F:891-900 ), so a row with TAU == 0 -- or with
-            // an exactly zero residual -- joins the second category, sets
-            // LCOND2, and lets the Hager estimator run, while leaving omega2
-            // at its initial zero. Empty category implies omega2 == 0; the
-            // converse does not hold, and MUMPS documents only the forward
-            // direction ( dini_defaults.F:1062-1065 ).
-            //
-            // Still test THIS rather than COND2 == 1.0. The skipped path
-            // leaves COND2 at the 1.0 both condition numbers are initialized
-            // to ( dsol_aux.F:959-964 ), which is indistinguishable from a
-            // genuine estimate landing near one, while omega2 is an exact
-            // quantity MUMPS assigns as a literal
+            // RINFOG(8) is omega2 in ERX = omega1 * COND1 + omega2 * COND2.
+            // If omega2 == 0, COND2 contributes zero even when MUMPS estimated it.
+            // COND2 starts at 1.0, which can also be a genuine estimate
+            // (dsol_aux.F:891-900,959-964).
             return mIParameters( static_cast< index_t >( mumps::Parameter::ErrorAnalysis ) ) == 1 ?
                    mRInfoG( 7 )  :
                    BELFEM_SIGNALING_NAN ;

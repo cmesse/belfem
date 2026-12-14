@@ -315,25 +315,26 @@ namespace belfem
      * @brief singular value decomposition A = U * diag( S ) * VT via
      *        LAPACK ?gesvd
      *
-     * @param[in,out] A     m x n input matrix; destroyed by the call
-     * @param[out]    S     the min( m, n ) singular values, descending —
+     * @param[in,out] A     m x n input matrix, destroyed by the call
+     * @param[out]    S     the min( m, n ) singular values in descending order,
      *                      always real valued, also for complex A
-     * @param[out]    U     left singular vectors; resized to m x m for
+     * @param[out]    U     left singular vectors, resized to m x m for
      *                      jobu = 'A', m x min( m, n ) for 'S', untouched
      *                      for 'N'
-     * @param[out]    VT    transposed right singular vectors; resized to
+     * @param[out]    VT    transpose of the right singular vectors for real A and
+     *                      conjugate transpose for complex A, resized to
      *                      n x n for jobvt = 'A', min( m, n ) x n for 'S',
      *                      untouched for 'N'
-     * @param[in,out] Work  single real-valued scratch, grown to the
-     *                      optimal size on first use: LAPACK's work array
-     *                      in its head ( for complex T reinterpreted in
-     *                      place, two reals per entry ), the complex-only
-     *                      5*min( m, n ) real scratch rwork in its tail —
-     *                      no internal allocation
-     * @param[in]     jobu  'A', 'S' or 'N' ( 'O' is not supported )
-     * @param[in]     jobvt 'A', 'S' or 'N' ( 'O' is not supported )
+     * @param[in,out] Work  single real-valued scratch, grown when too small to
+     *                      the queried optimal size or the required minimum,
+     *                      whichever is larger. LAPACK's work array is in its
+     *                      head (for complex T reinterpreted in place, two reals
+     *                      per entry). The complex-only 5*min( m, n ) real scratch
+     *                      rwork is in its tail. No separate scratch allocation.
+     * @param[in]     jobu  'A', 'S' or 'N' ('O' is not supported)
+     * @param[in]     jobvt 'A', 'S' or 'N' ('O' is not supported)
      * @param[in]     AbortOnError  abort on info != 0, or return info
-     * @return info   0 on success; > 0: the QR iteration did not converge
+     * @return info   0 on success. For info > 0, the QR iteration did not converge.
      */
     template< typename T >
     int_t

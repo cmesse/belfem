@@ -833,15 +833,6 @@ TEST( ShareReceive, ShareEmptyVectorIsWellDefined )
     }
 }
 
-// =============================================================================
-// comm_drain_check: the debug-build tripwire for the fabric ordering contract
-//
-// Two tests, and they must stay last in this translation unit: the second one
-// puts a deliberate stray on the fabric, gtest runs a unit's tests in
-// definition order, and a later collect on the same tag would consume the
-// stray instead of its own payload. Everything the tests do goes through the
-// commtools wrappers -- no direct MPI call here.
-// =============================================================================
 
 TEST( DrainCheck, CleanFabricIsSilent )
 {
@@ -850,12 +841,9 @@ TEST( DrainCheck, CleanFabricIsSilent )
     const belfem::proc_t tRank = belfem::comm_rank();
     const belfem::proc_t tSize = belfem::comm_size();
 
-    // touch both fabric tags of every rank pair: the lower rank sends a small
-    // vector ( length on the base tag, payload on tag + 1 ), the higher rank
-    // receives it. Every rank walks the same global pair list in the same
-    // order, so no rank waits on an operation a peer has not posted yet.
-    // Non-fatal checks only: a fatal one would return this rank before the
-    // broadcast below and leave its peers in the collective
+    // Each vector touches both tags for its rank pair: length on the base tag, payload on tag + 1.
+    // Every rank walks the same global pair list in the same order to avoid cyclic waits.
+    // A fatal check would return before the broadcast and leave peers in the collective.
     for( belfem::proc_t i = 0; i < tSize; ++i )
     {
         for( belfem::proc_t j = i + 1; j < tSize; ++j )
@@ -904,15 +892,9 @@ TEST( DrainCheck, StrayScalarFiresOnEveryRank )
 
     const belfem::proc_t tRank = belfem::comm_rank();
 
-    // A message on a pair's size/scalar tag that nobody receives ( one int
-    // lands on the same tag as a matrix header and takes the same probe branch ). send() waits for its
-    // MPI_Isend to complete, which for a message this small Open MPI does
-    // eagerly, without a matching receive ( btl_sm_eager_limit and
-    // btl_tcp_eager_limit are both far above one int ). The MPI standard does
-    // not promise that, and this tree supports Open MPI only. On a transport
-    // that falls back to rendezvous the send blocks, no rank reaches the
-    // collective below, and the case ends in the ctest TIMEOUT: a loud
-    // failure, never a silent pass.
+    // One int uses the same probe branch as a matrix header. send() waits for MPI_Isend,
+    // so this test relies on Open MPI sending it eagerly without a matching receive.
+    // A rendezvous send would block the sender and cause a CTest timeout.
     const int tStray = 42;
     if( tRank == 1 )
     {

@@ -182,17 +182,8 @@ namespace belfem
                     {
                         mMesh->sideset( tID )->set_domain_type( DomainType::BackgroundField );
 
-                        // A deck that states the background as a flux density
-                        // is read as H = B/mu0, which is exact only where the
-                        // permeability IS mu0. Of the block domain types only
-                        // Ferro carries a B-H curve -- air and coil are
-                        // free-space, a conductor is a non-magnetic HTS, and a
-                        //
-                        // buffer is magnesia -- so ferro adjacency is the one
-                        // case where the conversion misstates the field, by the
-                        // relative permeability. Warn and continue: the deck is
-                        // still runnable and the imposed H is well defined; it
-                        // is the B the user THINKS they asked for that is not
+                        // A deck that states the background as a flux density is read as H = B/mu0,
+                        // which is exact only where the permeability is mu0.
                         if ( tBC->amplitude_is_flux_density() )
                         {
                             mesh::SideSet * tSideSet = mMesh->sideset( tID );
@@ -201,18 +192,10 @@ namespace belfem
                             {
                                 id_t tFerroBlock = gNoID ;
 
-                                // Both guards are load-bearing, and neither is
-                                // redundant with the other. This walk runs in the
-                                // CONSTRUCTOR: mMaster is nullable and a .bfm may
-                                // carry an only-slave facet, and an element that
-                                // belongs to no registered block keeps block id 0,
-                                // for which Mesh::block() asserts and then throws
-                                // out of the map. Topology::detect_sideset_types
-                                // dereferences master() unguarded, but it runs
-                                // much later on a fully wired mesh.
-                                // This is a DIAGNOSTIC. It must never abort the
-                                // run it is only commenting on, so it asks before
-                                // it looks -- and stays silent when it cannot tell
+                                // A .bfm can carry a slave-only facet. An element with no
+                                // registered block can have block ID 0. The constructor
+                                // diagnostic must skip missing elements and blocks to avoid
+                                // failing the run.
                                 if ( tFacet->has_master()
                                     && mMesh->block_exists( tFacet->master()->block_id() )
                                     && mMesh->block( tFacet->master()->block_id() )
@@ -426,12 +409,9 @@ namespace belfem
             {
                 const uint64_t tFileTag = tBfmFile.config_tag();
 
-                // a cache is never reused while the ghost is ON: the reload
-                // relinks elements to edges by node pair
-                // ( ProtoMesh::reconstruct_edge_connectivity ), and the
-                // duplicate interface edges of a DG stack share their node
-                // pairs with the originals -- they come back as orphans and
-                // the stack silently degrades to shared edges; rebuild
+                // Rebuild when thin-shell ghost coupling is on.
+                // ProtoMesh::reconstruct_edge_connectivity relinks by node pair.
+                // Layer elements then share the last edge matching each pair.
                 if ( tFileTag == tConfigTag && fem::ghost_facets_requested( *mInputFile ) )
                 {
                     message( InfoLevel::Default,
@@ -3700,17 +3680,9 @@ namespace belfem
 
                             tThickness *= tUnit.first ;
 
-                            // A layer thickness must be positive, and this is the
-                            // place to say so: the deck line is still in hand. The
-                            // downstream guard is Kernel::compute_element_volumes,
-                            // a whole setup phase later, and all it can report is
-                            // "elements with negative volume on mesh" -- true, but
-                            // it names neither the layer nor the value. A negative
-                            // thickness inverts the layer stack and flips the sign
-                            // of the QUAD4TS Jacobian.
-                            // Phrased as a positive test on purpose: to_real hands
-                            // back NaN for a malformed number, and NaN > 0 is false,
-                            // so that is refused here too instead of propagating
+                            // A negative thickness inverts the layer stack and flips the
+                            // sign of the QUAD4TS Jacobian. This check identifies the layer
+                            // and value and rejects NaN when to_real consumes no input.
                             BELFEM_ERROR( tThickness > 0.0,
                                 "Layer thickness for %s in layer stack %s must be positive, but is %s %s",
                                 tStrMat.c_str(),

@@ -824,23 +824,13 @@ namespace belfem
     void
     Material::check_riva_n_source() const
     {
-        // The riva law is total over its inputs: at runtime n <= 1 folds
-        // into the ohmic limit ec/jc and the run continues ( powerlaws.hpp,
-        // "The riva law" ). That totality is deliberate, but it also means
-        // a mis-built n source would run silently as a plain resistor --
-        // refuse at setup, where the failure is attributable. Called from
-        // set_resistivity_law, set_n_function and set_constant( n ), so
-        // the outcome does not depend on installation order.
-        //
-        // The table test is the stored nodal minimum over the WHOLE table,
-        // including T > T_crit where riva never reads n. Deliberate: the
-        // build pipeline floors the entire table at 1.02, so any stored
-        // value at or below 1 marks a table that escaped it. Two accepted
-        // limits: the nodal minimum does not bound the Lagrange
-        // interpolant ( undershoot at eval time is what the runtime ohmic
-        // branch remains for ), and min_value() is NaN for analytic and
-        // plugin fits ( no cheap bound ) -- NaN fails the <= comparison
-        // and passes unchecked.
+        // Check at setup because n <= 1 makes the Riva power-law channel ohmic (ec/jc),
+        // in parallel with the normal-state resistivity. The check runs regardless of
+        // installation order through set_resistivity_law, set_n_function and set_constant(n).
+        // The 1.02 build floor covers the whole table, including T > T_crit.
+        // The nodal minimum does not bound the Lagrange interpolant, so the runtime
+        // ohmic branch handles undershoot. Analytic and plugin fits return NaN from
+        // min_value() and pass unchecked.
         if ( mNFunction != nullptr )
         {
             const real tNmin = mNFunction->min_value() ;

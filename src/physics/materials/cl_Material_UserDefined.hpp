@@ -151,14 +151,12 @@ namespace belfem
             public :
 
                 /**
-                 * @brief Constructor - loads and initializes user-defined material
+                 * @brief Loads and initializes a user-defined material.
+                 * @param aLibraryPath Path to a shared library (.so or .dylib)
+                 * @param aLabel       Material label matching the `<aLabel>_init` symbol
                  *
-                 * Dynamically loads the shared library at aLibraryPath and calls the
-                 * initialization function "\<aLabel\>_init" to configure material properties.
-                 *
-                 * @param aLibraryPath Path to shared library (.so, .dylib, .dll)
-                 * @param aLabel Material label (must match init function name)
-                 * @throws Error if library cannot be loaded or init function not found
+                 * The constructor calls `<aLabel>_init` to configure material properties.
+                 * BELFEM_ERROR handles a load failure or a missing initialization symbol.
                  */
                 UserDefinedMaterial( const string & aLibraryPath, const string & aLabel ) ;
 
@@ -168,28 +166,13 @@ namespace belfem
                 ~UserDefinedMaterial() override;
 
             /**
-             * @brief Set a user-defined function with one dependency (typically temperature)
+             * @brief Set a user-defined function with one dependency (temperature).
+             * @param Property   One of E, nu, cp, lambda, rho, alpha, Rp02
+             * @param Dependency MaterialDependency::T
+             * @param Function   Callback taking the material pointer and temperature
              *
-             * Assigns a custom function for evaluating a material property. The function
-             * receives the material pointer and one parameter (typically temperature).
-             *
-             * Supported properties: E, nu, cp, lambda, rho, alpha, Rp02
-             *
-             * @param Property The material property to define
-             * @param Dependency The dependency type (must be MaterialDependency::T)
-             * @param Function Pointer to user function: real(const Material*, real)
-             * @throws Error if Dependency is not T, or if Property is jc or n
-             *         (those take the field-dependent overloads below)
-             *
-             * Example:
-             * @code
-             * real my_cp(const Material* mat, real T) {
-             *     return 385.0 + 0.12*T;
-             * }
-             * mat->set_user_defined_function(MaterialProperty::cp,
-             *                                 MaterialDependency::T,
-             *                                 &my_cp);
-             * @endcode
+             * BELFEM_ERROR rejects other dependencies and rejects jc and n, which take
+             * the field-dependent overloads below.
              */
             void
             set_user_defined_function(
@@ -198,30 +181,13 @@ namespace belfem
                       MatFunc1 * Function ) override ;
 
             /**
-             * @brief Set a user-defined function with two dependencies
+             * @brief Set a user-defined function with two dependencies.
+             * @param Property    One of mu, jc, n
+             * @param Dependency1 normH for mu, normB for jc and n
+             * @param Dependency2 T for mu, angleNxB for jc and n
+             * @param Function    Callback taking the material pointer and both dependencies
              *
-             * Assigns a custom function for evaluating a material property with two
-             * parameters. Currently supports:
-             * - mu(H, T): Magnetic permeability as function of field and temperature
-             * - jc(B, angle): Critical current density as function of field and angle
-             * - n(B, angle): Power law exponent as function of field and angle
-             *
-             * @param Property The material property to define (mu, jc, or n)
-             * @param Dependency1 First dependency (normH for mu, normB for jc/n)
-             * @param Dependency2 Second dependency (T for mu, angleNxB for jc/n)
-             * @param Function Pointer to user function: real(const Material*, real, real)
-             * @throws Error if property or dependency combination is not supported
-             *
-             * Example:
-             * @code
-             * real my_jc(const Material* mat, real B, real angle) {
-             *     return 1e9 / (1.0 + B/5.0);
-             * }
-             * mat->set_user_defined_function(MaterialProperty::jc,
-             *                                 MaterialDependency::normB,
-             *                                 MaterialDependency::angleNxB,
-             *                                 &my_jc);
-             * @endcode
+             * BELFEM_ERROR rejects unsupported property or dependency combinations.
              */
             void
             set_user_defined_function(
@@ -231,38 +197,14 @@ namespace belfem
                       MatFunc2 * Function ) override ;
 
             /**
-             * @brief Set a user-defined function with three dependencies
+             * @brief Set a user-defined function with three dependencies.
+             * @param Property    One of lambda, rho, jc, n
+             * @param Dependency1 T for lambda and rho, normB for jc and n
+             * @param Dependency2 normB for lambda and rho, angleNxB for jc and n
+             * @param Dependency3 angleBxJ for lambda and rho, T for jc and n
+             * @param Function    Callback taking the material pointer and dependencies in order
              *
-             * Assigns a custom function for evaluating a material property with three
-             * parameters. Currently supports:
-             * - lambda(T, B, angle): Thermal conductivity with field dependence
-             * - rho(T, B, angle): Electrical resistivity with field dependence
-             * - jc(B, angle, T): Critical current density with temperature
-             * - n(B, angle, T): Power law exponent with temperature
-             *
-             * Argument order differs by property: lambda/rho take
-             * (T, normB, angleBxJ); jc/n take (normB, angleNxB, T).
-             *
-             * @param Property The material property to define
-             * @param Dependency1 First dependency (T for lambda/rho, normB for jc/n)
-             * @param Dependency2 Second dependency (normB for lambda/rho, angleNxB for jc/n)
-             * @param Dependency3 Third dependency (angleBxJ for lambda/rho, T for jc/n)
-             * @param Function Pointer to user function: real(const Material*, real, real, real)
-             * @throws Error if property or dependency combination is not supported
-             *
-             * Example:
-             * @code
-             * real my_rho(const Material* mat, real T, real B, real angle) {
-             *     real rho0 = 1.7e-8 * (1.0 + 0.004*(T-293.0));
-             *     real delta_rho = rho0 * 0.01 * B*B;  // Magnetoresistance
-             *     return rho0 + delta_rho;
-             * }
-             * mat->set_user_defined_function(MaterialProperty::rho,
-             *                                 MaterialDependency::T,
-             *                                 MaterialDependency::normB,
-             *                                 MaterialDependency::angleBxJ,
-             *                                 &my_rho);
-             * @endcode
+             * BELFEM_ERROR rejects unsupported property or dependency combinations.
              */
             void
             set_user_defined_function(
@@ -273,26 +215,11 @@ namespace belfem
                       MatFunc3 * Function ) override ;
 
             /**
-             * @brief Set a polynomial function for a material property
+             * @brief Set a polynomial function for a material property.
+             * @param Property     One of E, nu, cp, lambda, mu, rho, alpha, Rp02
+             * @param Coefficients Temperature polynomial coefficients, highest degree first
              *
-             * Defines a property as a polynomial in temperature: f(T) = c₀T^n + c₁T^(n-1) + ... + c_n
-             * This is a convenience function that internally creates a user function
-             * using polyval().
-             *
-             * IMPORTANT: Coefficients are in DESCENDING order (MATLAB style), highest degree first.
-             *
-             * Supported properties: E, nu, cp, lambda, mu, rho, alpha, Rp02
-             *
-             * @param Property The material property to define
-             * @param Coefficients Polynomial coefficients [c₀, c₁, c₂, ...] in DESCENDING order (highest degree first)
-             * @throws Error if property does not support polynomial definition
-             *
-             * Example:
-             * @code
-             * // cp(T) = -1e-5*T² + 0.12*T + 385
-             * std::vector<real> cp_coeffs = {-1e-5, 0.12, 385.0};  // Descending order: T², T¹, T⁰
-             * mat->set_user_defined_polynomial(MaterialProperty::cp, cp_coeffs);
-             * @endcode
+             * BELFEM_ERROR rejects unsupported properties.
              */
             void
             set_user_defined_polynomial(
@@ -305,15 +232,9 @@ namespace belfem
                const std::vector< real > & Coefficients ) override ;
 
             /**
-             * @brief Evaluate a polynomial function for a given property and temperature
-             *
-             * Internal method used by polynomial-based property evaluations.
-             * Uses Horner's method for efficient polynomial evaluation.
-             *
-             * @param Property The material property
-             * @param T Temperature [K]
-             * @return Property value at temperature T
-             * @throws Error if polynomial for this property is not defined
+             * @brief Evaluate a polynomial function for a given property and temperature.
+             * @param Property Property with a nonempty polynomial coefficient vector
+             * @param T        Temperature [K]
              */
             real
             evaluate_polynomial(

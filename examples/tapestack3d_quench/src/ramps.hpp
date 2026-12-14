@@ -10,26 +10,14 @@
  */
 
 /*
- * The time programme of the tapestack3d quench run, in ONE place: the
- * transport current and the Ic defect are both driven from here, so the two
- * cannot drift apart between the deck and the plugin.
- *
- * Story of the run: a linear current ramp, as in an Ic test. Three seconds
- * in, the topmost tape loses 90 % of its jc over a 1.5 mm disk; the solder
- * diverts that tape's share into the seven healthy tapes, which have ample
- * margin at that current. The ramp does not stop, so the stack runs out of
- * margin a few seconds later and quenches, starting at the defect where the
- * diverted current crosses the resistive solder.
- *
- * The defect switch is the logistic the deck's `type : sigmoid` source uses
- * ( cl_SourceFunction.hpp, function_sigmoid ):
- *
- *     s( t ) = 1 / ( 1 + exp( beta * ( d - t ) ) ),
- *     d      = offset + period / 2,
- *     beta   = -2 ln( fuzzyness / ( 1 - fuzzyness ) ) / period,
- *
- * so s( offset ) = fuzzyness and s( offset + period ) = 1 - fuzzyness.
- * Included by defect.cpp and current.cpp; both compile into userdefect.so.
+ * The transport current and the critical-current defect share this time program.
+ * The current ramps linearly. The topmost tape loses up to 90% of its critical
+ * current density over a disk of radius 1.5 mm. The solder diverts its current
+ * into the seven healthy tapes. The continuing ramp drives the stack to quench
+ * at the defect, where the diverted current crosses the resistive solder.
+ * The defect switch uses the deck's sigmoid (cl_SourceFunction.hpp,
+ * function_sigmoid). It reaches 0.1% at 3 s and 99.9% at 3.5 s.
+ * Included by defect.cpp and current.cpp. Both compile into userdefect.so.
  */
 
 #ifndef TAPESTACK3D_RAMPS_HPP

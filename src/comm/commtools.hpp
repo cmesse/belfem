@@ -1491,14 +1491,9 @@ namespace belfem
 
         proc_t tMyRank = gComm.rank();
 
-        // We transmit spacing()*n_cols rather than n_rows*n_cols so that the
-        // raw contiguous buffer (including backend padding, e.g. Blaze
-        // SIMD alignment) is transferred as-is. This avoids disassembling
-        // and reassembling the matrix. Both ranks use the same binary, so
-        // padding layout is identical for a given (rows, cols) pair.
-        // Never use capacity() here: a matrix that shrank keeps its old,
-        // larger allocation, and transmitting that count overflows the
-        // exact-fit buffer on the receiving side.
+        // The transfer includes backend padding and assumes identical layouts on all ranks.
+        // A matrix that shrank may retain a larger capacity(), so that count can exceed
+        // the receiving buffer's capacity.
         index_t tSize[ 3 ];
 
         tSize[ 0 ] = aData.n_rows();

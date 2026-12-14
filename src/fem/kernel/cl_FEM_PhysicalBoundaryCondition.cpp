@@ -275,14 +275,9 @@ namespace belfem
                 }
                 case ( BoundaryConditionType::BackgroundDirichlet ) : //Maxwell Specific
                 {
-                    // NOTE, if this type is ever revived: unlike every branch
-                    // above, the value below is taken straight from the source
-                    // function and mScale is NOT applied. A background stated in
-                    // tesla carries its nu0 = 1/mu0 conversion in mScale, so it
-                    // would be silently dropped here and the field imposed a
-                    // factor 8e5 too small. The type is refused at creation today
-                    // ( MaxwellBoundaryConditionFactory, default case ), which is
-                    // the only reason this is a comment and not a bug
+                    // MaxwellBoundaryConditionFactory refuses this type. The value below omits
+                    // mScale, which carries the nu0 = 1/mu0 conversion for a background stated
+                    // in tesla. Omitting it would make the imposed field about 8e5 times too small.
                     for(id_t tID : mDomains)
                     {
                         for (mesh::Node * tNode : mDofMngr->sideset(tID)->nodes())

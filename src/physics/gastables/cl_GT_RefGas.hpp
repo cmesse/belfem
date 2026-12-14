@@ -50,26 +50,17 @@ namespace belfem
 
         /**
          * A single chemical species with its caloric and transport properties.
+         * The NASA-9 formulation (NASA RP-1311) uses seven coefficients for cp/R and two
+         * integration constants for H and S per interval. Transport uses
+         * ln(X) = A ln T + B/T + C/T^2 + D over its own intervals.
          *
-         * The caloric side is the NASA-9 formulation of CEA ( NASA RP-1311 ):
-         * a set of temperature intervals, each carrying a seven coefficient
-         * polynomial for cp/R plus two integration constants for H and S.
-         * Transport uses the CEA correlation ln( eta ) = A ln T + B/T + C/T^2 + D
-         * over its own intervals. Both are read from the shipped tables by
-         * RefGasFactory, which also synthesizes the intervals the tables do not
-         * cover: glue polynomials across interval junctions, a cryogenic
-         * extrapolation below the lowest interval, and viscosity and thermal
-         * conductivity from the Lucas and Chung correlations for species with
-         * critical data but no transport record.
+         * RefGasFactory reads the tables, connects intervals with polynomials, and adds
+         * cryogenic extrapolation. It synthesizes missing viscosity and conductivity from
+         * the Lucas and Chung correlations when caloric and critical data are available.
          *
-         * Everything is molar unless the accessor is lower case: H() is J/mol
-         * and h() is J/kg, the same convention as Cp()/cp(). Temperatures are
-         * in K throughout.
-         *
-         * The object owns its polynomials and deletes them; mData is held by
-         * value. Construction is through RefGasFactory, not directly, because
-         * a usable object needs the data files.
-         *
+         * Uppercase caloric accessors are molar and lowercase accessors are mass specific.
+         * Temperatures are in K. The object owns its polynomials and holds mData by value.
+         * RefGasFactory supplies the data needed for a usable object.
          * @ingroup grp_physics_gastables
          * @see @ref physics_gastables_gastables_usage_guide
          */
@@ -226,27 +217,17 @@ namespace belfem
 
             /**
              * @name Caloric properties
+             * Uppercase is molar and lowercase is mass specific. Cp is in J/(mol K), cp is
+             * in J/(kg K), H is in J/mol, and h is in J/kg. Temperature is in K.
              *
-             * Upper case is molar, lower case is mass specific: Cp is
-             * J/(mol K) and cp is J/(kg K), H is J/mol and h is J/kg. The two
-             * differ by the molar mass and nothing else. Temperature is in K.
+             * The factory shifts every interval so that H(298.15 K) is the formation enthalpy
+             * from thermo.inp, the datum used by Gas::Gibbs(). Elements in their reference state
+             * have H(298.15 K) = 0. A stoichiometric sum of H(T) is the reaction enthalpy at T.
+             * Entropy is absolute, anchored on the standard-state entropy of the record.
+             * Along an equilibrium isobar of fixed element amounts, dh = T ds.
              *
-             * The enthalpy scale is set by the factory, not by the source
-             * record: it discards the record's integration constant and shifts
-             * every interval so that H( 298.15 K ) is the formation enthalpy
-             * dHf( 298.15 K ) of thermo.inp. Gas::Gibbs() and the absolute
-             * entropy use the same datum, so h, s and the chemical equilibrium
-             * of a reacting mixture are consistent: dh = T ds along an
-             * equilibrium isobar of fixed element amounts. Elements in their reference state have
-             * H( 298.15 K ) = 0, and a stoichiometric sum of H( T ) is the
-             * reaction enthalpy at T.
-             *
-             * Entropy is absolute, anchored on the standard state entropy of
-             * the record.
-             *
-             * Which representation answers these calls depends on the mode -
-             * the polynomials themselves in POLY, the sampled splines in
-             * SPLINE. The factory leaves every gas in SPLINE.
+             * POLY mode uses polynomials. The factory leaves every gas in SPLINE mode, which
+             * uses sampled splines except for the second heat-capacity derivative.
              * @{
              */
 
@@ -319,18 +300,11 @@ namespace belfem
 
             /**
              * @name Transport properties
-             *
-             * Dynamic viscosity in Pa s and thermal conductivity in W/(m K),
-             * both SI - the tabulated CEA coefficients are micropoise and
-             * microwatt per centimetre kelvin and are converted on the way out.
-             * Temperature is in K.
-             *
-             * These describe the dilute gas. Pressure dependence is not part of
-             * this class; the gasmodels layer adds it.
-             *
-             * A species with no transport record returns zero rather than
-             * raising, except where the factory was able to synthesize
-             * viscosity and conductivity from the critical point.
+             * These describe the dilute gas. Dynamic viscosity is in Pa s, thermal conductivity
+             * in W/(m K), and temperature in K. The evaluated table fits are converted from
+             * micropoise and microwatts per centimeter kelvin.
+             * Missing transport properties return zero unless synthesized from caloric and
+             * critical data. The gasmodels layer adds pressure dependence.
              * @{
              */
 
@@ -368,12 +342,8 @@ namespace belfem
 
             /**
              * @name Data availability
-             *
-             * Which of the source tables actually had a record for this
-             * species. Callers use these to decide whether a property is worth
-             * asking for - the accessors of a missing set return zero rather
-             * than raising, so a silent zero is otherwise indistinguishable
-             * from a real one.
+             * The transport flags also cover synthesized properties. Missing caloric or
+             * transport properties return zero in SPLINE mode.
              * @{
              */
 
@@ -406,13 +376,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Switch between evaluating the CEA polynomials directly and
-             * evaluating the splines sampled off them. The splines are faster
-             * because they avoid the interval search, at interpolation
-             * accuracy; the factory leaves every gas in SPLINE.
-             *
-             * Only rebinds function pointers - both modes describe the same
-             * ideal gas, so this is not a change of physics.
+             * Rebinds evaluation to polynomials in POLY or sampled splines in SPLINE.
+             * Splines avoid the interval search at interpolation accuracy. The factory leaves
+             * every gas in SPLINE. Synthesized transport always uses splines, and the second
+             * heat-capacity derivative uses polynomials when caloric data are available.
              */
             void
             set_mode( const RefGasMode & aMode );

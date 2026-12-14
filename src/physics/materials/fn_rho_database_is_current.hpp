@@ -26,13 +26,9 @@ namespace belfem
     constexpr uint gRhoDatabaseRevision = 1 ;
 
     /**
-     * Test whether a cached rho database carries "RRR" and a one-element
-     * "revision" equal to gRhoDatabaseRevision.
-     *
-     * Returns true when the file may be loaded, false when it must be rebuilt;
-     * always true without BELFEM_HDF5.
-     * Never throws: the master probes and broadcasts the verdict, so an
-     * unreadable or malformed file counts as "must rebuild".
+     * Tests for an "RRR" link and a one-element integer "revision" dataset equal to
+     * gRhoDatabaseRevision. Returns false on probe failure and always true without
+     * BELFEM_HDF5. The probe never throws. The caller handles any rank guard and broadcast.
      */
     inline bool
     rho_database_is_current( const string & aPath )

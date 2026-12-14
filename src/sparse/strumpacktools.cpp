@@ -218,14 +218,9 @@ namespace belfem
             // have_relative_tolerance() guard.
             aOpts.set_rel_tol( aParams.relative_tolerance() );
 
-            // ALWAYS override the library's absolute tolerance: STRUMPACK
-            // defaults abs_tol to 1e-10, and on a small right-hand side
-            // ( transient startup, ||b|| ~ 1e-2 ) that exit test sits
-            // exactly at a 1e-11 RELATIVE nonlinear target — the outer
-            // GMRES then stops a factor ~300 short of what the Newton
-            // loop needs and convergence degenerates into an overshoot
-            // lottery. 1e-14 restores
-            // the headroom; the maxit cap below bounds what it may cost
+            // Always override STRUMPACK's absolute tolerance. Its 1e-10 default can stop the
+            // linear solve too early on a small right-hand side. The 1e-14 default restores
+            // headroom.
             aOpts.set_abs_tol( aParams.absolute_tolerance() );
 
             // bound the outer loop either way: an unmeetable deck-stated

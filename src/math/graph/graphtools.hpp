@@ -137,13 +137,11 @@ namespace belfem
         }
 
         /**
-         * assign owners to an ownerless graph in contiguous blocks of graph
-         * order: the first aCommSize - ( N mod aCommSize ) ranks take
-         * N / aCommSize vertices, the remaining ranks one more ( the split
-         * DistMatrix uses for its rows ). A working distribution for the
-         * parallel nested-dissection wrappers, which need every vertex owned
-         * before build_pargraph_adjacency(); not a partition. Two loops,
-         * never k / ( N / P ): that quotient is zero when N < P.
+         * Assigns owners to an ownerless graph in contiguous blocks of graph order.
+         * For N vertices, the first aCommSize - (N mod aCommSize) ranks take N / aCommSize
+         * vertices and the remaining ranks take one more, matching the DistMatrix row split.
+         * This distribution is for parallel nested dissection. Dividing a vertex index by
+         * the base block size would divide by zero when N < aCommSize.
          */
         inline void
         block_distribution( Graph & aGraph, const proc_t aCommSize )

@@ -24,12 +24,8 @@
 using namespace belfem;
 using namespace belfem::gastables;
 
-// DISABLED: returns NaN across the whole temperature sweep, which starts at
-// 100 K, below the lowest tabulated interval of every species here. The
-// reference values were also taken against a locally modified thermo.inp, as
-// the O3 line below still records, and that table is no longer shipped. Needs
-// the NaN traced and the reference data re-derived against the current table
-// before it means anything.
+// Disabled: returns NaN across the temperature sweep, which starts at 100 K, below the lowest
+// tabulated interval of every species here.
 TEST( GASMODELS, DISABLED_Gibbs )
 {
 //------------------------------------------------------------------------------

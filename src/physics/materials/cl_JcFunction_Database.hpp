@@ -28,36 +28,19 @@ namespace belfem
         /**
          * @brief Database-driven Jc function using lookup tables
          *
-         * Implements Jc(B, angle, T) or n(B, angle, T) through interpolation
-         * of tabulated data stored in HDF5 format.
+         * Interpolates Jc(B, angle, T) or n(B, angle, T) on a structured HDF5 tensor grid
+         * with hex8/27/64 finite elements. The HDF5 group name matches the supplied label.
+         * The shipped groups are "jc" and "n". See the Database class for the file format.
          *
-         * The database uses a structured tensor grid with higher-order finite
-         * element interpolation (quad4/9/16 for 2D, hex8/27/64 for 3D).
-         *
-         * Coordinate system:
          * - Dimension 0: Temperature T [K] (linear scale)
-         * - Dimension 1: Magnetic field log10(B) [-] (log scale, B in T)
-         * - Dimension 2: Angle θ between n and B [rad]
+         * - Dimension 1: Magnetic field log10(B) [-] (B in T)
+         * - Dimension 2: Angle θ between the tape normal and B [rad]
          * - Values: log10(Jc) or log10(n)
          *
-         * The database clamps out-of-range T and high-field inputs to the valid
-         * domain and wraps angles periodically (angle ± π). Below Bmin, n and a jc table with a
-         * measured self-field curve continue C1 and non-increasing in |B|; otherwise the clamp holds.
-         *
-         * Dependencies: normB, angleNxB, T
-         *
-         * Database file format:
-         * - HDF5 file with structured tensor mesh
-         * - Dataset name matches material label
-         * - See Database class documentation for detailed format
-         *
-         * Usage:
-         * @code
-         * JcFunction* jc = factory.create_jc_function(
-         *     "path/to/ybco.hdf5", "jc"   // group name; "jc" or "n" for the shipped tables
-         * );
-         * material->set_jc_function(jc);  // Material takes ownership
-         * @endcode
+         * The database clamps out-of-range T and high-field inputs and wraps angles by ±π.
+         * Below Bmin, n and Jc with a measured self-field curve have a C1 continuation,
+         * designed to be non-increasing in |B| within the load check's slope tolerance.
+         * A Jc table without a measured self-field curve keeps the clamp below Bmin.
          */
         class JcFunctionDatabase : public JcFunction
         {
@@ -393,12 +376,9 @@ namespace belfem
             /**
              * @brief Bin the B = 0 rows by temperature and average over angle
              *
-             * The angular average IS the physics: at zero field there is no
-             * field direction, and the measured rows scatter only a few
-             * tenths of a percent across the stage angles. A temperature is
-             * a distinct bin when it differs by more than the tolerance,
-             * which is loose enough to merge one setpoint's jitter
-             * ( 77.48-77.51 K ) and tight enough to keep 2.5 K spacing apart.
+             * At zero field there is no field direction. A row starts a distinct bin when its
+             * temperature differs from every bin by at least the tolerance. The tolerance merges
+             * setpoint jitter and keeps setpoints spaced 2.5 K apart.
              */
             void
             reduce_self_field_rows(
@@ -499,22 +479,20 @@ namespace belfem
             }
 
 
-            //--------------------------------------------------------------
-            // below Bmin
-            //--------------------------------------------------------------
-            //
-            // The field axis is log10 B and ends at Bmin. Below Bmin the value continues in LINEAR B
-            // from the table's value V and slope S = dV/dB at Bmin: a C1 join, S <= 0 ( certified at load ).
-            //
-            // n: the parabola with slope 0 at B = 0, n = V + S ( B^2 - Bmin^2 ) / ( 2 Bmin ).
-            //
-            // jc: a cubic Hermite from an anchor J at B = 0 to ( V, S ), J = smax( a, b ), with a the
-            // MEASURED self-field level of the /source rows and b = V - S Bmin / 3 the monotone bound.
-            // Kim family: Riva et al. 2023 Eq. 2, Denis et al. 2026 Eq. 11; Messe et al. 2023 §2.6 names
-            // Kim 1962. With Delta = ( V - J ) / Bmin and beta = S / Delta, the slope at B = 0 is
-            // s0 = 2 Delta - S for beta <= 2, else 0, so ( s0 / Delta, beta ) lies in [ 0, 3 ]^2, a
-            // monotone cubic ( Fritsch & Carlson 1980, §4 ). At beta = 2 the T and angle tangents jump.
-            // A jc table without a measured curve keeps the clamp below Bmin.
+            // Below Bmin, the value continues in linear B from the table's value V and slope
+            // S = dV/dB at Bmin with a C1 join. The load check allows a rounding tolerance
+            // of 1e-10 on the upper bound of d log10(value) / d log10(B).
+            // For n, the parabola has slope 0 at B = 0: n = V + S ( B^2 - Bmin^2 ) / ( 2 Bmin ).
+            // For Jc, a cubic Hermite joins J = smax( a, b ) at B = 0 to ( V, S ) at Bmin.
+            // Here a is the measured self-field level of the /source rows and
+            // b = V - S Bmin / 3 is the monotone bound for S <= 0.
+            // Kim family (Riva et al. 2023, Eq. 2; Denis et al. 2026, Eq. 11;
+            // Messe et al. 2023, §2.6, citing Kim 1962).
+            // With Delta = ( V - J ) / Bmin and beta = S / Delta, the slope at B = 0 is
+            // s0 = 2 Delta - S for beta <= 2 and 0 otherwise. For S <= 0 the normalized
+            // slopes lie in [ 0, 3 ]^2 (Fritsch & Carlson 1980, §4).
+            // At beta = 2 the T and angle tangents jump.
+            // A Jc table without a measured curve keeps the clamp below Bmin.
 
             //! clamped linear interpolation on the raw curve; only calibrates it at 77.5 K
             static real
@@ -738,13 +716,11 @@ namespace belfem
             }
 
             /**
-             * @brief Wrap the caller's angle into the table window
+             * @brief Test whether wrap_angle snaps the caller's angle to a table endpoint
              *
-             * theta in [ 0, pi ] passes through untouched; values within
-             * the same 1e-6 tolerance the ctor coverage guard uses are
-             * snapped onto the boundary — a table whose endpoints sit an
-             * ulp inside 0 or pi must not swap poles at exactly theta = 0
-             * or pi. Anything further out uses the +-pi periodicity.
+             * Angles in the table window pass through untouched. Angles up to 1e-6 rad outside
+             * it snap to the boundary to preserve the poles at θ = 0 and π when the endpoints
+             * lie just inside them. Angles farther outside the window are shifted by ±π.
              */
             //! true where wrap_angle holds the angle on a window end, so the
             //! value does not change with it

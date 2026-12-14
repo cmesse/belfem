@@ -26,16 +26,11 @@ namespace belfem
 
         /**
          * Dormand-Prince 8(5,3) explicit Runge-Kutta method (DOP853).
-         *
-         * An 8th order method with embedded 5th and 3rd order error
-         * estimators. The step size controller uses the 5th order
-         * estimator. Recommended for smooth, non-stiff problems
-         * requiring high accuracy (tolerances tighter than ~1e-8).
-         * For moderate accuracy, RK45 is more efficient.
-         *
-         * Reference: Hairer, Norsett, Wanner: Solving Ordinary
-         * Differential Equations I, 2nd ed., Springer (1993),
-         * Section II.6.
+         * The step size controller uses only the embedded fifth-order estimator.
+         * Recommended for smooth, non-stiff problems requiring high accuracy
+         * (tolerances tighter than about 1e-8). For moderate accuracy, RK45 is more efficient.
+         * Hairer, Norsett, and Wanner, Solving Ordinary Differential Equations I,
+         * 2nd ed., Springer (1993), Section II.6.
          */
         Status
         DOP853( ODE         & aODE,

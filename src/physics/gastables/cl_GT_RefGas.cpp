@@ -519,16 +519,9 @@ namespace belfem
 
                 real tDeltaTmax = ( tTmid < 500 ) ? 50 : 250;
 
-                /* The glue must not wiggle: phase 0 accepts only a window over
-                 * which its curvature keeps one sign, which is the historical
-                 * condition. Where the two branches genuinely curve in opposite
-                 * directions - the low temperature conductivity fits carry such
-                 * inflections - no such window exists at ANY width, since the
-                 * glue matches both end curvatures. Phase 1 therefore accepts
-                 * the geometric minimum of exactly one curvature sign change,
-                 * which still rejects wiggly glues. Phase 1 only runs when
-                 * phase 0 is exhausted, so every junction the old condition
-                 * accepted is glued identically. */
+                /* The connecting polynomial matches both end curvatures. If they have opposite signs,
+                 * no window can keep one sign, as in low-temperature conductivity fits.
+                 * After phase 0 is exhausted, phase 1 accepts exactly one curvature sign change. */
                 bool tSuccess = false ;
 
                 for( uint tPhase = 0; tPhase < 2 && ! tSuccess; ++tPhase )

@@ -531,16 +531,9 @@ namespace belfem
                         Cell<Cell < id_t > >tDomainGroupsIn ;
                         tComponentSection->get_id_groups(tKey,tDomainGroupsIn) ;
 
-                        // A terminal
-                        // pair creates ONE lumped component
-                        // ( create_terminal_pair above runs once ), but this
-                        // walk creates one boundary condition PER bracket
-                        // group — and the controller pairs conditions with
-                        // components by POSITION, so every group past the
-                        // first would read beyond the component list: a
-                        // silent index overrun. Until an N:1 pairing is
-                        // designed, more than one group is refused here, on
-                        // every rank ( the factory ctor is not rank-guarded )
+                        // A terminal pair creates one lumped component. The controller pairs
+                        // conditions with components by position, so require one bracket group per
+                        // pair on every rank.
                         {
                             string tBase = tLabel.size() > 0 ?
                                     tLabel : "terminalpair_" + std::to_string( i + 1 ) ;

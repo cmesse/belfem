@@ -22,25 +22,11 @@ using namespace belfem::gastables;
 using namespace belfem::gasmodels;
 
 /*
- * Cross check of the nitrogen model against a secondary source:
  * VDI Heat Atlas, chapter D2.3, Properties of Nitrogen, Span and Krauss,
  * Tables 2 and 3, saturated liquid and saturated vapor.
- *
- * What this does and does not prove.
- *
- * The thermodynamic columns of D2.3 are computed from the reference equation
- * of state of Span et al., the same equation BELFEM implements. So this is not
- * an independent check of the equations; it is an independent check of the
- * IMPLEMENTATION of them, against a table produced by someone else's code.
- * That is exactly the class of error a transcription slip in the coefficient
- * tables belongs to, and it covers many more states than the paper's own
- * ancillaries do.
- *
- * The transport columns are NOT comparable at the same level. D2.3 uses
- * Stephan and Krauss ( 1987 ) while BELFEM uses Lemmon and Jacobsen ( 2004 ),
- * two different correlations. Those columns are therefore checked loosely, as
- * a sanity bound rather than a verification; Transport_LemmonJacobsen is where
- * the viscosity and conductivity are actually pinned down.
+ * The thermodynamic columns use the same equation of state as BELFEM.
+ * The transport columns are not compared: they follow Stephan and Krauss 1987,
+ * BELFEM follows Lemmon and Jacobsen 2004.
  */
 TEST( GASMODELS, Nitrogen_VDI )
 {

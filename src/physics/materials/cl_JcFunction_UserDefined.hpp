@@ -24,42 +24,12 @@ namespace belfem
         /**
          * @brief User-defined critical current density (Jc) or power law exponent (n) function
          *
-         * This class provides a wrapper for user-defined functions that compute Jc or n
-         * for superconducting materials. It supports both 2-parameter and 3-parameter
-         * function signatures:
+         * - MatFunc2: f(const Material*, normB, angle)
+         * - MatFunc3: f(const Material*, normB, angle, T)
          *
-         * - MatFunc2: f(Material*, normB, angle) - Field and angle dependent
-         * - MatFunc3: f(Material*, normB, angle, T) - Field, angle, and temperature dependent
-         *
-         * ANGLE CONTRACT: θ is the unfolded field-to-tape-normal angle in [0, π]; a function
-         * that assumes θ ≤ π/2 must fold it internally.
-         *
-         * The user provides a function pointer that will be called to evaluate the property.
-         * This allows complete customization while maintaining compatibility with the
-         * material framework.
-         *
-         * IMPORTANT: This class is typically created and managed by UserDefinedMaterial.
-         * The material owns the JcFunctionUserDefined instance and will delete it.
-         *
-         * Example usage (within a user-defined material library):
-         * @code
-         * // User's custom Jc function
-         * real my_jc_function(const Material* mat, real B, real angle, real T) {
-         *     // Custom implementation
-         *     return 1e9 / (1.0 + B/5.0) * exp(-T/90.0);
-         * }
-         *
-         * // In the material initialization function
-         * extern "C" void MyMaterial_init(Material* mat) {
-         *     mat->set_user_defined_function(
-         *         MaterialProperty::jc,
-         *         MaterialDependency::normB,
-         *         MaterialDependency::angleNxB,
-         *         MaterialDependency::T,
-         *         &my_jc_function
-         *     );
-         * }
-         * @endcode
+         * θ is the unfolded field-to-tape-normal angle in [0, π]. A function that assumes
+         * θ ≤ π/2 must fold it internally. The material owns the JcFunctionUserDefined
+         * instance and will delete it.
          */
         class JcFunctionUserDefined : public JcFunction
         {

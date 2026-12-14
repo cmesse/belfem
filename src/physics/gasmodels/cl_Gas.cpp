@@ -3672,26 +3672,12 @@ namespace belfem
     namespace prandtlmeyer
     {
         /**
-         * characteristic integral for the Prandtl-Meyer turn of a thermally
-         * perfect ideal gas, the working object behind Gas::prandtl_meyer.
-         *
-         * the simple wave relation d(nu) = sqrt( Ma^2 - 1 ) * dV / V and the
-         * adiabatic energy conservation dh + V dV = 0 combine to
-         *
-         *     nu( T ) = int_T^T1  cp * sqrt( Ma^2 - 1 ) / V^2  dT'
-         *
-         * along the isentrope through the upstream state, with
-         * V^2 = 2 * ( ht - h ) and Ma^2 = V^2 / ( gamma * R * T ). the
-         * integral carries the stagnation enthalpy of the upstream state, so
-         * unlike the calorically perfect closed form, nu is not a state
-         * function of the Mach number alone. one object serves one upstream
-         * state.
-         *
-         * the caloric data of an ideal gas mixture is a piecewise cubic
-         * spline on a uniform temperature grid. the quadrature panels align
-         * with the spline knots, so a fixed Gauss rule per panel integrates
-         * to round-off, and the panel integrals accumulated from T1 downward
-         * are cached over the Newton iterations.
+         * Evaluates the characteristic integral for the Prandtl-Meyer turn of a thermally
+         * perfect ideal gas along the isentrope through the upstream state.
+         * nu(T) = int_T^T1 cp * sqrt(Ma^2 - 1) / V^2 dT', with V^2 = 2 * (ht - h)
+         * and Ma^2 = V^2 / (gamma * R * T). One object serves one upstream state.
+         * The quadrature panels align with the caloric spline knots. Panel integrals from
+         * T1 downward are cached over the Newton iterations.
          */
         class Wave
         {

@@ -125,17 +125,11 @@ namespace belfem
             return 0 ;
         }
 
-        // headroom under the tightest cgroup memory limit on the path from
-        // this process's cgroup up to the root; gNoLimit when none is set.
-        // A limit already exceeded reports 1 byte, not 0, so the caller
-        // cannot mistake "over the limit" for "unknown".
-        //
-        // aResolved: /proc/self/cgroup named a memory hierarchy AND at least
-        // one level of it was readable below the standard mount point
-        // ( /sys/fs/cgroup ). A hierarchy that is declared but nowhere to
-        // be found ( a nonstandard mount ) is reported as unresolved so the
-        // caller can refuse to fall back to the host figure -- the host
-        // figure overstates what a limited job may take ( audit finding )
+        // Returns headroom under the tightest cgroup limit through the root, or gNoLimit
+        // if none is set. A limit reached or exceeded reports 1 byte to keep 0 for unknown.
+        // aResolved is true when /proc/self/cgroup declares no memory hierarchy or at least
+        // one level has readable limit and usage under /sys/fs/cgroup. An unresolved
+        // hierarchy prevents fallback to the host figure, which could overstate headroom.
         unsigned long long
         cgroup_headroom( bool & aResolved )
         {

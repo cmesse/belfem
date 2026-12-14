@@ -280,12 +280,8 @@ TEST( BdfTimestep, Bdf1IsNotRamped )
 
 TEST( BdfTimestep, NonBdfSchemesSkipCoefficientWork )
 {
-    // compute_bdf_coefficients() gates on the method before touching the
-    // ramp. That gate is what protects the temporary MassOnly/StiffnessOnly
-    // switch in the eigenvalue path from inheriting stale BDF order state —
-    // these schemes scale the mass matrix by one and must run exactly as
-    // configured. Note delta_time is deliberately left at its default here:
-    // these branches must not depend on it.
+    // The eigenvalue path switches to MassOnly or StiffnessOnly without carrying over BDF order.
+    // delta_time is deliberately left at its default because these branches must work without it.
     IWG_Timestep * tIWG = make_iwg();
 
     tIWG->set_timestepping_method( EulerMethod::BackwardDifference5 );

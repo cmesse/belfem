@@ -62,18 +62,9 @@ namespace belfem
 
                     mDataset = H5Dopen1( aFile, aLabel.c_str() );
 
-                    // guard: the on-disk type must be a vlen of base type T. This
-                    // is an I/O-integrity check ( a wrong/corrupt on-disk type
-                    // would otherwise be read as silent garbage ), so it stays
-                    // active in release as a BELFEM_ERROR. The cost is O(1) type
-                    // metadata per open, negligible against the H5Dread itself.
-                    //
-                    // HDF5 stores standardized file types ( e.g. STD_I32LE ), so an
-                    // H5Tequal against the native type would yield false negatives
-                    // on every valid read. Compare the vlen base by class + size
-                    // ( + sign for integers ) instead, which catches the real
-                    // hazards ( 4- vs 8-byte, int-vs-float, signed-vs-unsigned )
-                    // without tripping on representation.
+                    // This integrity check stays active in release. Compare the variable-length
+                    // array's base type by class, size, and integer signedness to allow differences
+                    // in representation.
                     {
                         hid_t tFileType = H5Dget_type( mDataset );
                         const H5T_class_t tOuterClass = H5Tget_class( tFileType );

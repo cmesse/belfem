@@ -23,23 +23,14 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * @brief Copy the python database reader into a generated table
+         * @brief Copy the Python database reader into a generated table.
          *
-         * If ``$BELFEM_DATA/python/database/howtoread.py`` exists, its full
-         * text is stored in the open database file as group ``python``,
-         * dataset ``howtoread.py``. A table written by the material tool then
-         * ships its own reference reader: anyone holding the file can recover
-         * the properties without a BELFEM installation.
+         * Stores `python/database/howtoread.py` from `gBelfemDataPath` in group
+         * `python`, dataset `howtoread.py`. A missing guide is silently skipped.
+         * The caller is responsible for the rank guard. This runs on rank 0 only.
          *
-         * The feature is optional by design -- when the guide is not found
-         * the function is a silent no-op, so table generation never depends
-         * on the data directory being complete.
-         *
-         * @param aFile   open HDF5 database, positioned at the file root
-         * @return        true if the guide was found and embedded
-         *
-         * The caller is responsible for the rank guard: like the save
-         * routines that call it, this runs on rank 0 only.
+         * @param aFile   Open HDF5 database, positioned at the file root
+         * @return        True if the guide was embedded. False if it was skipped.
          */
         bool
         embed_python_guide( HDF5 & aFile );

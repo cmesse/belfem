@@ -45,12 +45,10 @@ namespace belfem
             mUseEnrichment( aUseEnrichment ),
             mFields( mDofMap, mDofFields, mOtherFields, mHiddenFields, mAllFields )
         {
-            // first two used by ghost, third used by gauging. These are
-            // FALLBACKS for paths that never reach Controller::set_params
-            // ( the hand-built test stacks ), not the production defaults:
-            // the controller writes every slot from the
-            // deck, and an absent block means 0 for eta and for chi
-            // ( opt-in; see fn_FEM_ghost_switch.hpp and the input reference )
+            // The first two slots are for ghost coupling and the third is for gauging.
+            // Controller::set_params sets eta and chi to zero when their blocks are absent.
+            // The second slot keeps its fallback unless the ghost is on and the deck supplies
+            // k_reg.
             mPenalty = { 4.0 , 1e-3, 1.0e-4 };
 
             mEnrichSideSets = mUseEnrichment ;

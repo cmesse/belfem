@@ -158,12 +158,9 @@ namespace belfem
                     }
                     else
                     {
-                        // Step 5a: a slave-only seam face ( target periodic plane;
-                        // fix_face_slaves cleared its master ) would crash the
-                        // unconditional master() deref above. Emit a one-sided
-                        // facet from the slave element instead, so the thin-cut
-                        // sideset still covers it ( one facet per mThinCutFaces
-                        // entry, keeping the preallocated tFacets count exact ).
+                        // fix_face_slaves() clears the master on the target periodic plane.
+                        // The one-sided facet keeps the thin-cut sideset at one facet per
+                        // mThinCutFaces entry.
                         BELFEM_ERROR( tFace->slave() != nullptr,
                             "Thin-cut face %lu has neither master nor slave element",
                             ( long unsigned int ) tFace->id() );

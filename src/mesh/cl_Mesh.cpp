@@ -2181,12 +2181,9 @@ namespace belfem
         mSideSets.push( aSideSet );
         mSideSetMap[ aSideSet->id() ] = aSideSet ;
 
-        // also register the facets, so that facet lookups work before the
-        // next finalize. We deliberately do NOT push them into mFacets here:
-        // finalize() only collects the sidesets when mFacets is empty, and a
-        // partially filled container would suppress that collection. The
-        // next finalize rebuilds this map from the recollected mFacets,
-        // which then contains these facets as well
+        // Register the facets so that facet lookups work before finalize().
+        // A partially filled mFacets would suppress collection from the sidesets.
+        // On the master rank, finalize() rebuilds the map from mFacets when finalizing.
         for ( mesh::Facet * tFacet : aSideSet->facets() )
         {
             mFacetMap[ tFacet->id() ] = tFacet ;
@@ -3031,12 +3028,9 @@ namespace belfem
         {
             if ( this->field_exists( tLabel ) )
             {
-                // a sized target is authoritative ( node fields from the Field
-                // ctor, edge / face fields from create_fields with the entity
-                // multiplicity ), so a mismatch is a dump of a different
-                // discretization. An empty target is an edge / face shell the
-                // Field ctor left unsized -- the BDF history levels -- and the
-                // loader sizes it before it reads
+                // A sized target is authoritative, so a mismatch is a dump of a different
+                // discretization. An empty target can be an unsized edge or face history field.
+                // The loader sizes the target before reading.
                 const hsize_t tLength = hdf5::get_array_size( aFile, tLabel );
                 Vector< real > & tTarget = this->field( tLabel )->data() ;
 

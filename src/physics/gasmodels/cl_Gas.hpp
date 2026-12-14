@@ -672,20 +672,20 @@ namespace belfem
          /**
           * @param[in]     T   temperature in K
           * @param[in]     p   pressure in Pa
-          * @param[in,out] aX  in: mole fractions fixing element amounts,
-          *                    out: equilibrium mole fractions over all components
+          * @param[in,out] aX  input mole fractions fixing element amounts, overwritten
+          *                    with equilibrium mole fractions over all components
           *
-          * Lists of two or more components without ions are solved after Gordon
-          * and McBride 1994, condensed components as pure phases; two phases of
-          * one substance in the same list are refused. The elements are
-          * balanced to 1e-10 of the most abundant one: an element below about
-          * 1e-7 of it is conserved and equilibrated only roughly, one below
-          * 1e-12 is refused. Species below a mole fraction of about 1e-20 are
-          * returned as zero. Ionised lists must be all gas.
+          * Lists of two or more components without ions are solved after Gordon and McBride
+          * (1994). Condensed components are pure phases. Two condensed phases of one
+          * substance in the same list are refused. Ionized lists must be all gas.
+          * Elements are balanced to 1e-10 of the most abundant one. An element below about
+          * 1e-7 of that amount is conserved and equilibrated only roughly. A nonzero amount
+          * at or below 1e-12 is refused. Gas species at the mole-fraction floor of about
+          * 1e-20 are returned as zero.
           *
-          * An input with a wrong length, a value that is not finite, a fraction
-          * below -1e-12, a sum that is not positive and finite, or T or p not
-          * positive is an error. Fractions in [-1e-12, 0) are taken as zero.
+          * T and p must be positive and finite. Supply one finite fraction per component,
+          * with each fraction at least -1e-12. Fractions in [-1e-12, 0) are taken as zero.
+          * The resulting sum must be positive and finite.
           */
          void
          compute_equilibrium( const real T, const real p, Vector< real > & aX );
@@ -724,23 +724,18 @@ namespace belfem
 // -----------------------------------------------------------------------------
 
         /**
-         * expansion of a gas into a widening duct, A2 >= A1
+         * Expands a gas into a widening duct. Equal areas within tolerance return the inlet state.
+         * The mass, momentum and energy balance uses p1 on the step face for subsonic flow
+         * (Borda-Carnot) and base_pressure() for supersonic flow, which requires an ideal gas.
          *
-         * mass, momentum and energy with a base pressure on the step face: p1 for a
-         * subsonic flow ( Borda-Carnot ), base_pressure() for a supersonic one, which
-         * needs an ideal gas
+         * Returns false, with the outputs at the inlet state, if base_pressure() has no
+         * solution, an iteration fails to converge, or the supersonic balance has no
+         * supersonic root above gastables::gTmin + 10 K. A subsonic root is never returned
+         * for a supersonic inlet. A root that lowers entropy by 1e-12 R or more is rejected.
          *
-         * returns false, with the outputs at the inlet state, if
-         * - the supersonic balance has no supersonic root above gastables::gTmin + 10 K,
-         *   or its root lowers the entropy by 1e-12 R or more; a subsonic root may
-         *   exist and is not returned
-         * - base_pressure() has no solution for the inlet state
-         * - an iteration of this function does not converge
-         *
-         * errors on A2 < A1 beyond the equal-area tolerance, on a supersonic inlet
-         * with a non-ideal gas model, and on the iteration caps of the routines it
-         * calls ( T_from_h, total, the normal shock, the dividing streamline, the
-         * expansion wave )
+         * Reports an error on A2 < A1 outside the equal-area tolerance, on supersonic widening
+         * with a non-ideal gas model, and on iteration caps in T_from_h, total, the normal
+         * shock, the dividing streamline, or the expansion wave.
          */
          [[nodiscard]] bool
          expand( const real & A1,
@@ -778,19 +773,14 @@ namespace belfem
          base_pressure( const real T, const real p, const real & u ) const ;
 
         /**
-         * as above, with a status for a caller that has a policy for a state without
-         * a base pressure. on success aPb < p. u may alias aPb or aPhi
+         * On success aPb < p. The input u may alias aPb or aPhi.
+         * Returns false with aPb = p and aPhi = NaN if T <= gastables::gTmin + 10 K,
+         * or if the stagnation temperature or its estimate T + u^2 / (2 cp(T)) reaches
+         * gastables::gTmax. The matching root must be found with an attached recompression
+         * shock in the search down to gastables::gTmin + 10 K.
          *
-         * returns false, with aPb = p and aPhi = NaN, if
-         * - T <= gastables::gTmin + 10 K
-         * - the stagnation temperature, or its estimate T + u^2 / ( 2 cp( T ) ), is
-         *   not below gastables::gTmax
-         * - the recompression shock detaches anywhere in the search, or the matching
-         *   condition is not met down to gastables::gTmin + 10 K
-         *
-         * errors on a non-ideal gas model, on u <= c, and on the iteration caps of
-         * the routines it calls ( T_from_h, total, the normal shock, the dividing
-         * streamline, the expansion wave )
+         * Reports an error on a non-ideal gas model, on u <= c, and on iteration caps in
+         * T_from_h, total, the normal shock, the dividing streamline, or the expansion wave.
          */
          [[nodiscard]] bool
          base_pressure( const real T, const real p, const real & u, real & aPb, real & aPhi ) const ;
@@ -827,24 +817,16 @@ namespace belfem
 // -----------------------------------------------------------------------------
 
         /**
-         * Prandtl-Meyer turn of a supersonic stream around a corner, for a
-         * thermally perfect ideal gas.
+         * Prandtl-Meyer turn of a supersonic stream around a corner for a thermally perfect
+         * ideal gas. The simple wave relation d(nu) = sqrt(Ma^2 - 1) * dV / V is integrated
+         * along the upstream isentrope, and pressure is recovered from ds = 0.
          *
-         * integrates the exact simple wave relation
-         * d(nu) = sqrt( Ma^2 - 1 ) * dV / V along the isentrope of the
-         * upstream state, then recovers the pressure from ds = 0. both
-         * laws of thermodynamics hold
-         * identically, because isentropy is built into the characteristic
-         * derivation instead of being enforced as a constraint afterwards.
-         *
-         * a negative angle models a smooth isentropic compression and is
-         * admissible while the flow stays supersonic. coalescing
-         * characteristics, that is an embedded shock on a concave wall, are
-         * not detected by any isentropic method.
+         * A negative angle models smooth isentropic compression and requires a downstream
+         * Mach number squared greater than 1 + 1e-6. The method cannot detect embedded shocks.
          *
          * @param T1     upstream temperature in K
          * @param p1     upstream pressure in Pa
-         * @param u1     upstream velocity in m/s, must be supersonic
+         * @param u1     supersonic upstream velocity in m/s
          * @param alpha  turning angle in rad, positive for an expansion
          * @param T2     downstream temperature in K, written
          * @param p2     downstream pressure in Pa, written
@@ -885,25 +867,12 @@ namespace belfem
 
          /**
           * @name Per-component properties
-          *
-          * Properties of one mixture component, not of the mixture as a whole.
-          *
-          * @warning At the reference pressure, the caloric properties h, cp and
-          * dcpdT return the ideal gas value, not the component's real gas property.
-          *
-          * The indexed departure functions in the cubic equation of state include the
-          * reference pressure subtraction, so these functions use the same convention
-          * as the mixture level real gas functions. See the note on Gas::realgas_cp in
-          * cl_Gas.cpp. The two levels agree and must change together if BELFEM changes
-          * this convention.
-          *
-          * Holding component enthalpies at the ideal gas value at the reference
-          * pressure keeps an energy equation on the same footing as equilibrium
-          * constants taken from the ideal gas Gibbs energy of the thermo tables.
-          *
-          * @param aIndex component index
-          * @param T     temperature in K
-          * @param p     pressure in Pa
+          * @warning Helmholtz models do not support these indexed properties.
+          * Cubic models subtract a fitted reference-pressure departure from h, cp, and
+          * dcpdT to use the ideal gas datum, as in Gas::realgas_cp. This keeps component
+          * enthalpies on the same footing as equilibrium constants from ideal gas Gibbs energy.
+          * @param T temperature in K
+          * @param p pressure in Pa
           * @{
           */
 
@@ -1647,15 +1616,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     /**
-     * Cached column lookup for the heat, viscosity and conductivity splines.
-     *
-     * The lookup uses the heat spline column and reuses it for viscosity and
-     * conductivity. This is valid because all three splines use the same grid; see
-     * the constructor initializer list. The assertion below guards that invariant,
-     * because a mismatched grid would return values from the wrong interval.
-     *
-     * The cache cannot go stale. The column depends only on temperature and grid,
-     * and remix_heat rewrites the spline coefficients without changing the grid.
+     * The heat spline column is reused for viscosity and conductivity, so all three splines
+     * must share an unchanged grid. remix_heat rewrites coefficients without changing the grid.
      */
     inline index_t
     Gas::spline_col( const real T ) const

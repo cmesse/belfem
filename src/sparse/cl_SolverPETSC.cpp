@@ -191,22 +191,9 @@ namespace belfem
                             petsctools_error_message( tStatus ).c_str() );
             }
 
-            // The error code above only says the CALL did not fail. Whether the
-            // Krylov iteration converged is reported through the converged
-            // reason, which nothing read until now — a solve that diverged or
-            // stopped at maxits returned code 0 and was accepted silently, the
-            // same defect class as the MUMPS INFO(1)=+1 escalation.
-            // An unconverged or zero-iteration solve fed into the nonlinear
-            // loop is the leading hypothesis for the thermal Picard freeze, so
-            // the iteration count is reported for the record: a stalled
-            // nonlinear residual with "0 iterations" printed here means the
-            // initial guess already met the KSP relative tolerance and the
-            // solve returned its own input.
-            // initialized in case KSPGetConvergedReason itself fails — an
-            // uninitialized reason feeding the branch below would be UB.
-            // The call's own failure is folded into the HARD verdict below
-            // rather than raised here: a per-rank error immediately before
-            // a collective is exactly the split this block exists to close
+            // Krylov convergence is reported through the converged reason. Initialize it in case
+            // KSPGetConvergedReason fails, and include that call's status in the collective failure
+            // decision so peers cannot be left in a collective.
             KSPConvergedReason tReason = KSP_CONVERGED_ITERATING ;
             PetscErrorCode tReasonStatus =
                 KSPGetConvergedReason( mData.mKSP, & tReason );
@@ -214,17 +201,10 @@ namespace belfem
             PetscInt tNumIterations = 0 ;
             KSPGetIterationNumber( mData.mKSP, & tNumIterations );
 
-            // A conservative subset of the divergence reasons is treated as
-            // an EXPECTED algorithmic failure ( budget exhausted, residual
-            // grew, Krylov breakdown — NULL is GMRES's Hessenberg
-            // breakdown, same family ): the controller above has a retry
-            // policy ( cut Δt, reassemble, solve again ), and the KSP
-            // object is safely reusable — the next attempt re-updates the
-            // matrix, which triggers a preconditioner rebuild. Everything
-            // else — NaN/Inf, preconditioner failures, and any reason not
-            // listed — stays HARD: reuse of the KSP after those is not
-            // established ( it would need KSPReset plus re-setting the
-            // operators ), so they abort until someone wires that path
+            // The controller cuts the timestep, reassembles, and retries these divergence reasons.
+            // KSP_DIVERGED_NULL is a GMRES Hessenberg breakdown. In parallel, updating the matrix
+            // on retry triggers a preconditioner rebuild. Reuse after other divergence reasons is
+            // unverified.
             const bool tSoftReason =
                    ( tReason == KSP_DIVERGED_ITS )
                 || ( tReason == KSP_DIVERGED_DTOL )

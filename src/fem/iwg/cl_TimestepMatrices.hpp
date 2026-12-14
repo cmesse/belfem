@@ -42,27 +42,14 @@ namespace belfem
 
         /**
          * @class TimestepMatrices
-         * @brief Container for element-level DENSE matrices in transient nonlinear FEM
+         * @brief Container for element-level dense matrices in transient nonlinear finite elements.
          *
-         * This class serves as interface between the physics-aware IWG and
-         * the time-stepping scheme (BDF). All matrices are DENSE and sized
-         * n_e × n_e where n_e is the number of element DOFs.
-         *
-         * The global SPARSE Jacobian is assembled from these element contributions
-         * in a separate assembler class.
-         *
-         * Workflow:
-         *   1. IWG constructor sets the flags for the matrices it produces
-         *   2. link_to_group() calls initialize( n_e ), which sizes the flagged matrices
-         *   3. per element: reset(), then the IWG fills M, K, f and the derivative blocks
-         *   4. assemble_dJdx() combines the flagged blocks with the BDF coefficients
-         *   5. Global assembler accumulates element J^e into sparse global Jacobian
-         *
-         * Key design decisions:
-         *   - All matrices are DENSE (element-level, typically small: 4-27 DOFs)
-         *   - Derivatives are stored as contracted n_e × n_e matrices (dX/dx · x),
-         *     not as n_e × n_e × n_e tensors. The IWG computes this contraction directly.
-         *   - Uses Bitset<8> to track which matrices are populated.
+         * Set the flags before link_to_group() calls initialize(n_e), which sizes the
+         * flagged matrices to n_e × n_e for n_e element degrees of freedom. Call reset()
+         * before filling each element's blocks. The IWG computes the matrix derivatives
+         * contracted with the state x or history h. The force Jacobian is stored as
+         * df_i/dx_j. assemble_dJdx() combines the flagged blocks with the backward
+         * differentiation coefficients before global sparse assembly.
          *
          * @ingroup grp_fem_iwg
          * @see @ref fem_iwg_iwg_usage_guide

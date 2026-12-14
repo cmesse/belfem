@@ -24,48 +24,25 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-          * Performs nested dissection ordering on the graph using METIS_NodeND.
-          * This algorithm reorders vertices to minimize fill-in during
-          * sparse matrix factorization, producing a shallow elimination tree
-          * that is optimal for direct solvers like STRUMPACK.
-          *
-          * The graph is reordered in-place. After calling this function:
-          * - vertex->index() contains the new (permuted) index
-          * - The graph Cell is sorted by the new indices
-          * - vertex->id() is not touched; record the original index yourself
-          *   before the call if you need the permutation
-          *
-          * @param aGraph  Cell containing all vertices in the graph (will be reordered)
-          * 
-          * @note Requires BELFEM_METIS to be defined ( set by USE_METIS )
-          * @note Without METIS this raises BELFEM_ERROR. There is no symrcm fallback.
-          */
+         * Performs nested dissection ordering with METIS_NodeND to reduce fill-in.
+         * The graph is reordered in place. Each vertex's index is its new index, and
+         * the graph is sorted by that index. Vertex IDs stay unchanged. Record the
+         * original indices before the call if you need the permutation.
+         * An empty graph returns immediately. A nonempty graph requires BELFEM_METIS.
+         */
         void
         metis_nd( Graph & aGraph );
 
 //------------------------------------------------------------------------------
 
         /**
-          * Performs nested dissection ordering with partitioning using METIS_NodeNDP.
-          * This variant creates a specified number of top-level partitions before
-          * applying nested dissection, which can produce better orderings for
-          * parallel factorization with many processors.
-          *
-          * STRUMPACK documentation suggests this often works better than standard
-          * NodeND for certain problem types (use --sp_enable_METIS_NodeNDP).
-          *
-          * The graph is reordered in-place. After calling this function:
-          * - vertex->index() contains the new (permuted) index
-          * - The graph Cell is sorted by the new indices
-          * - vertex->id() is not touched; record the original index yourself
-          *   before the call if you need the permutation
-          *
-          * @param aGraph          Cell containing all vertices (will be reordered)
-          * @param aNumPartitions  Number of top-level partitions
-          * 
-          * @note Requires BELFEM_METIS to be defined ( set by USE_METIS ); without it,
-          *       BELFEM_ERROR
-          */
+         * Performs nested dissection ordering with METIS_NodeNDP. The graph Cell is sorted
+         * in place by the new vertex indices. Vertex IDs are unchanged. Record the original
+         * indices before the call if you need the permutation.
+         * @param aNumPartitions  Number of top-level partitions before nested dissection
+         * An empty graph returns immediately. A nonempty graph requires BELFEM_METIS.
+         * STRUMPACK documents `--sp_enable_METIS_NodeNDP` as an option for improving orderings.
+         */
         void
         metis_ndp( Graph & aGraph, const uint aNumPartitions );
 

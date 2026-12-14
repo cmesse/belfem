@@ -292,14 +292,10 @@ namespace belfem
 
                         hvec_hist = E * qhist ;
 
-                        // signed history contraction hhat·hvec_hist ( the
-                        // exact isotropized scalar, not a magnitude — the
-                        // magnitude flips the tangent sign under field
-                        // reversal; cf. mt_thermal_h.cpp ). At h -> 0 the
-                        // direction hhat is undefined: take the zero
-                        // subgradient and drop the history term — the
-                        // dMdx_times_x term already vanishes with h, so the
-                        // tangent degrades to the Picard matrix there
+                        // The history contraction hhat·hvec_hist is signed. A magnitude loses the
+                        // sign under field reversal. As h approaches zero, hhat is undefined. Take
+                        // the zero subgradient for the history term. The nonlinear mass correction
+                        // vanishes at h = 0.
                         real h0 = h > BELFEM_EPSILON ?
                                 dot( hvec, hvec_hist ) / h : 0.0 ;
 

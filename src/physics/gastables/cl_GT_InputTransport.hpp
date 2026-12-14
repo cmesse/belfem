@@ -25,17 +25,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Reader for trans.inp, the CEA transport property table.
-         *
-         * One species may carry several viscosity and conductivity intervals,
-         * and the two are interleaved in the file, so the reader hands RefGas
-         * both sets separately. The file also holds interaction pairs - records
-         * keyed on two species names - used for the binary viscosity of
-         * mixtures.
-         *
-         * Like the other tables this one is fixed column; the temperature range
-         * fields in particular are narrow enough that the parse window has to
-         * be exact, or a fractional bound such as 63.7 K silently reads as 63.
+         * Reader for trans.inp, the Chemical Equilibrium with Applications transport table.
+         * Each fixed-column record groups viscosity intervals before conductivity intervals.
+         * Temperature fields preserve fractional bounds such as 63.7 K. Interaction records
+         * are keyed on two species names and used for the binary viscosity of mixtures.
          */
         class InputTransport: public Ascii
         {

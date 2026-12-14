@@ -24,11 +24,8 @@ namespace belfem
         /**
          * @brief Hastelloy C-276 nickel-based superalloy implementation
          *
-         * Hastelloy C-276 is a nickel-molybdenum-chromium alloy with excellent
-         * corrosion resistance and good low-temperature properties.
-         *
-         * Composition (from 10.1016/j.cryogenics.2023.103776):
-         * - Ni: balance (~57%)
+         * Composition (10.1016/j.cryogenics.2023.103776):
+         * - Ni: balance (59.62%)
          * - Mo: 14.18%
          * - Cr: 14.01%
          * - Fe: 4.76%
@@ -38,14 +35,13 @@ namespace belfem
          * - Al: 0.26%
          *
          * Data sources:
-         * - Mechanical: 10.1016/j.cryogenics.2006.01.014, MATWEB
+         * - Mechanical: 10.1016/j.cryogenics.2006.01.014, MatWeb
          * - Electrical: 10.1063/1.2899058
-         * - Specific heat: 10.1063/1.2899058, the value at 300 K read from arXiv 1704.04275, Fig. 3
+         * - Specific heat: 10.1063/1.2899058, with the 300 K value from arXiv 1704.04275, Fig. 3
          * - Thermal expansion: Radcliff 2019, Haynes C-276 data sheet
-         * - Magnetic susceptibility: χ(T) fit prepared in create_mu() but NOT
-         *   routed — the material currently reports mu = mu0 ( see create_mu() )
          *
-         * MaterialType: LookupAlloy (properties depend only on temperature, not field)
+         * MaterialType::LookupAlloy properties depend only on temperature.
+         * create_mu() fits χ(T). The material reports μ = μ₀.
          */
         class HastelloyC276 : public Metal
         {

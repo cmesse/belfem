@@ -153,14 +153,13 @@ namespace belfem
 
             /**
              * @brief Compute Debye temperature from the specific heat at constant volume
-             * @param T Temperature [K] - cryogenic only, see below
-             * @param cv Specific heat [J/(kg·K)] (default: use material's cp(T), valid where cp = cv)
+             * @param T           Cryogenic temperature [K]
+             * @param cv          Specific heat [J/(kg·K)], defaulting to the material's cp(T)
              * @param theta_guess Initial guess for the Debye temperature [K]
              * @return Debye temperature [K]
              *
-             * Same inversion as compute_debye_from_cp() without the dilation term,
-             * so it does not need the elastic data. Refuses ( BELFEM_ERROR ) where
-             * the neglected cp - cv exceeds 0.1 % of cp, i.e. above roughly 100 K.
+             * Uses the inversion in compute_debye_from_cp() without the dilation term or elastic
+             * data. BELFEM_ERROR rejects estimates of (cp - cv)/cp at or above 0.1%.
              */
             real
             compute_debye_from_cv( const real T, const real cv=BELFEM_QUIET_NAN, const real theta_guess=BELFEM_QUIET_NAN );
@@ -174,13 +173,13 @@ namespace belfem
 
             /**
              * @brief Electrical resistivity with magnetoresistance (Kohler's rule)
-             * @param T Temperature [K]
-             * @param B Magnetic field magnitude [T]
+             * @param T    Temperature [K]
+             * @param B    Magnetic field magnitude [T]
              * @param beta Angle between current and field [rad]
              * @return Electrical resistivity [Ω·m]
              *
-             * Applies Kohler's rule: ρ(B,T) = ρ₀(T) · [1 + K(B·S, β)]
-             * where S = ρ_ref/ρ₀(T) is the similarity parameter.
+             * The direct evaluation returns ρ₀(T) below 0.001 T.
+             * Otherwise it applies ρ(B,T) = ρ₀(T) · [1 + K(B·S, β)], where S = ρ_ref/ρ₀(T).
              */
             real
             rho( const real T, const real B, const real beta ) const override ;
@@ -383,13 +382,13 @@ namespace belfem
 
             /**
              * @brief Kohler function for magnetoresistance
-             * @param B Magnetic field magnitude [T]
-             * @param S Similarity parameter S = ρ_ref/ρ₀(T)
+             * @param B    Magnetic field magnitude [T]
+             * @param S    Similarity parameter S = ρ_ref/ρ₀(T)
              * @param beta Angle between field and current [rad]
              * @return Relative magnetoresistance Δρ/ρ₀
              *
-             * Must be implemented in derived classes (Copper, Silver, etc.).
-             * Returns NaN in base class.
+             * Derived classes that use Kohler's rule must override this function.
+             * The base implementation raises BELFEM_ERROR.
              */
             virtual real
             kohler( const real B, const real S, const real beta ) const ;

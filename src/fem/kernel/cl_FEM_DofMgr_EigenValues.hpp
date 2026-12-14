@@ -82,12 +82,8 @@ namespace belfem
                 int_t          mNumMaxVals   = 1 ;
                 int_t          mNumMaxIter   = 300 ;
 
-                // the three tuning knobs used to be hardwired here and were
-                // reachable from nowhere -- no caller in the tree ever invoked
-                // the setters. They are sized automatically now ( configure() ),
-                // and these flags are what keeps an explicit caller in charge:
-                // once a setter has been used, the heuristic leaves that knob
-                // alone for the rest of the run
+                // An explicit setter overrides the automatic choice in configure().
+                // The explicit subspace size is still clamped to the feasible range.
                 bool           mSubspaceSizeExplicit = false ;
                 bool           mToleranceExplicit    = false ;
                 bool           mNumMaxIterExplicit   = false ;
@@ -126,15 +122,6 @@ namespace belfem
                 // The floor is eps_mach*kappa and cannot be bought off
                 real           mFoldEpsilon  = 1e-10 ;
 
-                // NOTE: the spectral FOLD that this class used to run for the
-                // small end has been REPLACED by shift-invert
-                // ( run_shift_invert ), because an affine shift cannot improve
-                // eigenvalue SEPARATION and separation is what sets the
-                // convergence rate -- measured, see compute_conditioning().
-                // The sigma argument on the Fortran drivers is deliberately
-                // KEPT: it costs nothing, the folded operator is still correct
-                // where it converges, and the shift-invert shims share those
-                // drivers' argument shape
 
                 // ceiling on the Arnoldi basis, which is n x ncv doubles. When
                 // not even the smallest legal ncv fits, the diagnostic reports
@@ -347,16 +334,10 @@ namespace belfem
                 set_max_iterations( const index_t aNumMaxIter );
 
                 /**
-                 * declare the matrix symmetric, selecting dsaupd / dseupd over
-                 * dnaupd / dneupd. Lanczos is cheaper and its workspace is
-                 * smaller, and for a symmetric matrix the spectral ratio IS
-                 * kappa_2 -- which the nonsymmetric driver cannot promise.
-                 *
-                 * This is an ASSERTION BY THE CALLER, not a measurement. A
-                 * matrix wrongly declared symmetric gives a wrong answer with
-                 * no diagnostic: dsaupd only ever references one triangle's
-                 * worth of information through the matvec, so an unsymmetric
-                 * part is silently ignored rather than detected
+                 * Symmetry is asserted by the caller. An incorrect assertion can give a wrong
+                 * answer without a diagnostic. The symmetric driver uses dsaupd / dseupd and
+                 * the smaller Lanczos workspace. For a symmetric positive definite matrix,
+                 * the spectral ratio is kappa_2.
                  */
                 void
                 set_symmetric( const bool aSymmetric );
@@ -494,21 +475,12 @@ namespace belfem
                 report_unavailable( const int_t aOutcome );
 
                 /**
-                 * smallest eigenvalue by SHIFT-INVERT: ARPACK mode 3 with
-                 * sigma = 0, so OP = A^-1 and the wanted end of A is the
-                 * dominant end of OP.
-                 *
-                 * This is the only Krylov route to the small end of a
-                 * discretized diffusion operator. A spectral FOLD cannot get
-                 * there: a shift is affine and preserves ratios of
-                 * differences, so it moves the wanted eigenvalue to the
-                 * exterior without improving its separation. Measured on the
-                 * tapestack3d thermal Jacobian, the small-end relative gap is
-                 * 9.5e-10 folded against 2.8e-2 inverted.
-                 *
-                 * COLLECTIVE. The master drives ARPACK ; every rank enters the
-                 * solve for each inverse application, steered by a broadcast
-                 * command word. Returns lambda_min, or NaN with aOutcome set
+                 * ARPACK mode 3 uses sigma = 0, so OP = A^-1. An affine shift alone
+                 * cannot improve eigenvalue separation.
+                 * This call is collective. The master drives ARPACK and broadcasts a
+                 * command so every rank enters the solve for each inverse application.
+                 * Returns the smallest extracted eigenvalue near zero, which is the
+                 * minimum for a positive definite matrix, or NaN with aOutcome set.
                  */
                 real
                 run_shift_invert( int_t & aOutcome );

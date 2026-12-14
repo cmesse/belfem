@@ -1535,12 +1535,8 @@ namespace belfem
                       ( long unsigned int ) aY.length(),
                       ( long unsigned int ) tLengthY );
 
-        // Nothing here converts the indexing base any more. Doing so used to
-        // cost two full rewrites of the index arrays per matvec, and - because
-        // parent and child share those arrays while caching their own base -
-        // it left a sibling reading the wrong base for the duration of the
-        // call. MKL detects the base from aPointers[ 0 ] itself; the Fortran
-        // kernels take it as an argument ( see the #else branch ).
+        // Rebasing here would rewrite the index arrays twice per product. Parent and child
+        // share those arrays while caching their own base, so a sibling would read the wrong base.
 
 #ifdef BELFEM_MKL
 

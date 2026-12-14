@@ -24,48 +24,12 @@ namespace belfem
     /**
      * @brief Factory class for creating material objects and associated property functions
      *
-     * The MaterialFactory provides a centralized interface for creating:
-     * - Material objects (Copper, Silver, YBCO, etc.)
-     * - B-H curves for ferromagnetic materials
-     * - Critical current density (Jc) functions for superconductors
-     * - Power law exponent (n) functions for superconductors
-     *
-     * IMPORTANT USAGE NOTES:
-     *
-     * 1. OWNERSHIP: When you assign a B-H curve, Jc function, or n function to a
-     *    material using set_bh_curve(), set_jc_function(), or set_n_function(),
-     *    the material takes OWNERSHIP and will delete the object in its destructor.
-     *    DO NOT manually delete these objects after assignment.
-     *
-     * 2. MANUAL ASSIGNMENT with the create_*() methods: they only create the
-     *    object; call the material's load_bh_curve() / set_jc_function() /
-     *    set_n_function() yourself. The input-section constructor does this
-     *    wiring for you.
-     *
-     * 3. CONSTANT PROPERTIES: If Jc or n are constant values, no function object
-     *    should be created. Instead, the constant value is stored directly in the
-     *    material class. Only create functions when properties vary with field,
-     *    angle, or temperature.
-     *
-     * Example usage:
-     * @code
-     * MaterialFactory factory;
-     *
-     * // Create a copper material
-     * Material* copper = factory.create_material("copper");
-     * copper->set_RRR(2000);
-     *
-     * // Create HTS with Jc function
-     * Material* ybco = factory.create_material("YBCO");
-     * material::JcFunction* jc = factory.create_jc_function(1e9, 5.0, 0.5, 2.0);
-     * ybco->set_jc_function(jc);  // YBCO now owns jc, will delete it
-     *
-     * // Create ferromagnetic material with B-H curve
-     * Material* ferro = factory.create_material("SomeFerro");
-     * material::BhCurve* bh = factory.create_bh_curve("bhdata.txt", "Ferro");
-     * ferro->load_bh_curve(bh);  // Ferro now owns bh and routes mu/H/dmudH through it
-     *                            // ( set_bh_curve() alone only stores the pointer )
-     * @endcode
+     * The material takes ownership of curves and functions assigned with set_bh_curve(),
+     * load_bh_curve(), set_jc_function(), or set_n_function().
+     * The create_*() methods only create the objects. Use load_bh_curve() to install
+     * a B-H curve for evaluation. set_bh_curve() only stores the pointer.
+     * The input-section constructor does this wiring for you.
+     * Constant Jc or n values are stored directly in the material.
      *
      * @ingroup grp_physics_materials
      * @see @ref physics_materials_materials_usage_guide
@@ -101,32 +65,23 @@ namespace belfem
         /**
          * @brief Create a material by label
          *
-         * Creates a material object from a predefined material database.
-         * The label is case-insensitive.
+         * Supported labels (aliases in parentheses):
+         * - PureMetal: aluminum (aluminium, al), chromium (cr), iron (ferro, fe),
+         *   nickel (ni), copper (cu), silver (ag), indium (in), tin (sn), lead (pb)
+         * - LookupAlloy: hastelloyc276 (hastelloy)
+         * - HTS: ybco
+         * - NonMetal: magnesia (mgo, buffer)
+         * - Alloy (typed PureMetal): compositions of the form <Element><percentage>...,
+         *   e.g. Sn40Pb60
          *
-         * Currently supported labels ( aliases in parentheses ):
-         * - aluminum (aluminium, al), chromium (cr), iron (ferro, fe),
-         *   nickel (ni), copper (cu), silver (ag), indium (in), tin (sn),
-         *   lead (pb)                    : PureMetal
-         * - hastelloyc276 (hastelloy)    : Hastelloy C-276 nickel alloy (LookupAlloy)
-         * - ybco                         : YBCO high-temperature superconductor (HTS)
-         * - magnesia (mgo, buffer)       : NonMetal
-         * - solder compositions of the form <Element><percentage>..., e.g.
-         *   Sn40Pb60                     : class Alloy ( typed PureMetal )
-         * See print_material_list().
-         *
-         * @param aLabel Material label (case-insensitive)
-         * @param aRRR Residual resistivity ratio; NaN keeps the material default
-         * @param aBuildTables Build the property lookup tables on construction
+         * @param aLabel       Case-insensitive material label
+         * @param aRRR         Residual resistivity ratio. NaN keeps the built-in default
+         *                     where applicable. Compositions require a ratio greater than 1
+         *                     in the label or in aRRR.
+         * @param aBuildTables Flag to enable field-dependent lookup tables on construction
          * @return Pointer to created material (caller owns the material)
-         * @throws Error if material label is not recognized
          *
-         * Example:
-         * @code
-         * MaterialFactory factory;
-         * Material* cu = factory.create_material("copper");
-         * Material* ag = factory.create_material("SILVER");  // case-insensitive
-         * @endcode
+         * An unrecognized label fails with BELFEM_ERROR.
          */
         Material *
         create_material( const string & aLabel,
@@ -178,56 +133,15 @@ namespace belfem
 
         /**
          * @brief Create a user-defined material from shared library
+         * @param aLibraryPath Library path resolved through material::data_file(), with the run
+         *                     directory first and the configured data root's material directory
+         * next
+         * @param aLabel       Material label in `extern "C" void <aLabel>_init(Material* mat)`
+         * @return Caller-owned material
          *
-         * Loads a user-defined material from an external shared library (.so, .dylib, .dll).
-         * The library must contain an initialization function with the signature:
-         * @code
-         * extern "C" void \<aLabel\>_init(Material* mat);
-         * @endcode
-         *
-         * Within the init function, users define material properties using:
-         * - mat->set_constant() - For constant values
-         * - mat->set_user_defined_function() - For custom functions
-         * - mat->set_user_defined_polynomial() - For polynomial functions
-         * - mat->set_jc_function() / mat->set_n_function() - For superconductor properties
-         *
-         * @param aLibraryPath Path to shared library file
-         * @param aLabel Material label (must match the init function name: \<aLabel\>_init)
-         * @return Pointer to created user-defined material (caller owns the material)
-         * @throws Error if library cannot be loaded or init function not found
-         *
-         * Example user library (myalloy.cpp):
-         * @code
-         * #include "cl_Material.hpp"
-         * using namespace belfem;
-         *
-         * real my_rho(const Material* mat, real T) {
-         *     return 1.7e-8 * (1.0 + 0.004 * (T - 293.0));
-         * }
-         *
-         * extern "C" void MyAlloy_init(Material* mat) {
-         *     mat->set_constant(MaterialProperty::E, 200e9);
-         *     mat->set_constant(MaterialProperty::nu, 0.3);
-         *     mat->set_user_defined_function(MaterialProperty::rho,
-         *                                     MaterialDependency::T,
-         *                                     &my_rho);
-         *     // cp(T) = 0.12*T + 385  (descending order: T¹, T⁰)
-         *     std::vector<real> cp_coeffs = {0.12, 385.0};
-         *     mat->set_user_defined_polynomial(MaterialProperty::cp, cp_coeffs);
-         * }
-         * @endcode
-         *
-         * Compile: g++ -shared -fPIC myalloy.cpp -o libmyalloy.so -I/path/to/belfem/include
-         *
-         * The library path is resolved through material::data_file(): the run
-         * directory first, then $BELFEM_DATA/material. A name that matches
-         * nothing is still passed to dlopen, which searches $LD_LIBRARY_PATH.
-         *
-         * Usage:
-         * @code
-         * MaterialFactory factory;
-         * Material* mat = factory.create_material("libmyalloy.so", "MyAlloy");
-         * @endcode
+         * Unresolved paths pass unchanged to dlopen, which can search $LD_LIBRARY_PATH for bare
+         * names.
+         * BELFEM_ERROR is raised if the library cannot be loaded or the init function is missing.
          */
         Material *
         create_material( const string & aLibraryPath, const string & aLabel );
@@ -241,32 +155,9 @@ namespace belfem
 
         /**
          * @brief Create a B-H curve from file for ferromagnetic materials
-         *
-         * Creates a B-H curve object by loading data from a file. This curve
-         * defines the relationship between magnetic flux density (B) and
-         * magnetic field strength (H) for ferromagnetic materials.
-         *
-         * IMPORTANT: This function only CREATES the B-H curve. You must manually
-         * assign it to a material using material->load_bh_curve(). Once assigned,
-         * the material takes ownership and will delete the curve.
-         *
-         * @param aPath  Path to the B-H curve data file, resolved through
-         *               material::data_file(): the run directory first, then
-         *               $BELFEM_DATA/material
-         * @param aLabel Identifier label for this B-H curve
-         * @return Pointer to created B-H curve (ownership transfers to material upon assignment)
-         *
-         * Example:
-         * @code
-         * MaterialFactory factory;
-         * Material* ferro = factory.create_material("SomeFerro");
-         *
-         * // Create B-H curve
-         * material::BhCurve* bh = factory.create_bh_curve("iron_bh.dat", "Iron");
-         *
-         * // Assign to material (material now owns bh and uses it for mu/H)
-         * ferro->load_bh_curve(bh);
-         * @endcode
+         * @param aPath B-H curve data file resolved through material::data_file(), with the run
+         *              directory first and the configured data root's material directory next
+         * @return Caller-owned curve until ownership transfers through material->load_bh_curve()
          */
         material::BhCurve *
         create_bh_curve( const string & aPath, const string & aLabel );
@@ -316,42 +207,14 @@ namespace belfem
 
         /**
          * @brief Create a Jc (or n) function from database file
+         * @param aPath  Database for critical current density Jc(B, angle, T) or power law exponent
+         *               n(B, angle, T), resolved through material::data_file() in the run directory
+         *               first and the configured data root's material directory next
+         * @param aLabel Database label ("jc" for Jc, "n" for n)
+         * @return Caller-owned function until transfer through set_jc_function() or
+         *         set_n_function()
          *
-         * Creates a critical current density function (or power law exponent function)
-         * by loading experimental data from a file. This provides more accurate
-         * results than analytical models when experimental data is available.
-         *
-         * The function can represent:
-         * - Jc(B, angle, T) : Critical current density
-         * - n(B, angle, T)  : Power law exponent
-         *
-         * IMPORTANT: This function only CREATES the function object. You must manually
-         * assign it to a material using material->set_jc_function() or
-         * material->set_n_function(). Once assigned, the material takes ownership
-         * and will delete the function.
-         *
-         * NOTE: If Jc or n are constant, do NOT create a function. Instead, store
-         * the constant value directly in the material using set_constant().
-         *
-         * @param aPath  Path to the database file containing Jc or n data,
-         *               resolved through material::data_file(): the run
-         *               directory first, then $BELFEM_DATA/material
-         * @param aLabel Identifier label for this function
-         * @return Pointer to created function (ownership transfers to material upon assignment)
-         *
-         * Example:
-         * @code
-         * MaterialFactory factory;
-         * Material* ybco = factory.create_material("YBCO");
-         *
-         * // Create Jc function from database
-         * material::JcFunction* jc = factory.create_jc_function("ybco.hdf5", "jc");
-         * ybco->set_jc_function(jc);  // YBCO now owns jc
-         *
-         * // Create n function from database
-         * material::JcFunction* n = factory.create_jc_function("ybco.hdf5", "n");
-         * ybco->set_n_function(n);    // YBCO now owns n
-         * @endcode
+         * For constant Jc or n, store the value directly in the material using set_constant().
          */
         material::JcFunction *
         create_jc_function( const string & aPath, const string & aLabel );

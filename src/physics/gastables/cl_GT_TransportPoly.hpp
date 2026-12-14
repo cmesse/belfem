@@ -45,19 +45,9 @@ namespace belfem
 
         /**
          * One temperature interval of the transport description of a species.
-         *
-         * Evaluates the CEA correlation of NASA RP-1311 Eq. ( 5.1 ),
-         *
-         *     ln( X )  =  A ln T + B/T + C/T^2 + D
-         *
-         * for either viscosity or thermal conductivity, selected by mType.
-         *
-         * mScale carries the unit conversion and is the reason the two kinds
-         * cannot share one object: the tabulated coefficients give viscosity in
-         * micropoise and conductivity in microwatt per centimetre kelvin, so
-         * the factors to SI are 1e-7 and 1e-4 respectively. Everything this
-         * class returns is already SI - Pa s and W/(m K).
-         *
+         * rawpoly() evaluates ln(X) = A ln T + B/T + C/T^2 + D (NASA RP-1311, Eq. (5.1)).
+         * eval() converts X from micropoise to Pa s with 1e-7, or from microwatts per
+         * centimeter kelvin to W/(m K) with 1e-4, according to mType.
          * @ingroup grp_physics_gastables
          * @see @ref physics_gastables_gastables_usage_guide
          */

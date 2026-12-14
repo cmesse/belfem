@@ -65,15 +65,11 @@ namespace belfem
 
             /**
              * @brief Permeability and its derivative with respect to H
-             * @param H Magnetic field intensity magnitude [A/m]
-             * @param[out] mu Permeability μ(H) [T·m/A]
-             * @param[out] dmudH Derivative dμ/dH [T·m/A²]
+             * @param H           Magnetic field intensity magnitude [A/m]
+             * @param[out] mu     Permeability μ(H) [T·m/A]
+             * @param[out] dmudH  Derivative dμ/dH [T·m²/A²]
              *
-             * Computes both μ and dμ/dH efficiently for Newton-Raphson
-             * iterations in nonlinear magnetic FEM solvers.
-             *
-             * For H < Hsat: Uses spline evaluation and derivative
-             * For H ≥ Hsat: Analytical formulas for linear regime
+             * Uses the spline below Hsat and analytical formulas for the linear regime at H ≥ Hsat.
              */
             void
             dmudH( const real H, real & mu, real & dmudH ) const override ;

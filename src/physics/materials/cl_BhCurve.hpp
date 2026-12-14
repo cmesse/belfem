@@ -21,39 +21,13 @@ namespace belfem
 
         /**
          * @brief B-H curve for ferromagnetic materials
+         * Use BhSplineCurve for cubic spline interpolation of tabulated data.
+         * For fields above saturation, B = μ₀·(H + Msat) and H = ν₀·B − Msat,
+         * with Msat = ν₀·Bsat − Hsat in A/m.
          *
-         * Represents the magnetization curve B(H) and its inverse H(B) for
-         * ferromagnetic materials using cubic spline interpolation of
-         * tabulated data.
-         *
-         * The curve provides:
-         * - ν(B) = H/B: Reluctivity [A/(T·m)]
-         * - μ(H) = B/H: Permeability [T·m/A]
-         * - dμ/dH: Derivative of permeability for Newton iterations
-         * - B(H): Magnetic flux density from field intensity
-         * - H(B): Magnetic field intensity from flux density
-         *
-         * For fields above saturation (B > Bsat or H > Hsat), the material
-         * behaves linearly with an offset due to saturation magnetization:
-         * - B = μ₀·( H + Msat )  for H > Hsat
-         * - H = ν₀·B − Msat      for B > Bsat  ( Msat = ν₀·Bsat − Hsat, in A/m )
-         *
-         * Data file format (HDF5 database):
-         * - aPath points to an HDF5 file that holds one group per material.
-         * - aLabel selects the group (e.g. "RoxieIron", "SAE1010").
-         * - Each group stores two serialized cubic splines, "bnur" ( ν(B) ) and
-         *   "hnur" ( 1/μ(H) ), plus the scalars "bsat" and "hsat".
-         *
-         * Usage (BhCurve is abstract; construct the concrete BhSplineCurve):
-         * @code
-         * BhCurve* bh = new BhSplineCurve( "bhdata.hdf5", "RoxieIron" );
-         * material->load_bh_curve(bh);  // Material takes ownership
-         *
-         * // Later, in FEM assembly:
-         * real H = material->H(B);  // field intensity at |B| through the curve
-         *                           // ( reluctivity itself is bh->nu(B); Material::nu() is Poisson's ratio )
-         * @endcode
-         *
+         * The HDF5 database has one group per material. Each group stores two serialized
+         * cubic splines, "bnur" (ν(B)/ν₀) and "hnur" (μ₀/μ(H)), and the scalars "bsat"
+         * and "hsat". The material takes ownership through load_bh_curve().
          * @ingroup grp_physics_materials
          * @see @ref physics_materials_materials_usage_guide
          */
@@ -73,14 +47,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * @brief Constructor - records the database path and group label
-             * @param aPath  Path to the HDF5 database file (e.g. "bhdata.hdf5")
-             * @param aLabel Group name to load (e.g. "RoxieIron")
-             *
-             * The concrete BhSplineCurve opens the HDF5 file, selects the group
-             * named aLabel and reads the pre-computed cubic splines "bnur"
-             * ( ν(B) ) and "hnur" ( 1/μ(H) ) together with the saturation
-             * scalars "bsat" and "hsat"; Msat is derived from these.
+             * @brief Records the database path and group label.
+             * @param aPath  path to the HDF5 database file
+             * @param aLabel material group name
              */
             BhCurve( const string & aPath, const string & aLabel );
 
@@ -113,15 +82,12 @@ namespace belfem
 
             /**
              * @brief Permeability and its derivative with respect to H
-             * @param H Magnetic field intensity magnitude [A/m]
-             * @param[out] mu Permeability μ(H) [T·m/A]
-             * @param[out] dmudH Derivative dμ/dH [T·m/A²]
+             * @param H           magnetic field intensity magnitude [A/m]
+             * @param[out] mu     permeability μ(H) [T·m/A]
+             * @param[out] dmudH  derivative dμ/dH [T·m²/A²]
              *
-             * Computes both μ and dμ/dH efficiently for Newton-Raphson
-             * iterations in nonlinear magnetic FEM solvers.
-             *
-             * For H < Hsat: Uses spline evaluation and derivative
-             * For H ≥ Hsat: Analytical formulas for linear regime
+             * BhSplineCurve uses spline evaluation and differentiation for H < Hsat.
+             * For H ≥ Hsat it uses analytical formulas for the linear regime.
              */
             virtual void
             dmudH( const real H, real & mu, real & dmudH ) const ;

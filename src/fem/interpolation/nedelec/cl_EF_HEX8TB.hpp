@@ -24,14 +24,12 @@ namespace belfem
         /**
          * Edge function for the HEX8TB side-connector wall element.
          *
-         * Four longitudinal edge dofs on edges (0,1), (3,2), (4,5), (7,6),
-         * all pointing in +xi (the side-curve direction). The element is a
-         * degenerate cuboid: the metric uses the exact width (eta) and
-         * thickness (zeta) stored on the mesh blocks, plus the
-         * midpoint-to-midpoint length (xi). The node positions only orient
-         * the frame; they never set the thin dimensions, which are physical
-         * collapsed-layer data. The Jacobian is therefore constant per
-         * element and is computed once in link().
+         * Four longitudinal edge degrees of freedom on edges (0,1), (3,2), (4,5), (7,6),
+         * all pointing in +xi (the side-curve direction). The element is a degenerate
+         * cuboid. Its exact width (eta) and thickness (zeta) are physical collapsed-layer
+         * data stored on the mesh blocks. Node positions set the frame and the
+         * midpoint-to-midpoint length (xi). The Jacobian is constant per element and
+         * is computed once in link().
          */
         class EF_HEX8TB : public EdgeFunction
         {

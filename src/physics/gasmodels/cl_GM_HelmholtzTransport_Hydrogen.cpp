@@ -43,15 +43,9 @@ namespace belfem
             // Eq. ( 3 ). M in g/mol and sigma in nm, giving micro Pa s
             mConstEta0 = 0.021357 * std::sqrt( mM ) / ( mSigma * mSigma ) ;
 
-            /* Eq. ( 6 ) with the erratum's Avogadro factor. sigma is converted
-             * from nm to m and the molar mass from g/mol to kg/mol, so the
-             * second viscosity virial comes out in m^3/kg and multiplies a
-             * density in kg/m^3 directly.
-             *
-             * The erratum quotes N_A = 6.022137e23 /mol as the value current
-             * when the correlation was fitted; constant::NA is the exact
-             * SI-2019 value and differs by 1.2e-7 relative, far below the
-             * digits of the erratum's own test values. */
+            /* Eq. (6) with the erratum's Avogadro factor. Sigma is converted from nm to m
+             * and the molar mass from g/mol to kg/mol. The second viscosity virial is in
+             * m^3/kg and multiplies a density in kg/m^3 directly. */
             mConstBeta = std::pow( mSigma * 1.0e-9, 3 ) * constant::NA
                          / ( mM * 1.0e-3 ) ;
 

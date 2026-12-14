@@ -461,19 +461,14 @@ namespace belfem
                 Cell< index_t >             & aEdgeIndices );
 
             /**
-             * resolve each side-curve station ONCE against the air volume
-             * elements that the outer-interface anchors read later, so that
-             * every interior level and the node fusing tie to the same
-             * cut-composed branch of the air trace g
+             * Resolves sources against the air volume elements that the outer-interface
+             * anchors read later. Every interior level reuses these sources.
              *
              * @param aCurve        side curve, stations in traversal order
-             * @param aFacets       mid-surface facets
-             * @param aEdges        temporary side edges
-             * @param aEdgeIndices  curve position -> temporary edge index
-             * @param aEdgeSources  out: source pair per curve position,
-             *                      flat ( 2*p+s ), ordered like the
-             *                      temporary edge's own nodes
-             * @param aNodeSources  out: one authority node per curve station
+             * @param aEdgeIndices  temporary edge index per curve position
+             * @param aEdgeSources  source pair per curve position, flat (2*p+s), ordered
+             *                      like the temporary edge's own nodes
+             * @param aNodeSources  first matched source node per curve station
              */
             void
             compute_side_authority(

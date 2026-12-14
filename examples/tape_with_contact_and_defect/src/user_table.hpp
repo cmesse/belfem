@@ -10,16 +10,9 @@
  */
 
 /*
- * Two-column lookup table, shared by the material and the source plugin.
- *
- * Both plugins used to carry one copy of this loader per data file -- ten in
- * matlib.cpp and one in current.cpp, sixty-eight lines each, differing only in
- * the file name. They also located their data with the __FILE__ trick, which
- * baked the SOURCE directory into the binary and broke the moment the sources
- * moved into ./src and the data into ./data. Both problems are fixed here:
- * one implementation, and the data directory comes from CMake as
- * BELFEM_USER_DATA_DIR, so the library does not depend on where it is launched
- * from either.
+ * Two-column lookup table for the material and defect plugin.
+ * CMake supplies BELFEM_USER_DATA_DIR, so the library does not depend on its
+ * working directory.
  */
 
 #ifndef TAPE_CONTACT_USER_TABLE_HPP

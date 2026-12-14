@@ -149,14 +149,8 @@ namespace belfem
     void
     Progressbar::flush()
     {
-        // The bar redraws with '\r' and never emits a newline, so a
-        // line-buffered stream would hold the frame back. Under mpirun stdout
-        // is a pipe rather than a terminal and is therefore FULLY buffered:
-        // without this flush the whole run's output sits in the 4 KiB block
-        // buffer and reaches the user in one burst at exit -- which is the
-        // "nothing, then a finished bar" symptom. Flushing once per redraw
-        // pushes the complete frame out in a single write(), so the I/O
-        // forwarder cannot tear it either.
+        // The bar redraws with '\r' and no newline, so a line-buffered stream would
+        // hold the frame back. Flushing also makes redraws visible through buffered pipes.
         std::fflush( mFile );
     }
 

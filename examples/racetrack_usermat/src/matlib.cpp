@@ -61,33 +61,19 @@ extern "C" void bulk_init(Material* mat)
 }
 
 
-// =============================================================================
-// NOTES
-// =============================================================================
+// The init function must be extern "C" to prevent name mangling.
+// Use <MaterialName>_init, where MaterialName matches usage.
+// Within your functions, you can call mat->property(args) to access other properties.
 //
-// 1. FUNCTION NAMING:
-//    - The init function must be extern "C" to prevent name mangling
-//    - Name pattern: <MaterialName>_init where MaterialName matches usage
-//    - Example: MyAlloy_init for create_material("libmyalloy.so", "MyAlloy")
+// Properties for set_constant or set_user_defined_function
+// Mechanical    E, nu, alpha, Rp02
+// Thermal       cp, lambda
+// Electrical    rho
+// Physical      ref_density, T_ref_density
 //
-// 2. AVAILABLE PROPERTIES (for set_constant or set_user_defined_function):
-//    - Mechanical: E, nu, alpha, Rp02
-//    - Thermal: cp, lambda
-//    - Electrical: rho
-//    - Physical: ref_density, T_ref_density
-//
-// 3. DEPENDENCIES:
-//    - MaterialDependency::T         - Temperature [K]
-//    - MaterialDependency::normB     - Magnetic field magnitude [T]
-//    - MaterialDependency::angleBxJ  - Angle between B and J [rad]
-//    - MaterialDependency::angleNxB  - Angle between normal and B [rad]
-//    - MaterialDependency::normH     - Magnetic field strength [A/m]
-//
-// 4. MULTI-PARAMETER FUNCTIONS:
-//    See README.md for examples of mu(H,T), rho(T,B,angle), jc(B,angle,T)
-//
-// 5. ACCESSING OTHER PROPERTIES:
-//    Within your functions, you can call mat->property(args) to access
-//    other material properties, enabling coupled property definitions.
-//
-// =============================================================================
+// MaterialDependency values
+// T          Temperature [K]
+// normB      Magnetic field magnitude [T]
+// angleBxJ   Angle between B and J [rad]
+// angleNxB   Angle between normal and B [rad]
+// normH      Magnetic field strength [A/m]

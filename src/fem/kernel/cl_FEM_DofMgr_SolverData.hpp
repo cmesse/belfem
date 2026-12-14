@@ -90,15 +90,9 @@ namespace belfem
                 const index_t & mMyNumberOfFixedDofs ;
                 const index_t & mMyNumberOfHangingDofs ;
 
-                // The JEDI Block Matrix System - Computing the Force Vector
-                // Block system: [ J  D ] [ x ]   [ f ]
-                //               [ E  I ] [ y ] = [ g ]
-                //
-                // Physical interpretation in structural mechanics:
-                //   First equation:  J*x = f - D*y  (solve for free DOFs)
-                //   Second equation: E*x + I*y = g  (computes reaction forces!)
-                //
-                // The JEDI system literally computes "the Force" at constraints!
+                // D stores the negative coupling to the prescribed values y.
+                // J*x = f + D*y solves for the free DOFs.
+                // E*x + I*y = g computes the reaction forces.
                 SpMatrix * mSystemMatrix   = nullptr ;  // A: Free → Free coupling
                 SpMatrix * mEnforcementMatrix = nullptr ; // E: Fixed → Free (enforces constraints, computes forces)
                 SpMatrix * mDirichletMatrix  = nullptr ;  // D: Free → Fixed (Dirichlet boundary conditions)

@@ -97,16 +97,9 @@ namespace belfem
                 }
             }
 
-            // running best RESTRICTED to the requested subset: deepest
-            // level first, ties broken by smallest id — deterministic
-            // across runs and stdlibs, and never a vertex of another
-            // component ( the whole-graph sort + last() this replaces
-            // could steal a foreign seed when the subset had none ).
-            // Semantics of the winner's level for the caller:
-            //   0  — the subset holds no seed at all; the tie-break has
-            //        returned its smallest id ( an enclosed component )
-            //   1  — seeds but no interior: every subset vertex is a seed
-            //  >=2 — the regular case, an interior vertex
+            // Level 0 means no subset vertex was reached from a seed, including outside seeds.
+            // Level 1 means the subset contains seeds but no reached non-seed vertices.
+            // Level 2 or higher means the winner is an interior vertex.
             Vertex * tResult = nullptr ;
             for ( Vertex * tVertex : aGraph )
             {

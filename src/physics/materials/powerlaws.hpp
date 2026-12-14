@@ -11,45 +11,17 @@
 
 /**
  * \file powerlaws.hpp
- * \brief Inline E–J resistivity models for HTS materials and their Jacobians.
+ * \brief Inline E–J resistivity models for high-temperature superconducting materials
+ *        and their Jacobians.
  *
- * This header provides three resistivity models that an HTS-aware
- * Material may evaluate, together with their analytic derivatives for
- * use in the nonlinear (Newton–Raphson) solver:
- *
- *  - Material::rho_powerlaw():   standard E–J power law parallel-combined
- *                                with the normal-state resistivity;
- *  - Material::rho_piecewise():  three-regime extension that smoothly
- *                                transitions from the power law into the
- *                                flux-flow / normal regime through a
- *                                quadratic Bezier curve in log–log space;
- *  - Material::rho_riva():       the same parallel model as rho_powerlaw(),
- *                                made total over the full jc/n table range
- *                                ( Riva 2021 ); selected via ResistivityLaw.
- *
- * Each model is offered as a family of overloads that differ only in how
- * the critical current density \f$J_c\f$ and exponent \f$n\f$ are obtained
- * (plain constants, function of \f$(B,\angle)\f$, function of
- * \f$(B,\angle,T)\f$, or user-supplied temperature-only callbacks) and in
- * whether the spatial defect modulation \f$d(x,y,z,t)\f$ is applied to
- * \f$J_c\f$. The math is identical across overloads; only the source of
- * \f$J_c\f$ and \f$n\f$ changes.
+ * Material::rho_riva() uses the same parallel model as Material::rho_powerlaw(),
+ * made total over the full critical current density and exponent table range (Riva 2021).
  *
  * \section powerlaws_refs References
- *  - J. Rhyner, "Magnetic properties and AC-losses of superconductors with
- *    power-law current-voltage characteristics," Physica C 212 (1993)
- *    pp. 292–300. — original derivation of the E–J power-law model used
- *    throughout the HTS community.
- *  - C. P. Plummer and J. E. Evetts, "Dependence of the shape of the
- *    resistive transition on composite inhomogeneity in multifilamentary
- *    wires," IEEE Trans. Magn. 23 (2) (1987) pp. 1179–1182. — phenomenology
- *    of the n-value characterizing the transition sharpness.
- *  - C. Messe et al., "BELFEM: a special purpose finite element code for the
- *    magnetodynamic modeling of high-temperature superconducting tapes,"
- *    Supercond. Sci. Technol. 36 (2023) 114001, 10.1088/1361-6668/acf7f9. — BELFEM
- *    material database (Sec. 2.6) and the convergence strategy that drives
- *    the residual below \f$10^{-11}\f$ (Sec. 2.7) for which these
- *    derivatives are required.
+ * - Rhyner 1993, Physica C 212, pp. 292–300 (E–J power law).
+ * - C. P. Plummer and J. E. Evetts, IEEE Trans. Magn. 23 (2) (1987), pp. 1179–1182 (n-value).
+ * - Messe et al. 2023, 10.1088/1361-6668/acf7f9, Sec. 2.6 (material database) and Sec. 2.7
+ *   (convergence strategy).
  */
 
 #ifndef BELFEM_POWERLAWS_HPP
@@ -367,54 +339,22 @@ namespace belfem
      * \brief Three-regime resistivity (power law / flux-flow / normal) with a
      *        smooth Bezier transition in log–log space.
      *
-     * The pure power law diverges as \f$J \rightarrow \infty\f$, which is
-     * unphysical above the critical regime: an HTS conductor saturates at
-     * the resistivity of its normal-state matrix once the superconductor is
-     * fully driven. This model splits the \f$J\f$-axis into three regimes
-     * connected smoothly in \f$(\log_{10} J,\,\log_{10}\rho)\f$ space:
-     *
-     *  - **Power-law regime** \f$(J \le J_1)\f$: standard
-     *    \f$\rho_{PL}(J) = (E_c/J_c)\,(J/J_c)^{n-1}\f$.
-     *  - **Flux-flow transition** \f$(J_1 < J \le J_3)\f$: a quadratic
-     *    Bezier curve in \f$(\log_{10} J,\,\log_{10}\rho)\f$ connecting
-     *    \f$(\log J_1, \log \rho_1)\f$ to \f$(\log J_3, \log \rho_n)\f$
-     *    with the middle control point at \f$(\log J_2, \log \rho_n)\f$.
-     *  - **Normal regime** \f$(J > J_3)\f$: \f$\rho = \rho_n(T)\f$.
-     *
-     * The transition currents are
-     * \f[
-     *     J_1 \;=\; J_c \cdot 10^{D/n}, \qquad
-     *     J_2 \;=\; J_1 \cdot \left(\rho_n / \rho_1\right)^{1/(n-1)}, \qquad
-     *     J_3 \;=\; J_1 \cdot \left(\rho_n / \rho_1\right)^{1/N_{ff}},
-     * \f]
-     * where the knee is placed a fixed \f$D = 2.5\f$ decades above
-     * \f$J_c\f$ ( hardcoded; the member mD is not consulted ) and mNff
-     * (default 3) controls the slope of the flux-flow regime. Above the assumed critical
-     * temperature \f$T_{crit}\f$, only \f$\rho_n\f$ is returned.
-     *
-     * The Bezier parameter \f$t \in [0,1]\f$ for a queried \f$J\f$ is the
-     * positive root of \f$a\,t^2 - 2\,b\,t - c = 0\f$ with
-     * \f$a = \log J_1 - 2\log J_2 + \log J_3\f$,
-     * \f$b = \log J_1 - \log J_2\f$, and
-     * \f$c = \log J - \log J_1\f$.
-     * The actual resistivity is then
-     * \f[
-     *   \log_{10}\rho_{FF}(J) = (1-t)^2 \log\rho_1
-     *                         + 2(1-t)\,t \log\rho_n
-     *                         + t^2 \log\rho_n .
-     * \f]
-     *
-     * This three-regime extension is BELFEM-specific; it complements the
-     * pure Rhyner power law (Messe et al. 2023, Sec. 2.6) so that the same
-     * material can be evaluated above the critical regime in quench
-     * simulations without numerical blow-up.
+     * The power law is floored at mRhoMin up to \f$J_1 = J_c 10^{2.5/n}\f$, independent of mD.
+     * The quadratic Bezier curve connects \f$(\log J_1,\log\rho_1)\f$ to
+     * \f$(\log J_3,\log\rho_n)\f$, with middle control point \f$(\log J_2,\log\rho_n)\f$.
+     * Here \f$\rho_1\f$ is the floored power-law value at \f$J_1\f$,
+     * \f$J_2 = J_1(\rho_n/\rho_1)^{1/(n-1)}\f$, and
+     * \f$J_3 = J_1(\rho_n/\rho_1)^{1/N_{ff}}\f$. mNff (default 3) controls the flux-flow slope.
+     * Above \f$J_3\f$ or the assumed critical temperature \f$T_{crit}\f$, only \f$\rho_n\f$ is
+     * returned.
+     * This extension complements the Rhyner power law (Messe et al. 2023, Sec. 2.6).
      *
      * \param normJ  current-density magnitude \f$|J|\f$ [A/m²]
      * \return       effective electric resistivity [Ω·m]
      *
      * \pre  \f$J_c > 0\f$ and \f$n > 1\f$ (checked in debug mode).
-     * \pre  The Bezier coefficient \f$|a|\f$ must be non-degenerate
-     *       (checked in debug mode for the flux-flow branch).
+     * \pre  The Bezier coefficient \f$a = \log J_1 - 2\log J_2 + \log J_3\f$ must be nonzero
+     *       (checked against BELFEM_EPSILON in debug mode for the flux-flow branch).
      */
     inline real
     Material::rho_piecewise( const real normJ  ) const
@@ -998,13 +938,11 @@ namespace belfem
     }
 
     /**
-     * \brief Direct evaluation of the critical current density
-     *        \f$J_c(|B|, \angle(n,B), T)\f$.
+     * \brief Direct evaluation of the critical current density \f$J_c(|B|,\angle(n,B),T)\f$.
      *
-     * Used by post-processing and by overloads of rho_powerlaw() /
-     * rho_piecewise() that take a JcFunction-supplied
-     * \f$J_c(B,\angle,T)\f$; without one it returns constant_property(MaterialProperty::jc).
-     * The null test is on the function pointer: have(jc) is also true for a constant.
+     * Used by post-processing. Without a JcFunction it returns
+     * constant_property(MaterialProperty::jc).
+     * The null test is on the function pointer. have(jc) is also true for a constant.
      */
     inline real
     Material::jc( const real B, const real angleNxB, const real T ) const
@@ -2272,34 +2210,9 @@ namespace belfem
         real dB = ( dlnj1dT - dlnj2dT ) * tInvLn10 ;
         real dC = -dlnj1dT * tInvLn10 ;
 
-        // tSqrt is the Bézier root's discriminant, and it is NOT bounded away
-        // from zero for every legal material. With R = log10( rho_n / rho1 ),
-        // p = n−1 and q = mNff, at the upper knot J = j3 it reduces to
-        //
-        //     b² + ac = R² ( 1/p − 1/q )²
-        //
-        // which VANISHES when p == q — n = 4 at the default mNff = 3, legal
-        // under the n > 1 precondition, and exactly where j2 == j3, i.e. the
-        // Bézier control points coincide. The existing |a| > eps assert does
-        // not cover this ( a = −R/q there, nonzero ).
-        //
-        // The singularity is REMOVABLE, not a pole: dt/dT carries a 1/tSqrt
-        // factor, but the weight derivative it multiplies is ∝ ( 1 − t ), and
-        // at p == q one has a == b, hence 1 − t = −tSqrt/a. The product is
-        // finite ( checked numerically: it converges as J → j3 ). What the
-        // guard avoids is therefore an indeterminate 0/0 in floating point,
-        // not an infinite physical derivative.
-        //
-        // The fallback is exact at the endpoint rather than merely safe: at
-        // tSqrt = 0 the root gives t = 1, where rhoFF = rho_n and tFrozen
-        // reduces to dadT — the normal-branch derivative — so the tangent
-        // stays continuous with the J > j3 branch. In the infinitesimal
-        // neighborhood where the guard bites, a finite knot contribution is
-        // dropped; that is a documented approximation for a degenerate
-        // material ( n = 4 ), not a mechanism any REBCO deck reaches.
-        // Guarded relative to |b|, the natural scale of the root
-        // ( tSqrt = |b| at c = 0 ).
-        // the guard protects 1 / tSqrt in dSdT; negated so a NaN takes the fallback.
+        // At J = j3 the discriminant can vanish when n - 1 == mNff, even with nonzero a.
+        // The fallback gives the normal-branch derivative at the endpoint and drops a finite
+        // knot contribution near it. The negated comparison also takes the fallback for NaN.
         if ( ! ( tDisc > BELFEM_EPSILON * ( b * b + 1.0 ) ) )
         {
             return tFrozen ;
@@ -2408,34 +2321,8 @@ namespace belfem
         real dB = ( dlnj1dT - dlnj2dT ) * tInvLn10 ;
         real dC = -dlnj1dT * tInvLn10 ;
 
-        // tSqrt is the Bézier root's discriminant, and it is NOT bounded away
-        // from zero for every legal material. With R = log10( rho_n / rho1 ),
-        // p = n−1 and q = mNff, at the upper knot J = j3 it reduces to
-        //
-        //     b² + ac = R² ( 1/p − 1/q )²
-        //
-        // which VANISHES when p == q — n = 4 at the default mNff = 3, legal
-        // under the n > 1 precondition, and exactly where j2 == j3, i.e. the
-        // Bézier control points coincide. The existing |a| > eps assert does
-        // not cover this ( a = −R/q there, nonzero ).
-        //
-        // The singularity is REMOVABLE, not a pole: dt/dT carries a 1/tSqrt
-        // factor, but the weight derivative it multiplies is ∝ ( 1 − t ), and
-        // at p == q one has a == b, hence 1 − t = −tSqrt/a. The product is
-        // finite ( checked numerically: it converges as J → j3 ). What the
-        // guard avoids is therefore an indeterminate 0/0 in floating point,
-        // not an infinite physical derivative.
-        //
-        // The fallback is exact at the endpoint rather than merely safe: at
-        // tSqrt = 0 the root gives t = 1, where rhoFF = rho_n and tFrozen
-        // reduces to dadT — the normal-branch derivative — so the tangent
-        // stays continuous with the J > j3 branch. In the infinitesimal
-        // neighborhood where the guard bites, a finite knot contribution is
-        // dropped; that is a documented approximation for a degenerate
-        // material ( n = 4 ), not a mechanism any REBCO deck reaches.
-        // Guarded relative to |b|, the natural scale of the root
-        // ( tSqrt = |b| at c = 0 ).
-        // the guard protects 1 / tSqrt in dSdT; negated so a NaN takes the fallback.
+        // The same vanishing-discriminant fallback applies as in the overload without defect
+        // modulation.
         if ( ! ( tDisc > BELFEM_EPSILON * ( b * b + 1.0 ) ) )
         {
             return tFrozen ;

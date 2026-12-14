@@ -313,19 +313,9 @@ namespace belfem
             IWG( IWG && ) = delete ;
             IWG & operator=( IWG && ) = delete ;
 
-            // The symmetry default is UNSYMMETRIC on purpose, and must stay
-            // that way: BELFEM hands MUMPS the full matrix, and SYM != 0 factorizes a different
-            // matrix ( src/sparse/doc/sparse_usage_guide.md, "Exploit Symmetry" ).
-            //
-            // Scope, deliberately narrow: the mode set here travels to the
-            // solver on the ordinary DofManager solve path
-            // ( cl_FEM_DofMgr_SolverData.cpp, set_symmetry_mode from the
-            // active IWG ). It is NOT universal -- the eigenvalue
-            // shift-invert path overrides it with Unsymmetric of its own
-            // accord, and the triangle requirement is MUMPS's, not a property
-            // of every backend that reads SymmetryMode.
-            //
-            // Symmetric must be chosen explicitly, with one triangle supplied.
+            // The ordinary DofManager solve uses this mode. Eigenvalue shift-invert sets
+            // Unsymmetric independently. MUMPS requires Unsymmetric because BELFEM supplies
+            // the full matrix (src/sparse/doc/sparse_usage_guide.md, "Exploit Symmetry").
             IWG( const IwgType aType,
                  const ModelDimensionality aDimensionality,
                  const IwgMode aMode=IwgMode::Iterative,

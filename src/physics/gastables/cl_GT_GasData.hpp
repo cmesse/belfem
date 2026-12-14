@@ -34,24 +34,18 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * The per species property record: the scalar data that describe a gas
-         * but do not depend on the state.
+         * The per-species record of scalar gas properties that do not depend on the state.
          *
-         * Three tables feed it. thermo.inp supplies the label and the molar
-         * mass; gasdata.inp adds the critical point, the acentric factor, the
-         * dipole moment and the CAS number; cubicalpha.inp adds the fitted
-         * alpha function coefficients for the cubic equations of state, keyed
-         * on that CAS number.
+         * thermo.inp supplies the label and molar mass. gasdata.inp adds the critical point,
+         * acentric factor, dipole moment, and Chemical Abstracts Service registry number.
+         * cubicalpha.inp adds the fitted cubic alpha coefficients keyed on that number.
          *
-         * has_crit() is the gate for every real gas path - it is true only when
-         * the full set T_crit, p_crit, Z_crit, acentric and dipole is present,
-         * so a species missing any one of them stays ideal gas. has_cubic()
-         * likewise reports whether the alpha function coefficients were found.
+         * has_crit() requires T_crit, p_crit, Z_crit, the acentric factor, and the dipole
+         * moment. Cubic models omit the component's cubic contributions if any are missing.
+         * has_cubic() reports whether the fitted alpha coefficients were found.
          *
-         * Units are SI throughout even where the source file is not: molar mass
-         * in kg/mol ( the file is g/mol ), critical pressure in Pa ( the file is
-         * bar ), dipole moment in debye.
-         *
+         * Molar mass is in kg/mol (file units g/mol), critical pressure in Pa (file units bar),
+         * and dipole moment in debye.
          * @ingroup grp_physics_gastables
          * @see @ref physics_gastables_gastables_usage_guide
          */

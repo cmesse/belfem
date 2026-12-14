@@ -255,14 +255,9 @@ namespace belfem
         function_sine( const real aTime ) const ;
 
         /**
-         * normalized time within one period, on [0,1)
-         *
-         * std::fmod keeps the sign of its dividend, so a shifted time that
-         * lands before the start of the period comes back negative and the
-         * waveform below it reads off the wrong branch. Shifting a negative remainder up by one
-         * period gives the periodic extension f(t) == f(t+T).
-         * Precondition: a positive, finite period -- a zero, infinite or
-         * negative period keeps whatever fmod returns, exactly as before
+         * Returns normalized time within one period, on [0, 1).
+         * Shifting a negative remainder up by one period gives f(t) == f(t+T).
+         * Requires a positive, finite period.
          */
         real
         wrap_tau( const real aTime ) const ;

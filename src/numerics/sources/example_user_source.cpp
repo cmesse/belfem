@@ -64,10 +64,9 @@ using namespace belfem;
  * @brief Custom current source with interpolation from data file
  * @param t time (s)
  * @return interpolated current value (A)
- *
- * The file is a two-column ( time, value ) text table. It is read on the first
- * call and kept for the life of the process. Arguments outside the sampled
- * range are clamped to the end values.
+ * The two-column (time, value) text table is read on the first call and retained
+ * while the plugin remains loaded. Arguments outside the sampled range are clamped
+ * to the end values.
  */
 real my_current(const real t)
 {

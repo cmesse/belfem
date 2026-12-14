@@ -24,30 +24,21 @@ namespace belfem
         /**
          * @brief YBCO (YBa₂Cu₃O₇) high-temperature superconductor implementation
          *
-         * YBa₂Cu₃O₇ is a cuprate superconductor with Tc ≈ 92.5 K (typical).
-         * This implementation includes both normal-state and superconducting
-         * properties.
+         * Composition: 13 atoms per formula unit.
+         * Critical temperature: approximately 92.5 K (typical, can vary with oxygen content).
+         * Density: approximately 6300 kg/m³.
          *
-         * Composition: YBa₂Cu₃O₇ (13 atoms per formula unit)
-         * Critical temperature: ~92.5 K (typical, can vary with oxygen content)
-         * Density: ~6300 kg/m³
+         * For HTS materials, use rho_powerlaw() for resistivity calculations in the
+         * superconducting state. Thermal conductivity depends only on temperature.
          *
-         * Key features:
-         * - Mechanical: Based on Lei & Ledbetter 1991 (NISTIR 3980)
-         * - Thermal expansion: Salomons et al. 1987 (10.1016/0378-4363(87)90092-1)
-         * - Specific heat: Baak 1989, Lang et al. 1988
-         * - Electrical: Bloch-Grüneisen model with RRR ≈ 50
-         * - Thermal conductivity: Callaway model with e-ph and umklapp scattering
-         *   including d-wave superconducting gap effects
-         *
-         * IMPORTANT: For HTS materials, use rho_powerlaw() for resistivity
-         * calculations in the superconducting state, not rho(T).
-         *
-         * MaterialType: HTS (ρ, λ depend on j, T, n×B and n·B)
-         *
-         * References:
-         * - Sommerfeld et al. 2003 (10.1103/PhysRevB.67.174520) - fitted parameters
-         * - Raman data: 10.1103/PhysRevB.80.064505
+         * Mechanical: Lei & Ledbetter 1991 (NISTIR 3980, Fig. 4.3).
+         * Thermal expansion: Salomons et al. 1987 (10.1016/0378-4363(87)90092-1).
+         * Specific heat: Baak 1989, Lang et al. 1988.
+         * Electrical: Bloch-Grüneisen model with residual resistivity ratio of about 50.
+         * Thermal conductivity: Callaway model with electron-phonon and Umklapp scattering,
+         * including d-wave superconducting gap effects.
+         * Fit data: Sommerfeld et al. 2003 (10.1103/PhysRevB.67.174520).
+         * Raman data: 10.1103/PhysRevB.80.064505.
          */
         class YBCO : public Metal
         {

@@ -52,35 +52,16 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     /**
-     * Resolve a data file named in an input file, looking below aSubDirectory
-     * of the shared data directory.
+     * Resolve a data file named in an input file. The run directory always wins.
+     * Next search below aSubDirectory of the shared data directory, first under the
+     * same relative path and then by name alone.
      *
-     * The run directory always wins, so a local copy overrides the shared
-     * database. Failing that the file is looked up below the data directory,
-     * first under the same relative path and then by name alone, so that
-     * "MatData/bhdata.hdf5" also resolves for a run that has no MatData
-     * directory of its own.
+     * If nothing is found, aFile is returned unchanged for diagnostics and plugin
+     * resolution through dlopen().
      *
-     * If nothing is found, aFile is returned UNCHANGED. That is load-bearing
-     * in two ways: whoever opens the file reports the name the user wrote,
-     * and the dlopen search path stays intact for plugin libraries, which
-     * resolve through the loader and need not exist as a file at all.
-     * Note that dlopen only consults the platform loader path
-     * ( $LD_LIBRARY_PATH on Linux, $DYLD_LIBRARY_PATH on macOS ) for a name
-     * carrying no slash -- for a slashed name the two fallbacks below are the
-     * only lookups beyond the run directory.
-     *
-     * The root is gBelfemDataPath, NOT $BELFEM_DATA directly. It is filled by
-     * Communicator::set_globals() from the environment, and on an installed
-     * tree from BELFEM_INSTALL_DATADIR when the environment is silent, so an
-     * unset $BELFEM_DATA does not imply an empty root. A code may also set it
-     * itself. An empty root skips both fallbacks; an empty aSubDirectory
-     * searches the data directory itself.
-     *
-     * gastables::data_path() deliberately does NOT use this. It is a
-     * directory resolver with marker-file validation and a relative-path
-     * ladder, and it intentionally skips validation when the root is set
-     * (fn_GT_data_path.cpp:51-55). That is not duplication to be collapsed.
+     * Communicator::set_globals() sets gBelfemDataPath from $BELFEM_DATA, with an existing
+     * BELFEM_INSTALL_DATADIR as the fallback. The application may also set the root.
+     * An empty root skips both fallbacks. An empty aSubDirectory searches the root itself.
      */
     std::string
     search_data_file( const std::string & aFile,

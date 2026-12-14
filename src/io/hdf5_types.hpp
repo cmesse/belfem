@@ -177,15 +177,8 @@ namespace belfem
             return H5T_NATIVE_HBOOL;
         }
 
-// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-// fixed-width file types
-//
-// The integer cases dispatch on size and signedness rather than on the C type
-// name, because the name-to-width mapping is platform dependent: `long` is
-// 8 bytes under LP64 and 4 under LLP64, and plain `char` is signed on x86 but
-// unsigned on ARM. Dispatching on the property reproduces the native type
-// exactly on every platform; dispatching on the name would not.
-// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+// Integer width and plain char signedness depend on the implementation.
+// The little-endian file types preserve the native width and signedness.
 
         inline hid_t
         int_filetype( const std::size_t aSize, const bool aSigned )

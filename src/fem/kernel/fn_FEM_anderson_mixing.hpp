@@ -34,32 +34,22 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * one type-II Anderson mixing step (Walker & Ni 2011) for the
-         * fixed-point iteration x <- G( x ) with residual r = G( x ) - x :
+         * One type-II Anderson mixing step (Walker & Ni 2011) with r = G(x) - x.
+         *   gamma   = argmin ||r_k - DR * gamma||_2
+         *   x_{k+1} = x_k + beta r_k - (DX + beta DR) gamma
+         * DR and DX use the newest committed history pairs, capped at n, and the
+         * current pair. gels solves with column-normalized DR and gamma is unscaled.
          *
-         *   gamma   = argmin || r_k - DR * gamma ||_2
-         *   x_{k+1} = x_k + beta r_k - ( DX + beta DR ) gamma
+         * A rank-deficient solve, nonfinite or oversized gamma (gAndersonGammaMax),
+         * or a vanishing difference column drops the oldest column and retries once
+         * if more than one column is present. Empty history or failure without a
+         * successful retry gives the relaxed Picard step x + beta r.
+         * An illegal argument (info < 0) always aborts.
          *
-         * where the difference columns DR / DX are formed from the committed
-         * history (newest aXHistory.size() snapshots) chained with the current
-         * pair ( aX, aR ). The least-squares solve runs on column-normalized
-         * DR via QR ( gels ); gamma is un-scaled afterwards.
+         * All scratch is caller-owned. Presized scratch is aDeltaR (n × depth),
+         * aRhs (n), and aGamma and aColNorm (depth). aWork grows as needed and is reused.
          *
-         * Failure policy: a rank-deficient solve ( info > 0 ), a non-finite
-         * or oversized gamma ( gAndersonGammaMax ), or a vanishing difference
-         * column drops the OLDEST column and retries once; if the retry fails
-         * too, the plain relaxed Picard step  x + beta r  is written instead.
-         * An illegal-argument error ( info < 0 ) is a programming error and
-         * always aborts.
-         *
-         * With an empty history ( or on fallback ) the result is exactly the
-         * relaxed Picard step: x_{k+1} = ( 1 - beta ) x + beta G( x ).
-         *
-         * All scratch is caller-owned and must be presized: aDeltaR to
-         * n x depth, aRhs to n, aGamma and aColNorm to depth. aWork is grown
-         * to the optimal gels size on first use and reused thereafter.
-         *
-         * @return number of history columns used ( 0 = plain step )
+         * @return number of history columns used (0 = plain step)
          */
         inline uint
         anderson_mixing_step(

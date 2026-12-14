@@ -27,18 +27,7 @@
 // which needs unqualified 'real' in scope.
 using belfem::real;
 
-// =============================================================================
-// Test configuration
-// =============================================================================
-//
-// B = 8 bits per chromosome → 2^8 - 1 = 255 quantization levels
-// N = 3 chromosomes (parameters)
-//
-// Maximum round-trip quantization error per parameter (linear scale):
-//   (max - min) / (2 * (2^B - 1))  ≈  (max - min) / 510
-//
-// We use a conservative tolerance of (max - min) / (2^B - 1) which is
-// roughly 2× the theoretical max error.
+// The linear-scale tolerance is roughly twice the maximum round-trip quantization error.
 
 static constexpr size_t B = 8;
 static constexpr size_t N = 3;

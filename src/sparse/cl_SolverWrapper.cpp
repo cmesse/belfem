@@ -285,23 +285,10 @@ namespace belfem
         namespace
         {
             /**
-             * physical cores this process may actually run on, or 0 when that
-             * cannot be established.
-             *
-             * The affinity mask is the right basis rather than the machine's core
-             * count, because every mechanism that narrows an allocation -- a SLURM
-             * cgroup, a cpuset, taskset, an MPI binding policy -- narrows the mask.
-             * A turtle that counted a 24-core node inside an 8-core allocation
-             * would under-warn.
-             *
-             * Deliberately NOT reading SLURM_CPUS_ON_NODE / SLURM_CPUS_PER_TASK:
-             * sites differ on whether those count logical or physical CPUs under
-             * SMT, so they cannot be compared against a physical-core budget
-             * without knowing the site's convention.
-             *
-             * Setup-path code, called once per solver: the std::set and the
-             * ifstream are the one-off-allocation case doc/coding_philosophy.md
-             * allows, not a hot-path pattern.
+             * Returns the physical core count or 0 when it cannot be established.
+             * Linux honors aRespectAffinity. Apple always counts machine cores.
+             * SLURM_CPUS_ON_NODE and SLURM_CPUS_PER_TASK may count logical or physical CPUs.
+             * The std::set and ifstream allocations are one-off setup costs per solver.
              */
             unsigned int
             physical_cores_available( const bool aRespectAffinity )
@@ -413,16 +400,9 @@ namespace belfem
             // would otherwise silence the one case the turtle exists to catch.
             const bool tKnown = tMine > 0 ;
 
-            // Are the ranks SHARING one mask, or does each hold its own slice?
-            // Without a node-local communicator this rank cannot see its siblings'
-            // masks, but the two cases separate arithmetically: disjoint slices
-            // must fit in the machine, a shared mask cannot.
-            //
-            //   unbound, 10 ranks x 10 cores  = 100 > 10  -> shared  -> product test
-            //   bound,    4 ranks x  2 cores  =   8 <= 10 -> slices  -> per-rank test
-            //
-            // Getting this wrong in the SHARED direction is the expensive mistake:
-            // warning on a correctly bound run teaches the user to ignore the box.
+            // Without a node-local communicator this rank cannot see its siblings' masks.
+            // Disjoint slices must fit in the machine. A shared mask can fit the same test.
+            // Assuming slices in that case avoids false warnings on correctly bound runs.
             const bool tSliced = tKnown && tMachine > 0 && tMine * tRanks <= tMachine ;
 
             // Test the PRODUCT when the mask is shared. The old form divided first

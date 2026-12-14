@@ -690,77 +690,25 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Builds vertex connectivity for sparse matrix sparsity patterns.
+             * Populates each row DOF's vertex container with column DOF vertices
+             * for SpMatrix construction. Each DOF's my_index must be its position
+             * in its respective graph. The combined space offsets fixed indices
+             * by the free count, including for full matrices.
              *
-             * Purpose:
-             *   - Creates graph connectivity by linking DOF vertices based on element topology
-             *   - Filters connections by DOF type (free/fixed) to match specific matrix structure
-             *   - Supports both JEDI Force matrices (J, D, E, I) and Full matrices (M, K)
-             *   - Optionally excludes self-connections for graph reordering algorithms
+             * Matrix types (rows × columns)
+             *   Jacobian (J)       free × free
+             *   Dirichlet (D)      free × fixed, stored with a negative sign
+             *   Enforcement (E)    fixed × free, for reaction forces
+             *   Imposition (I)     fixed × fixed, for prescribed DOF self-coupling
+             *   FullMass (M)       all × all, for eigenvalue analysis
+             *   FullStiffness (K)  all × all, for eigenvalue analysis
              *
-             * Matrix Type Mapping (rows × columns):
-             *   - Jacobian (J):     free × free   (standard stiffness, used for solving)
-             *   - Dirichlet (D):    free × fixed  (BC enforcement, negative sign in assembly)
-             *   - Enforcement (E):  fixed × free  (computes reaction forces at constraints)
-             *   - Imposition (I):   fixed × fixed (self-coupling of prescribed DOFs)
-             *   - FullMass (M):     all × all     (eigenvalue analysis, combined index space)
-             *   - FullStiffness (K):all × all     (eigenvalue analysis, combined index space)
-             *
-             * Algorithm:
-             *   1. Determine row/column DOF types from matrix type
-             *   2. For each DOF in connectivity data:
-             *      a. Check if DOF should be a row vertex (matches tRowIsFixed)
-             *      b. Loop over all connected DOFs from elements
-             *      c. Filter connections by column type (matches tColIsFixed)
-             *      d. Mark connections in bitset using my_index + offset
-             *      e. [Optional] Remove self-connection if aLinkToSelf=false
-             *      f. Convert bitset to index list
-             *      g. Insert vertex pointers into DOF's connectivity list
-             *
-             * Index Space Handling:
-             *   - Free DOFs: my_index = 0..n-1, offset = 0
-             *   - Fixed DOFs: my_index = 0..m-1, offset = tMyNumberOfFreeDofs
-             *   - Bitset size: (n+m) to accommodate both types with offset
-             *   - For full matrices: uses combined space, fixed DOFs already offset
-             *
-             * Bitset Mechanism:
-             *   - Efficiently tracks unique connections (prevents duplicates)
-             *   - Position i in bitset represents DOF with my_index i (or i-offset for fixed)
-             *   - bitset.where() extracts set positions into index list
-             *
-             * Graph Vertex Container:
-             *   - Each Dof inherits from graph::Vertex
-             *   - Vertex has container of connected vertices (adjacency list)
-             *   - SpMatrix constructor reads this connectivity to build sparsity pattern
-             *
-             * Parameters:
-             *   @param aData         DOF-to-DOF connectivity from extract_graph_from_mesh()
-             *                        Format: [num_dofs, dof_id, num_connected, dof_id, ...]
-             *   @param aMatrixType   Which matrix to populate (J, D, E, I, FullMass, FullStiffness)
-             *   @param aFreeDofs     Graph vertices for free DOFs (indices 0..n-1)
-             *   @param aFixedDofs    Graph vertices for fixed DOFs (indices 0..m-1)
-             *   @param aLinkToSelf   Include diagonal connections (default true)
-             *                        - true: Include self-connections (for matrix allocation)
-             *                        - false: Exclude self-connections (for METIS/SCOTCH reordering)
-             *
-             * Preconditions:
-             *   - aData contains complete DOF connectivity from extract_graph_from_mesh()
-             *   - aFreeDofs and aFixedDofs contain reordered DOF vertices
-             *   - Each DOF's my_index is set to its position in respective graph (0..n-1 or 0..m-1)
-             *
-             * Postconditions:
-             *   - Each row DOF has vertex container populated with column DOF vertices
-             *   - Connectivity matches requested matrix type structure
-             *   - Ready for SpMatrix construction
-             *
-             * Usage Example:
-             *   // For Jacobian (free × free):
-             *   populate_graph(graphData, Jacobian, freeDofs, fixedDofs, true);
-             *   // Result: Each free DOF points to all connected free DOFs
-             *
-             *   // For Dirichlet (free × fixed):
-             *   populate_graph(graphData, Dirichlet, freeDofs, fixedDofs, false);
-             *   // Result: Each free DOF points to all connected fixed DOFs, no self-links
+             * @param aData        complete connectivity from extract_graph_from_mesh(),
+             *                     [num_dofs, (dof_id, num_connected, connected_dof_ids...)...]
+             * @param aFreeDofs    reordered free DOF vertices (indices 0..n-1)
+             * @param aFixedDofs   reordered fixed DOF vertices (indices 0..m-1)
+             * @param aLinkToSelf  diagonal connections for matrix allocation (true);
+             *                     self-links excluded for METIS/SCOTCH reordering (false)
              */
             void
             SolverData::populate_graph( const Vector< id_t > & aData,

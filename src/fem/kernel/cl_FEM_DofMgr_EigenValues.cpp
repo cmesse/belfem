@@ -82,13 +82,9 @@ namespace belfem
                 mN   = mK->n_rows() ;
                 mNNZ = mK->number_of_nonzeros() ;
 
-                // mM mirrors mK's pattern, so it is built BEFORE the indexing
-                // base is switched -- it copies the pointer array once and
-                // compute_matrices() only ever refreshes its values, so a
-                // Fortran based pattern here would stick for its lifetime.
-                // The rebuild tests nnz as well as the dimension: a same-size
-                // pattern with more entries would otherwise be memcpy'd into
-                // the old, shorter allocation
+                // SpMatrix copies the pattern into zero-based storage, and compute_matrices()
+                // only refreshes its values. A same-size pattern with more entries would
+                // otherwise be copied into the old, shorter allocation.
                 if ( mCommRank == 0 )
                 {
                     if( mM == nullptr
@@ -219,15 +215,9 @@ namespace belfem
                     int_t     & aNumMaxIter,
                     real      & aTolerance )
             {
-                // Two different floors, and the one that matters is the larger.
-                // ARPACK's hard requirement is ncv - nev >= 2, hence
-                // ncv >= nev + 2 ; remark 4's ncv >= 2*nev + 1 is only a
-                // recommendation. But the DRIVERS apply that recommendation
-                // themselves -- both compute ncv = max( 2*nev + 1, ncvmin )
-                // before allocating -- so a subspace sized against nev + 2
-                // alone would be checked against the budget and then allocated
-                // larger. The feasibility bound is what will actually be
-                // allocated
+                // Both Fortran drivers apply dnaupd remark 4's recommended floor, 2*nev + 1,
+                // before allocating. The feasibility check must account for that floor and
+                // dnaupd's requirement that ncv - nev >= 2.
                 const int_t tSubspaceMin = std::max( aNumEigenValues + 2,
                                                      2 * aNumEigenValues + 1 );
 
@@ -428,12 +418,8 @@ namespace belfem
 #endif
                 }
 
-                // single exit, deliberately: link_matrix() re-captures
-                // mOriginalBase on every call, so the restore has to happen
-                // before the next one. compute_conditioning() calls run()
-                // twice, and returning early from either branch would let the
-                // second call capture the base the first one left behind --
-                // after which the restore condition never fires again
+                // Restore the indexing base on every return from run(). link_matrix()
+                // captures mOriginalBase on every call, so restore it before the next call.
                 this->restore_indexing_base();
 
                 return aResult ;
@@ -698,12 +684,9 @@ namespace belfem
                         mDistMatrix = nullptr ;
                     }
 
-                    // the params are read during construction only, so they
-                    // do not outlive this block. Reordering is pinned rather
-                    // than left to the default: METIS would make DistMatrix
-                    // permute the matrix, which costs a second copy and buys
-                    // nothing here ( the permutation is symmetric, so it
-                    // would not even move the spectrum )
+                    // The parameters are read during construction only. Except with STRUMPACK,
+                    // METIS makes DistMatrix permute the matrix, which costs a second copy.
+                    // The permutation is symmetric and preserves the spectrum.
                     SolverParameters tDistParams( mParent->solver()->type() );
                     tDistParams.set_reordering_method( ReorderingMethod::NATURAL );
 
@@ -1083,13 +1066,8 @@ namespace belfem
                         ( int ) mInfo( arpack::gInfoNumOperations ),
                         ( double ) ( tRho / tLambdaMin ) );
 
-                    // lambda_min falls out of a cancellation, so its relative
-                    // error is about max( tol, eps_mach ) * kappa. Past that the
-                    // digits are gone and the number is a resolution-limited
-                    // estimate -- NOT a proved bound, and said plainly rather
-                    // than dressed up. The tolerance used is the one configure()
-                    // actually applied, which an explicit set_tolerance()
-                    // changes
+                    // The tolerance used is the one configure() applied, including an explicit
+                    // set_tolerance(). The warning marks a resolution-limited estimate.
                     if( tKappa * mEffectiveTolerance > 0.1 )
                     {
                         message( InfoLevel::Verbose,
@@ -1483,16 +1461,9 @@ namespace belfem
                 broadcast( aOutcome );
                 broadcast( tLambdaMin );
 
-                // the MUMPS instance is deliberately NOT freed here. This runs
-                // once per timestep, and a per-call free/re-init burns a fresh
-                // slot in the mumpstools registry each time ( the production
-                // solver keeps the pool from ever draining, so slot IDs used
-                // to climb until the pool ran dry -- observed as the
-                // tapestack3d step-8 abort ). Keeping the instance also lets
-                // select_job() reuse the analysis ( JOB 5 ) on the next step.
-                // The factors of the last step stay resident until
-                // ~EigenValues; that memory cost is the documented price of
-                // the opt-in diagnostic
+                // Keeping the MUMPS instance lets select_job() reuse the analysis (job 5)
+                // on the next step for the same matrix. The last factors stay resident until
+                // ~EigenValues().
 
                 return tLambdaMin ;
 #else

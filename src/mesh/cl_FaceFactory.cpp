@@ -557,16 +557,8 @@ namespace belfem
 
                 for( Facet * tFacet : tSideSet->facets() )
                 {
-                    // The key MUST come from face_key_2d, the same function that
-                    // built aFaceMap. This used to be a hand-copied duplicate of
-                    // that logic and had drifted from it: the QUAD branch sorted
-                    // tTriNodes instead of tQuadNodes, so the quad key was
-                    // computed from UNSORTED nodes and could not match the sorted
-                    // key in the map -- a wrong index or a bare "Key not found in
-                    // map" for any quad facet. The local key was also a luint,
-                    // truncating the 128-bit key that the map type exists to
-                    // provide ( the key is O( numNodes^3 ), so it leaves 64 bits
-                    // at ~2.1e6 nodes ).
+                    // Use face_key_2d to reproduce the sorted-node key used to build aFaceMap.
+                    // The cubic key can exceed 64 bits.
                     const key128_t tKey =
                             this->face_key_2d( tFacet->element(), tWork );
 

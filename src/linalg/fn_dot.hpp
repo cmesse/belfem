@@ -14,15 +14,8 @@
  * @brief Inner products of vectors and matrices.
  * @ingroup grp_linalg
  *
- * The header selects the Armadillo or Blaze implementation at compile time; both
- * present the same interface, documented below.
- *
- * `dot` takes two vectors; there is no matrix form.
- *
- * Some overloads are templated on an expression type `ET`. These accept unevaluated
- * backend views and expressions -- a row, a column, or the result of `a + b` -- without
- * first storing them in a temporary `Vector`. They compute the same result as the
- * corresponding concrete overload.
+ * Expression overloads accept unevaluated backend views and expressions without first
+ * storing them in a temporary Vector. Armadillo also accepts native matrix operands.
  */
 
 /**

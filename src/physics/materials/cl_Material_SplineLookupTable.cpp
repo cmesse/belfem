@@ -189,14 +189,9 @@ namespace belfem
 
             real T = this->set_alpha_switch_temperature( aTSwitch );
 
-            // The Grueneisen relation C = alpha / cp = C* K* / K( T ) supplies the
-            // value and the first two derivatives of alpha AT THE SPLIT only:
-            //     alpha'  = C ( cp' - cp K'/K )
-            //     alpha'' = C ( cp'' - 2 cp' K'/K + cp ( 2 (K'/K)^2 - K''/K ) )
-            // Below the split ln( C ) is the cubic ( or quadratic ) that
-            // create_low_temperature_alpha() fits to that 2-jet with p'( 0 ) = 0,
-            // not 1/K( T ). K' and K'' by central differences on the material's
-            // own K( T ), so the split must sit at least h above 0 K.
+            // At the split, the Grüneisen relation C = alpha / cp = C* K* / K(T) supplies the
+            // first two derivatives of alpha from the supplied value. Below the split, ln(C) is
+            // fitted with p'(0) = 0. The quadratic fallback matches only the value and slope.
             real h  = 1.0 ;
 
             BELFEM_ERROR( T > h,
@@ -365,12 +360,8 @@ namespace belfem
             aPoly = { 0.5*dhdT/T, 0., h - 0.5 * dhdT * T } ;
         }
 
-        // Diagnostic: the Grueneisen parameter implied by this anchor. It is not
-        // used by the model - it is an independent cross check on alpha, cp, rho
-        // and K at the split temperature, and it reads O(2) for every metal.
-        // Logged rather than enforced, because the elastic data of several
-        // materials is still provisional; the assertion below only catches a
-        // scale or unit error, not imprecision.
+        // The implied Grüneisen parameter cross-checks alpha, cp, rho and K at the split.
+        // The broad bounds catch scale or unit errors.
         if (    this->have( MaterialProperty::E )
              && this->have( MaterialProperty::nu )
              && this->have( MaterialProperty::ref_density ) )

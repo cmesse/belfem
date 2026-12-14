@@ -775,12 +775,10 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * creates the edges on the mesh
-         * @param aPrint  : prints the result if flag is set
-         * @param aNedelecBlocks   : blocks that carry edge dofs
-         * @param aNedelecSideSets : sidesets that carry edge dofs
-         * @param aCreateEdgesOnAllSideSets : also create edges on sidesets
-         *        that are not listed in aNedelecSideSets
+         * @param aNedelecBlocks            Blocks that carry edge degrees of freedom
+         * @param aNedelecSideSets          Sidesets that carry edge degrees of freedom
+         * @param aCreateEdgesOnAllSideSets  With an empty sideset list, selection of facets
+         *                                  whose master elements are flagged
          */
         void
         create_edges( const bool aPrint=false,
@@ -1109,12 +1107,9 @@ namespace belfem
     private:
 //------------------------------------------------------------------------------
 
-        // Resize every existing field whose entity type matches aEntityType
-        // to aSize and reset its values to 0.0. Called from finalize() for
-        // NODE and ELEMENT, finalize_edges() for EDGE, and finalize_faces()
-        // for FACE so that fields registered before mesh-topology updates
-        // (cut duplication, partitioning, etc.) stay in sync with the
-        // current entity counts.
+        // Resize matching fields whose lengths differ from aSize and reset their values to 0.0.
+        // Called from finalize() for NODE and ELEMENT, finalize_edges() for EDGE,
+        // and finalize_faces() for FACE.
         void
         resize_and_reset_fields( const EntityType aEntityType, const index_t aSize );
 

@@ -584,12 +584,10 @@ namespace belfem
         void
         MaxwellPostprocessor::copy_seam_fields()
         {
-            // the master holds the full mesh and the gathered fields; the
-            // wall nodes are decoupled duplicates whose original() is the
-            // live tape rim node, so the copy must run here and not in the
-            // rank-local assembly. The source H/B entries are written by the
-            // tape postprocessor instances, which run before this one
-            // ( factory creation order )
+            // Rank 0 holds the full mesh and gathered fields. Both wall faces take their values
+            // from the inner wall node's original(), the live tape rim node.
+            // The tape postprocessors write the source H and B fields first, in factory creation
+            // order.
             if ( mCommRank != 0 )
             {
                 return ;
