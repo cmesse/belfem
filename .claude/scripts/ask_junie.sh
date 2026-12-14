@@ -17,11 +17,8 @@
 #   JUNIE_TOOLS   comma-separated --allowed-tools list (default: open, open_entire_file,
 #                 scroll_down, scroll_up, glob_search, grep_search; bash is withheld but see below)
 #   JUNIE_MAX_STEPS  agent step cap (default 40)
-#
-# Read-only is NOT enforced by the CLI. Junie has no sandbox flag, and its terminal tools
-# always stay available under --allowed-tools. The preamble forbids writes, and the wrapper
-# checks `git status --porcelain` before and after the run, failing loudly if the tree moved.
-# Do not run it while another session has uncommitted edits you cannot tell apart.
+#   JUNIE_TIMEOUT    time limit in seconds (default 1800)
+#   JUNIE_READ_TMP   one directory of the temporary tree that this run may read (default: none)
 
 set -u
 
@@ -37,9 +34,19 @@ if [ ! -x "$JUNIE" ]; then
     echo "Install Junie CLI, put it on \$PATH, or set JUNIE_BIN=/path/to/junie." >&2
     exit 1
 fi
-BELFEM="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+BELFEM="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+HOME_REAL="$(cd "$HOME" && pwd -P)"
 
-# Validate before reading the prompt, so a typo costs nothing.
+# Junie keeps its terminal tools whatever --allowed-tools says, so only the sandbox holds it read-only.
+# The network stays open and the keychain files and records of earlier runs stay readable: what Junie
+# can read may reach the vendor. This stops a mistaken agent, not an attack on the sandbox.
+SANDBOX=/usr/bin/sandbox-exec
+if [ ! -x "$SANDBOX" ]; then
+    echo "ask_junie.sh: $SANDBOX not found. Junie cannot be held read-only on this system; not run." >&2
+    exit 1
+fi
+
+# Validate before the run, so a typo costs nothing.
 JUNIE_MODEL_CHOSEN=1; JUNIE_EFFORT_CHOSEN=1
 [ -z "${JUNIE_MODEL:-}" ]  && JUNIE_MODEL_CHOSEN=0
 [ -z "${JUNIE_EFFORT:-}" ] && JUNIE_EFFORT_CHOSEN=0
@@ -47,17 +54,17 @@ case "${JUNIE_EFFORT:-}" in
     ""|low|medium|high|xhigh) ;;
     *) echo "ask_junie.sh: unknown JUNIE_EFFORT '$JUNIE_EFFORT' (allowed: low medium high xhigh)" >&2; exit 1 ;;
 esac
-if [ "$JUNIE_MODEL_CHOSEN" -eq 1 ]; then
-    if ! "$JUNIE" list-models 2>/dev/null | grep -q "\"id\": \"$JUNIE_MODEL\""; then
-        echo "ask_junie.sh: JUNIE_MODEL '$JUNIE_MODEL' not in \`junie list-models\`" >&2
-        exit 1
-    fi
-fi
 if [ "$JUNIE_MODEL_CHOSEN" -eq 0 ] || [ "$JUNIE_EFFORT_CHOSEN" -eq 0 ]; then
     echo "ask_junie.sh: depth not fully selected by the caller — unset knobs use Junie's defaults" >&2
 fi
 TOOLS="${JUNIE_TOOLS:-open,open_entire_file,scroll_down,scroll_up,glob_search,grep_search}"
 MAX_STEPS="${JUNIE_MAX_STEPS:-40}"
+TIMEOUT="${JUNIE_TIMEOUT:-1800}"
+for n in "$MAX_STEPS" "$TIMEOUT"; do
+    case "$n" in
+        ""|*[!0-9]*|0*) echo "ask_junie.sh: JUNIE_MAX_STEPS and JUNIE_TIMEOUT must be positive integers" >&2; exit 1 ;;
+    esac
+done
 
 sanitize_slug() {
     printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9_' '_' | sed 's/_\{2,\}/_/g; s/^_//; s/_$//'
@@ -72,8 +79,7 @@ fi
 [ -n "$SLUG" ] || SLUG="scratch"
 EXCHANGE_DIR="$BELFEM/tmp/ai_exchange"
 EXCHANGE="$EXCHANGE_DIR/$SLUG.md"
-mkdir -p "$EXCHANGE_DIR"
-[ -f "$EXCHANGE" ] || : > "$EXCHANGE"
+mkdir -p "$EXCHANGE_DIR" && : >> "$EXCHANGE" || exit 1
 
 if [ $# -eq 0 ] || [ "$1" = "-" ]; then
     AUDIT_PROMPT=$(cat)
@@ -87,6 +93,8 @@ fi
 
 FULL_PROMPT="You are the Junie AI conducting a strictly read-only code audit for the BELFEM project.
 You must not create, modify, move or delete any file, and must not run build, install or git-mutating commands.
+A sandbox blocks writes and the directories literature/, nonfree/ and tmp/ (except the thread below). If access is
+refused, do not look for another way; say in your answer what you could not read.
 Before answering, read these two files in the project root:
   - AGENTS.md
   - doc/ai_collaboration_protocol.md
@@ -105,29 +113,122 @@ Key rules:
 AUDIT REQUEST:
 $AUDIT_PROMPT"
 
-TMPJSON=$(mktemp "${TMPDIR:-/tmp}/junie_json_XXXXXX")
-TMPERR=$(mktemp "${TMPDIR:-/tmp}/junie_err_XXXXXX")
-BEFORE=$(mktemp "${TMPDIR:-/tmp}/junie_before_XXXXXX")
-AFTER=$(mktemp "${TMPDIR:-/tmp}/junie_after_XXXXXX")
-trap 'rm -f "$TMPJSON" "$TMPERR" "$BEFORE" "$AFTER"' EXIT
+RUN=$(mktemp -d "${TMPDIR:-/tmp}/ask_junie_XXXXXX") && RUN="$(cd "$RUN" && pwd -P)" || exit 1
+trap 'rm -rf -- "${RUN:?}"' EXIT
+TMPJSON="$RUN/out.json"
+TMPERR="$RUN/err.txt"
+PROFILE="$RUN/profile.sb"
 
-snapshot() { ( cd "$BELFEM" && git status --porcelain=v1 -uall 2>/dev/null | grep -v '^?? tmp/' | while read -r l; do
-    f="${l:3}"; printf '%s %s\n' "$l" "$(shasum "$f" 2>/dev/null | cut -c1-16)"; done ); }
-snapshot > "$BEFORE"
+# A quote or backslash in a path would change the meaning of the profile.
+real_dir() { ( cd "$1" 2>/dev/null && pwd -P ); }
+for p in "$BELFEM" "$HOME_REAL" "$RUN" "$EXCHANGE" "$JUNIE" "${JUNIE_READ_TMP:-}"; do
+    case "$p" in
+        *[\"\\]*) echo "ask_junie.sh: cannot sandbox a path with a quote or backslash: $p" >&2; exit 1 ;;
+    esac
+done
+sb_path() { printf '(subpath "%s")' "$1"; }
+GIT_COMMON="$(cd "$BELFEM" && real_dir "$(git rev-parse --git-common-dir 2>/dev/null)")"
+[ -n "$GIT_COMMON" ] || GIT_COMMON="$BELFEM/.git"
+READ_TMP=""
+if [ -n "${JUNIE_READ_TMP:-}" ]; then
+    READ_TMP="$(cd "$BELFEM" && real_dir "$JUNIE_READ_TMP")"
+    case "$READ_TMP" in
+        "$BELFEM"/tmp/?*) ;;
+        *) echo "ask_junie.sh: JUNIE_READ_TMP must be a directory below tmp/: $JUNIE_READ_TMP" >&2; exit 1 ;;
+    esac
+fi
 
-ARGS=(--skip-update-check --project "$BELFEM" --max-steps="$MAX_STEPS"
+# The last matching rule wins, so the order below matters.
+{
+    echo '(version 1)'
+    echo '(allow default)'
+    echo '(deny file-write*)'
+    echo "(allow file-write* $(sb_path "$RUN") (literal \"/dev/null\") (literal \"/dev/tty\"))"
+    # run records only: settings, extensions, skills and instructions stay as the user left them
+    for f in sessions logs misc instances processes history.jsonl; do
+        echo "(allow file-write* $(sb_path "$HOME_REAL/.junie/$f"))"
+    done
+    echo "(deny file-read-data $(sb_path /Users) $(sb_path "$HOME_REAL") $(sb_path /Volumes) $(sb_path /private/tmp) $(sb_path /private/var/tmp) $(sb_path /private/var/folders))"
+    for d in "$BELFEM" "$GIT_COMMON" "$RUN" "$HOME_REAL/.junie" "$HOME_REAL/.local/share/junie" \
+             "$HOME_REAL/Library/Keychains"; do
+        echo "(allow file-read-data $(sb_path "$d"))"
+    done
+    echo "(allow file-read-data $(sb_path "$(real_dir "$(dirname "$JUNIE")")/$(basename "$JUNIE")"))"
+    # without its lookup cache every call of /usr/bin/git takes seconds
+    echo '(allow file-read-data file-write* (regex #"^/private/var/folders/[^/]+/[^/]+/T/xcrun_db(-[A-Za-z0-9]+)?$"))'
+    echo "(deny file-write* (literal \"$PROFILE\"))"
+    echo "(deny file-read-data $(sb_path "$BELFEM/tmp"))"
+    echo "(allow file-read-data $(sb_path "$EXCHANGE"))"
+    [ -n "$READ_TMP" ] && echo "(allow file-read-data $(sb_path "$READ_TMP"))"
+    for d in literature nonfree; do
+        echo "(deny file-read-data $(sb_path "$BELFEM/$d"))"
+        r="$(real_dir "$BELFEM/$d")" && echo "(deny file-read-data $(sb_path "$r"))"
+    done
+    # ways to have another process act outside the sandbox, and the stored git password
+    echo '(deny appleevent-send)'
+    echo '(deny lsopen)'
+    echo '(deny job-creation)'
+    echo "(deny network-outbound (remote unix-socket (subpath \"$HOME_REAL\")) (remote unix-socket (subpath \"/private/tmp\")) (remote unix-socket (literal \"/private/var/run/docker.sock\")))"
+    echo '(deny process-exec (regex #"/git-credential-[^/]*$"))'
+} > "$PROFILE" || exit 1
+
+# runs a command in its own process group; the group ends with the command or at the time limit ( exit 124 )
+LIMITER='my $t = shift; my $p = fork; defined $p or exit 125;
+    if( !$p ){ setpgrp( 0, 0 ); exec @ARGV; exit 127 }
+    my $stop = sub { kill "TERM", -$p; sleep 2; kill "KILL", -$p; exit $_[0] };
+    $SIG{ALRM} = sub { $stop->( 124 ) }; $SIG{INT} = sub { $stop->( 130 ) }; $SIG{TERM} = sub { $stop->( 143 ) };
+    alarm $t; waitpid $p, 0; my $s = $?; alarm 0; kill "KILL", -$p;
+    exit( $s & 127 ? 128 + ( $s & 127 ) : $s >> 8 )'
+
+sandboxed() {
+    ( cd "$BELFEM" && env -i HOME="$HOME_REAL" USER="${USER:-}" LOGNAME="${LOGNAME:-}" PATH="$PATH" \
+        LANG="${LANG:-en_US.UTF-8}" TERM="${TERM:-dumb}" SHELL=/bin/bash TMPDIR="$RUN" \
+        JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$RUN" \
+        GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 \
+        ${JUNIE_API_KEY:+JUNIE_API_KEY="$JUNIE_API_KEY"} \
+        /usr/bin/perl -e "$LIMITER" "$TIMEOUT" "$SANDBOX" -f "$PROFILE" "$@" )
+}
+
+# The sandbox has to start, block a write to the repository, and block the protected reads.
+if ! sandboxed /usr/bin/touch "$RUN/probe" || ! sandboxed /bin/ls "$BELFEM/" >/dev/null; then
+    echo "ask_junie.sh: the sandbox does not start, or blocks what Junie needs; Junie not run." >&2
+    exit 1
+fi
+PROBE="$BELFEM/.ask_junie_probe_$(basename "$RUN")"
+if sandboxed /usr/bin/touch "$PROBE" 2>/dev/null || [ -e "$PROBE" ]; then
+    rm -f -- "$PROBE"
+    echo "ask_junie.sh: the sandbox let a write to the repository through; Junie not run." >&2
+    exit 1
+fi
+for d in literature nonfree; do
+    if [ -d "$BELFEM/$d" ] && sandboxed /bin/ls "$BELFEM/$d/" >/dev/null 2>&1; then
+        echo "ask_junie.sh: the sandbox let a read of $d/ through; Junie not run." >&2
+        exit 1
+    fi
+done
+
+if [ "$JUNIE_MODEL_CHOSEN" -eq 1 ]; then
+    MODELS="$(sandboxed "$JUNIE" list-models 2>"$TMPERR" </dev/null)"
+    MODELS_EXIT=$?
+    if [ $MODELS_EXIT -ne 0 ]; then
+        echo "ask_junie.sh: \`junie list-models\` failed (exit $MODELS_EXIT):" >&2
+        cat "$TMPERR" >&2
+        exit $MODELS_EXIT
+    fi
+    if ! printf '%s\n' "$MODELS" | grep -qF "\"id\": \"$JUNIE_MODEL\""; then
+        echo "ask_junie.sh: JUNIE_MODEL '$JUNIE_MODEL' not in \`junie list-models\`" >&2
+        exit 1
+    fi
+fi
+
+ARGS=(--skip-update-check --project "$BELFEM" --mcp-default-locations=false --max-steps="$MAX_STEPS"
       --allowed-tools="$TOOLS" --output-format=json --json-output-file="$TMPJSON")
 [ "$JUNIE_MODEL_CHOSEN" -eq 1 ]  && ARGS+=(--model="$JUNIE_MODEL")
 [ "$JUNIE_EFFORT_CHOSEN" -eq 1 ] && ARGS+=(--effort="$JUNIE_EFFORT")
 
-"$JUNIE" "${ARGS[@]}" "$FULL_PROMPT" >/dev/null 2>"$TMPERR" </dev/null
+sandboxed "$JUNIE" "${ARGS[@]}" "$FULL_PROMPT" >/dev/null 2>"$TMPERR" </dev/null
 JUNIE_EXIT=$?
 
-snapshot > "$AFTER"
-if ! cmp -s "$BEFORE" "$AFTER"; then
-    echo "ask_junie.sh: WARNING — the working tree changed during the read-only run:" >&2
-    diff "$BEFORE" "$AFTER" >&2
-fi
 if [ $JUNIE_EXIT -ne 0 ]; then
     echo "junie failed (exit $JUNIE_EXIT):" >&2
     cat "$TMPERR" >&2
@@ -135,20 +236,20 @@ if [ $JUNIE_EXIT -ne 0 ]; then
 fi
 
 # Result text and the model(s) that actually answered, from the run's own usage record.
-RESULT=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("result",""))' "$TMPJSON" 2>/dev/null)
+RESULT=$(python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])).get("result"); print(r if isinstance(r,str) else "")' "$TMPJSON" 2>/dev/null)
 USED=$(python3 -I -c 'import json,sys; print("+".join(u["model"] for u in json.load(open(sys.argv[1])).get("llmUsage",[])))' "$TMPJSON" 2>/dev/null)
 if [ -z "$RESULT" ]; then
-    echo "junie returned an empty response" >&2
+    echo "junie returned an empty response (it may have reached JUNIE_MAX_STEPS=$MAX_STEPS)" >&2
     exit 1
 fi
 
 MODEL_TAG="${JUNIE_MODEL:-defaulted}"; EFFORT_TAG="${JUNIE_EFFORT:-defaulted}"
 [ "$JUNIE_MODEL_CHOSEN" -eq 0 ]  && MODEL_TAG="[defaulted]"
 [ "$JUNIE_EFFORT_CHOSEN" -eq 0 ] && EFFORT_TAG="[defaulted]"
-{
-    printf '\n---\n\n'
-    printf '# JUNIE %s  (model=%s, effort=%s, served_by=%s)\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$MODEL_TAG" "$EFFORT_TAG" "${USED:-unknown}"
-    printf '%s\n' "$RESULT"
-} >> "$EXCHANGE"
-
+ENTRY="$(printf '\n---\n\n# JUNIE %s  (model=%s, effort=%s, served_by=%s)\n%s\n_' "$(date '+%Y-%m-%d %H:%M:%S %Z')" \
+    "$MODEL_TAG" "$EFFORT_TAG" "${USED:-unknown}" "$RESULT")"
 printf '%s\n' "$RESULT"
+if ! printf '%s' "${ENTRY%_}" >> "$EXCHANGE"; then
+    echo "ask_junie.sh: the answer could not be recorded in $EXCHANGE" >&2
+    exit 1
+fi
