@@ -306,11 +306,12 @@ counted with it.
 The hook checks the default paths only, uses the checker of the working tree, and lets the commit through if `python3`
 or the checker is missing. It also runs on rebase and cherry-pick; `--no-verify` skips it.
 
-For a cleanup sweep, five further rules:
+For a cleanup sweep, six further rules:
 
 - **No change to any executable path.** Comment lines only. Line numbers embedded by `BELFEM_ERROR` and `BELFEM_ASSERT` through `__LINE__` will shift, so a byte-identical binary is not the gate; an unchanged `make check` and an unchanged diff of the preprocessed non-comment tokens are.
 - **Never delete a comment you do not understand.** A line that matches a noise pattern but reads as a warning or a contract is rewritten, not removed.
 - **Correct the misleading ones before shortening anything**, in their own commit, so a reviewer can judge accuracy separately from volume.
+- **Never strip a citation.** Shortening may cut a full bibliographic entry to author-year plus equation or section if `doc/literature_references.md` holds the entry; author, year, locator, and a DOI without an entry stay. Compare each block before and after: `scripts/check_citations.py` proves only that the citations still present resolve, not that none is missing. A citation goes only with the statement it supports, when that statement is wrong or the code is gone.
 - **Exclude what is not a comment**: compiler directives (`!$omp`, `!dir$`, `#pragma`) and string literals, even when they contain a date or a name.
 - **Exclude the closed cohomology core** (`cl_Cohomology`, `cl_Homology`, `cl_SimplicialComplex`, `cl_Chain`, `cl_Cochain`, `fn_Smith`). Findings there go to Gregory in a devlog.
 

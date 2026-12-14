@@ -37,12 +37,13 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (22)
+## Active (23)
 
 - [gas_active_species](gas_active_species.md) — viscosity and conductivity mixture rules loop over the species with a non-zero fraction (list of positions filled at each transport remix, same bits, nothing moves); implemented, code jury reconciled, `make check` owed
 - [gas_backend_alignment](gas_backend_alignment.md) — spline and joint coefficients solved in T/1024 instead of expanded in closed form: round-off up to 1e-5 removed, Armadillo and Blaze gas properties agree to 7e-15; implemented, two code jury rounds, `make check` owed
 - [ch3o2_thermo_record](ch3o2_thermo_record.md) — the 200-1000 K interval of `CH3O2` in `thermo.inp` disagrees with the cited table (`cp` +17.5 J/(mol K) at 900 K) and jumps at 1000 K; one coefficient fitted to that table and two constants; implemented, code jury reconciled, `make check` owed
 - [gas_equilibrium_limits](gas_equilibrium_limits.md) — the older gas routines: input checks and dependent species lists committed; routing of all-gas lists to the element-potential routine committed with the cure of its low-temperature case; cubic models with species lacking critical data open
+- [code_findings_from_comment_sweep_3](code_findings_from_comment_sweep_3.md) — twelve code defects found while comments were compared with the code; user callbacks for `mu(H,T)` and field-dependent `lambda`, `rho` do not work (F1, F2); open
 - [comment_check_gate](comment_check_gate.md) — `scripts/check_comments.py`, the per-commit comment gate (§13) with an opt-in pre-commit hook; done
 - [test_access_without_keyword_macros](test_access_without_keyword_macros.md) — the gas tests reach non-public members through one friend struct per module instead of `#define private public`; done 2026-12-03, `make check` passes in a sandbox tree
 - [gas_base_pressure_status](gas_base_pressure_status.md) — `Gas::base_pressure` gets a status overload and `Gas::expand` returns false for states without a solution and for its own non-convergence, instead of ending the run; values unchanged (bit-identical on a 144-state probe); done 2026-12-02, `make check` 19/19 in a sandbox tree
