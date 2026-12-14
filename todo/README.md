@@ -37,7 +37,7 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (21)
+## Active (22)
 
 - [gas_active_species](gas_active_species.md) — viscosity and conductivity mixture rules loop over the species with a non-zero fraction (list of positions filled at each transport remix, same bits, nothing moves); implemented, code jury reconciled, `make check` owed
 - [gas_backend_alignment](gas_backend_alignment.md) — spline and joint coefficients solved in T/1024 instead of expanded in closed form: round-off up to 1e-5 removed, Armadillo and Blaze gas properties agree to 7e-15; implemented, two code jury rounds, `make check` owed
@@ -61,6 +61,7 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 - [transient_heat_conduction_iwg](transient_heat_conduction_iwg.md) — `IWG_TransientHeatConduction` has placeholder coefficients (1.0, 111.0), never sizes M/K, and `test_Pipette` relies on the unit mass; deferred by Christian 2026-10-22
 - [cut_pipeline_review_fixes](cut_pipeline_review_fixes.md) — PLAN, audited once, **not implemented** (DR-207, files open to AI): buffer symmetry in the cut factory's list, equal size of input and output terminal groups in both parsers, element types of the φ blocks tested before the complex is built, two thin-shell orientation checks after the deck-signed flip, one guard; the 2D cancellation rule stays open. Decisions of 2026-12-13 recorded; the code steps need an approval of the edits
 - [periodic_thin_shell_tie](periodic_thin_shell_tie.md) — HANDOVER, **not implemented** (DR-214): on a periodic deck no inner level of a thin shell and no buffer is tied over the period, because the cut factory's last `unfinalize` clears the partner pointers and the lists that the thin-shell factory reads; the contract a tie has to meet (a buffer keeps its period jump), the prism facet accessor that a restored tie would reach, and a setup test as the gate. The size of the effect is not measured; the three CORC decks are the ones exposed
+- [timestep_shrink_without_payoff](timestep_shrink_without_payoff.md) — **HIGH PRIORITY ( DR-217, P1 ).** PLAN, audited once ( both auditors: revise ), not approved: the step control cuts Δt until the iteration count meets `target iterations`, and on `tape_with_contact_and_defect` the count barely depends on Δt ( N ∝ Δt^p, p = 0.07 to 0.23 ), so Δt falls from 0.83 to 0.0065 ms; a veto for a cut that has not paid failed in three versions ( a burst of expensive steps that ends by itself looks like a cut that paid ); candidate now: the rule of Messe et al. 2023, §4, replaced on 2025-12-09 without a recorded reason: Δt halves only after a failed attempt; a smooth relaxation rule was tried with it and fails on a residual that stops falling ( kept as an open question )
 
 ## Deferred (21) — [`deferred/`](deferred/)
 
