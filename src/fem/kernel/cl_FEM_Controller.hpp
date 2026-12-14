@@ -55,16 +55,8 @@ namespace belfem
             //! the wish: the timestep the control asks for. The step taken, mDeltaTime, can be shorter
             real mDeltaTimeWish = BELFEM_QUIET_NAN ;
 
-            //! the deck's "initial timestep", kept as parsed. It is the
-            //! re-entry cap for a warm restart: load_memdump keeps a dumped
-            //! step only up to this value. MEASURED: the dt of the first
-            //! post-restart step decides the restart's outcome and cannot be
-            //! repaired afterwards. Working hypothesis, not proof: STRUMPACK
-            //! derives solver-entry state ( ordering, matching, equilibration,
-            //! tiny-pivot threshold ) from the FIRST Jacobian of the process
-            //! and reuses it. Stored rather than snapshotted inside
-            //! load_memdump so the invariant does not depend on that being
-            //! called before any timestep adaptation
+            //! The deck's initial timestep, kept as parsed. It caps the warm restart's re-entry
+            //! step even when load_memdump() runs after timestep adaptation.
             real mDeltaTimeInitial = BELFEM_QUIET_NAN ;
             uint mRunningTimeStep = 0 ;
             uint mMeshTimeStep = 1 ;
@@ -81,43 +73,28 @@ namespace belfem
             uint mMinNumIterations = 2 ;
             uint mMaxNumIterations = 100 ;
 
-            //! consecutive iterates with epsilon above the +10 dB divergence
-            //! bar; the cut fires at 3, so the Eq.-14 alpha damping gets two
-            //! halvings to catch a flux-front Picard overshoot before the
-            //! timestep is abandoned ( an instantaneous cut was trend-blind:
-            //! the same overshoot recovered in-step whenever it peaked
-            //! below the bar ). Reset per attempt and on any iterate at or
-            //! below the bar
+            //! Counts consecutive magnetic iterates above +10 dB. Reset per attempt and on any
+            //! iterate at or below the threshold. The three-strike cut allows two alpha halvings
+            //! to catch a flux-front Picard overshoot (Messe et al. 2023, Eq. 14).
             uint mDivergenceStrikes = 0 ;
 
-            // stagnation guard: if the mean absolute deviation of the last
-            // mStallWindow residuals (in dB) stays below mStallBand while the
-            // residual is still above tolerance, the timestep is cut instead of
-            // grinding on to mMaxNumIterations (see iterate_coupled).
-            // The band must sit ABOVE the noise of a floored residual, or the
-            // Newton->Picard demotion this guard exists for never fires: the
-            // sidecoatings floor wandered +-0.05..0.2 dB against the old
-            // 0.001 dB band and burned the full watchdog window instead.
-            // Genuine convergence moves >= O(1) dB per iterate, so 0.2 dB
-            // separates the two regimes. Deck override: "stall tolerance"
+            // Above tolerance, a mean absolute deviation below mStallBand over the last
+            // mStallWindow residuals in dB triggers the stagnation guard. The band must exceed
+            // noise at the residual floor for the guard to fire. The deck key is "stall tolerance".
             uint mStallWindow = 5 ;
             real mStallBand   = 0.2 ; // dB
 
-            // progress watchdog: cut the timestep when the residual has not
-            // reached a NEW MINIMUM for this many iterations while still above
-            // 10x tolerance. Catches what the flat-band guard cannot see:
-            // omega-sawtooth limit cycles ( locally "converging" on any short
-            // window ) and slow monotone creep of the thermal residual at the
-            // relaxation floor. 0 disables. Input key: "watchdog window".
+            // The watchdog looks for a new residual minimum while the residual is above 10 times
+            // relative tolerance. It catches relaxation cycles and slow creep at the thermal
+            // relaxation floor. Zero disables it. The deck key is "watchdog window".
             uint mWatchdogWindow  = 30 ;
             uint mWatchdogWindow2 = 30 ;
 
-            //! relaxation seen by the previous watchdog_* call, per field: the
-            //! spare clause reads "omega grew since last iterate" as a line
-            //! search recovering rather than a stall. NaN = no history, never
-            //! spare. Reset at ATTEMPT boundaries only ( initialize_*, reset_* )
-            //! -- NOT at promotion/escalation re-anchors, which restart the
-            //! best-residual clock but do not invalidate last iterate's omega
+            //! Each field stores the relaxation from its previous watchdog call. Growth signals
+            //! line-search recovery and spares the cut. NaN means no history and never spares a
+            //! cut.
+            //! Attempt boundaries reset this value. Promotion and escalation reset only the
+            //! best-residual tracker.
             real mWatchdogOmegaPrev  = BELFEM_QUIET_NAN ;
             real mWatchdogOmegaPrev2 = BELFEM_QUIET_NAN ;
 
@@ -126,24 +103,16 @@ namespace belfem
 
             uint mMaxNumIterationsDiv = 10 ; //Number of diverging iterations before resetting the relaxation
             uint mNumIterationsDiv = 0; //Number of diverging iterations
-            // conditioning diagnostic, per field. It describes a property of
-            // ONE solve, and the two fields configure their solvers
-            // separately ( "linear magnetic" / "linear thermal", falling back
-            // to "linear" ), so the flag lives with them.
-            // "compute conditioning" in the solver section still sets both.
-            //
-            // These gate the EIGENVALUE estimate and nothing else. The MUMPS
-            // Arioli/Demmel/Duff numbers have their own flag below -- the two
-            // diagnostics are independent, and either may be asked for alone
+            // "compute conditioning" enables the eigenvalue estimate independently of MUMPS error
+            // analysis. The solver section sets both fields. "linear magnetic" and "linear thermal"
+            // override their respective field. Those sections fall back to "linear" for solver
+            // selection.
             bool mComputeConditioning  = false ; // magnetic; always costs ARPACK
             bool mComputeConditioning2 = false ; // thermal
 
-            // "mumps error analysis", per field, read from the same three
-            // places as the flag above. Gates MUMPS ICNTL(11) ONLY -- the
-            // COND1 / COND2 / omega2 triple that feeds the "MUMPS ADD" footer
-            // rows. A no-op on any other library, which is why the key names
-            // MUMPS: see the warnings raised for a field that asks for it
-            // without one
+            // "mumps error analysis" uses the same per-field keys as "compute conditioning".
+            // It enables MUMPS ICNTL(11) for COND1, COND2, and omega2 in the footer diagnostics.
+            // With any other solver, the key has no effect and triggers a warning.
             bool mMumpsErrorAnalysis  = false ; // magnetic
             bool mMumpsErrorAnalysis2 = false ; // thermal
 
@@ -157,38 +126,16 @@ namespace belfem
             // runs from whichever call arrives second, in any order
             bool mParamsSet = false ;
 
-            //! neutral band of the relaxation adaptation: a residual within
-            //! (1 + band) of the previous iterate is a wobble at the noise
-            //! floor, not divergence — omega and the divergence counter hold
-            //! instead of decaying. Without it, improvement at a floored
-            //! residual is a coin flip and the strict-decrease AIMD collapses
-            //! omega geometrically to mOmegaMin ( sidecoatings trace:
-            //! 0.5 -> 1.3e-4 in 30 iterations at a flat -46 dB floor ).
-            //! 0.05 = 0.2 dB, matched to the stall band above
+            //! The relaxation and divergence counter hold if the residual is at least the previous
+            //! value but below (1 + band) times it. This keeps noise at the residual floor from
+            //! driving the relaxation to mOmegaMin. The default 0.05 is about 0.2 dB.
             real mOmegaNoiseBand = 0.05 ;
 
-            // MIT-3a: consecutive first-trial Newton steps that at least
-            // halved the residual. The geometric omega recovery
-            // ( tGrowth = 2.0 ) requires TWO of them, because a single
-            // qualifying step is not evidence of contraction near a noise
-            // floor -- on tapestack3d the doubling fired once ( omega
-            // 0.483 -> 0.966 ) and regressed on the very next iterate.
-            // SCOPE: this addresses the x2 rule ONLY; a later loss in the
-            // same trace came from ordinary arctan growth and is NOT fixed
-            // here. A healthily
-            // contracting Newton earns the streak on its second step and
-            // keeps the acceleration; a lucky step never does.
-            //
-            // Reset on: timestep start ( both drivers ), reject,
-            // promotion, escalation, and every demotion ON THE COUPLED
-            // PATH -- the evidence belongs to one uninterrupted Newton
-            // run, not to the timestep. NOTE this is NOT simply
-            // "wherever mFirstFlip is reset": iterate_magnetic's
-            // promotion clears mFirstFlip without touching the streak.
-            // That twin never increments and never consumes the streak
-            // ( it has no x2 rule ), and initialize_magnetic zeroes at
-            // every step start, so the omission is inert -- but do not
-            // rely on the mFirstFlip locator when adding a path
+            // Counts consecutive first-trial Newton steps with residual below half the previous
+            // value. Only iterate_coupled() uses the streak to double relaxation, after two such
+            // steps, because one contraction can occur by chance near the residual floor.
+            // Reset on timestep start, rejection, promotion, escalation, and demotion on the
+            // coupled path. The evidence belongs to one uninterrupted Newton run.
             uint mNewtonTrustStreak = 0 ;
 
             real mEpsilonSwitch = 1e-4 ; // residual at which Picard hands off to Newton (Messe et al. 2023, Eq. 13)
@@ -246,22 +193,15 @@ namespace belfem
             uint mAndersonCommits  = 0 ;
             uint mAndersonCommits2 = 0 ;
 
-            // Picard-breakdown rescue ( see try_escalate_to_newton ). When the magnetic
-            // Picard iteration diverges at a residual far above mEpsilonSwitch -- so the
-            // normal Picard->Newton promotion never fires -- the controller escalates to
-            // the configured Newton tangent once before cutting the timestep. mForceNewton
-            // pins the solver to Newton for the rest of the attempt; mNewtonEscalated caps
-            // the escalation at one per timestep attempt so it cannot ping-pong.
+            // A magnetic Picard stall above mEpsilonSwitch can prevent normal promotion.
+            // try_escalate_to_newton() gives the configured Newton tangent one chance per
+            // attempt. mForceNewton bypasses the promotion threshold while set.
             bool mForceNewton = false ;
             bool mNewtonEscalated = false ;
 
-            // Thermal twin of the pair above ( see try_escalate_thermal_to_newton,
-            // ). The thermal Picard residual can floor bit-flat ABOVE
-            // mEpsilonSwitch2, and since the coupled Picard->Newton promotion fires
-            // only below the switch, Newton is gated behind progress that only
-            // Newton can make. Same lifecycle as the magnetic pair: cleared in
-            // initialize_timestep / initialize_thermal, at most one escalation
-            // per timestep attempt.
+            // A flat thermal Picard residual above mEpsilonSwitch2 can prevent normal promotion.
+            // try_escalate_thermal_to_newton() gives the configured tangent one chance per attempt.
+            // initialize_timestep() and initialize_thermal() clear both flags.
             bool mForceNewton2 = false ;
             bool mNewtonEscalated2 = false ;
 
@@ -299,21 +239,17 @@ namespace belfem
             //! is used. The default target 0.0 never fires.
             real mEpsilonAbs = BELFEM_REAL_MAX ;
 
-            //! thermal stagnation exit: consecutive coupled iterations with a
-            //! bit-flat thermal residual while the magnetic system is
-            //! converged; further iterations provably change nothing ( the
-            //! T-clamp fixed point, see compute_T_fem ). Trips mThermalStalled,
-            //! which ends the timestep through the certified exit with a
-            //! warning.
+            //! Counts consecutive coupled thermal solves with a nearly flat residual above relative
+            //! tolerance while the magnetic field meets either target. A temperature clamp can
+            //! produce this behavior (see compute_T_fem()). A latched stall allows the timestep
+            //! to end with a warning and without thermal certification.
             uint mThermalFlatCount = 0 ;
             bool mThermalStalled = false ;
 
-            //! per-attempt latch: the magnetic field reached its relative or
-            //! absolute target at least once in this attempt. Feeds the
-            //! thermal budget cut in iterate_coupled — a magnetic excursion
-            //! back above target caused by continuing thermal updates must
-            //! not disarm the budget ( the step-267 shape ).
-            //! Reset per attempt ( initialize_timestep / reset_timestep ).
+            //! Records whether the magnetic field met its relative or absolute target in this
+            //! attempt.
+            //! Later magnetic excursions leave the thermal budget cut armed.
+            //! Reset per attempt in initialize_timestep() and reset_timestep().
             bool mMagneticHitTarget = false ;
 
             //! trip flags: whether the previous trip of the
@@ -347,13 +283,9 @@ namespace belfem
             uint mFloorRetries       = 0 ;
             uint mFloorEscalationCap = 4 ;
 
-            //! backstop on the escalation: after this many consecutive floor
-            //! retries the run stops with a diagnosis instead of spinning
-            //! forever on a residual that does not respond to Delta t at any
-            //! iteration budget ( unattended batch jobs would otherwise burn
-            //! their whole allocation ). Everything up to the last ACCEPTED
-            //! step is already on disk. 0 = no backstop, retry indefinitely.
-            //! Input key: timestep { floor retries : n ; }
+            //! Stops with a diagnosis when consecutive floor retries exceed this limit.
+            //! Results through the last save point are on disk. Zero allows indefinite retries.
+            //! The deck key is "floor retries" in the timestep section.
             uint mMaxFloorRetries = 20 ;
 
             //! why an attempt was cut, so a floor retry answers the actual failure
@@ -395,27 +327,15 @@ namespace belfem
             uint mEigenAnalysisTime = 0 ;
             uint mPostprocesingTime = 0 ;
 
-            //! condition numbers of the magnetic and thermal system matrices,
-            //! refreshed EVERY TIMESTEP and printed in the footer. Reset to
-            //! NaN at the top of each step so a step that captured nothing
-            //! prints n/a rather than the previous step's figure. A field
-            //! with "mumps error analysis" samples COND1/COND2 on the FIRST
-            //! iterate of the step ( slots 1-3; the native estimate's drift
-            //! across the step is negligible next to its own error ) ; a
-            //! field with "compute conditioning" runs the eigen path at the
-            //! END of the step, against the converged matrix, which is still
-            //! intact after the last solve ( slot 0 ). The two keys are
-            //! independent
+            //! Reset each timestep so unavailable diagnostics print as n/a in the footer.
+            //! "mumps error analysis" samples slots 1-3 on the first solve of each field.
+            //! "compute conditioning" independently samples slot 0 from the matrix left assembled
+            //! at the end of the step.
 
-            //! Diagnostic only — nothing in the iteration scheme
-            //! consumes them. NaN means "not available": the field has no
-            //! kernel, or its solver cannot supply kappa cheaply
-            // slot 0 : the eigen estimate ( spectral ratio, or kappa_2 when
-            //          the symmetric driver earned the name )
-            // slot 1 : MUMPS ADD COND1
-            // slot 2 : MUMPS ADD COND2
-            // slot 3 : MUMPS omega2 -- NOT reported, it is the discriminator
-            //          that says whether slot 2 is a measurement at all
+            //! Diagnostic only. NaN means unavailable.
+            // Slot 0 holds the eigenvalue ratio, which is kappa_2 for the symmetric matrix.
+            // Slots 1 and 2 hold MUMPS ADD COND1 and COND2.
+            // Slot 3 holds omega2, used to suppress the COND2 row when its term is zero.
             Vector< real > mConditionNumbers1  = { BELFEM_QUIET_NAN, BELFEM_QUIET_NAN, BELFEM_QUIET_NAN, BELFEM_QUIET_NAN };
             Vector< real > mConditionNumbers2  = { BELFEM_QUIET_NAN, BELFEM_QUIET_NAN, BELFEM_QUIET_NAN, BELFEM_QUIET_NAN };
 
@@ -619,16 +539,13 @@ namespace belfem
             bool
             magnetic_stagnation_forces_reset();
 
-            // progress watchdogs ( see mWatchdogWindow ): update the best-residual
-            // tracker and return true when the attempt has made no new minimum for
-            // the configured window while still far from tolerance -- UNLESS the
-            // field's relaxation grew since the previous call, which marks a line
-            // search recovering from an overshoot rather than a stall.
-            //
-            // aOmega must be the relaxation that PRODUCED the current residual --
-            // the caller's post-line-search tOmega / tOmega2 -- never re-derived
-            // from the live algorithm, which a same-call escalation or a
-            // stagnation demotion may already have flipped or mutated.
+            // Update the best-residual tracker and return true when the configured window expires
+            // above tolerance without a new minimum, subject to the minimum iteration count.
+            // Growth in relaxation since the previous call spares the cut during line-search
+            // recovery.
+            // aOmega must be the post-line-search relaxation that produced the current residual.
+            // Escalation or demotion may already have changed the live algorithm and its
+            // relaxation.
             bool
             watchdog_magnetic( const real aOmega );
 
@@ -645,12 +562,9 @@ namespace belfem
             void anderson_commit_thermal();
             void anderson_clear_thermal();
 
-            // Picard-breakdown rescue: if the configured terminal algorithm is Newton and
-            // the magnetic Picard iteration has broken down ( residual stuck far above
-            // mEpsilonSwitch, so the normal promotion never fires ), switch to the Newton
-            // tangent for the rest of this timestep attempt instead of cutting Δt. Returns
-            // true if it escalated ( caller keeps iterating ), false otherwise ( caller
-            // resets ). Escalates at most once per attempt, guarded by mNewtonEscalated.
+            // When Newton is configured, try its tangent once per attempt before cutting the
+            // timestep for a stalled magnetic Picard iteration. Return true if the switch
+            // succeeded so the caller can keep iterating at the current timestep.
             bool
             try_escalate_to_newton();
 
@@ -681,18 +595,11 @@ namespace belfem
             void
             compute_conditioning();
 
-            // MUMPS computes its condition estimate during the SOLVE, so the
-            // error analysis is armed for exactly ONE solve per timestep --
-            // the first iterate -- and disarmed as soon as the value is read.
-            // The first iterate is also the better sample: it is assembled at
-            // the converged previous step, so kappa is measured at a
-            // comparable state in every timestep and the series is a trend.
-            // All four are no-ops unless that FIELD's error-analysis flag is
-            // set ( mMumpsErrorAnalysis / mMumpsErrorAnalysis2 -- NOT the
-            // eigen flags, which gate a different diagnostic ) and its own
-            // solver is MUMPS. They run on EVERY rank, unguarded:
-            // the ICNTL setting must match across the communicator, and the
-            // branch is taken identically everywhere
+            // MUMPS computes its condition estimates during the solve. Arm error analysis for
+            // the first solve of each field's timestep or substep and disarm after capture.
+            // The first solve gives a comparable sample across steps.
+            // All four calls require the field's MUMPS solver and its error-analysis flag.
+            // Call on every rank so ICNTL(11) matches across the communicator.
             void
             arm_conditioning_magnetic();
 
@@ -726,22 +633,11 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-            //! setup gate: behind an ITERATIVE linear solver, the nonlinear
-            //! loop can never push its residual below the linear relative
-            //! tolerance — the Krylov iteration stops working the moment its
-            //! target is met, so the linear tolerance IS the delivered
-            //! accuracy ( headroom rule, Messe et al. 2023 §2.7 context ).
-            //! Hard error when the deck asks for the impossible. The
-            //! predicate is deliberately narrow — solver type == PETSc —
-            //! NOT because direct libraries deliver machine epsilon
-            //! ( refuted by measurement ), but because STRUMPACK's working
-            //! default pairing is itself lin > nonlin: its outer GMRES
-            //! overshoots the exit test by decades, so this predicate
-            //! would refuse a configuration proven to work ( see the
-            //! rationale in the implementation ). The lossy
-            //! ( blr ) case, where the headroom rule DOES apply, is
-            //! handled by check_compression_headroom below — two tiers:
-            //! zero-or-negative headroom errors, thin-positive warns
+            //! At setup, only PETSc errors when the linear relative tolerance exceeds the
+            //! nonlinear tolerance (convergence context in Messe et al. 2023, §2.7).
+            //! STRUMPACK's outer iteration can converge below its exit threshold, so
+            //! this check would reject its working default pairing.
+            //! The lossy factorization check is in check_compression_headroom.
             void
             check_iterative_solver_headroom(
                     DofManager * aDofMgr,
@@ -750,16 +646,9 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-            //! sibling of the gate above for LOSSY factorizations
-            //! ( compression scheme : blr on MUMPS/STRUMPACK ): the drop
-            //! tolerance is the delivered linear accuracy. Two tiers:
-            //! cutoff >= nonlinear tolerance is a hard ERROR
-            //! ( the PETSc-gate impossibility ),
-            //! thin-but-positive headroom ( < 2 decades ) a rank-0
-            //! WARNING — the legitimate memory-bound trade, eyes open.
-            //! Both on the effective cutoff, default included, so the
-            //! inherited 1e-8 is held to the same bar as a stated value.
-            //! Warning printed unguarded: -v 0 must not swallow it
+            //! For `blr` on MUMPS or STRUMPACK, the effective cutoff (including the 1e-8
+            //! default) must be below the nonlinear tolerance. A cutoff above one hundredth
+            //! of that tolerance but below the tolerance warns on rank 0, even with `-v 0`.
             void
             check_compression_headroom(
                     DofManager * aDofMgr,
@@ -768,13 +657,9 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
-            //! warm-restart companion of restore_history_state:
-            //! distributes the numbered history fields ( the equation's
-            //! history_field_labels — deliberately NOT in all_fields, the
-            //! per-step synch must not pay for them ) to the workers and
-            //! hard-verifies every level the resumed step's shift will
-            //! read, on every rank, BEFORE the integrator is told it has
-            //! history. COLLECTIVE — call on all ranks
+            //! Call on all ranks before restore_history_state. Distribute the numbered history
+            //! fields to workers and check the required field lengths on every rank.
+            //! These fields are excluded from all_fields to avoid per-step synchronization.
             void
             synchronize_history_fields(
                     IWG_Timestep * aEquation,

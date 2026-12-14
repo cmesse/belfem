@@ -227,12 +227,8 @@
             {
                 this->create_old_dof_fields() ;
 
-                // same hazard on the calculator side: the qold tables were
-                // sized by allocate() under the previous order ( the coupled
-                // main() configures the thermal method after its dof manager
-                // exists ), so an order change must rebuild them — otherwise
-                // Calculator::qold( aStep ) reads past the table on the
-                // first higher-order step
+                // An order change after allocate() must rebuild the qold tables.
+                // Otherwise Calculator::qold( aStep ) can index past the table at the higher order.
                 DofManager * tDofMgr = reinterpret_cast< DofManager * >( mField );
                 for ( Block * tBlock : tDofMgr->blocks() )
                 {
@@ -259,14 +255,9 @@
                 Cell< string > & aHistory,
                 const uint       aDepth ) const
         {
-            // SINGLE SOURCE for the numbered-history naming convention:
-            // must stay in lockstep with create_old_dof_fields() below
-            // ( "%s%u" over mDofLabels — the fields shift_fields rotates ).
-            // aDepth = 0 means the full mOrder; callers that only touch
-            // the levels a resumed step reads pass that depth instead —
-            // handing a DEEPER, never-filled level to a consumer that
-            // walks entity indices is a bounds fault on EDGE/FACE fields,
-            // whose vectors stay empty until something sizes them
+            // The labels must match those of create_old_dof_fields(). Callers pass only the depth a
+            // resumed step reads: edge and face history fields that were never filled can have
+            // empty vectors, and walking entity indices over them is out of bounds.
             aParents.clear() ;
             aHistory.clear() ;
 
@@ -423,12 +414,8 @@
                 }
             }
 
-            // startup ramp: during the first steps of a BDF-p run only
-            // min( p, steps taken ) history states exist, so we run the
-            // highest order the history supports ( step 1: BDF1,
-            // step 2: BDF2, ... ) and never read an unpopulated mH slot.
-            // The rule itself lives in ramped_order(), so the log can report
-            // the same number before this lazy recompute has run.
+            // Run the highest order the populated history supports to avoid reading an empty mH
+            // slot.
             const uint tOrder = this->ramped_order() ;
             mOrderActive = tOrder ;
 
@@ -740,12 +727,6 @@
         const Vector< real > &
         IWG_Timestep::collect_qhist()
         {
-            // qhist = beta0*q0 - beta1*q1 + beta2*q2 - beta3*q3 + beta4*q4,
-            // truncated to mOrderActive ( which follows the startup ramp, not
-            // mOrder ). The alternating signs are applied HERE — mBeta holds
-            // positive magnitudes — which is what makes this the single source
-            // of truth for the pattern. Full contract, including the lifetime
-            // of the returned reference, is on the declaration in the header.
             Vector< real > & aSwap = mCalc->qswap();
 
             switch ( mOrderActive )

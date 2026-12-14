@@ -48,12 +48,7 @@ namespace belfem
         namespace
         {
             /**
-             * wall-clock stamp for the per-step summary box, so a log read
-             * days later dates itself ( the file mtime only dates the LAST
-             * write ). Fixed-width fields throughout — %d and %I are
-             * zero-padded and %Z is 3-4 characters here — but the caller
-             * still pads to the box width, so a long zone name cannot skew
-             * the frame
+             * The per-step wall-clock stamp dates each summary in an appended log.
              */
             std::string
             wallclock_stamp()
@@ -97,24 +92,16 @@ namespace belfem
             {
                 mKernel2->set_controller( this );
 
-                // the two-argument constructor is a SECOND attach path: it
-                // reaches a thermal kernel without ever calling
-                // set_thermal_kernel, so the eigen setup has to be repeated
-                // here or it never runs on this path. Idempotent, so a caller
-                // that also uses the setter pays nothing. Mirrors the
-                // set_soft_fail dual-path below
+                // The two-argument constructor attaches the thermal kernel without calling
+                // set_thermal_kernel(). The eigenvalue setup is idempotent.
                 this->setup_thermal_eigen();
             }
 
             mTimer = new Timer();
             mRunningTimeStep = 0 ;
 
-            // NOTE: the MUMPS error analysis is NOT armed here. It is armed
-            // per timestep, around the first solve only ( see
-            // arm_conditioning_magnetic ); arming it once for the whole run
-            // paid for the analysis on every solve of every iteration and
-            // read a single value per step. The constructor could not do it
-            // anyway — set_params, which parses the key, runs later
+            // set_params() reads the MUMPS error-analysis setting after construction.
+            // arm_conditioning_magnetic() enables it for the first solve of each timestep.
 
             // arm the soft-fail contract: under the controller, a failed
             // factorization ( a singular matrix at a strained iterate, e.g.
@@ -459,14 +446,9 @@ namespace belfem
 
             this->arm_conditioning_thermal() ;
 
-            // update the fields. Shifting at EVERY thermal sub-step is
-            // required: the BDF history must hold the previous sub-step at
-            // delta_time2 spacing, otherwise the time derivative is wrong by
-            // up to the coupling factor. A rejected sub-step is undone by
-            // reset_fields ( one shift, one un-shift, see reset_thermal );
-            // a rejected MAGNETIC step spans several sub-step shifts and is
-            // undone by restoring the savepoint taken in initialize_timestep
-            // / initialize_magnetic ( see reset_timestep ).
+            // Shift at every thermal sub-step so the BDF history uses the thermal step sizes.
+            // reset_thermal() reverses one shift. reset_timestep() restores the savepoint from
+            // initialize_timestep() or initialize_magnetic() across all thermal shifts.
             mEquation2->shift_fields() ;
 
             mTime02 = mTime2 ;
@@ -641,14 +623,9 @@ namespace belfem
                 sprint( "%8.6f", aEpsilon ) : sprint( "%8.2e", aEpsilon );
         }
 
-        //! condition numbers into a fixed SIX-character cell, in compact
-        //! scientific notation: "1.43e8" rather than C's "1.43e+08". The
-        //! reader compares kappa against 1/eps_machine, and that arithmetic
-        //! is instant in this form. The mantissa loses a digit once the
-        //! exponent needs two, so the footer column never shifts; kappa >= 1
-        //! by definition, so a negative exponent only appears if a solver
-        //! reports nonsense. NaN prints as "n/a" ( field absent, or its
-        //! solver cannot supply kappa cheaply )
+        //! Format the condition number in a six-character cell, for example "1.43e8".
+        //! The mantissa loses a digit when the exponent needs two, keeping the footer aligned.
+        //! An unavailable condition number is displayed as "n/a".
         static string
         conditioning_string( const real aKappa )
         {
@@ -689,26 +666,16 @@ namespace belfem
         bool
         Controller::try_escalate_to_newton()
         {
-            // Picard-breakdown rescue. The lagged-conductivity Picard map loses contraction
-            // through the HTS E-J transition: the magnetic residual floors far above
-            // mEpsilonSwitch, so the normal Picard->Newton promotion ( iterate_coupled /
-            // iterate_magnetic, Messe et al. 2023 Eq. 13 ) never fires and the controller
-            // would otherwise cut Δt indefinitely without the residual responding. Before
-            // resetting, give the configured Newton tangent one chance at the current step
-            // size -- it is often contractive where Picard is not. Escalate at most once per
-            // timestep attempt ( mNewtonEscalated ); if Newton also breaks down the caller
-            // resets as before.
+            // The lagged-conductivity Picard map can stall above mEpsilonSwitch through the
+            // electric-field/current-density transition in high-temperature superconductors.
+            // The usual promotion (Messe et al. 2023, Eq. 13) then cannot fire. Give the configured
+            // Newton tangent one chance at the current step size before reducing it.
             if ( mAlgorithm == SolverAlgorithm::NewtonRaphson
                  && ! mNewtonEscalated
                  && mEquation->algorithm() == SolverAlgorithm::Picard
                  && ! std::isnan( mEpsilon )
-                 // never hand a blown-up iterate to Newton: escalation exists
-                 // for Picard stalling at a LOW floor ( the -55 dB freeze
-                 // class ), not for divergence. Above the 1E1 guard the
-                 // timestep is too large and must be cut -- and since the
-                 // escalation sets mForceNewton, which disables the +10 dB
-                 // cut, escalating there would leave Newton flailing with no
-                 // exit ( ts9 trace: 75 iterations at +11 dB )
+                 // Escalation sets mForceNewton, which disables the divergence cut at a residual
+                 // of 10. Keep that cut available when Picard is already diverging.
                  && mEpsilon < 1E1 )
             {
                 mNewtonEscalated = true ;
@@ -750,16 +717,8 @@ namespace belfem
         bool
         Controller::try_escalate_thermal_to_newton()
         {
-            // Thermal twin of try_escalate_to_newton, for the Picard freeze: the
-            // thermal Picard residual can floor bit-flat ABOVE mEpsilonSwitch2
-            // ( observed at -39.9 dB for four iterates on the tapestack3d
-            // reproducer, and earlier at -39.5 dB for 100+ ), and since the
-            // coupled Picard->Newton promotion fires only below the switch,
-            // Newton is gated behind progress that only Newton can make. Give
-            // the configured tangent one chance per timestep attempt. Note the
-            // reproducer also showed the switch itself is roundoff-sensitive:
-            // 8x2 ranks landed at 1.00e-4 and promoted, 4x4 at 1.02e-4 and
-            // froze -- the decomposition selected the algorithm.
+            // The thermal Picard residual can stall above mEpsilonSwitch2 and never trigger
+            // the usual promotion. Give the configured Newton tangent one chance per attempt.
             if ( mAlgorithmThermal == SolverAlgorithm::NewtonRaphson
                  && ! mNewtonEscalated2
                  && mEquation2->algorithm() == SolverAlgorithm::Picard
@@ -896,20 +855,10 @@ namespace belfem
                 {
                     if ( mEquation->algorithm() == SolverAlgorithm::NewtonRaphson )
                     {
-                        // Newton stalled -> latch to Picard for the rest of the timestep,
-                        // dropping the Newton-era samples. After a PROMOTION-Newton
-                        // stall ( near the residual floor ), Picard resumes from ITS
-                        // OWN last relaxation: the collapsed omega of a stalled Newton
-                        // reflects the tangent's failure, not Picard's contraction
-                        // history ( ts39: importing 0.03 into a Picard that had earned
-                        // omega 1.0 cost ~15 crawl iterations ). The resume enters at
-                        // HALF throttle like every other algorithm switch — a full-
-                        // omega resume from the Newton-stalled iterate can bounce and
-                        // burn the backtracking budget into a timestep cut ( ts66 );
-                        // the growth rule earns the other half back. After an
-                        // ESCALATED-Newton stall the stale Picard omega predates a
-                        // genuine Picard breakdown, so the conservative min-merge
-                        // stays because the uncoupled path has no line search.
+                        // After a normal Newton promotion stalls, halve Picard's own last
+                        // relaxation to avoid a rebound. After escalation, that relaxation predates
+                        // a Picard breakdown, so use the lower value because this path has no line
+                        // search.
                         if ( mForceNewton )
                         {
                             mOmegaPicard = std::max( std::min( mOmegaNewton, mOmegaPicard ), mOmegaMin );
@@ -946,12 +895,9 @@ namespace belfem
         void
         Controller::solve_coupled()
         {
-            // certified exit: one call runs the complete nonlinear
-            // loop of a timestep. Each trip measures the committed state
-            // FIRST ( head ), only then decides whether to solve ( body ) —
-            // so the state a timestep commits is always the state whose
-            // residual was measured, per field. The driver retries the
-            // timestep when mReset comes back set, exactly as before.
+            // Measure each field's residual at the current state before deciding whether to solve.
+            // A converged exit commits the measured state. Thermal stagnation can also permit exit.
+            // The driver retries the timestep when mReset is set.
             mTripExit = false ;
             mMagBodyRanLastTrip = true ;
 
@@ -985,28 +931,16 @@ namespace belfem
                 mBackupDofValues.set_size( tNumDofs );
             }
 
-            // Picard <-> Newton handoff (Messe et al. 2023, Eq. 13): once the
-            // residual falls below mEpsilonSwitch, hand off from Picard to the configured
-            // terminal Newton algorithm (and back if it rises again), carrying the
-            // relaxation across the switch. The mJustPicard latch (set by the stagnation
-            // guard below when Newton stalls) pins the solver to Picard for the rest of
-            // the timestep.
+            // Picard and Newton handoff (Messe et al. 2023, Eq. 13) carries the relaxation
+            // across the switch. A stalled Newton can latch Picard for the rest of the attempt.
             const SolverAlgorithm tAlgorithm0 = mEquation->algorithm() ;
 
-            // skip gating: on a trip whose predecessor ran NO magnetic
-            // body ( certified-magnetic, thermal still iterating ) the
-            // residual did not come from a magnetic step — a promotion here
-            // would wipe Anderson history and re-anchor the watchdog on
-            // coupling drift. The handoff idles until a
-            // magnetic body runs again.
+            // Without a magnetic solve on the previous trip, the residual can reflect coupling
+            // drift. Promotion would wipe Anderson history and restart the watchdog on that drift.
             if ( mMagBodyRanLastTrip ) {
-            // mForceNewton ( set by try_escalate_to_newton on a Picard breakdown ) pins the
-            // solver to Newton regardless of residual magnitude; the normal promotion still
-            // fires on its own once the residual drops below mEpsilonSwitch. While
-            // mJustPicard is latched ( a stalled or line-search-exhausted Newton fell back )
-            // the promotion must not even be ATTEMPTED: the flip below would re-anchor the
-            // watchdog on every latched iterate -- refreshing the best-residual clock and
-            // disabling the very guard that has to end a fruitless Picard grind
+            // mForceNewton keeps the escalated tangent active above the usual switch threshold.
+            // While mJustPicard is latched, attempting promotion would restart the watchdog
+            // on every iterate and prevent it from detecting stalled Picard progress.
             if ( mAlgorithm == SolverAlgorithm::NewtonRaphson && ! mJustPicard
                  && ( mForceNewton || ( mEpsilon < mEpsilonSwitch && mIteration > 1 ) ) )
             {
@@ -1022,12 +956,8 @@ namespace belfem
                     mFirstFlip = false ;
                     mNewtonTrustStreak = 0 ;   // MIT-3a: a promotion restarts the evidence
 
-                    // re-anchor the progress watchdog on the promotion, like
-                    // the escalation path already does: Newton must prove
-                    // itself against ITS OWN entry residual, not against the
-                    // Picard best it starts above ( the it-3 entry kick would
-                    // otherwise pre-charge the watchdog clock — sidecoatings
-                    // cut at exactly 2 + window )
+                    // Restart the progress watchdog so Newton gets a full window to improve on its
+                    // own entry residual.
                     mBestEpsilon = mEpsilon ;
                     mBestEpsilonIteration = mIteration ;
                 }
@@ -1082,12 +1012,8 @@ namespace belfem
                 mEquation2->algorithm() == SolverAlgorithm::NewtonRaphson ?
                     mOmegaNewton2 : mOmegaPicard2 ;
 
-            // ---------- MAGNETIC HEAD ----------
-            // assemble at the COMMITTED state and measure its residual under
-            // the fresh operator, WITHOUT solving. This is the number the
-            // exit certifies: the state a timestep commits is the state whose
-            // residual was measured. The assembly is not wasted — the first
-            // body trial consumes it.
+            // Assemble at the committed state and measure its residual for the certified exit.
+            // If a magnetic solve is needed, its first trial consumes this assembly.
             mEquation->set_omega( tOmega );
 
             this->reset_dotQ();
@@ -1174,19 +1100,9 @@ namespace belfem
 
             bool tRun = true ;
 
-            // baseline for the backtracking line search. Seeded from the last
-            // accepted iterate's epsilon ( BELFEM_REAL_MAX on the first
-            // iteration, reset in initialize_*, so trial 1 always passes ) and
-            // REPLACED for Newton trials by the pre-update residual of the
-            // CURRENT assembly the moment it is known: a reference measured
-            // under the PREVIOUS assembly rejects all eight trials flat in
-            // omega whenever the two assemblies disagree by more than the
-            // acceptance band -- the omega -> 0 limit of any trial is
-            // exactly the pre-update residual, so against the honest
-            // reference a small enough step is always acceptable and the
-            // search degrades gracefully instead of deadlocking ( greg5 out2;
-            // matfix survived the same tangent only because its unconditional
-            // moved-baseline rescue accepted these flat rejects )
+            // Newton uses the current pre-update residual when it is finite and positive.
+            // The trial residual tends to that value as omega tends to zero. A reference from
+            // the previous assembly can reject every trial regardless of relaxation.
             real tLogEpsilonRef = std::log10( mEpsilon0 ) ;
             real tLogEpsilon ;
 
@@ -1235,16 +1151,9 @@ namespace belfem
                 mEpsilonAbs = mKernel->dofmgr()->absolute_residual();
                 tLogEpsilon = std::log10( mEpsilon ) ;
 
-                // COND1 / COND2 of the magnetic system -- the Arioli-Demmel-Duff
-                // pair, NOT kappa: sampled at the FIRST SOLVE of
-                // the timestep and disarmed right after ( no-op unless
-                // "mumps error analysis" is on and the solver is MUMPS --
-                // NOT the eigen flag, which gates a different diagnostic ).
-                // Iteration 0 is structurally Picard ( promotion requires
-                // mIteration > 1 ) and Picard accepts its first trial, so
-                // this is exactly one instrumented solve — the tBacktracks
-                // guard hardens the contract against future promotion-rule
-                // changes rather than covering a reachable path today
+                // Sample the Arioli, Demmel and Duff condition estimates COND1 and COND2 on the
+                // first successful magnetic solve and disarm error analysis. This uses the
+                // "mumps error analysis" setting and requires MUMPS.
                 if ( mIteration == 0 && tBacktracks == 0 )
                 {
                     this->capture_conditioning_magnetic() ;
@@ -1263,34 +1172,17 @@ namespace belfem
                     }
                 }
 
-                // Picard runs WITHOUT an intra-iterate line search ( Messe
-                // et al. 2023 §4, Eq. 14: damp on regression and continue ).
-                // Within one frozen assembly a Picard trial cannot be judged:
-                // the pre-update epsilon measures the ENTRY state -- the very
-                // state the backup holds -- and the lagged post-update
-                // residual of a relaxed Picard step is identically
-                // (1-omega)*r, pure omega arithmetic. A reject loop therefore
-                // re-solves the same system blind, restores the state it just
-                // condemned, and exits by copying the stale residual ( the
-                // frozen bit-identical print + omega collapse that froze the
-                // greg3 run at the flux front ). Regression handling for
-                // Picard is the alpha branch of the adaptation tail plus the
-                // divergence / stagnation / watchdog guards.
+                // Picard runs without an intra-iterate line search (Messe et al. 2023, §4,
+                // Eq. 14). The reported residual measures the entry state. With a frozen
+                // assembly, the post-update residual of a plain relaxed Picard step is
+                // (1 - omega) * r. The relaxation adjustment damps regression between iterates.
                 if ( ! tRanNewton )
                 {
                     this->anderson_commit_magnetic() ;
                     tRun = false ;
                 }
-                // Newton keeps the line search: its post-update residual is
-                // non-degenerate ( J != A ). Accept the trial unless it is
-                // significantly worse than the last accepted iterate: within
-                // 0.3 decade ( ~2x ) always, and below ~+8 dB absolute a
-                // regression of up to one decade is tolerated ( the
-                // early/mid-settling wander ). What must NOT pass is a
-                // multi-decade kick from a deep reference: a full Newton step
-                // from a -50 dB iterate that jumps to -30 dB used to sail
-                // through the plain absolute clause and could spiral the whole
-                // timestep
+                // Newton's post-update residual can judge the trial because J != A.
+                // The relative cap below +8 dB limits regressions from a deep reference.
                 else if ( tLogEpsilon < tLogEpsilonRef + 0.3
                      || ( tLogEpsilon < 0.8 && tLogEpsilon < tLogEpsilonRef + 1.0 ) )
                 {
@@ -1304,33 +1196,10 @@ namespace belfem
                           && tOmega < 0.6 * tOmegaTrialPrev
                           && std::abs( tLogEpsilon - tLogEpsilonPrev ) < 0.05 )
                 {
-                    // the rescue below only makes sense when a thermal
-                    // baseline EXISTS and moved since the reference was
-                    // recorded ( a thermal solve ran last iteration ): on a
-                    // magnetic-only run an omega-independent flat regression
-                    // is a defect signature, not baseline drift, and this
-                    // branch was observed laundering a 44 dB kick there
-                    //
-                    // the regression did NOT shrink over two consecutive omega
-                    // halvings. A genuine step overshoot vanishes as omega -> 0;
-                    // an omega-independent regression means the residual
-                    // BASELINE moved under the magnetic system -- near quench
-                    // the staggered thermal update shifts rho(T) enough that
-                    // the stale reference is a decade off at the SAME state
-                    // ( ts1727 cascade: all 8 trials rejected down to
-                    // omega = 0.004, then the budget cut the timestep ).
-                    // Accept the trial and iterate against the honest current
-                    // residual; if the drift outruns the solver, the divergence
-                    // and stagnation guards still cut -- through honest
-                    // mechanisms instead of a reject storm. TWO flat pairs are
-                    // required because a single one could also be a saturated
-                    // divergence plateau; within one line search
-                    // the thermal state is fixed, so genuine drift stays flat
-                    // across every halving and only pays one extra solve here
-                    //
-                    // the STATE is accepted, but the staged Anderson pair is
-                    // not: its fixed-point residual mixes two thermal
-                    // baselines and would poison the window ( O1 )
+                    // Near quench a thermal update can shift rho(T), so the reference no longer
+                    // fits the same magnetic state. A step overshoot vanishes as omega tends to
+                    // zero. A regression that stays flat over two halvings is taken as such a
+                    // shift, and the trial is accepted without its Anderson pair.
                     this->anderson_discard_magnetic() ;
                     this->anderson_clear_magnetic() ;
 
@@ -1372,29 +1241,9 @@ namespace belfem
                     tLogEpsilonPrev = tLogEpsilon ;
                     tOmegaTrialPrev = tOmega ;
 
-                    // A large residual early in the timestep is expected -- the iteration is
-                    // still settling from a big initial residual ( e.g. the first Picard
-                    // step ), and a transient over-relaxed spike is recoverable by damping.
-                    // So only cut the timestep once past the grace period mMinNumIterations.
-                    // There, a residual above ~9 dB ( tLogEpsilon > 0.9, i.e. the dB column
-                    // = 10*log10(eps) exceeds 9 ) cannot be rescued by under-relaxation at
-                    // this timestep size, and an exhausted backtracking budget says the same:
-                    // the timestep is too large, so cut it ( the last good iterate is already
-                    // restored; reset_timestep() re-runs from the previous converged step at
-                    // half the timestep ).
-                    // A PROMOTED Newton tangent that rejects every trial from
-                    // omega = 0.5 down to 0.5/2^7 is a tangent problem, not a
-                    // timestep problem: the step direction is unusable at any
-                    // scale ( the greg5 trace: net-current deck with a point
-                    // bearing, the tangent's near-null phi-gauge mode -- and
-                    // Delta t cuts made it WORSE, since promotion re-fires at
-                    // every size ). Restore the last accepted iterate and
-                    // LATCH PICARD for the rest of this timestep: Picard was
-                    // contracting when it promoted, let it finish the step.
-                    // The escalated tangent ( mForceNewton ) is exempt --
-                    // there Picard has already broken down, so falling back
-                    // would ping-pong and the timestep cut below is the only
-                    // remaining lever.
+                    // After an exhausted search, latched Picard avoids retrying the same promotion
+                    // at a smaller timestep. Escalated Newton is exempt because Picard has already
+                    // stalled and falling back would return to the stalled iteration.
                     if ( tBacktracks >= 8 && ! mForceNewton )
                     {
                         mEpsilon = mEpsilon0 ;
@@ -1425,15 +1274,9 @@ namespace belfem
 
                         tRun = false ;
                     }
-                    // While the solver is a freshly escalated Newton tangent ( mForceNewton,
-                    // set by try_escalate_to_newton ), do NOT cut the timestep on the first
-                    // over-relaxed overshoot: a full Newton step from a stalled Picard iterate
-                    // routinely overshoots, and the whole point of the escalation is to damp it
-                    // through the line search. Let the backtracking budget run its course and
-                    // only reset once it is exhausted ( tBacktracks >= 8 ); a non-escalated
-                    // ( promoted ) Newton trial still resets on the +9 dB threshold as before.
-                    // Picard never enters this branch -- its divergence exit is the strike
-                    // rule further down.
+                    // A transient early overshoot can recover with damping. A full Newton step
+                    // from stalled Picard can overshoot even after the grace period, so escalation
+                    // gets the full backtracking budget.
                     else if ( mIteration > mMinNumIterations
                          && ( ( tLogEpsilon > 0.9 && ! mForceNewton ) || tBacktracks >= 8 ) )
                     {
@@ -1460,25 +1303,9 @@ namespace belfem
 
             } // end magnetic body ( tSolveM )
 
-            // freeze the thermal update while the magnetic residual is above
-            // the gate: solving the heat equation from a badly unconverged
-            // magnetic state feeds a garbage Joule source, and the poisoned
-            // temperature poisons rho(T) right back -- the ts17 mutual
-            // divergence spiral. With the update frozen, the magnetic solver
-            // recovers against a FIXED temperature ( a contracting map ) and
-            // the thermal solve resumes once the state is trustworthy.
-            //
-            // a magnetic iterate the post-solve checks are about to discard
-            // ( +10 dB divergence or exhausted budget -- evaluated there
-            // with the incremented counter; NaN is caught by the gate
-            // comparison itself ) must not feed the thermal solve either:
-            // since Picard iterates always accept, this is where a doomed
-            // iterate would otherwise reach thermal and charge the shared
-            // solver-failure counter for a state that is already condemned
-            // gated on tSolveM like tMagneticReset: a
-            // certified skip trip renders no budget verdict — at
-            // mIteration == max an ungated prediction would freeze the
-            // thermal side of a healthy step and trip the deadlock error
+            // Freeze thermal updates to keep an unconverged Joule source from feeding back
+            // through rho(T). Use the pending magnetic iteration count to keep an iterate
+            // about to be discarded from reaching thermal and charging the shared failure counter.
             const bool tMagneticDoomed = tSolveM
                 && ( mIteration + 1 > mMaxNumIterations
                      || ( ! mForceNewton
@@ -1502,19 +1329,9 @@ namespace belfem
             {
                 const SolverAlgorithm tAlgorithmT0 = mEquation2->algorithm() ;
 
-                // Picard <-> Newton handoff for the thermal solver ( ported
-                // from iterate_thermal ): Newton only once the thermal
-                // residual is below its tolerance switch, always Picard on
-                // the first iterates of a timestep, and always a Picard
-                // restart after a freeze ( the state moved while thermal was
-                // frozen; a cold Newton start from there diverges, cf. ts12 )
-                // mForceNewton2 ( set by try_escalate_thermal_to_newton on a
-                // flat Picard floor ) pins the solver to Newton
-                // regardless of residual magnitude, cf. mForceNewton in
-                // iterate_magnetic. Without it in this condition the handoff
-                // would demote an escalated Newton right back to Picard on
-                // the next iterate, since the residual is still above the
-                // switch -- which is the whole reason it was escalated.
+                // Restart on Picard after a freeze because the state moved while thermal was
+                // frozen. Escalation keeps Newton running above the switch when Picard has
+                // stalled there.
                 if ( mAlgorithmThermal == SolverAlgorithm::NewtonRaphson
                      && ! mJustPicard2
                      && ( mForceNewton2
@@ -1538,17 +1355,8 @@ namespace belfem
                 }
                 else
                 {
-                    // demotion hysteresis: the promotion edge
-                    // compares a floating residual against a sharp threshold,
-                    // and the reproducer showed partition-order roundoff alone
-                    // deciding the comparison. A Newton that is already
-                    // running therefore keeps running unless the residual
-                    // retreats a full decade above the switch; the fresh-
-                    // timestep reset of mEpsilon2 to BELFEM_REAL_MAX sits far
-                    // above any band, so the first iterates of a step stay on
-                    // Picard exactly as before. The freeze restart rule keeps
-                    // priority: after a freeze the state has moved and a warm
-                    // Newton continuation from it diverges ( ts12 ).
+                    // The demotion band keeps partition-order roundoff at the promotion threshold
+                    // from switching the algorithm back to Picard.
                     const bool tKeepNewton2 =
                            mEquation2->algorithm() == SolverAlgorithm::NewtonRaphson
                         && mAlgorithmThermal == SolverAlgorithm::NewtonRaphson
@@ -1672,13 +1480,9 @@ namespace belfem
                 {
                     ++mThermalFlatCount ;
 
-                    // two flat iterates with Newton configured but not
-                    // running are already conclusive -- Picard has found a
-                    // fixed point that is not a root, and no further Picard
-                    // iterate will move it. Escalate instead of grinding to
-                    // the stall warning. The >= 5 warning below remains the
-                    // backstop for when Newton is unavailable, already
-                    // running, or was already tried this attempt.
+                    // Two flat iterates can indicate that Picard has stalled away from a root.
+                    // Try Newton before the stall warning, which still applies if escalation is
+                    // unavailable or the residual stays flat.
                     if ( mThermalFlatCount >= 2 )
                     {
                         this->try_escalate_thermal_to_newton() ;
@@ -1794,18 +1598,9 @@ namespace belfem
                 mResidualHistory.push( 10. * std::log10( mEpsilon ) ) ;
             }
 
-            // While the escalated Newton tangent is active ( mForceNewton ), do not cut the
-            // timestep just because the residual is still above 1E1: recovering from a
-            // stalled Picard iterate takes several damped Newton steps to bring the residual
-            // down past +10 dB. Termination then rests on the stagnation guard ( a flat
-            // residual hands Newton back to Picard, then a second Picard stall resets ) and
-            // the mMaxNumIterations ceiling -- both still active below -- not the +10 dB rule.
-            // The rule is PERSISTENT, not instantaneous: three consecutive
-            // iterates above the bar. A flux-front Picard overshoot from a
-            // near-converged state recovers within two alpha halvings when
-            // given the chance; an instantaneous cut selected attempts by
-            // overshoot height instead of by trend and pinned the timestep
-            // at the front ( greg3, t = 6.28 s )
+            // The three-strike rule gives Picard time to damp a transient overshoot.
+            // Recovering from stalled Picard can take several damped Newton steps to bring
+            // the residual below +10 dB, so escalation is exempt from that rule.
             if ( tSolveM )
             {
                 mDivergenceStrikes = mEpsilon > 1E1 ? mDivergenceStrikes + 1 : 0 ;
@@ -1820,22 +1615,9 @@ namespace belfem
                 && ( mIteration > mMaxNumIterations
                      || tMagneticDiverged
                      || std::isnan( mEpsilon ) ) ;
-            // thermal iteration budget: the deck's thermal max iterations,
-            // enforced only while the thermal field is the reason the loop
-            // is still alive. The magnetic evidence is a per-attempt LATCH:
-            // once the magnetic field has reached its target ( rel or abs
-            // escape, matching the certified exit ) within this attempt, a later
-            // excursion back above target is the continuing thermal updates
-            // perturbing a converged field ( the step-267 shape ) — it must
-            // not disarm the budget. The certified exit still refuses a degraded
-            // magnetic iterate, so the cut can never lose an acceptable
-            // state. The thermal solves in lockstep with the magnetic
-            // kernel, so mIteration2 tracks the coupled iterate count while
-            // both fields converge; an unconditional ceiling here would cap
-            // the whole coupled loop at the thermal budget. A latched
-            // flat-stall is accepted at the exit, a flat streak in
-            // progress defers the cut until it resolves, and tUpdateThermal
-            // guards against judging a freeze-stale residual
+            // The thermal budget must allow magnetic convergence even when both counters
+            // advance together. Keep the magnetic tolerance latch for this attempt because
+            // later thermal updates can perturb a magnetic field that has met its target.
             if ( mEpsilon <= mRelativeEpsilonTarget
                  || mEpsilonAbs <= mAbsoluteEpsilonTarget )
             {
@@ -1910,33 +1692,14 @@ namespace belfem
                 if( mEpsilon < mEpsilon0 )
                 {
                     mNumIterationsDiv = 0;
-                    // the growth branch stays
-                    // ACTIVE while Anderson is on. Holding omega made it a
-                    // one-way ratchet to the floor -- alpha-decay and the
-                    // backtracking kept shrinking it and nothing grew it
-                    // back, starving the mixed step of its beta*r content.
-                    // Overshoot is guarded by the flush-on-reject path.
+                    // Keep relaxation growth active with Anderson mixing. Repeated decay without
+                    // growth can pin omega at the floor and starve the mixed step of its beta*r
+                    // term.
                     real tGrowth = mBeta  + mGamma * 2./ constant::pi * std::atan( ( mEpsilon0 - mEpsilon ) / mEpsilon0 ) ;
 
-                    // a Newton step accepted on the first trial that at least
-                    // halves the residual has earned trust: recover omega
-                    // geometrically instead of the <= 1.3x adaptation crawl
-                    // ( ts34 spent 11 endgame iterations below omega 0.42 on a
-                    // healthily contracting Newton ). tRanNewton, not the live
-                    // algorithm: a same-call escalation must not classify the
-                    // accepted Picard step as Newton trust
-                    // the qualifying condition builds a STREAK, and
-                    // only the second consecutive qualifying step earns the
-                    // geometric recovery. One first-trial contraction is not
-                    // evidence near a residual floor: on tapestack3d the
-                    // doubling fired from omega 0.483 to 0.966 and the very
-                    // next iterate lost 1.7 dB, then the punishment cascade
-                    // burned the iteration budget and the step was rejected
-                    // 8 dB from target. Deliberately NOT gated on the
-                    // residual's distance to target: a healthy deep crawl
-                    // ( the ts34 case this rule was written for ) sits at the
-                    // same distance as the pathological one, so a scale test
-                    // cannot separate them -- contraction evidence can
+                    // A single first-trial contraction near a residual floor can be misleading.
+                    // Use consecutive contractions to justify geometric recovery of omega.
+                    // Distance to target alone cannot distinguish slow recovery from a stall.
                     if ( mNewtonTrustStreak >= 2 )
                     {
                         tGrowth = 2.0 ;
@@ -1969,14 +1732,9 @@ namespace belfem
 
             }
 
-            //Same idea for thermal if exists; a frozen thermal update
-            //( magnetic residual above the gate ) must not adapt omega2
-            //against a stale residual pair. The update goes through the
-            //pointer so it lands in the store of the algorithm that
-            //actually ran ( mOmegaPicard2 or mOmegaNewton2 ). Moved out of
-            //the magnetic adaptation gate: a thermal body on a
-            //magnetic-skip trip still adapts omega2, and a thermal HEAD that
-            //certified without solving must not
+            // Adapt the relaxation of the thermal algorithm that actually ran, including
+            // when the magnetic solve was skipped. A frozen thermal update would use a
+            // stale residual pair.
             if ( tSolvedThermal && tOmega2Ptr != nullptr )
             {
                 real & tOmegaT = *tOmega2Ptr ;
@@ -2024,13 +1782,8 @@ namespace belfem
         void
         Controller::solve_thermal()
         {
-            // certified exit, segregated thermal loop ( cf.
-            // solve_magnetic ). reset_thermal() sets mResetThermal only —
-            // the smaller sub-step exists only after the driver's next
-            // initialize_thermal() call, which recomputes mDeltaTime2 and
-            // clears the flag. Returning here hands control back to the
-            // driver's outer time2 loop, exactly as the old
-            // while( run_thermal() ) predicate did
+            // After reset_thermal(), return to the driver's thermal loop. Its next call to
+            // initialize_thermal() computes the retry substep and clears mResetThermal.
             mTripExit = false ;
 
             while ( true )
@@ -2244,12 +1997,8 @@ namespace belfem
                 if( mEpsilon < mEpsilon0 )
                 {
                     mNumIterationsDiv = 0;
-                    // the growth branch stays
-                    // ACTIVE while Anderson is on. Holding omega made it a
-                    // one-way ratchet to the floor -- alpha-decay and the
-                    // backtracking kept shrinking it and nothing grew it
-                    // back, starving the mixed step of its beta*r content.
-                    // Overshoot is guarded by the flush-on-reject path.
+                    // Keep relaxation growth active with Anderson mixing for the same reason as in
+                    // iterate_coupled().
                     tOmega *= mBeta  + mGamma * 2./ constant::pi * std::atan( ( mEpsilon0 - mEpsilon ) / mEpsilon0 ) ;
                 }
                 else if ( mEpsilon < ( 1.0 + mOmegaNoiseBand ) * mEpsilon0 )
@@ -2578,14 +2327,8 @@ namespace belfem
             // qualifying step of the retry double omega immediately
             mNewtonTrustStreak = 0 ;
 
-            // Omega reset policy: when the magnetic iteration was diverging ( residual
-            // above 0 dB, i.e. mEpsilon > 1 ), carry the under-relaxation over instead of
-            // restoring the full step. Restoring omega = 1 here just re-diverges once the
-            // timestep is cut. The recovery branch in iterate_magnetic() ( omega grows as
-            // the residual drops ) restores omega on its own once the smaller timestep
-            // starts converging, so this cannot get stuck at a tiny omega. Only restore
-            // the initial omega when the residual was already below 0 dB ( a clean
-            // accuracy / timestep-size reset, not a divergence ).
+            // Carry the magnetic under-relaxation into a retry above 0 dB to avoid renewed
+            // divergence. The recovery branch grows omega as the residual drops.
             if ( mEpsilon > 1.0 )
             {
                 mOmegaPicard = std::max( std::min( mOmegaPicard, mOmegaNewton ), mOmegaMin );
@@ -2608,14 +2351,9 @@ namespace belfem
                 mEquation2->restore_savepoint() ;
             }
 
-            // the FIELDS are now restored, but the DOFS still hold the failed
-            // attempt's last iterate, and the Picard residual reads the dofs
-            // ( r = A x - b through mFieldValues ), not the fields. A
-            // non-finite iterate survives x -= omega * delta unchanged, so
-            // without this seed a poisoned attempt repeats on every retry —
-            // the warm-restart path seeds for exactly this reason
-            // ( load_memdump: "the restored state would be invisible to the
-            // Picard residual" )
+            // Restoring fields leaves the failed iterate in the degrees of freedom, which
+            // supply x for the Picard residual r = A*x - b. Seed them from the restored
+            // fields so a non-finite iterate cannot carry into the retry.
             mKernel->dofmgr()->seed_dof_values() ;
             if ( mKernel2 != nullptr )
             {
@@ -2896,13 +2634,8 @@ namespace belfem
             mDeltaTime0 = mDeltaTime ;
             mIterationTime = mTimer->stop() ;
 
-            // conditioning, per timestep: the MUMPS
-            // COND pair, if asked for, was already sampled on the FIRST
-            // iterate of this step by the arm/capture pair ; the eigen
-            // estimate, if asked for, is taken HERE, at the END of the step,
-            // against the converged matrix -- which is still intact after the
-            // last solve, and is the operator a user intuitively expects the
-            // number to describe
+            // The MUMPS pair is sampled on the first solve of the timestep.
+            // The eigenvalue estimate uses the assembled matrix available at the end of the step.
             if ( mComputeConditioning || mComputeConditioning2 )
             {
                 this->compute_conditioning() ;
@@ -2970,17 +2703,9 @@ namespace belfem
                 this->adjust_timestep() ;
             }
 
-            // every linear solve churns hundreds of MiB through the
-            // allocator ( the CSR copy, the numeric refactor, and the Krylov
-            // workspace ), and glibc's per-thread arenas keep a few percent
-            // of it instead of returning it to the OS. Over a long transient
-            // that ratchet reached 61 GiB resident and the OOM killer took
-            // the run twice. Nothing here is leaked -- three independent
-            // sweeps found no unfreed object -- so the cure is to hand the
-            // free heap back once per accepted step, where the cost ( a heap
-            // walk, milliseconds ) is invisible against a step measured in
-            // minutes. Not called on a rejected step: the retry runs
-            // immediately and would only re-fault the same pages back in
+            // Trim the free heap after an accepted step because glibc arenas retain solve
+            // allocations.
+            // An immediate retry would only fault the same pages back in.
 #if defined( __GLIBC__ ) && ! defined( __APPLE__ )
             if ( ! mReset )
             {
@@ -3002,55 +2727,17 @@ namespace belfem
         void
         Controller::compute_conditioning()
         {
-            // MUMPS delivers its COND1 / COND2 pair at the first iterate
-            // through its own error analysis ( see capture_conditioning_*,
-            // gated by "mumps error analysis" ). The eigenvalue estimate is a
-            // SEPARATE quantity behind a SEPARATE key: this function serves
-            // "compute conditioning" only, and every field with THAT flag set
-            // gets the eigen treatment once per timestep.
-            // That fallback returns kappa = |lambda_max| / |lambda_min|, and
-            // the small end can be OUT OF REACH: ARPACK accepts a Ritz value
-            // once its error bound drops below tol * |lambda|, and that bound
-            // cannot fall below the backward error of the matvec, about
-            // eps_mach * |lambda_max|. So it needs
-            //
-            //     tol  >  eps_mach * kappa
-            //
-            // and a mixed h-phi system reaches kappa ~ 1e17, which would ask
-            // for a relative tolerance above 1. EigenValues then warns and
-            // hands back a NaN rather than aborting -- the footer shows n/a
-            // and the run continues. Where kappa is smaller the estimate is
-            // perfectly good, so the path stays live.
-            // MUMPS remains the recommended solver for this diagnostic ; the
-            // deck parser says so. PETSc and SuperLU could also supply the
-            // Arioli/Demmel/Duff numbers.
-            // each field is asked separately, against its own EigenValues --
-            // the DofManager builds one per instance, so the two kernels
-            // already own one each and nothing is shared between them.
-            // mEigenAnalysisTime is the SUM: asking for both numbers costs
-            // two estimates, and the footer reports the total rather than
-            // growing a second timing line
+            // Each field has its own EigenValues instance. MUMPS supplies the shift-invert solves.
+            // An unavailable estimate returns NaN, which the footer shows as n/a.
             mEigenAnalysisTime = 0 ;
 
-            // THIS FUNCTION OWNS SLOT 0 ONLY -- the eigen estimate. Slots 1,
-            // 2 and 3 ( the MUMPS COND1 / COND2 pair, and the omega2 that says
-            // whether COND2's term contributes at all ) belong to
-            // capture_conditioning_*, which samples them on the FIRST iterate
-            // and then DISARMS the error analysis. Re-reading them here would
-            // return BELFEM_SIGNALING_NAN, because get_cond1 / get_cond2 hand
-            // back a NaN unless ICNTL(11) is still armed ( cl_SolverMUMPS.cpp
-            // ) -- so a re-read silently overwrites the captured numbers with
-            // n/a. Do not re-read them here.
-            // THE NUMBERS ARE NOT THE SAME QUANTITY and must never be
-            // compared: MUMPS COND1 is a componentwise 1-norm condition
-            // estimate for the solved system WITH ITS ACTUAL RIGHT-HAND SIDE,
-            // on the ORIGINAL matrix -- NOT the equilibrated one. MUMPS scales
-            // for the factorization ( ICNTL(8) = 77 ), but its error analysis
-            // hands DMUMPS_SOL_LCOND an identity weight vector, under its own
-            // comment "Notice that D is always the identity"
-            // ( MUMPS 5.9.1 dsol_driver.F:6101-6111 ), so no scaling enters
-            // the estimate. Slot 0 is |lambda_max| / |lambda_min|: kappa_2 only for a normal
-            // ( the symmetric thermal ) matrix, a spectral ratio for the h-phi one.
+            // Slot 0 holds the spectral ratio. capture_conditioning_* writes COND1, COND2 and
+            // omega2 to slots 1 through 3 before disarming ICNTL(11). Rereading them here would
+            // return NaN.
+            // MUMPS COND1 is a componentwise condition estimate for the original system with its
+            // actual right-hand side. ICNTL(8) = 77 selects automatic factorization scaling.
+            // The error analysis passes identity weights to DMUMPS_SOL_LCOND
+            // (MUMPS 5.9.1, dsol_driver.F:6101-6111).
             if ( mComputeConditioning )
             {
                 mTimer->reset() ;
@@ -3085,38 +2772,13 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * whether the MUMPS ADD COND2 row belongs in the footer.
-         *
-         * MUMPS splits the componentwise backward error by row -- rows with a
-         * trustworthy denominator into omega1, the rest into omega2 -- and
-         * builds the forward error as omega1*COND1 + omega2*COND2. The row is
-         * printed when its term can contribute, i.e. when omega2 is nonzero,
-         * and ALSO when omega2 is not a number, which means nothing was
-         * captured this timestep and the honest n/a belongs in the footer
-         * exactly as before.
-         *
-         * The case being dropped is omega2 == 0. Two things live there and it
-         * is worth being precise, because an earlier version of this comment
-         * conflated them:
-         *
-         *   - usually, no row fell into the second category at all, MUMPS
-         *     skipped the COND2 estimator, and what it returns is the 1.0 both
-         *     condition numbers were initialized to ( dsol_aux.F:959-964,
-         *     :1017 ). Printing that reads as "the second condition number is
-         *     one", a measurement nobody made. This is the case Christian
-         *     asked to stop printing;
-         *   - rarely, the category was NOT empty and COND2 really was
-         *     estimated, but every exceptional row contributed zero -- TAU == 0
-         *     or an exactly vanishing residual, since IW( i, 1 ) = 2 is
-         *     assigned outside the guard that updates omega2
-         *     ( dsol_aux.F:891-900 ). A real number is then suppressed.
-         *
-         * That second case is accepted rather than overlooked. It costs
-         * nothing in meaning: at omega2 == 0 the term is zero either way, so
-         * the number cannot move the error bound it exists to explain. And it
-         * cannot be separated from the first from outside MUMPS -- the
-         * discriminator is IW, which is internal, and neither omega2 nor COND2
-         * alone recovers it.
+         * MUMPS splits the componentwise backward error by row into omega1 and omega2.
+         * The forward-error bound is omega1*COND1 + omega2*COND2. An uncaptured value prints as
+         * n/a.
+         * At omega2 == 0, the term is zero whether COND2 retained its 1.0 initializer
+         * (MUMPS 5.9.1, dsol_aux.F:959-964,1017) or was estimated with zero contributions
+         * from exceptional rows (TAU == 0 or zero residual, dsol_aux.F:891-900).
+         * The internal row flags IW distinguish those cases.
          */
         static bool
         cond2_row_wanted( const real aOmega2 )
@@ -3134,25 +2796,12 @@ namespace belfem
         {
             if ( mKernel2 == nullptr ) return ;
 
-            // The thermal Jacobian is symmetric by construction, the magnetic
-            // h-phi one is not, so the thermal field
-            // gets the Lanczos driver and the magnetic field keeps the default
-            // nonsymmetric one. Declared here rather than measured: detecting
-            // it would mean comparing A against A^T across a distribution that
-            // may already be transposed column blocks.
-            // Written ONCE per attach rather than once per timestep. That is
-            // safe because the object outlives the call: mEigenValues is
-            // assigned only in the DofManager constructor and nothing rebuilds
-            // it -- EigenValues::reset() clears mMatrixFlag alone,
-            // DofManager::reset() does not touch it, and link_matrix() rebinds
-            // the matrix rather than the object. EigenValues itself already
-            // states the model: mSymmetric "is set once at setup, never
-            // derived from matrix values, so it needs no broadcast".
-            // Unconditional on purpose: it selects an ARPACK driver and is
-            // inert unless the eigen diagnostic actually runs, so it does not
-            // belong behind either diagnostic flag. NOT rank-guarded -- the
-            // value is rank-identical by construction and a guard here would
-            // desynchronize the drivers across ranks
+            // The thermal Jacobian is symmetric by construction. Checking A against A^T would span
+            // ranks.
+            // Set the flag on every rank at attach, regardless of the diagnostic flags, so the
+            // drivers agree.
+            // The DofManager owns the EigenValues instance, and resets and matrix relinking
+            // preserve the flag.
             mKernel2->dofmgr()->eigen_values()->set_symmetric( true );
         }
 
@@ -3198,14 +2847,9 @@ namespace belfem
         void
         Controller::check_thermal_diagnostics()
         {
-            // one-shot: both attach paths call this, and a caller that uses
-            // the two-argument constructor AND set_thermal_kernel would
-            // otherwise warn twice. Both call sites are collective, so the
-            // flag stays rank-identical
-            // BOTH prerequisites, not first-caller-wins: a call before
-            // set_params must not consume the one-shot against default flags
-            // ( set_thermal_kernel before set_params is a legal public order,
-            // and set_params re-calls this when the kernel is already live )
+            // Both call sites are collective, so the one-time flag stays rank-identical.
+            // set_thermal_kernel may precede set_params. set_params checks again if the kernel is
+            // attached.
             if ( mThermalDiagnosticsChecked
                  || mKernel2 == nullptr
                  || ! mParamsSet ) return ;
@@ -3276,16 +2920,10 @@ namespace belfem
             mConditionNumbers1( 2 ) = mKernel->dofmgr()->solver()->wrapper()->get_cond2() ;
             mConditionNumbers1( 3 ) = mKernel->dofmgr()->solver()->wrapper()->get_omega2() ;
 
-            // one sample per TIMESTEP, taken on the FIRST iterate: arming is
-            // not free ( ICNTL(11) = 1 adds the residual/omega statistics AND
-            // the Hager reverse-communication solves of the condition
-            // estimator, ITMAX = 5, twice if the second row category is
-            // non-empty -- it does NOT add iterative refinement, which is
-            // ICNTL(10) and already set to 20 for a single RHS
-            // [ cl_SolverMUMPS.cpp, mumpstools.f90 ] ), we cannot know which
-            // iterate will be the last, and the native estimate's drift
-            // across a step is negligible next to the estimate's own error.
-            // Disarmed here ; initialize_timestep re-arms on the next step
+            // Sample the first solve because ICNTL(11) = 1 requests residual and omega statistics
+            // and adds Hager estimator solves for each nonempty row category (ITMAX = 5).
+            // ICNTL(10) separately caps refinement at 20 for one right-hand side
+            // (cl_SolverMUMPS.cpp, mumpstools.f90). initialize_timestep re-arms the next step.
             mKernel->dofmgr()->solver()->set_mumps_error_analysis(
                 MumpsErrorAnalysis::None );
         }
@@ -3360,18 +2998,9 @@ namespace belfem
             if ( tParams.compression_method() != CompressionMethod::BLR )
                 return ;
 
-            // with BLR the drop tolerance IS the delivered linear
-            // accuracy. Two tiers:
-            // zero-or-negative headroom ( cutoff >= nonlinear tolerance )
-            // is the same impossibility the PETSc gate refuses — hard
-            // error; less than two decades but positive is the legitimate
-            // memory-bound trade — warning. Both computed on the
-            // EFFECTIVE cutoff: erroring only on a STATED value would
-            // make stating your cutoff riskier than omitting it, so the
-            // inherited default is held to the same bar and the message
-            // names its provenance. Parameters are synchronized and the
-            // tolerance is parsed on every rank — the verdict is uniform,
-            // the abort collective
+            // Apply the same check to the inherited default and an explicit compression cutoff.
+            // A cutoff below the nonlinear tolerance with less than two decades of headroom
+            // can trade accuracy for memory. Every rank checks the synchronized parameters.
             const real tCutoff = tParams.compression_cutoff() ;
             if ( tCutoff <= 1e-2 * aNonlinTol ) return ;
 
@@ -3557,25 +3186,9 @@ namespace belfem
         {
             BELFEM_ASSERT( comm_rank() == 0 , "Only root may call Controller::excitation_cell() " );
 
-            // Which number belongs in this cell depends on what drives the deck.
-            // A transport current reports amperes, as it always has. A deck with
-            // NO current condition -- a magnetization problem driven purely by a
-            // background field -- has no current to report, and printing the
-            // background's value() under an "A" label states a field strength in
-            // amperes: for a 1 T ramp that reads as tens of thousands of amperes
-            // through a conductor carrying none.
-            // The background condition imposes H, so it is converted back to the
-            // flux density the deck asked for, B = mu0*H. Decks that are neither
-            // current- nor background-driven keep the legacy behaviour verbatim,
-            // so no existing footer changes.
-            // NOTE a voltage condition's value() is in VOLTS and has always been
-            // folded into this maximum under an "A" label. That mislabel is not
-            // this change's to fix silently, and it survives UNCHANGED in the
-            // fallback branch -- but be precise about where: a deck with a
-            // voltage condition AND a background one now takes the tesla branch,
-            // so it reports B where it used to report max( |V|, |H| ) as amperes.
-            // Voltage is deliberately not counted as "a current is provided",
-            // because value() is not an ampere there either
+            // The background condition imposes H. Report the deck's flux density B = mu0*H.
+            // A voltage condition's value() is in volts. It enters the fallback maximum
+            // under the ampere label only when both current and background conditions are absent.
             bool tHaveCurrent = false ;
             bool tHaveBackground = false ;
             real tImax = 0.0 ;
@@ -3610,13 +3223,9 @@ namespace belfem
                 }
             }
 
-            // 20 characters per branch: 8 label + 9 value + 3 unit. The %9 is a
-            // MINIMUM width, not a maximum, so an oversized number still widens
-            // the cell and walks the box border -- unchanged for the ampere
-            // branches, which already do this above 99999.999, and reached in
-            // the tesla branch only at 1000 T. Printing B rather than H is what
-            // keeps a normal background deck inside the box: the same field as
-            // an H value is six digits wider
+            // The 20-character cell uses 8 for the label, 9 for the value and 3 for the unit.
+            // The minimum width allows rounding to widen the cell at 100000 A or 1000 T.
+            // Printing B keeps typical background fields inside the box.
             if ( tHaveCurrent )
             {
                 return sprint( " I_max :%9.3f A ", tImax );
@@ -3740,12 +3349,7 @@ namespace belfem
             // written literally and only the fixed-width value is substituted.
             if ( mComputeConditioning )
             {
-                // ONE label for both matrix classes. |lambda_max|/|lambda_min|
-                // is what the code actually computes; it equals kappa_2 only
-                // for a NORMAL matrix, so the old symmetric/nonsymmetric
-                // branch printed "κ₂" for the thermal field and the ratio for
-                // the magnetic one. Naming the ratio everywhere never
-                // overstates the result and needs no glossary.
+                // The spectral ratio equals κ₂ for a normal matrix.
                 tFormat  = "   │                    |λ|max/|λ|min, Magnetic         :  %12s    │" ;
                 tMessage = sprint( tFormat.c_str(),
                     conditioning_string( mConditionNumbers1( 0 ) ).c_str() );
@@ -3832,14 +3436,10 @@ namespace belfem
         {
             if ( mCommRank == 0 )
             {
-                // the temperature goes into every Exodus frame under a name
-                // that says what the number is: T_max is the live maximum of
-                // the nodal field in a coupled run, T_bulk the bulk value a
-                // magnetic-only run holds all its materials at ( get_Tmax
-                // returns the one that applies ). Created on the first save
-                // — or re-adopted from a memdump, which restores it by name —
-                // and refreshed on every one. MaxwellFactory refuses a
-                // boundary condition label that would take either name
+                // T_max is the nodal maximum in a coupled run. T_bulk is the configured bulk
+                // temperature.
+                // A memdump restores globals by name. MaxwellFactory reserves both names for
+                // temperature when a boundary condition label would create a mesh global.
                 Mesh * tMesh = mKernel->mesh() ;
                 const string tName = mKernel2 != nullptr ? "T_max" : "T_bulk" ;
 
@@ -3863,17 +3463,11 @@ namespace belfem
             BELFEM_ASSERT( mCommRank == 0,
                 "Only root may call Controller::create_iv_names()" );
 
-            // Abstract dofs sit in the order impose_voltage_bcs relies on: the
-            // current conditions first, then the voltage ones, each in
-            // creation order — so the k-th terminal condition collected the
-            // same way drives the k-th dof. A labelled deck section names its
-            // pair ( "current : coil1 { }" -> I_coil1 / U_coil1 ); a label
-            // shared by several conditions — one section with several bracket
-            // groups, or two sections with one label — gets a running suffix
-            // ( I_coil1_1, I_coil1_2 ). Unlabelled conditions, and generators
-            // beyond the last condition ( the incidence matrix may carry more
-            // cuts than the deck drives ), are positional: I_01 / U_01 ...,
-            // zero-padded to the dof count
+            // Match the abstract degree-of-freedom order used by impose_voltage_bcs():
+            // current conditions first, then voltage conditions, each in creation order.
+            // A deck section label names its I_/U_ pair. Repeated labels get a running suffix.
+            // Unlabeled conditions and generators beyond the last condition use one-based names
+            // padded to the number of digits in the degree-of-freedom count.
             Cell< Dof * > & tAbstractDofs = mKernel->dofmgr()->abstract_dofs() ;
             const uint tNumDofs = tAbstractDofs.size() ;
 
@@ -3990,12 +3584,8 @@ namespace belfem
                     this->create_iv_names() ;
                 }
 
-                // an empty file name switches the csv off: the mesh globals
-                // below are still refreshed, only the ascii trace is skipped.
-                // The stream must be opened EXACTLY once - constructing it on a
-                // name already opens ( and truncates ) the file, and a second
-                // open() on an open stream returns a null buffer and latches
-                // failbit, so every subsequent write is silently dropped
+                // An empty filename skips the text trace and still refreshes the mesh globals.
+                // Open the stream once. A second open() on an open stream sets failbit.
                 std::ofstream tFile ;
 
                 if ( aFilename.size() > 0 )
@@ -4214,13 +3804,10 @@ namespace belfem
                 mWatchdogWindow = ( uint ) tWindow ;
             }
 
-            // penalty slots on the Maxwell IWG: 0 = ghost eta,
-            // 1 = ghost k_reg [Ohm], 2 = coulomb gauge chi.
-            // set_penalty() is collective ( rank-0 set + broadcast ) —
-            // call it on ALL ranks, never inside a rank guard.
-            // chi and eta are read through get_value( key, "-" ) so a
-            // dimensioned value ( e.g. "eta : 4 mOhm ;" ) is rejected
-            // instead of being silently SI-scaled by get_real().
+            // Maxwell penalty slots are 0 = ghost eta, 1 = ghost k_reg (ohms), 2 = Coulomb gauge
+            // chi.
+            // set_penalty() sets on rank 0 and broadcasts. Call it on every rank.
+            // get_value( key, "-" ) rejects dimensioned values for chi and eta.
             if ( tNonLinear->section_exists( "coulomb gauge penalty" ) )
             {
                 const input::Section * tGauge =
@@ -4240,15 +3827,10 @@ namespace belfem
                 mEquation->set_penalty( 0.0, 2 );
             }
 
-            // the ghost coupling of the thin-shell layers, read through the
-            // same helper the thin-shell factory and the mesh cache tag use
-            // ( fn_FEM_ghost_switch.hpp ), so the three cannot disagree:
-            // -1 = no block = off ( opt-in ), 0 = off,
-            // > 0 = on with that eta. A block without eta is refused there.
-            // ALWAYS written, on every rank ( set_penalty broadcasts ): the
-            // IWG constructor default is 4 and would otherwise survive into
-            // the assembly and the log. With the ghost off
-            // there are no ghost facets to assemble, so the 0 is documentary
+            // read_ghost_eta() also controls thin-shell facet creation and the mesh cache tag.
+            // It returns -1 for no block, 0 for off, and positive eta for on. A block requires eta.
+            // Always write the slot to override the constructor default of 4. With the ghost off,
+            // there are no ghost facets to assemble.
             const real tEta = fem::read_ghost_eta( aSection );
             mEquation->set_penalty( tEta > 0.0 ? tEta : 0.0, 0 );
 
@@ -4567,23 +4149,9 @@ namespace belfem
                 }
             }
 
-            // ---------------------------------------------------------------
-            // solver banner. Printed here, and not next to the parse of each
-            // key, because it spans two sections: the penalties come from
-            // "nonlinear", the scheme and the Anderson depths from "timestep",
-            // which is read above.
-            // Every row is printed, including the off ones. Both penalties are
-            // opt-in, so the log has to state what a run actually used -- an
-            // absent row
-            // cannot be told from a knob nobody looked at.
-            // Row labels follow the deck sections that set them
-            // ( "nitsche ghost penalty", "coulomb gauge penalty",
-            //   "anderson stabilization" ) so a reader can grep the input.
-            // The scopes are the assembly reality: the ghost is a facet term
-            // between thin-shell layer blocks ( maxwell::h_ghost ), while chi
-            // rides the volume routines h_picard / h_newton_mu0 / h_newton_mu,
-            // which serve DomainType::Conductor and DomainType::ThinShell
-            // alike, plus the side connectors
+            // Print both opt-in penalties even when off, so the log records what the run used.
+            // maxwell::h_ghost couples the thin-shell layer blocks across facets.
+            // Chi applies in conductor and thin-shell volumes and in the side connectors.
             if ( mCommRank == 0 )
             {
                 const real tEtaP  = mEquation->penalty( 0 );
@@ -4655,18 +4223,10 @@ namespace belfem
                 mMaxFloorRetries = ( uint ) tRetries ;
             }
 
-            // condition-number diagnostics ( print_footer ). Only the flags
-            // are read here. Two independent keys:
-            // "compute conditioning" runs the eigenvalue estimate
-            // ( compute_conditioning() ), "mumps error analysis" arms MUMPS
-            // ICNTL(11) per timestep around the first solve
-            // ( arm_conditioning_* ). Neither is a fallback for the other.
-            // The key belongs to a SOLVE, so it is read per field from
-            // "linear magnetic" / "linear thermal" -- the same sections that
-            // already choose each field's library. A "compute conditioning"
-            // in the solver section itself is the shorthand for both, and the
-            // per-field key overrides it, mirroring how "linear" is the
-            // fallback for the two specific sections
+            // "compute conditioning" requests the eigenvalue estimate. "mumps error analysis"
+            // arms ICNTL(11) around the first solve. The diagnostics are independent.
+            // Solver-level values set both fields. The corresponding linear block overrides each
+            // field.
             if ( aSection->key_exists( "compute conditioning" ) )
             {
                 mComputeConditioning  = aSection->get_bool( "compute conditioning" );
@@ -4687,12 +4247,6 @@ namespace belfem
                         ->get_bool( "compute conditioning" );
             }
 
-            // "mumps error analysis" -- the SECOND, independent diagnostic.
-            // Same three-site chain as the flag above: the solver section is
-            // the shorthand for both fields, each linear block overrides its
-            // own. Separate from "compute conditioning" because
-            // the two answer different questions at very different prices, and
-            // neither could be requested alone.
             if ( aSection->key_exists( "mumps error analysis" ) )
             {
                 mMumpsErrorAnalysis  = aSection->get_bool( "mumps error analysis" );
@@ -4713,28 +4267,15 @@ namespace belfem
                         ->get_bool( "mumps error analysis" );
             }
 
-            // deliberately NOT cleared when mKernel2 is still null here:
-            // set_thermal_kernel() may run after set_params ( see the forward
-            // below ), so a null kernel at parse time says nothing about
-            // whether a thermal field exists. Every consumer of the flag
-            // checks mKernel2 itself
-            //
-            // THE MAGNETIC FIELD IS CHECKED HERE, THE THERMAL ONE IS NOT.
-            // Its kernel does not exist yet on the coupled path
-            // ( MaxwellFactory::create_controller builds the controller with
-            // the magnetic kernel alone ), so a thermal branch in this block
-            // could never fire, silently. The thermal half
-            // lives in check_thermal_diagnostics(), called once the kernel is
-            // actually attached
+            // Preserve the thermal diagnostic flag when mKernel2 is null.
+            // MaxwellFactory::create_controller() parses the flags before set_thermal_kernel() can
+            // run.
             mParamsSet = true ;
             this->check_magnetic_diagnostics();
 
-            // the two-argument constructor attaches a thermal kernel BEFORE
-            // set_params runs, so on that path this is the second of the two
-            // operations and the thermal checks belong here. On the ordinary
-            // path mKernel2 is null and set_thermal_kernel does it later.
-            // check_thermal_diagnostics() is one-shot, so a caller that
-            // reaches both sites still gets one message
+            // The two-argument constructor attaches the thermal kernel before set_params().
+            // set_thermal_kernel() checks a later attachment. check_thermal_diagnostics() runs once
+            // after both the parameters and the kernel are available.
             if ( mKernel2 != nullptr )
             {
                 this->check_thermal_diagnostics();
@@ -4747,20 +4288,11 @@ namespace belfem
             mWatchdogWindowDeck    = mWatchdogWindow ;
             mWatchdogWindow2Deck   = mWatchdogWindow2 ;
 
-            // coupled-mode clamp on the thermal watchdog window: with
-            // lockstep counting, the LAST iterate that can call
-            // watchdog_thermal is mMaxNumIterations ( the doomed check
-            // skips the thermal block on the ceiling iterate ), so a window
-            // >= maxIter - min2 leaves the watchdog structurally unable to
-            // fire before the magnetic ceiling when the thermal best lands
-            // early ( ~min2 + 1 ). Conservative policy calibrated to that
-            // early-best case — a late best or the spare clauses can still
-            // outlast the ceiling. Clamping the DECK snapshot keeps the
-            // floor escalation ( which scales window and budget by the same
-            // factor ) and the finalize restore coherent. 0 stays the
-            // documented disable; segregated decks keep their window. The
-            // ternary is load-bearing: a max<uint> form underflows when
-            // maxIterDeck <= min2 + 1
+            // With lockstep counting and an early thermal best near mMinNumIterations2 + 1, cap
+            // the window so the watchdog can fire by the magnetic limit. A late best or rising
+            // relaxation can still defer the cut. Clamp the deck snapshot so floor retries scale
+            // the window and budget together and finalize() restores the clamped value.
+            // Test the bound before subtracting to avoid unsigned underflow.
             if ( mIsFullyCoupled && mWatchdogWindow2Deck > 0 )
             {
                 const uint tBound =
@@ -4929,15 +4461,12 @@ namespace belfem
                 const string & aPath,
                 const char   * aEquationName )
         {
-            // The resumed step SHIFTS before it assembles, so the fields
-            // must hold the PRE-shift levels 0..r-1 with
-            // r = min( count, order-1 ). Mid-ramp that is one deeper than
-            // the scalar restore's own r ( min( count-1, order-1, 4 ) );
-            // once the ramp saturates the two agree. Level order-1 is
-            // never read pre-shift — the first shift fills it from
-            // order-2 — so it is deliberately outside this set.
-            // timestepping_order() via the IWG base pointer: the override
-            // is private on IWG_Timestep itself
+            // The resumed step shifts before it assembles. It needs pre-shift levels 0..r-1,
+            // where r = min(count, order-1). Mid-ramp this is one deeper than the scalar restore's
+            // min(count-1, order-1, 4). The depths agree once the ramp saturates.
+            // The first shift fills level order-1 from order-2 for orders above one.
+            // timestepping_order() uses the base pointer because the IWG_Timestep override is
+            // private.
             uint tOrder = aDofMgr->iwg()->timestepping_order() ;
             uint tRequired = std::min( aStepCount,
                                        tOrder > 0 ? tOrder - 1 : 0 );
@@ -4950,16 +4479,10 @@ namespace belfem
             aEquation->history_field_labels( tParents, tHistory, tRequired );
             if ( tHistory.size() == 0 ) return ;
 
-            // rank 0 holds the loaded levels; workers hold the empty
-            // shells create_old_dof_fields made during initialize().
-            // Same machinery as the per-step field synch — entity
-            // multiplicities ( edge/face strides ) included. NOTE: the
-            // SAVE side needs no collect twin — DofManager::solve ends
-            // every step with distribute( all_fields ) from a master that
-            // holds the full solution, so rank 0's fields are
-            // solution-fresh and its shift builds the true history
-            // ( stale-save hypothesis refuted by both reviewers; a future
-            // fully-distributed solver would break this and must revisit )
+            // Rank 0 holds the loaded levels. All ranks participate in distributing them to the
+            // worker history fields, including edge and face strides. Saving needs no collection
+            // because the solves update the full solution on rank 0, where the shift builds
+            // history.
             aDofMgr->distribute_fields( tHistory );
 
             for ( const string & tLabel : tParents )
@@ -5263,12 +4786,9 @@ namespace belfem
                     mDeltaTimeWish = mDeltaTimeInitial ;
                 }
 
-                // initialize the dof manager if it has not been already.
-                // Seed mode: the restored fields are the truth — a full
-                // initialize would write the fixed dofs' current values
-                // ( factory constants, pre-load BELFEM_EPS currents ) over
-                // them. Fixed dof values stay stale until the first
-                // compute_boundary_conditions, which runs before assembly
+                // Seed mode preserves restored fields that full initialization would overwrite
+                // with fixed degree-of-freedom values. Those values stay stale until the first
+                // compute_boundary_conditions() call, which runs before assembly.
                 mKernel->dofmgr()->initialize( true );
 
                 // synchronize the fields ( globals stay rank-0-only by
@@ -5276,12 +4796,9 @@ namespace belfem
                 // no worker code reads them )
                 mKernel->dofmgr()->distribute_fields( mKernel->dofmgr()->iwg()->all_fields() );
 
-                // seed the free dofs from the restored fields: a manager
-                // that was initialized before the load ( thermal, in the
-                // factory ) still holds the values it was seeded with back
-                // then, and the restored state would be invisible to the
-                // Picard residual. For the manager initialized
-                // just above this is a no-op repeat of its own seeding
+                // A manager initialized before the load, such as the thermal manager in the
+                // factory, needs reseeding for the Picard residual to see the restored fields.
+                // A manager just initialized in seed mode already has these values.
                 mKernel->dofmgr()->seed_dof_values() ;
 
                 if ( mKernel2 != nullptr )
@@ -5307,13 +4824,10 @@ namespace belfem
                     broadcast( tBdfStepCount );
                     broadcast( tBdfLastDt );
 
-                    // the integrator state promises history the FIELD side
-                    // must actually hold: distribute the numbered levels
-                    // ( they are not in all_fields, so the synch above
-                    // never moved them — the warm-restart crash ), then verify on
-                    // EVERY rank before the integrator is told it has
-                    // history. initialize() above has already run
-                    // init_qold_table on all ranks, so the fields exist
+                    // The numbered levels are outside all_fields(), so the earlier distribution
+                    // missed them.
+                    // Initialization ensures the fields exist. Distribute them and verify their
+                    // lengths on every rank before restoring the integrator state.
                     this->synchronize_history_fields( mEquation,
                         mKernel->dofmgr(), tBdfStepCount, aPath,
                         "magnetic" );

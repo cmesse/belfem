@@ -31,20 +31,7 @@ namespace belfem
          */
         class IWG_Timestep: public IWG
         {
-            // Unit-test seam, no runtime cost and no public API widened.
-            //
-            // The BDF coefficients ( mAlpha, mBeta ) and the step-size history
-            // that determines them ( mH, mStepCount ) are private on purpose.
-            // The production writers are shift_fields, reset_fields,
-            // restore_savepoint — each needing an initialized DofManager —
-            // and restore_history_state. Without this
-            // declaration the
-            // variable-step coefficient formulas below are reachable by no
-            // test at all: they are pure arithmetic, but their inputs cannot
-            // be posed and their outputs cannot be read.
-            //
-            // The probe is defined in tests/fem/test_BdfTimestepMethod.cpp and
-            // exists only there. Nothing in src/ may use it.
+            // BdfCoefficientProbe is defined and used only in tests/fem/test_BdfTimestepMethod.cpp.
             friend class BdfCoefficientProbe ;
 
             EulerMethod mMethod = EulerMethod::BackwardDifference1 ;
@@ -155,12 +142,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * compute BDF coefficients (alpha, beta) for variable-step BDF
-             * and select the scheme for the upcoming step (startup ramp).
-             * Must be called AFTER delta_time is set to the upcoming step
-             * and AFTER shift_fields has been called. Called lazily from
-             * compute_jacobian_and_rhs when shift_fields/reset_fields have
-             * flagged the coefficients as dirty.
+             * Call after shift_fields() and after setting delta_time for the upcoming step.
+             * Selects the startup order and computes the variable-step BDF coefficients.
+             * compute_jacobian_and_rhs() calls this lazily when the coefficients are dirty.
              */
             void
             compute_bdf_coefficients();
@@ -168,48 +152,13 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * The beta-weighted dof history of the scheme running this step:
-             *
-             *     qhist = beta0*q0 - beta1*q1 + beta2*q2 - beta3*q3 + beta4*q4
-             *
-             * truncated to the order actually running, where q0 is the previous
-             * step, q1 the one before it, and so on.
-             *
-             * WHAT IT IS FOR. A BDF step evaluates the time derivative as
-             * ( alpha*q - qhist ) / 1, so the residual contracts the mass matrix
-             * against exactly that combination. Anything that differentiates the
-             * mass term must therefore differentiate against THIS vector, or the
-             * Jacobian silently stops being the tangent of the residual it is
-             * paired with. That is why this function exists rather than each
-             * producer assembling its own history: it is the single source of
-             * truth, used by the bdf2-5 right-hand sides and by every
-             * nonlinear-mass producer ( maxwell::phi_ferro_newton and the
-             * maxwell / thermal h-kernels ).
-             *
-             * FOUR THINGS THAT ARE EASY TO GET WRONG:
-             *
-             * 1. The alternating SIGNS live here, not in mBeta. compute_bdf_
-             *    coeffs_* store beta as positive magnitudes; this function
-             *    applies the +-+- pattern. Do not re-apply it at a call site.
-             *
-             * 2. alpha is NOT included. qhist is only the history half; the
-             *    caller pairs it with alpha*q for the current state.
-             *
-             * 3. The order used is mOrderActive, not mOrder. During the startup
-             *    ramp a BDF-p run executes at reduced order for its first steps,
-             *    so the number of history terms — and the beta values, which also
-             *    depend on the variable step sizes — change from step to step.
-             *    At order <= 1 the result is exactly q0, with no beta applied.
-             *
-             * 4. The returned reference aliases the calculator's qswap() scratch
-             *    buffer, which belongs to the CURRENTLY LINKED ELEMENT. It stays
-             *    valid only until the next collect_qhist() call or the next
-             *    element link. Read it, use it, do not store it: caching it
-             *    across elements, or holding it across anything that may touch
-             *    qswap(), reads another element's history.
-             *
-             * @return reference to the calculator's qswap() buffer, filled with
-             *         the history combination described above
+             * qhist = beta0*q0 - beta1*q1 + beta2*q2 - beta3*q3 + beta4*q4, truncated to
+             * mOrderActive.
+             * q0 is the previous step, q1 the one before it, and so on. At order <= 1, qhist is q0.
+             * mBeta holds positive magnitudes. The alternating signs are applied here.
+             * The residual and Newton mass term use the same combination, alpha*q - qhist.
+             * @return calculator-owned qswap() scratch buffer for the linked element, usable until
+             *         the next call, element link, or other write to qswap()
              */
             const Vector< real > &
             collect_qhist();
@@ -222,12 +171,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * save a deep copy of all dof fields, the step-size history and
-             * the step counter. Call at the start of a timestep, BEFORE
-             * shift_fields. Unlike reset_fields ( which reverses exactly one
-             * shift ), restore_savepoint undoes any number of shifts — needed
-             * for the thermal equation, which sub-steps several times within
-             * one magnetic timestep.
+             * Save a deep copy of current and historical degree-of-freedom fields, the step-size
+             * history, and the step counter at the start of a timestep, before shift_fields().
+             * restore_savepoint() can undo any number of thermal sub-step shifts.
              */
             void
             make_savepoint();
@@ -243,17 +189,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Export the multi-step integrator state for the memdump, so a
-             * warm restart can resume at full BDF order instead of
-             * re-anchoring the ramp at order 1.
-             *
-             * The triple is ( mH, mStepCount, mDeltaTime ) and the third
-             * member is load-bearing: at save time this object's mDeltaTime
-             * still holds the LAST COMPLETED step size h_n — the controller
-             * assigns the upcoming step only AFTER shift_fields — and the
-             * first post-restore shift pushes exactly this value into
-             * mH( 0 ). The controller's own ( already dumped ) delta_time is
-             * the NEXT step and must not be confused with it.
+             * Export mH, mStepCount, and the last completed step size for a warm restart.
+             * The first post-restore shift pushes that step size into mH( 0 ).
+             * The controller stores the proposed next step separately as delta_time_wish.
              */
             void
             save_history_state(
@@ -264,12 +202,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * the dof labels ( aParents ) and their numbered history
-             * labels ( aHistory, label + "0".."order-1" ) — the fields
-             * shift_fields() rotates. Single source of the naming
-             * convention shared with create_old_dof_fields(); the
-             * controller's warm-restart field synch is the consumer
-             * ( these labels are deliberately NOT in all_fields )
+             * Return the degree-of-freedom labels in aParents and their numbered history labels
+             * in aHistory, grouped by parent. These history labels are excluded from all_fields.
+             * @param aDepth history levels per parent, with zero selecting the full mOrder
              */
             void
             history_field_labels(
@@ -280,23 +215,18 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Counterpart of save_history_state. Validates and restores;
-             * returns false — leaving the cold-start ramp untouched — when
-             * the data does not validate:
-             *   - aH must match mH in length, all entries finite and >= 0
-             *   - aStepCount == 0 is a reject ( it would silently ramp to
-             *     BDF1 behind a full history )
-             *   - aLastDeltaTime must be finite and > 0; it is HISTORY and
-             *     is deliberately NOT clamped to the deck's Δt window
-             *   - the slots a resumed step and its possible retry read must
-             *     be positive: aH( 0 .. r-1 ) with
-             *     r = min( aStepCount - 1, mOrder - 1, 4 ); note mH( 4 ) is
-             *     the never-written spare slot and zero there is NORMAL
-             * On success mStepCount restores capped at mOrder ( the ramp
-             * saturates there ), mDeltaTime takes aLastDeltaTime, and the
-             * coefficients are marked dirty for the lazy recompute. mOrder
-             * and mMethod stay deck authority. mHDropped stays NAN: it is
-             * unreachable before the first shift refills it from mH( 3 ).
+             * Restore the integrator history. On success, cap mStepCount at mOrder, set mDeltaTime
+             * to aLastDeltaTime, and mark the coefficients dirty. The deck supplies mOrder and
+             * mMethod.
+             * The first shift fills mHDropped from mH( 3 ).
+             * @param aH              history of length mH.length(), with finite, nonnegative
+             *                        entries
+             *                        and the first min( aStepCount - 1, mOrder - 1, 4 ) entries
+             * positive
+             * @param aStepCount      positive count of started timesteps
+             * @param aLastDeltaTime  finite, positive size of the last completed step, not
+             *                        clamped to the deck's timestep limits
+             * @return false for invalid data, with the integrator state untouched
              */
             bool
             restore_history_state(
@@ -314,17 +244,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * a default interface to compute the matrices of a timestepping
-             * scheme of shape of
-             * \f$ M \, \dot q + K \, q = f \f$
-             *
-             * The results are written into the TimestepMatrices object returned
-             * by matrices(): the mass matrix M, the stiffness matrix K, the
-             * load vector f, and — for Newton — the contracted derivative blocks
-             * dMdX_times_x, dMdX_times_h, dKdX_times_x and dFdX from which
-             * assemble_dJdx() builds the Newton correction.
-             *
-             * @param aElement element the matrices are computed for
+             * Write M, K, and f for \f$ M \, \dot q + K \, q = f \f$ into matrices().
+             * For Newton, also write dMdX_times_x, dMdX_times_h, dKdX_times_x, and dFdX
+             * for assemble_dJdx() to build the Newton correction.
              */
             void
             compute_mkf( Element * aElement) override;
@@ -546,12 +468,8 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        // BDF order the UPCOMING assembly will run. The coefficients are
-        // recomputed lazily, on the first element of a step, so between
-        // shift_fields and that first assembly mOrderActive still holds the
-        // PREVIOUS step's order. Anything reporting the order before assembly
-        // -- the timestep header, above all -- must ask this instead of
-        // order_active(), or it lags the ramp by one step.
+        // Between shift_fields() and the first assembly, mOrderActive still holds the
+        // previous step's order. The timestep header uses order_pending() during this interval.
         inline uint
         IWG_Timestep::order_pending() const
         {
