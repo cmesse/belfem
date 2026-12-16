@@ -489,3 +489,47 @@ TEST( WarmRestart, VoltageOfTheFirstStepHasItsInductivePart )
     EXPECT_GT( L * d1, 0.1 * tFull( 1, 0 ) );
     EXPECT_NEAR( tFull( 1, 0 ), R * tFull( 0, 0 ) + L * d1, 1e-3 * tFull( 1, 0 ) );
 }
+
+//------------------------------------------------------------------------------
+
+TEST( WarmRestart, SaveIVKeepsTheOhmicPowerOfTheStep )
+{
+#ifndef BELFEM_MUMPS
+    GTEST_SKIP() << "the deck asks for MUMPS" ;
+#endif
+    if ( comm_size() != 1 )
+    {
+        GTEST_SKIP() << "serial-only fixture" ;
+    }
+
+    ScratchDir tDir( "warm_restart_dotq" );
+    tDir.write( "wire.msh", wire_mesh() );
+    const std::string tDeck = tDir.write( "input.conf", wire_deck( tDir.path() + "wire.msh" ) );
+
+    WorkingDir tWorkingDir( tDir.path() );
+
+    Solve tRun( tDeck );
+    auto * tIWG = static_cast< fem::IWG_Maxwell * >( tRun.mKernel->dofmgr()->iwg() );
+    Vector< real > tCurrent( 1, BELFEM_EPS );
+    tIWG->set_currents( tCurrent );
+    tRun.mControl->load_memdump( tDir.path() + "memdump.hdf5" );
+
+    tRun.mControl->initialize_timestep();
+    tCurrent( 0 ) = tRun.mFactory->current_BCs()( 0 )->value();
+    tIWG->set_currents( tCurrent );
+    tRun.mControl->solve_coupled();
+    ASSERT_FALSE( tRun.mControl->reset() );
+    tRun.mControl->finalize( true );
+
+    real & tDotQ = tRun.mKernel->mesh()->global_variable( "dotQ" )->value();
+    const real tStep = tDotQ ;
+    ASSERT_GT( tStep, 0.0 );
+
+    // reference: the step's last assembly, at the fields the certified exit committed
+    for ( uint k = 0; k < 2; ++k )
+    {
+        tDotQ = -1.0 ;
+        tRun.mControl->save_IV( "" );
+        EXPECT_NEAR( tDotQ, tStep, 1e-12 * tStep );
+    }
+}

@@ -929,9 +929,11 @@ element, then summed across ranks:
 | accumulated per element | `save_dotQ()` in `mt_maxwell_h.hpp` |
 | summed over MPI ranks | `Controller::collect_dotQ()` — rank 0 collects and sums; no-op on one rank |
 
-`reset_dotQ()` and `collect_dotQ()` bracket each `compute_jacobian_and_rhs()`.
-The value written for a timestep therefore comes from that timestep's **last**
-assembly; it is not an average over the nonlinear iterations.
+`reset_dotQ()` and `collect_dotQ()` bracket each `compute_jacobian_and_rhs()`
+and the element pass that `Controller::save_IV()` runs before a step is written.
+The value written for a timestep therefore comes from that pass at the
+timestep's final fields, summed over all ranks; it is not an average over the
+nonlinear iterations.
 
 **Which kernels contribute.** Five of the six h-kernels:
 

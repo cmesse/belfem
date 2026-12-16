@@ -10,7 +10,7 @@ gate. It proposes no patch.
 **AIs involved:** Claude ( reading, probes read ), Codex and Grok ( two blind re-derivations of
 the cause from the source, 2026-12-13 )
 **Status:** HANDOVER, not implemented. Written by a review session that does not edit the cut
-pipeline. Not approved as a plan; the contract of section 3 needs Christian's decision ( O1, O2 ).
+pipeline. Not approved as a plan; the contract of section 3 needs Christian's decision ( O1 ).
 
 > **Scope guards**
 > - Nothing here is implemented. No step may be ticked by the session that wrote this file.
@@ -120,7 +120,7 @@ Not established: that a solve before 2026-06-05 imposed the tie correctly. The s
 
 - **O1** The contract for a buffer ( item 2 ): one free constant per buffer face and period, as
   the solve produces today, or a constant fixed from the cut's currents.
-- **O2** Priority. Filed as P2 until the size is measured on a helical deck.
+- **O2** Priority. **RESOLVED 2026-12-16 → P2 (Christian).** Raised to P1 on 2026-12-15 for the cap mismatch of `corc_twolayer` at 2.2 s ( 2.5 · 10⁻² of the range on one tape's cap ); lowered again after its effect on the loss and the voltages per turn was measured over 1, 2 and 4 turns and against a reseeded mesh and found below the mesh noise ( debt register, DR-214 ).
 
 ## 8. Threads and records
 

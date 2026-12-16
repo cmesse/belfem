@@ -37,8 +37,7 @@ namespace belfem
             }
 
             // Add one element's ohmic power in watts to the mesh-wide "dotQ" global.
-            // Controller::reset_dotQ() zeros it before every assembly, so Exodus records
-            // the value from the timestep's last assembly.
+            // The controller zeros it before each assembly and sums it onto rank 0 after.
             inline void
             save_dotQ( Calculator * aCalc , const real aDotQ )
             {

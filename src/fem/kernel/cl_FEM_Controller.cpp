@@ -3556,8 +3556,9 @@ namespace belfem
         void
         Controller::save_IV( const string & aFilename )
         {
-            // Compute the full matrices
+            this->reset_dotQ();
             mKernel->dofmgr()->compute_full_matrices();
+            this->collect_dotQ();
 
             if ( mCommRank == 0 )
             {
