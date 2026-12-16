@@ -81,3 +81,23 @@ The gate script changes after the code round ( floor over both arms, zero loss )
 tape_quench_usermat}/input.conf`, `examples/tapestack3d_quench/input.conf` ( comment ), `examples/disk_pulse/README.md`,
 `examples/tapestack3d_quench/README.md`, `doc/input_file_reference.md`, `todo/closed/example_deck_tolerances.md`, `todo/README.md`,
 `todo/debt_register.md`, `todo/debt_register_closed.md`, `devlog/campaigns/release_1.0.md`.
+
+## Addendum: an energy bound replaces the citation
+
+Christian, 2026-12-16: the 1e-11 recommendation in Messe et al. 2023 has no evidence behind it and is not used as a reason. He expected
+the decks to have worked in earlier versions; the usermat decks are the known exception. The v0.9.5 runs from 2026-12-14 give the same
+disk losses at 1e-7 as devel ( `disk_ramp` 2023 against 1968, `disk_pulse` 191 against 191, `tapestack2d_layered` 1.76 against 1.76 ). The
+0.9.5 release notes list no thermal fix and no change to the convergence test, and the three decks have no thermal field. So the
+behaviour predates 0.9.4, or it was always there.
+
+A bound that is independent of the solver: with a uniform applied field, the energy the source supplies is μ0∫|m| dHa, so the
+dissipation is at most B_a·m_max. For a fully penetrated cylinder m_max = π·Jc·R³·d/3 = 70.7 A·m² ( Jc 1e8 A/m², R 38.1 mm, d 12.2 mm ).
+With the power law, J/Jc ≈ ( E/Ec )^(1/n) ≈ 1.23 at the edge field E ≈ R/2·dB/dt. That gives ≤ 87 J for `disk_ramp`, and ≤ 190 J for
+`disk_pulse` with two ramps at 10 T/s. BELFEM's dissipation is half of ∫dotQ ( DR-215 ): `disk_ramp` 984 J at 1e-7, which is 11 times the
+bound, and 31 J at 1e-11. `disk_pulse` gives 96 J and 37 J, both within its bound, so the bound does not decide that deck. The deck's
+full-penetration field is μ0·Hp = 1.94 T ( Hp = Jc·d/2·ln( 2R/d + √( 1 + (2R/d)² ) ) ), so the 1 T ramp penetrates partly, which fits a
+value well below the bound. This is a hand calculation with constant Jc; a field-dependent Jc only lowers the bound. Reviewed, not
+verified.
+
+Open, and not part of DR-218: why a looser stop breaks energy conservation instead of only losing accuracy. A candidate, not checked:
+‖b‖ in ε = ‖Ax−b‖/‖b‖ is dominated by the air or background-field rows, so a relative 1e-7 is loose in the superconductor.

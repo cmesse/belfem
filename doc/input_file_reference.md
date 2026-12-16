@@ -238,7 +238,7 @@ exist (`"nonlinear magnetic"` in `cl_FEM_Controller.cpp`).
 
 | Key | Type | Default | Site |
 |---|---|---|---|
-| `tolerance` (alias `relative tolerance`, consulted only when `tolerance` absent) | real | `1e-6`. For a power-law superconductor, this default may be too loose: in one disk example, `1e-7` overstated the loss by a factor of about 30. Messe et al. 2023 (§4, after Eq. 13) iterate to `1e-11`, and nine of the example decks use that value. | `"tolerance"` in `cl_FEM_Controller.cpp` |
+| `tolerance` (alias `relative tolerance`, consulted only when `tolerance` absent) | real | `1e-6`. For a power-law superconductor, this default may be too loose. In the `disk_ramp` example, `1e-7` dissipates about 11 times the most energy the applied field can supply; `1e-11` stays below that limit and agrees with `1e-12`. Nine example decks use `1e-11`. | `"tolerance"` in `cl_FEM_Controller.cpp` |
 | `absolute tolerance` | real | `0.0` (disabled) — consumed since 2026-08-09: the magnetic loop also terminates once the absolute residual ‖Ax−b‖ drops below this value, matching the thermal loop. Use it per deck when the relative residual sits at a solver noise floor above `tolerance`; otherwise the floor policy in §4.4 cuts, escalates, and can stop at `floor retries`. Dimensional; no universal default. Negative values are rejected at setup. | `"absolute tolerance"` in `cl_FEM_Controller.cpp` |
 | `tolerance switch` | real (Picard→Newton promotion) | `1e-4` | `"tolerance switch"` in `cl_FEM_Controller.cpp` |
 | `algorithm` | `Newton`, `Newton-Raphson`, `Picard` — **case-sensitive**; guidance §4.5 | `Picard` | `"algorithm"` in `cl_FEM_Controller.cpp` |
