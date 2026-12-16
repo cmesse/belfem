@@ -6,8 +6,8 @@ meets `target iterations`; where the count barely depends on Δt, a healthy run 
 **Module:** `src/fem/kernel` (`cl_FEM_Controller.{hpp,cpp}`), `tests/fem`, documents
 **AIs involved:** Claude Opus 5.5 (investigation, plan); plan jury round 1: Codex gpt-6.3-astra / high, Grok grok-4.7 / high;
 round 2: the same two at xhigh and Claude Fable 5.2 (blind entry first); mathematics: a second Claude session (Lean, Maxima)
-**Status:** HIGH PRIORITY (DR-217, P1, blocks 1.0). Fourth version approved by Christian on 2026-12-14, with the source edits and
-O1. R1 to R5 are in the source, reviewed by the code jury, `make check` passed in two sandbox builds. Owed: the open runs of §7, then R7.
+**Status:** CLOSED 2026-12-15 — DR-217 struck under the DR-42 exception ( Christian ). R1 to R6 done: the rule in `89877c4`, the A/B against
+v0.9.5 in §7.2. Surviving gate: a deck that reaches a fast phase ( §7 ). Carried: R7 ( relaxation, own plan ), DR-220 ( time-error control ).
 
 > **Scope guards:**
 > - No change of the convergence test, of the halving after a failed attempt, of the guards (stall, watchdog,
@@ -106,8 +106,8 @@ Rejected alternatives:
       under `examples/` that set the key, CHANGELOG. The wrong citation of Messe et al. 2023 goes. Language sweep.
 - [x] **R2c** Fixes of the code jury, approved by Christian on 2026-12-14: the wish is at most twice the step just taken; g follows the order of the
       next step; a failure never raises the wish; the limit of the wish at a restart holds with adaptive steps only; the last thermal substep takes the rest of the way to the magnetic time; a step that does not advance the time is an error.
-- [ ] **R6** A/B against the shipped rule (§7).
-- [ ] **R7** (separate plan and review, after R6) The relaxation ramp, §6.2. A model predicts 7 iterations per step
+- [x] **R6** A/B against the shipped rule (§7). Met 2026-12-15 (§7.2); the accuracy of `tapestack_circuit` at its 0.5 ms limit is DR-220.
+- [ ] **R7** (carried: separate plan and review, not started)  The relaxation ramp, §6.2. A model predicts 7 iterations per step
       instead of 10 at 0.2 ms. It does not replace R1: 7 is above the target of 6.
 
 ### 4.0 Result of the prototypes
@@ -231,6 +231,27 @@ amplification 5.4, then decay ). Stability at orders 4 and 5 needs both limits, 
 zero-stability bounds; at order 5 it does not. `bdf_timestepping_theory.md` gives the bounds for arbitrary sequences and
 needs the steady ones beside them. Whether this has harmed a run is not known.
 
+Search of the step patterns the final rule can repeat on a deck ( Cohomologies session, 2026-12-14, Gripenberg pruning to depth 200,
+floating-point matrices, exact rule states ): orders 2 to 5, every sample deck searched to the end decays at least like 0.99 per step;
+largest growth per step of a repeatable pattern 0.333, 0.426, 0.561, 0.709. Exact follow-up ( all closed walks up to length 10 of the rule's state graph on about 50 decks
+per order, period maps in rationals, Schur-Cohn ): all 571, 292 and 118 patterns at orders 3, 4 and 5 contract. Some are slower than the constant
+step: 0.4593 per step at order 3 ( constant 0.4264 ), 0.5725 at order 4 ( constant 0.5609 ), each from a doubled step followed by a drop. Not
+covered: longer walks, mixtures of patterns ( joint spectral radius ), 28 skipped decks, the ramp, an off-grid start, the end time.
+Exact certificate of the float search ( rational norm matrix, Sylvester test ): every deck the float search finished is certified at orders
+2, 3 and 4 ( 75, 75 and 69 decks ), mixtures of patterns included: every product of BDF matrices along any run of the frozen rule
+decays at least like 0.99^n. Two deliberately wrong rules are refused. Order 5 is not certified. Not covered: decks over 20000 states,
+the order ramp, an off-grid start or restart, the end time, y' = λ y, and whether the C++ implements the rule. Not searched: 21 of 99 decks at order 5 ( more than 20000
+states, among them every deck without a save grid ), 3 undecided at the path limit. Not covered: the order ramp, a start or restart off
+the grid, the end time, y' = λ y. Evidence, not a certificate.
+
+**Restart** (Lean `FrozenRule.lean`, `half_cand_le_step_after_accept`, audited, campaign commit 459e474). On a save grid without end time, from
+any restart, also one whose dumped step is longer than the way to the next save point, every proposal after the first accepted step, failed ones
+included, is at least half its candidate; only the opening proposal and failures before it can fall below. Replay: 120 000 runs, 5.2 M
+restart proposals, none below after the first accepted step. Recovery after a first step d takes at least 1 + log_g( c*/4d ) steps, 56 at
+g = 1.1 for d = 2^-10 of the save interval (`rule_restart.py`), as designed: one doubling, then growth by g. A dump on a save point of the
+same grid is harmless; a short first step needs an off-grid dump ( an end time off the grid, then a later end; or a new or finer save grid
+on restart ), and loading does not check the new grid against the dump. Not covered: the end time, the C++.
+
 **No stall** (Lean, not audited, for an earlier rule without the term 2 s; not proved for the present one, where an accepted short step lowers w). Let D be a step size such that no attempt at or below D fails, whatever its count. Then the
 wish never falls below m = min( w_0, D/2 ), a save interval P takes at most ceil( P/m ) accepted steps, and any end time is reached after a
 bounded number of attempts. Conditions: Δt_min ≤ D/2, and none of the other stops of the controller fires first ( eight failures of the linear solver in a
@@ -258,6 +279,11 @@ Newton solve therefore judges the last Picard solve and halves Newton's factor. 
 residual to halve twice; a damped exact Newton step gives 1 - ω, so it cannot qualify at ω ≤ 0.5. Candidate test for R7,
 with the residual at the new state: accept the solve if the ratio is at most 1 - ω/2 (proved for a power law without mass, from above the
 solution; not for mass, vectors, temperature or Jc( B, angle )), and not near the residual floor.
+
+The retry after a divergence starts with the deck's ω. `reset_timestep` keeps the reduced factor when the residual is above 0 dB, but the
+driver loop calls `initialize_timestep` or `initialize_magnetic` before the next attempt, and both set ω back to `mOmega0` (read, not run;
+F13 of `code_findings_from_comment_sweep_3.md`). R7 decides one of two: carry the factor into the retry, or delete the branch that keeps it.
+Carrying a small ω into a retry makes the climb back to 1 longer, so it has to be measured, not assumed.
 
 ### 6.3 What the literature does (2026-12-13)
 
@@ -308,15 +334,16 @@ between 0.72 and 1 and the step ends at the iteration limit.
 
 - [x] Reproducer from 280 ms with R1, R2 and R2b: passes 300 ms; at most 28 solves per simulated millisecond, the cost of fixed 0.5 ms steps, failed
       attempts included; U_1 at 290 ms within 0.5 % of fixed 0.1 ms.
-- [ ] Reproducer through the fast phase: the time at which the peak temperature passes 80 K and U_1 at equal times within 1 % of fixed
+- [~] Reproducer through the fast phase ( not reachable, 2026-12-15: the reproducer peaks at 77.86 K by 1 s, `tape_quench_usermat`
+      stays at 0.03 to 0.06 ms with both rules; survives as the gate of the struck DR-217 ): the time at which the peak temperature passes 80 K and U_1 at equal times within 1 % of fixed
       0.2 ms. If the deck does not get there in a reasonable time, say so and take `tape_quench_usermat`.
-- [ ] One deck of each class of limits. Same end time, failures counted and reported:
+- [x] One deck of each class of limits ( 2026-12-15, §7.1 and §7.2; `tape_quench_usermat` stopped at 22 ms, see above ). Same end time, failures counted and reported:
       30 / 6 `disk_ramp` at 1e-11, B, J and loss within 1 % rms, not more iterations than shipped;
       100 / 20 `costheta` and `tape_quench_usermat`, at most 30 % more iterations (set after the prototype, which took 26 %), voltage or field within 1 %;
       60 / 6 `rutherford` or `corc_twolayer`, the same limits;
       100 / 50 `tapestack2d_racetrack`, the same limits; if the shipped rule does not reproduce itself within 1 % the deck is
       inconclusive and is repeated at a tighter tolerance.
-- [ ] No ratio of successive steps above 2 in any of these logs, from full-precision values; every save point and the end time met once.
+- [x] ( 2026-12-15: largest 2.0 on every example deck, §7.2; save points: the DR-216 run ) No ratio of successive steps above 2 in any of these logs, from full-precision values; every save point and the end time met once.
 - [x] DR-216: the same deck with a short and a long save interval against small fixed steps at a common time.
 - [x] Work is compared in calls of the linear solver, with failed attempts and line-search trials; N counts bodies only.
 - [x] A segregated run: the sequences of magnetic and thermal steps are reported.
@@ -341,7 +368,71 @@ between 0.72 and 1 and the step ends at the iteration limit.
 | `tapestack2d_racetrack` at 4.4 ms | 74 accepted, 4 failed, 2780 solves; shipped 89, 3 and 3161, 12 % fewer; largest ratio 1.63 |
 | `tape_quench_usermat` at 1.67 ms | 130 solves, shipped 123; the rule without the grid at 22 ms: 708 solves, shipped 853. Stopped there: both rules stay near 0.03 to 0.06 ms, and 300 ms are out of reach |
 
-Still running: the reproducer beyond 300 ms and `tapestack2d_racetrack`.
+Finished: the reproducer to 1000 ms ( 317 accepted, 7 failed, 5753 solves ) and `tapestack2d_racetrack` to 20 ms ( 392 accepted, 29 failed,
+14582 solves against 15248 for a build with the shipped rule; voltage within 0.6 % rms ).
+
+### 7.2 R6: v0.9.5 against devel `f1838ed` on all example decks ( sandbox `/tmp/belfem_relab`, 2026-12-15 )
+
+Both binaries ran the 0.9.5 decks ( devel ignores `target iterations` with a notice; the devel decks switch edge coating on in two decks,
+which changes the physics ), as pairs started together, 2.5 h cap per run, compared up to the time both reached. Work = magnetic plus
+thermal iterations, failed attempts included. Voltage at common save points, first row excluded: it differs on purpose, the release
+writes no inductive part there.
+
+| Deck | Work, devel against release | Failed, rel → dev | Voltage | Reading |
+|---|---|---|---|---|
+| `tape_with_contact_and_defect` | −74 % | 1 → 4 | 0.26 % rms | release collapses at 282 ms, devel at 310 ms after the same wall time |
+| `tapestack_circuit` | −50 % | 7 → 1 | 18 % rms | release 61 ms, devel 116 ms; accuracy open |
+| `gantry` | −24 % | 0 → 1 | 2 to 11 % on the ramp | release 11.4 s, devel 14 s; accuracy open |
+| `corc_garber_effect`, `undulator2d`, `tapestack2d_racetrack`, `racetrack_usermat` | −5 to −9 % | similar; `undulator2d` 31 → 48 | 0.1 %, 1 to 17 %, 0.7 %, − | `undulator2d` accuracy open |
+| `corc_periodic_bc`, `disk_pulse`, `tapestack2d_layered`, `tape_quench_usermat`, `tapestack3d` | −2 to +2 % | equal | ≤ 0.25 %; `tapestack2d_layered` 1 % rms, 2.7 % max | |
+| `corc_twolayer`, `dipole`, `disk_ramp`, `helix`, `rlc_circuit`, `tapestack3d_quench`, `pancake` | equal | equal | ≤ 0.2 % | |
+| `costheta` | **+12 %** | 5 → 9 | < 0.5 % | fails the 10 % limit |
+| `rutherford` | − | − | − | both fail at setup ( `clean_spfa` assertion ) |
+
+Largest ratio of successive steps: up to 276 in the release, 2.0 in devel. `tapestack2d_layered` runs at the maximum step in both
+versions, so its 2.7 % is not a step-size effect. Reference runs ( step 4 to 10 times below devel's median, tolerance 100 times tighter,
+devel binary ) for `gantry`, `undulator2d`, `tapestack_circuit` and `tapestack2d_layered`: running, `runs/*.ref`.
+
+Voltage against the reference at its save points ( first row excluded; error per channel over the channel's largest |U_ref| ):
+
+| Deck | Up to | Release rms / max | Devel rms / max |
+|---|---|---|---|
+| `gantry` | 11 s | 5.20 / 34.6 % | 5.11 / 20.3 % |
+| `tapestack2d_layered` | 15 s | 2.47 / 31.6 % | 2.53 / 32.4 % |
+| `tapestack_circuit` | 61.5 ms | 9.8 / 25.7 % | **14.9 / 40.3 %** |
+| `undulator2d` | 410 s | 4.27 / 77.5 % | 2.30 / 22.7 % |
+
+`tapestack_circuit` writes every step, so the reference ( adaptive, 0.018 to 0.1 ms, smooth: at most 3.3 % between samples ) is
+interpolated onto each run's times. Devel runs at the deck's `maximum timestep` of 0.5 ms throughout; the release falls to 0.08 ms
+after 50 ms, where devel's error is 21 % rms against the release's 10 %. Neither controller estimates a truncation error, so the step is
+set by convergence cost alone; the release's smaller steps came from its failures, not from the accuracy. Neither version is within
+1 % on this deck.
+Test chosen by Christian ( 2026-12-15 ): devel on `/tmp` copies of the deck with `maximum timestep` 0.1 and 0.25 ms, to 62 ms
+( `runs/tapestack_circuit.dev_m*` ); if the error falls below the release's at less work, the loss is the deck's step limit.
+
+| `tapestack_circuit` to 61.5 ms | rms / max | rms after 50 ms | accepted / failed | iterations |
+|---|---|---|---|---|
+| release, 0.5 ms | 9.78 / 25.7 % | 10.2 % | 280 / 7 | 5254 |
+| devel, 0.5 ms | 14.9 / 40.3 % | 20.5 % | 128 / 1 | 2643 |
+| devel, 0.25 ms | 5.23 / 13.0 % | 7.96 % | 283 / 14 | 4385 |
+| devel, 0.1 ms | 0.51 / 2.30 % | 0.31 % | 737 / 48 | 7577 |
+
+At 0.25 ms devel is closer to the reference than the release with 17 % fewer iterations: the loss at 0.5 ms is the deck's step limit,
+not the rule. The missing error control is filed as DR-220. **R6 met** on that reading: devel equal or better on `undulator2d`,
+`gantry`, `tapestack2d_layered`, and on `tapestack_circuit` at an equal step budget.
+
+**`costheta` ( Picard, ω = 1, `max iterations` 100 ).** The growth condition, fewer than half of `max iterations`, is 50 here, so
+every step qualifies. After a failure at Δ the step holds at Δ/2, then grows by 1.5 and fails again below Δ: 487 ok then fail, 361 fail,
+398, 295, 325, 348, 379, 427, 310 ms. The step before a failure took 22 to 34 iterations against 4 to 11 on the held steps, and the rule
+does not read that. 21 % of the iterations go to failed attempts ( release 9 % ). Same cycle, cheaper, on `undulator2d` and
+`tapestack2d_racetrack` ( `max iterations` 100 ). A design question for a separate plan; not R7, which is about ω.
+
+**The cycle stays; costheta's +12 % is an accepted cost ( Christian, 2026-12-15 ).** Slower growth after a failure was implemented,
+gated and reverted ( `cancelled/timestep_growth_after_rejection.md` ): costheta 9 → 5 failures at equal work, `tapestack_circuit`
++39 %. A repeated devel run of costheta took the same 758 iterations at the same steps, so the +12 % is real; `gantry` and the
+other BDF5 decks are not reproducible to a few percent ( second run +2.1 % by 7 s ).
+Next suspect for the failed attempts: the stall guard ( 5 iterations, 0.2 dB ), which stopped most of them after 6 to 18 of 100
+iterations, some at −77 dB against −80 dB.
 
 ## 8. Audit Trail
 

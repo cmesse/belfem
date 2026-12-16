@@ -37,7 +37,7 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (23)
+## Active (22)
 
 - [gas_active_species](gas_active_species.md) — viscosity and conductivity mixture rules loop over the species with a non-zero fraction (list of positions filled at each transport remix, same bits, nothing moves); implemented, code jury reconciled, `make check` owed
 - [gas_backend_alignment](gas_backend_alignment.md) — spline and joint coefficients solved in T/1024 instead of expanded in closed form: round-off up to 1e-5 removed, Armadillo and Blaze gas properties agree to 7e-15; implemented, two code jury rounds, `make check` owed
@@ -62,7 +62,6 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 - [transient_heat_conduction_iwg](transient_heat_conduction_iwg.md) — `IWG_TransientHeatConduction` has placeholder coefficients (1.0, 111.0), never sizes M/K, and `test_Pipette` relies on the unit mass; deferred by Christian 2026-10-22
 - [cut_pipeline_review_fixes](cut_pipeline_review_fixes.md) — PLAN, audited once, **not implemented** (DR-207, files open to AI): buffer symmetry in the cut factory's list, equal size of input and output terminal groups in both parsers, element types of the φ blocks tested before the complex is built, two thin-shell orientation checks after the deck-signed flip, one guard; the 2D cancellation rule stays open. Decisions of 2026-12-13 recorded; the code steps need an approval of the edits
 - [periodic_thin_shell_tie](periodic_thin_shell_tie.md) — HANDOVER, **not implemented** (DR-214): on a periodic deck no inner level of a thin shell and no buffer is tied over the period, because the cut factory's last `unfinalize` clears the partner pointers and the lists that the thin-shell factory reads; the contract a tie has to meet (a buffer keeps its period jump), the prism facet accessor that a restored tie would reach, and a setup test as the gate. The size of the effect is not measured; the three CORC decks are the ones exposed
-- [timestep_shrink_without_payoff](timestep_shrink_without_payoff.md) — **HIGH PRIORITY ( DR-217, P1 ).** In the source since 2026-12-14, `make check` passed; two long runs and R7 owed. The step control cut Δt until the iteration count met `target iterations`; where the count barely depends on Δt it ends far too small ( 128 times on `tape_with_contact_and_defect`, 20 times on `disk_ramp` at tolerance 1e-11 ). Back to the rule of Messe et al. 2023, §4 ( halve only after a failed attempt ), with the BDF5 growth limit lowered from 1.2 to 1.1. Steps divide the way to the next save point evenly, which closes DR-216. Cost on the other side: 4 % more solves on `costheta`, where large steps fail
 
 ## Deferred (21) — [`deferred/`](deferred/)
 
@@ -88,22 +87,25 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 - [thinshell_selective_nitsche_coupling](deferred/thinshell_selective_nitsche_coupling.md) — Long-term architecture improvement for high-contrast thin-shell layers
 - [user_api_header_install](deferred/user_api_header_install.md) — replace the 628-header install with a flat 14-header user API
 
-## Cancelled (11) — [`cancelled/`](cancelled/)
+## Cancelled (13) — [`cancelled/`](cancelled/)
 
+- [timestep_growth_after_rejection](cancelled/timestep_growth_after_rejection.md) — **CANCELLED 2026-12-15, implemented, gated, reverted.** After a rejected attempt the step grew by at most 1.1 until it reached the failed size. A/B against devel: costheta 9 → 5 rejections but no fewer iterations ( −0.5 % ), tapestack_circuit +39 % ( slow climb held the step in the size range that fails ), undulator2d +2.4 %, BDF5 decks and the bit-for-bit decks unchanged. Next suspect: the stall guard.
 - [arpack_small_end_configuration](cancelled/arpack_small_end_configuration.md) — Make the `compute conditioning` eigen fallback actually produce a number for the thermal system, and stop it burning wall clock when it cannot. Mechanism: size `ncv` / `maxit` from `( n, nev, which end )` instead of one …
 - [conditioning_diagnostic_backends](cancelled/conditioning_diagnostic_backends.md) — Give the `compute conditioning` diagnostic a solver-native backend beyond MUMPS, using the Arioli/Demmel/Duff error analysis those libraries already implement, so it stops depending on an eigenvalue estimate that cannot …
 - [conditioning_petsc_native](cancelled/conditioning_petsc_native.md) — Let a PETSc-backed field report a conditioning number from the Krylov solve it is already doing, instead of paying for a shift-invert eigen round. Mechanism: `KSPSetComputeSingularValues()` before the solve …
 - [controller_picard_tapestack_regression](cancelled/controller_picard_tapestack_regression.md) — Gregory's 2D tapestack case (magnetic-only, `algorithm : Picard`) ran fine on `matfix` and "struggles a lot" on `sideconnectors`, while quench cases improved. Mechanism in one sentence: quench-tuned timestep-cut guards …
 - [eigen_shift_invert_solver_reuse](cancelled/eigen_shift_invert_solver_reuse.md) — cut the eigen diagnostic's second resident MUMPS factorization
 - [iterate_refactor_plan](cancelled/iterate_refactor_plan.md) — De-duplicate the three `iterate*()` functions and fix the drift between them, without changing convergence behavior (except where explicitly flagged).
+- [newton_true_residual_line_search](cancelled/newton_true_residual_line_search.md) — Assessment, not a plan: judge magnetic Newton trials by the reassembled true residual instead of the lagged one, restart ω at 1, switch earlier. Fewer iterations on smooth 1e-11 spans, but no measurement-only run, no quench run, a sometimes-uphill tangent and a full-ω switch history; verdict "not worth it now", two jury rounds, reopen conditions listed
 - [rho_lambda_b_first_reorder](cancelled/rho_lambda_b_first_reorder.md) — reorder the field-dependent `rho`/`lambda` API to B-first
 - [sch04_history_purge](cancelled/sch04_history_purge.md) — purge the Fujikura `sch04` tables from git history
 - [thin_shell_overhang_bug_analysis](cancelled/thin_shell_overhang_bug_analysis.md) — Analyze why cohomology cuts fail when thin shells extend beyond a solid conductor block
 - [timestep_collapse_mitigation_design](cancelled/timestep_collapse_mitigation_design.md) — Concrete, code-level mitigation design for the Δt-collapse failure analysed in `todo/timestep_collapse_residual_floor_plan.md` (the `sidecoatings` t = 13.8762 ms abort and the `greg5` regression). Mechanism being fixed …
 - [timestep_collapse_residual_floor_plan](cancelled/timestep_collapse_residual_floor_plan.md) — Both `greg5` (2D tapestack, magnetic-only Picard) and `sidecoatings` (3D coated conductor, coupled Newton) ratchet Δt down to the deck minimum and abort. The mechanism, in one sentence: **the controller's promote/demote …
 
-## Closed (137) — [`closed/`](closed/)
+## Closed (138) — [`closed/`](closed/)
 
+- [timestep_shrink_without_payoff](closed/timestep_shrink_without_payoff.md) — DONE 2026-12-15 ( DR-217 struck under the DR-42 exception ): the step control follows Messe et al. 2023 again ( halve after a failed attempt, keep after an accepted one, grow when a step took fewer than half of `max iterations` ); `tape_with_contact_and_defect` passes 1 s with no shrinking Δt. A/B against v0.9.5 on every example deck: work −74 % to +2 %, `costheta` +12 % accepted; voltages against fine references equal or better at an equal step budget. Surviving gate: a deck that reaches a fast phase. Carried: R7 ( relaxation, own plan ), DR-220 ( no time-error control ).
 - [hastelloy_specific_heat](closed/hastelloy_specific_heat.md) — DONE 2026-12-13: c_p of the builtin Hastelloy C-276 follows the measurement of Lu 2008 near 30 K and above 120 K ( 392 at 300 K instead of 427 at 293 K ); the expansion below 231 K moves with it
 - [hastelloy_thermal_expansion](closed/hastelloy_thermal_expansion.md) — DONE 2026-12-13: the expansion of the builtin Hastelloy C-276 no longer follows a retracted figure; 0.204 % between 10 and 273 K instead of 0.297 %
 - [conductor_without_boundary_elements](closed/conductor_without_boundary_elements.md) — DONE 2026-12-13 (DR-212): setup refuses a conductor facet against air, buffer or ferro that has no element in the mesh file or lies in a sideset of a type that does not couple
