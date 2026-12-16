@@ -38,6 +38,9 @@ gmsh -3 disk.geo -o disk.msh
 ../../build/bin/belfem                 # or mpirun -np 4 ../../build/bin/belfem
 ```
 
+On one rank, the run takes more than two hours. The deck uses a tolerance of `1e-11`. At `1e-7`,
+it finishes in minutes, but its loss from 5 ms to 425 ms is about 2.6 times the loss at `1e-11`.
+
 ## Shared launcher
 
 `../scripts/Allrun` generates the mesh, chooses ranks and threads, and can submit to Slurm;
