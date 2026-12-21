@@ -259,7 +259,8 @@ spline regressions are genuinely pinned (each a named BUG-xx test asserting the 
 - **N-53 (As P2/B07 #10)** TET10 nondefault face orientations `mT = 1, 2, 3`: `EF_TestVolume`
   resolves every link to `mT = 0` (`cl_EF_TestVolume.hpp:57`, `:200`), so the `switch( mT[f] )`
   at `cl_EF_TET10.cpp:1237-1297` is never entered by a test. Tier 2 if the two-TET10
-  `FaceFactory` fixture (T-34) can feed `EF_TestVolume`, else Tier 3.
+  `FaceFactory` fixture (T-34) can feed `EF_TestVolume`, else Tier 3. The switch itself is in question for
+  `mT = 1, 2, 3` (DR-224), so the fixture is that row's gate.
 - **N-54 (As P2/B04 #4)** conductor–ferro interface deactivation vs hanging-edge condensation is
   NOT a deleted path: `cl_MaxwellFactory.cpp:1669-1686` deactivates `InterfaceCondFerro` /
   `InterfaceFerroAir` today and the types are dispatched (`cl_IWG_Maxwell.cpp:357`,

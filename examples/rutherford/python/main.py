@@ -45,7 +45,7 @@ C.domainRadius = 50
 C.tapeResolution = 0.4
 C.gapResolution = 0.8
 C.innerResolution = 0.5
-C.domainResolution = 4
+C.domainResolution = 3
 
 C.build()
 C.print()

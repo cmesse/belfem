@@ -70,7 +70,7 @@ diagonal, the quads give near-equilateral triangles at 30 degrees. The bare core
 tape turns is meshed at `gapResolution`. The flat/round junctions cross these elements; the
 chord error is a few micrometers at the default resolution. End caps are meshed once in the
 plane through the exact ring positions and instantiated at both ends, so the periodic pairs
-match node for node. With the defaults, the mesh has about 15 000 nodes and 74 000
+match node for node. With the defaults, the mesh has about 22 000 nodes and 109 000
 tetrahedra and takes twenty seconds to build.
 
 ## Files

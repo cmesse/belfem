@@ -37,8 +37,10 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (22)
+## Active (24)
 
+- [rutherford_terminal_cut_axial_pairing](rutherford_terminal_cut_axial_pairing.md) — **REPORT for Gregory ( DR-223 ):** `rutherford` stops in `clean_spfa` on the 4 mm air mesh because the terminal cut pairs with the axial loop to ≥ 3 on a two-edge loop; the 3 mm mesh has one too and passes ( pairing ≤ 2 ), so the class depends on the mesh. Lean: certificate, bound, and the shift by the free cut that keeps terminal pairings and zeroes the axial one; Maxima cross-check. Proposed core change, not made.
+- [first_cleaning_stops_on_raw_generator](first_cleaning_stops_on_raw_generator.md) — **PLAN ( DR-223 ), rewritten after jury round 1, both parts tried in a sandbox ( first cleaning, shift by the free cut ), waits for Gregory:** `rutherford` stops on 4 mm because the `Cohomology` constructor cleans the raw basis and raw generator 0 has no thin representative, although both recombined cuts are thin. Make that first test provisional. Closed core: Gregory.
 - [gas_active_species](gas_active_species.md) — viscosity and conductivity mixture rules loop over the species with a non-zero fraction (list of positions filled at each transport remix, same bits, nothing moves); implemented, code jury reconciled, `make check` owed
 - [gas_backend_alignment](gas_backend_alignment.md) — spline and joint coefficients solved in T/1024 instead of expanded in closed form: round-off up to 1e-5 removed, Armadillo and Blaze gas properties agree to 7e-15; implemented, two code jury rounds, `make check` owed
 - [ch3o2_thermo_record](ch3o2_thermo_record.md) — the 200-1000 K interval of `CH3O2` in `thermo.inp` disagrees with the cited table (`cp` +17.5 J/(mol K) at 900 K) and jumps at 1000 K; one coefficient fitted to that table and two constants; implemented, code jury reconciled, `make check` owed
