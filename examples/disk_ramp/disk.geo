@@ -7,7 +7,6 @@ diskResolution = 4 ;
 
 domainResolution = 25 ;
 blastWidth   = 1.8 ;
-blastLength  = 1 + phi  ;
 
 domainRadius = 200 ;
 
