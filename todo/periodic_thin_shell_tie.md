@@ -182,6 +182,16 @@ balanced flow through the metal layers instead.
   kernel reads it, so a temperature tie has to be made of its own sources. Periodic and thermal among the shipped
   decks: `tapestack3d`, `tapestack3d_quench`, `tape_with_contact_and_defect`. First step: repeat the probe on
   `tapestack3d` and compare the temperature on the two planes pair by pair.
+  Read on 2026-12-21 ( source only ): `ThermalFactory` has no periodic and no hanging-node handling of its own
+  ( no hit for `periodic`, `hanging` or `source` in `cl_ThermalFactory.cpp` ); its blocks are Conductor, ThinShell,
+  Ferro and Buffer ( `block_is_supported` ), and the thermal field takes whatever node sources the mesh has when
+  `create_thermal_kernel` runs, after the magnetic kernel. Two things follow, neither shown on a run. The node
+  sources are one set for both fields, and on a buffer node they cannot serve both: phi needs the three sources
+  of the free jump, the temperature needs slave = master. And on a deck with a bulk conductor the slave nodes on
+  the conductor's surface are air nodes too, so they may keep their air sources and tie the temperature on the
+  surface only; the probe has to look at such a deck ( `helix` with a thermal section ) as well. Design question
+  for Christian before a plan: sources written for the thermal field after the magnetic dofs exist, or
+  constraints per field in the dof manager.
 - [ ] **R11** A dump does not record the mesh configuration ( was O5 ). Exchanging `source` and `target` of the
   period, or any other change that turns edges, between a run and its restart is not seen; bulk conductors
   included. Remedy to be planned: the configuration tag in the dump, checked at the load.
