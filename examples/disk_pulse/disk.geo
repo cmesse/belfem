@@ -1,12 +1,9 @@
-numTapes = 2 ;
-
 discDiameter = 76.2 ;
 discThickness = 12.2 ;
 
 diskResolution = 4 ;
 
 domainResolution = 25 ;
-blastWidth   = 1.8 ;
 
 domainRadius = 200 ;
 
