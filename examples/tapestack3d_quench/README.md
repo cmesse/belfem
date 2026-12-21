@@ -29,12 +29,11 @@ the defect cannot drift apart — the comment block at its top is the written fo
 above. They compile into a single plugin, `userdefect.so`; the deck names that same file in its
 `materials { ybco { defect { } } }` block and in its current boundary condition.
 
-The coupled h-phi/T problem starts at 77 K and `belfem` announces the coupled solve at startup.
-Compared with `tapestack3d`, the deck tightens the thermal tolerance to `1e-9` because current
-sharing between eight tapes is the quantity of interest. Its magnetic tolerance is also `1e-9`,
-which is looser than `tapestack3d`'s `1e-11`. The `1e-11` value has not been tested over a full
-quench run of this deck. The deck turns off the conditioning estimates and `edge coating`; the
-current sharing of interest occurs through the solder, not around the tape edges.
+The coupled h-phi/T problem starts at 77 K. At startup, `belfem` announces the coupled solve.
+Compared with `tapestack3d`, this deck uses a tighter thermal tolerance of `1e-9` to track current
+sharing between the eight tapes. Its magnetic tolerance is `1e-11`, the same as in `tapestack3d`.
+The deck disables the conditioning estimates and `edge coating`. The current sharing of interest
+happens through the solder, not around the tape edges.
 
 Although `tapestack3d.geo` defines `numTapes`, the deck's sidesets, blocks, curves, and
 terminals are written explicitly for eight tapes, and `src/defect.cpp` hard-codes the tape

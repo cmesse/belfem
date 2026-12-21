@@ -101,3 +101,12 @@ verified.
 
 Open, and not part of DR-218: why a looser stop breaks energy conservation instead of only losing accuracy. A candidate, not checked:
 ‖b‖ in ε = ‖Ax−b‖/‖b‖ is dominated by the air or background-field rows, so a relative 1e-7 is loose in the superconductor.
+
+## Addendum 2 (2026-12-17): night 2, the residue decks
+
+Binary f1838ed as before, one rank each, `tolgate.py` as fixed by the code jury.
+
+- `tapestack2d_racetrack` ( shipped 1e-7 ) over the full 20 ms: 1e-7 against 1e-11 PASS ( U rms 0.31 %, loss 3e-7 ), 1e-11 against 1e-12 PASS ( 0.12 %, 2e-7 ). Kept at 1e-7.
+- `tapestack3d_quench` ( 1e-9 ) against 1e-11 to 3.3 s, the common horizon: FAIL, loss 2.1 %, the small channel U_2 ( 0.3 % of the largest peak ) 16 % rms, the large one 0.11 %. 1e-11 is also cheaper: it reached 4 s in 9.7 h with 149 steps, while 1e-9 stopped at the 12 h cap at 3.3 s with 272. Set to 1e-11 by the rule ( FAIL → 1e-11 ); no 1e-12 bracket.
+- `tape_quench_usermat` at 1e-10: the same floor as at 1e-11, Picard and Newton stall at −99.3 to −99.6 dB ( 10·log10, so ~1.15e-10 ), 7 stalls, 1 ms in 2.5 h against 5 ms at 1e-7. Set to 1e-9 ( Christian ), about 9× above the floor, not gated. The floor is recorded under DR-222.
+- `doc/input_file_reference.md`: "Ten example decks use `1e-11`."
