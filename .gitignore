@@ -80,6 +80,8 @@ belfem_version.hpp
 
 # … except the per-element-type gmsh fixtures, which are part of the tree
 !more/gmsh/*.msh
+# … and the test fixtures, committed beside their .geo ( tests/meshes/README.md )
+!tests/meshes/*.msh
 
 # editor swap files
 *.swp

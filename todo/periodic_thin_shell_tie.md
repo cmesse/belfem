@@ -1,21 +1,24 @@
-# Periodic decks: tie the inner levels of a thin shell over the period ( DR-214, handover )
+# Periodic decks: tie the inner levels of a thin shell over the period ( DR-214 )
 
 **Date:** 2026-12-13
 **Purpose:** On a periodic deck with thin shells, no node and no edge of a tape's inner levels or
-of its buffer is tied between the two period planes. This file hands the defect over to a session
-that may edit: what is broken, what a correct tie has to satisfy, what stands in the way, and the
-gate. It proposes no patch.
+of its buffer is tied between the two period planes. This file records what is broken, what a
+correct tie has to satisfy, how it is made, and the gate.
 **Module:** `src/mesh` ( periodicity ), `src/fem/kernel` ( thin-shell factory ), `src/fem/maxwell`
 ( factory ), `src/homology` ( cut factory, open part )
 **AIs involved:** Claude ( reading, probes read ), Codex and Grok ( two blind re-derivations of
 the cause from the source, 2026-12-13 )
-**Status:** HANDOVER, not implemented. Written by a review session that does not edit the cut
-pipeline. Not approved as a plan; the contract of section 3 needs Christian's decision ( O1 ).
+**Status:** THE TIE IS COMMITTED ( 2026-12-21, steps R1 to R9 ). DR-214 stays open for R10 to R13: Christian
+ruled on 2026-12-21 that a register row closes only when it is resolved, so the leftovers stay here and get no
+rows of their own. The contract is one free pair per connected buffer cap, which is one per end of a tape on
+the period plane ( Christian, 2026-12-21 ). Four jury rounds are reconciled; none found a way to admit free
+layers through a file the factory wrote. Gates on a copy of the tree in `/tmp/dr214_landing` ( R9 ); `make check`
+in the shared build trees has not run.
 
 > **Scope guards**
-> - Nothing here is implemented. No step may be ticked by the session that wrote this file.
-> - The cohomology core is not involved. `CutFactory::run` is in an open file.
-> - The size of the effect on a result is not known ( section 5 ).
+> - The cohomology core is not involved. `CutFactory::run` is in an open file and stays unchanged.
+> - No change to the cut pipeline, to the DOF manager or to a kernel. The tie is made of node and
+>   edge sources, as for air nodes and conductor edges.
 
 ---
 
@@ -71,10 +74,11 @@ Not established: that a solve before 2026-06-05 imposed the tie correctly. The s
 
 1. Every edge of an inner level on the slave plane has the value of its partner on the master
    plane, with the orientation of the pair accounted for.
-2. A buffer keeps its period jump. Its potential on the slave plane is the potential on the master
-   plane **plus a constant per buffer face**, which the solve determines today
-   ( −122.38 A in `corc_twolayer` ). Slave = master on the buffer's potential nodes would force
-   that jump to zero and is wrong.
+2. A buffer keeps its period jump. The current in the conductors next to a buffer is periodic if
+   grad phi is, so phi( slave ) - phi( master ) is one constant on each **connected cap** of a
+   buffer; its value is the current through the period plane on one side of the buffer, which the
+   solve determines. Slave = master forces it to zero, which is right only where symmetry makes it
+   zero ( measured, section 5 ).
 3. The two outermost levels stay as they are ( tied through the neighbour ); a second, direct tie
    must not over-constrain them.
 4. The result is the same on a fresh mesh and on a reloaded enriched mesh ( `.bfm` ):
@@ -91,36 +95,119 @@ Not established: that a solve before 2026-06-05 imposed the tie correctly. The s
 | D3 | The reset of step 2 is right for what it was written for; removing it changes every periodic deck. Restoring the lists after it, or saving and restoring flags with the pairs, are the two candidate places | `Periodicity::reset_nodes`, `CutFactory::run` | — |
 | D4 | No test builds a periodic thin-shell mesh through the factories. `tests/homology/test_CohomologyPeriodic.cpp` wires periodicity by hand | — | high |
 
-## 5. What is not known
+## 5. Measurement: slave = master against one free pair
 
-- The size of the error in a result. Decks whose solution is mirror-symmetric about the period
-  plane cannot show it ( `tapestack3d`, `tapestack3d_quench` with its defect at mid-length,
-  `tape_with_contact_and_defect` ). `rutherford` has one layer and so no inner level. In `pancake`
-  the stack lies inside the sector and does not reach the planes ( deck script, not run ). The
-  three CORC decks have helical tapes with inner levels that cross the planes; they are the ones
-  exposed. A solve of `corc_twolayer` with a checkpoint is asked for elsewhere.
-- Whether a restored tie reaches D1.
+Release/Blaze, one rank, base `b2ef022`. `tapestack3d` to 50 ms; `corc_twolayer` with one turn to
+0.2 s at 4.2 A per tape; last saved step.
 
-## 6. Steps for the session that implements
+| | untied ( before ) | slave = master on every node | one free pair per buffer |
+|---|---|---|---|
+| `tapestack3d`, `dotQ` | 5.2522e-18 W | same to 1e-5 | same to 1e-5 |
+| CORC, `dotQ` | 1.3609e-12 W | 1.3696e-2 W | 1.3609e-12 W |
+| CORC, `U_1` | 1.5123e-6 V | 1.0853e-3 V | 1.5123e-6 V |
+| CORC, buffer jump, outer cable layer | -25.195 A | 0 | -25.195 A |
+| CORC, largest cap mismatch of a level | 4.1e-6 A | 0 | 0 |
 
-- [ ] **R1** Decide the contract of section 3 with Christian ( O1 ), in particular item 2.
-- [ ] **R2** A setup test that fails today: a small periodic deck with one tape of three layers
-  and a buffer, built through `MaxwellFactory`; assert on the final independent unknowns and
-  their signed source rows ( every inner cap edge has its partner as source; the buffer faces
-  have partner plus one shared constant ), straight and tilted.
-- [ ] **R3** Restore the pairs and the flags for the shell factory ( D3 ), and save the layer
-  pairs with the mesh ( contract item 4 ).
-- [ ] **R4** D1 and D2, as far as R3 reaches them.
-- [ ] **R5** Gate: R2 passes; `corc_twolayer` to a save, the buffer's jump unchanged and the
-  cap mismatch per level at rounding; the shipped periodic decks unchanged where section 5 says
-  they cannot differ.
-- [ ] **R6** `src/mesh/doc/thin_shell_geometry_and_periodicity.md` §5 and §6.
+Slave = master is therefore refused on a helical tape: the 25.2 A ( 6 tapes x 4.2 A ) that the jump
+balanced flow through the metal layers instead.
+
+## 6. Steps
+
+- [x] **R1** Contract of section 3, item 2: one free pair per buffer ( Christian, 2026-12-17 ), refined to one per
+  connected cap, which is the same for a tape that crosses the planes once. A cap is the end of a tape's layer on
+  a period plane: the nodes of the buffer on the master plane that hang together through buffer elements. Two
+  tapes give two caps, also in one `thinshell` section. Final ( Christian, 2026-12-21 ).
+- [x] **R2** `MaxwellFactory::create_thinshells` calls the new `Periodicity::link_node_pairs()` before
+  `flag_periodic_nodes()`. It refills the lists and the partner pointers from the saved pairs and
+  keeps the backup, to which the shell factory adds the layer pairs. `restore_node_pairs()` uses it.
+- [x] **R3** `Periodicity::set_entity_dependencies`: on each connected buffer cap the first pair
+  ( A0, B0 ) stays free; every other slave B has the sources A ( +1 ), B0 ( +1 ), A0 ( -1 ). The caps
+  come from a union-find over the buffer elements' master nodes ( `collect_buffer_caps` ). All other
+  nodes keep the rule of the air nodes.
+- [x] **R4** Edges. The wrapper facets of `create_periodic_sideset` need the facet type of the prism
+  ( `element_type_of_facet` ) and its lateral edges ( `get_edges_of_facet` facets 0 to 2: two edges,
+  none through the thickness ). `PeriodicityFactory::append_thin_shell_facets` pairs the wrapper
+  facets by the partners of their corner nodes; `select_sidesets` skips these sidesets, because the
+  extruded nodes of a tilted tape are off the plane.
+- [x] **R5** `create_nodes_on_layers` refuses a surface partner that is not in the same shell. Two causes, two
+  messages: the partner is on the other face ( the stack is upside down on one plane; a negative
+  sideset ID corrects it ), or it belongs to another `thinshell` section ( name both tapes in one ).
+- [x] **R5a** Files from before the tie ( jury ). A `.bfm` without the config line `periodic.thinshell = tied` is
+  rebuilt when it is a cache and refused when the deck names it. A `memdump.hdf5` without the mark
+  `periodic_thinshell` is refused: the tie turns slave edges, so the saved edge history has the
+  wrong sign there ( twisted box, `dotQ` 9.24e-5 W instead of 4.20e-5 W after the restart ).
+- [x] **R5b** Round 2 of the jury. A `.bfm` that brings its own period was admitted by a deck without a
+  `periodic` block: the line is now required of the loaded mesh ( thin shells, period from the file or the deck ),
+  not of the deck text. The "upside down" message names all sideset IDs of the tape. One gauge pin per buffer is
+  asserted, which pins the second `link_node_pairs()`; the dump test loads a real dump.
+- [x] **R5c** Round 3 of the jury, on R5b only: no admission path found. The line is read from the loaded mesh
+  ( not from the file a second time ), the mesh is owned until it is admitted, the admitted file is set up and
+  its ties and a dump round trip are tested, the two-tape case also runs on the reloaded mesh.
+- [x] **R6** Tests: `tests/fem/test_PeriodicThinShell.cpp` ( factory: straight, twisted, opposite edges, stale files,
+  two tapes that swap places; fresh and reloaded ); `tests/mesh/test_Periodicity.cpp` ( a buffer with two caps ).
+- [x] **R7** Gates. Mutations ( no first relink, no second relink, slave = master, no edge flip ) caught.
+  On the last sources: `check-fast` release/Blaze 8 of 8; mesh and fem tests debug/Armadillo. 1, 2 and 4 ranks on
+  the twisted box; the other periodic decks. `tapestack3d` and the one-turn CORC to the end, CORC also on two
+  ranks, with the build before R5b: `dotQ` and `U_1` within 1e-5 of the old code, all cap nodes and edges tied.
+- [x] **R8** `src/mesh/doc/thin_shell_geometry_and_periodicity.md` §5 and §6, `doc/input_file_reference.md` and
+  `doc/input_schema.yaml` ( restart, cache stamp, periodic block ), swept by Codex. Register, devlog
+  `dl20261221_periodic_thin_shell_tie`, commit.
+- [x] **R9** Landing, 2026-12-21. The workspace of R7 was gone, so everything was built again from the devel
+  tree. Round 4 of the jury on the fixes after round 3 ( Codex `gpt-6.3-astra`/xhigh, Grok `grok-4.7`/high ): no
+  admission path; Grok's three findings that the fixtures name no period plane are refuted ( the ids are gmsh
+  point tags, and the cases ran ); four test weaknesses fixed on Christian's word ( the refusal of an old dump is
+  pinned on its own text, the dump of the admitted file must exist, the two-tape case must reuse the saved
+  mesh, `#ifdef BELFEM_HDF5` ). `.gitignore` admits `tests/meshes/*.msh`; without it the two fixtures would not
+  have been committed. Gates: `make check-fast` 8 of 8 in release/Blaze and debug/Armadillo, `PeriodicThinShell.*`
+  5 of 5 in both, 3 to 6 s per case. `corc_twolayer` as shipped to its first save ( 0.1 s, 2.2 A per tape, one
+  rank ) against the solver of `53fece1` on the same mesh:
+
+  | | without the tie | with the tie |
+  |---|---|---|
+  | thin shell facets tied | none | 798 |
+  | periodic edges tied | 11633 | 12545 ( 912 more: 6 tapes, 19 cap edges, 8 levels ) |
+  | buffer caps with a free pair | - | 6 |
+  | largest cap mismatch of an inner level | 2.25e-6 A ( the level the film shares with the buffer ) | 0 |
+  | buffer jump, outer / inner cable layer | -26.395 A / +0.005 A | -26.395 A / +0.005 A |
+  | U_1 to U_6 | 3.0254e-6 V, 3.0063e-6 V | equal to 2e-8 |
+
+  The jump is what Ampere's law asks next to an outer tape: 12 tape currents of 2.2 A less the 0.005 A of the
+  core. It is found by the solve in both runs. The same deck on two ranks with the tie: the same counts, mismatch
+  0, the same jump, U_1 to U_6 equal to the one-rank run to 3e-8.
+- [ ] **R10** The temperature is not tied over the period ( was O4 ). `MaxwellFactory::create_postprocessors`
+  keeps a node's sources only where they lie in air, buffer or ferro blocks, and it runs before the thermal
+  kernel exists. Read in the source; in jury round 1 a probe counted 0 condensed temperature dofs in three
+  coupled runs ( workspace gone, not repeated ). The stripping is also what keeps the buffer's free jump out of
+  the temperature, and the test of this plan asserts that a buffer's slave node is not hanging when the thermal
+  kernel reads it, so a temperature tie has to be made of its own sources. Periodic and thermal among the shipped
+  decks: `tapestack3d`, `tapestack3d_quench`, `tape_with_contact_and_defect`. First step: repeat the probe on
+  `tapestack3d` and compare the temperature on the two planes pair by pair.
+- [ ] **R11** A dump does not record the mesh configuration ( was O5 ). Exchanging `source` and `target` of the
+  period, or any other change that turns edges, between a run and its restart is not seen; bulk conductors
+  included. Remedy to be planned: the configuration tag in the dump, checked at the load.
+- [ ] **R12** A mesh saved again after `create_magnetic_kernel` keeps the line `periodic.thinshell = tied` and
+  loses the buffer's node sources, which `create_postprocessors` filtered ( jury rounds 3 and 4, Codex; not run ).
+  No caller in `src/` saves a `.bfm` after setup. To be shown on a test first.
+- [ ] **R13** A shell with a corner on the axis of a rotational period is refused by `append_thin_shell_facets`
+  ( was O6; by source, no fixture ). Show it on a fixture, then lift it or name it in the guide.
 
 ## 7. Open questions
 
-- **O1** The contract for a buffer ( item 2 ): one free constant per buffer face and period, as
-  the solve produces today, or a constant fixed from the cut's currents.
-- **O2** Priority. **RESOLVED 2026-12-16 → P2 (Christian).** Raised to P1 on 2026-12-15 for the cap mismatch of `corc_twolayer` at 2.2 s ( 2.5 · 10⁻² of the range on one tape's cap ); lowered again after its effect on the loss and the voltages per turn was measured over 1, 2 and 4 turns and against a reseeded mesh and found below the mesh noise ( debt register, DR-214 ).
+- **O1** Contract for a buffer. **RESOLVED 2026-12-21 ( Christian ):** no added unknown and no cut; one pair per
+  connected cap stays free. Slave = master was tried first and refused by section 5.
+- **O2** Priority. **RESOLVED 2026-12-16 → P2 (Christian).** Its effect on the loss and the voltages per
+  turn is below the mesh noise ( debt register, DR-214 ).
+- **O3** A tape that continues in another tape over the period ( a period shorter than its pitch ).
+  **RESOLVED by measurement:** it is tied if both tapes are in one `thinshell` section and their faces match
+  ( box with two tapes and half a turn: 24 of 24 cap nodes and 16 of 16 cap edges per layer block ).
+  Two sections for such tapes stay refused; the old code ran them without a tie.
+- **O4**, **O5**, **O6** are steps R10, R11 and R13 now.
+- **O7** Declined ( Christian, 2026-12-21 ): moving the check of a dump's mark ahead of `load_meta` in
+  `Controller::load_memdump`. The refusal aborts in production; the order matters only where the error is
+  caught.
+- **O8** Not part of this plan: a `BELFEM_ERROR` thrown in the constructor of `MaxwellFactory` leaves
+  `mInputFile` and the materials without an owner, because the destructor does not run ( jury round 4, both;
+  true of every error in that constructor, test builds only ).
 
 ## 8. Threads and records
 

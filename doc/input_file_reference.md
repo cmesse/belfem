@@ -166,6 +166,12 @@ terminals` / `output terminals`, or `input curves` / `output curves`) from both 
 `boundary conditions` and `circuit` trees. A deck can declare those ids in either tree;
 `examples/tapestack_circuit` declares them only under `circuit`, in a `terminal pair`.
 
+The tag for a deck with a `layers` section and a `periodic` block also contains the line
+`periodic.thinshell = tied`. A cache without the line may hold thin-shell layers
+that are free at the period planes, so it is rebuilt. A `.bfm` named directly in the
+deck is refused if it holds thin shells, is periodic by its own data or by the deck, and
+lacks the line. Rebuild it from the `.msh`.
+
 The machine-readable half of this list is the `mesh_config_tag:` field in
 `doc/input_schema.yaml`, which records how each section reaches the tag. For example,
 `topology` and `layers` are walked `wholesale`, so a new key under them is covered
@@ -347,7 +353,7 @@ Same shape as §4.2; only differences are listed
 | `maximum timestep` | value, s | unbounded. This is the only key that keeps the time integration error small. The controller does not estimate this error. Δt continues to increase while the iterations converge quickly. | `"maximum timestep"` in `cl_FEM_Controller.cpp` |
 | `minimum timestep` | value, s | `1e-10` s — enforced since 2026-08-09: timestep cuts clamp to this floor and never halve below it. The actual step can be shorter than `minimum timestep` near a save point, near the end of the run, or after a very short step. At-floor behavior was revised on 2026-08-10; see the floor policy below and `src/fem/doc/timestepping_strategy.md` §4. | `:3148-3150`, floor policy `:1851-1918` |
 | `floor retries` | int, `0` = unlimited | `20` — backstop for the floor policy below. After this many consecutive retries at the `minimum timestep`, the run stops with a diagnosis instead of spinning on a residual that responds to neither the timestep nor a 4× iteration budget; this prevents unattended jobs from burning an allocation. Results up to the last accepted step are already on disk. | `:3284-3289`, backstop `:2040-2054` |
-| `restart` | bool | `true` — a rerun resumes from an existing `memdump.hdf5`, restoring the saved state (fields, globals, thermal fields, and circuit state when present) together with the time, and prints a WARM RESTART banner naming the resume point (before 2026-08-10 this resume happened silently). **Since 2026-08-19, the restored Δt cannot exceed `initial timestep`.** The saved Δt is usually larger in an established run. In that case, the first step after restart is at most the smaller of `initial timestep` and twice the last step before restart. Δt then increases according to the BDF growth limit (see the `initial timestep` row). With `adapt timestep : false` there is no growth path, so the cap is **permanent**: such a deck restarts at `initial timestep` and stays there — safe, but not a resumption of the dumped step size. The trace `iv_results.csv` is continued: rows up to the restart time are kept, and later rows are removed. If its columns do not match the deck, it is moved to `iv_results.csv.1` (or the next free number), and a new one is started. The dump and the trace must come from the same run; this is not checked. Set `restart : false ;` to ignore the dump and start fresh; the dump and the trace are then overwritten at the first save. Since 2026-08-15 the BDF step-size history is carried over as well (`bdf_h`/`bdf_step_count`/`bdf_last_dt` in the dump's `meta` group), so a warm start resumes at the full BDF order it had earned. **Since 2026-08-30 that history is MANDATORY**: a dump without the triple is refused with a named error instead of silently re-anchoring the order ramp at BDF1, because every dump this binary writes carries it and one that does not was written by an older binary. A coupled run additionally requires the thermal triple (`bdf_h2`/`bdf_step_count2`/`bdf_last_dt2`), so a coupled deck cannot resume a magnetic-only dump. Both checks fire before either BDF integrator history is restored and before the dof manager is initialized and distributed — note that fields, globals and circuit state have already been read on rank 0 by that point, so this is a guarantee about integrator state, not about the whole restore. The escape is `restart : false ;`, which ignores the dump entirely. One further integration detail is deliberately **not** carried over: the coupling factor (returns to its deck value). | `Controller::load_memdump` |
+| `restart` | bool | `true` — a rerun resumes from an existing `memdump.hdf5`, restoring the saved state (fields, globals, thermal fields, and circuit state when present) together with the time, and prints a WARM RESTART banner naming the resume point (before 2026-08-10 this resume happened silently). **Since 2026-08-19, the restored Δt cannot exceed `initial timestep`.** The saved Δt is usually larger in an established run. In that case, the first step after restart is at most the smaller of `initial timestep` and twice the last step before restart. Δt then increases according to the BDF growth limit (see the `initial timestep` row). With `adapt timestep : false` there is no growth path, so the cap is **permanent**: such a deck restarts at `initial timestep` and stays there — safe, but not a resumption of the dumped step size. The trace `iv_results.csv` is continued: rows up to the restart time are kept, and later rows are removed. If its columns do not match the deck, it is moved to `iv_results.csv.1` (or the next free number), and a new one is started. The dump and the trace must come from the same run; this is not checked. Set `restart : false ;` to ignore the dump and start fresh; the dump and the trace are then overwritten at the first save. Since 2026-08-15 the BDF step-size history is carried over as well (`bdf_h`/`bdf_step_count`/`bdf_last_dt` in the dump's `meta` group), so a warm start resumes at the full BDF order it had earned. **Since 2026-08-30 that history is MANDATORY**: a dump without the triple is refused with a named error instead of silently re-anchoring the order ramp at BDF1, because every dump this binary writes carries it and one that does not was written by an older binary. A coupled run additionally requires the thermal triple (`bdf_h2`/`bdf_step_count2`/`bdf_last_dt2`), so a coupled deck cannot resume a magnetic-only dump. Both checks fire before either BDF integrator history is restored and before the dof manager is initialized and distributed — note that fields, globals and circuit state have already been read on rank 0 by that point, so this is a guarantee about integrator state, not about the whole restore. **On a periodic deck with thin shells, a dump without `periodic_thinshell` in its `meta` group is refused**: it may have been written before the shell layers were tied over the period. The tie turns edges on the target plane, and the edge history of such a dump has the other sign there. The escape is `restart : false ;`, which ignores the dump entirely. One further integration detail is deliberately **not** carried over: the coupling factor (returns to its deck value). | `Controller::load_memdump` |
 | `simulation time` | value, s | **required** — read unconditionally | `:3168-3169` |
 | `adapt timestep` | bool | `true` | `:3171-3174` |
 | `scheme` (legacy alias `method`; `scheme` wins) | `bdf1`…`bdf5`, `explicit`, `crc`/`crank-nicolson`, `galerkin` | **`bdf1`**: validated baseline (Messe et al. 2023 §4); guidance §4.5. Crank-Nicolson and Galerkin parse, then hard-error downstream with stiffness. The configured scheme labels the per-timestep box in the log (`BDF1`, `BDF2`, …) since 2026-08-10. | `:3178-3225` |
@@ -892,6 +898,22 @@ message naming both nodes and both domain types or treatments
 (`InterfaceProcessor::refuse_unpaired_periodic_copy`). A pair whose copies
 share one interface set, or that also has a copy on a compatible set, is
 tied. Shift the plane into a section with one domain type.
+
+**Thin shells on a periodic model.** Where a tape crosses the period planes,
+every layer is tied over the period. The potential of a buffer layer keeps
+one free jump over the period, which the solve finds. A
+tape must continue over the period in a tape of the same `thinshell` section,
+with the layers facing the same way. If the period is shorter than the pitch
+of a cable, each tape continues in its neighbour. In that case, name the
+sidesets of all those tapes in one `thinshell` section. Setup stops with one of two
+messages otherwise:
+
+| Message | Remedy |
+|---|---|
+| "The layers of a thin shell are upside down on one period plane" | change the sign of all sideset IDs of the tape at one of the two nodes that the message names (see signed sidesets under `thinshell`) |
+| "continues over the period in another thin shell" | name the sidesets of both tapes in one `thinshell` section |
+
+The temperature of a thin shell is not tied over the period.
 
 ---
 

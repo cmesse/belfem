@@ -9,6 +9,8 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
+#include <algorithm>
+#include <array>
 #include <map>
 #include <memory>
 #include <set>
@@ -398,7 +400,11 @@ namespace belfem
             {
                 aPeriodicity->restore_node_pairs();
                 aPeriodicity->clear_node_pair_backup();
-                aPeriodicity->flag( EntityType::NODE );
+
+                this->append_thin_shell_facets(
+                    aPeriodicity->master_facets(),
+                    aPeriodicity->slave_facets(),
+                    aPeriodicity->master_nodes() );
             }
             else
             {
@@ -583,6 +589,84 @@ namespace belfem
                 aSourceFacets( k ) = A ;
                 aTargetFacets( k ) = B ;
             }
+        }
+
+        void
+        PeriodicityFactory::append_thin_shell_facets(
+                Cell< Facet * >   & aSourceFacets,
+                Cell< Facet * >   & aTargetFacets,
+                Cell< Node * >    & aSourceNodes )
+        {
+            DynamicBitset tIsSource( mMesh->number_of_nodes() );
+            for ( Node * tNode : aSourceNodes )
+            {
+                tIsSource.set( tNode->index() );
+            }
+
+            // sorted corner IDs on the master plane; a slave facet uses the IDs of the partners
+            std::map< std::array< id_t, 4 >, Facet * > tSources ;
+            std::map< std::array< id_t, 4 >, Facet * > tTargets ;
+
+            for ( SideSet * tSideSet : mMesh->sidesets() )
+            {
+                if ( tSideSet->domain_type() != DomainType::Periodic ) continue ;
+
+                for ( Facet * tFacet : tSideSet->facets() )
+                {
+                    if ( ! tFacet->has_master() || ! tFacet->master()->is_thinshell() ) continue ;
+
+                    BELFEM_ERROR( tFacet->number_of_nodes() == 4,
+                        "periodic thin shell facet %lu has %u nodes, expected 4",
+                        ( long unsigned int ) tFacet->id(),
+                        ( unsigned int ) tFacet->number_of_nodes() );
+
+                    const bool tOnSource = tIsSource.test( tFacet->node( 0 )->original()->index() );
+
+                    std::array< id_t, 4 > tKey ;
+                    for ( uint k=0; k<4; ++k )
+                    {
+                        Node * tNode = tFacet->node( k )->original() ;
+
+                        BELFEM_ERROR( tNode->is_periodic() && tIsSource.test( tNode->index() ) == tOnSource,
+                            "node %lu of periodic thin shell facet %lu has no partner or is on the other plane",
+                            ( long unsigned int ) tNode->id(),
+                            ( long unsigned int ) tFacet->id() );
+
+                        tKey[ k ] = tOnSource ? tNode->id() : tNode->periodic()->id() ;
+                    }
+                    std::sort( tKey.begin(), tKey.end() );
+
+                    const bool tIsNew = ( tOnSource ? tSources : tTargets ).emplace( tKey, tFacet ).second ;
+
+                    BELFEM_ERROR( tIsNew, "periodic thin shell facet %lu exists twice",
+                        ( long unsigned int ) tFacet->id() );
+                }
+            }
+
+            BELFEM_ERROR( tSources.size() == tTargets.size(),
+                "number of thin shell facets on the periodic planes does not match ( %lu vs %lu )",
+                ( long unsigned int ) tSources.size(),
+                ( long unsigned int ) tTargets.size() );
+
+            index_t tCount = aSourceFacets.size();
+
+            for ( const auto & tPair : tSources )
+            {
+                auto tHit = tTargets.find( tPair.first );
+
+                BELFEM_ERROR( tHit != tTargets.end(),
+                    "periodic thin shell facet %lu has no partner",
+                    ( long unsigned int ) tPair.second->id() );
+
+                tPair.second->set_index( tCount );
+                tHit->second->set_index( tCount++ );
+
+                aSourceFacets.push( tPair.second );
+                aTargetFacets.push( tHit->second );
+            }
+
+            gLog.message( InfoLevel::Detailed, "    periodic thin shell facets : %lu tied",
+                ( long unsigned int ) tSources.size() );
         }
 
         void
@@ -1422,6 +1506,12 @@ namespace belfem
             // dot(X, N) = D within tolerance. Collect matching sidesets.
             for ( SideSet * tSideSet : mMesh->sidesets() )
             {
+                // extruded nodes are off the plane; append_thin_shell_facets() pairs these facets
+                if (    tSideSet->domain_type() == DomainType::Periodic
+                     && tSideSet->number_of_facets() > 0
+                     && tSideSet->facet_by_index( 0 )->has_master()
+                     && tSideSet->facet_by_index( 0 )->master()->is_thinshell() ) continue ;
+
                 Cell< Node * > & tNodes = tSideSet->nodes() ;
 
                 index_t tCount = 0 ;

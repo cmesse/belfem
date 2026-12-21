@@ -177,6 +177,16 @@ namespace belfem
         {
             switch( aFacetIndex )
             {
+                // a lateral facet has no edges through the thickness
+                case 0 :
+                case 1 :
+                case 2 :
+                {
+                    aEdges.set_size( 2, nullptr );
+                    aEdges( 0 ) = mEdges[ aFacetIndex ];
+                    aEdges( 1 ) = mEdges[ aFacetIndex + 3 ];
+                    break;
+                }
                 case 3 :
                 {
                     aEdges.set_size( 3, nullptr );

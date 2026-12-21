@@ -1,9 +1,9 @@
 # Thin-shell geometric construction and periodicity propagation {#mesh_thin_shell_geometry_and_periodicity}
 
-**Date:** 2026-06-16
-**Purpose:** Describe how `ThinShellFactory` builds the thin-shell virtual domain geometrically (protoshell → surface → extruded layers) and how periodicity links are propagated from the original seam nodes to the extruded layer nodes — including the key subtlety that the extruded periodic nodes need **not** lie on the periodic plane.
+**Date:** 2026-12-17
+**Purpose:** Describe how `ThinShellFactory` builds the thin-shell virtual domain geometrically (protoshell → surface → extruded layers) and how periodicity links are propagated from the original seam nodes to the extruded layer nodes — including the points that the extruded periodic nodes need **not** lie on the periodic plane and that a buffer keeps one free potential jump over the period.
 **Module:** src/mesh (geometry/periodicity); implemented in `src/fem/kernel/cl_ThinShellFactory.cpp` (namespace `mesh`)
-**Status:** Verified against the source by Codex 2026-06-16 (corrections to the P/terminal, normal-computation, edge-propagation, and wrapper-edge claims folded in).
+**Status:** §1 to §4 were checked against the source by Codex on 2026-06-16; their line numbers have moved since. §5 and §6 describe the code as of 2026-12-17.
 
 ---
 
@@ -38,29 +38,44 @@ To navigate the node sets cleanly, the node indices of S are **temporarily overw
 
 ## 5. Periodicity propagation: P ⊂ S ⇒ Q ⊂ L
 
-Because **P ⊆ S**, the extruded set L contains a corresponding subset **Q** (the extrusions of the P nodes, across all layers). Each layer node `tC ∈ Q` is paired with `tD = tNodes(tA->periodic()->index())` and registered in the periodic backup (`create_nodes_on_layers()`, `cl_ThinShellFactory.cpp:1125-1161`) — so **Q inherits its node periodicity explicitly from P**. Their **edges**, however, are **not** copied directly: periodic edge pairs are re-derived later by `PeriodicityFactory::collect_edges()` / `match_edges()` from the periodic wrapper facets — which is why a conductor wrapper's facet edge containers must be linked before that pass runs (see §6).
+Because **P ⊆ S**, the extruded set L contains a corresponding subset **Q**: the extrusions of the P nodes on all layers. `create_nodes_on_layers()` pairs each layer node `tC ∈ Q` with `tD = tNodes( tA->periodic()->index() )` and saves the pair (`Periodicity::add_node_pair_to_backup`). The surface pair decides which layer node is the master. `tC` is the master if `tA` carries flag 4.
 
-**Critical subtlety — Q need not lie on the periodic plane A.** The extrusion steps along the shell **normal** `n`, which is **not necessarily in-plane to A**. So an extruded layer node `q ∈ Q` is periodically linked (it inherits its partner from the corresponding `p ∈ P`) but can sit **off** the plane A.
+**The surface nodes must have their partners when the shells are built.** The last `Mesh::unfinalize` in `CutFactory::run` clears the partner pointers and empties the node lists. Only the saved pairs survive. `MaxwellFactory::create_thinshells` therefore calls `Periodicity::link_node_pairs()` before `ThinShellFactory::flag_periodic_nodes()`. Without that call P is empty. No layer node is paired, and the inner layers of the shell are free at the period planes. It calls `link_node_pairs()` a second time before its own `Mesh::unfinalize`. This lets `Mesh::unfinalize` also clear the partners of the new layer nodes. `find_autopins()` must not see them.
 
-This is why the periodic seam facets of the thin-shell layers **cannot** be recovered by a purely geometric "all nodes on the plane" selection (`PeriodicityFactory::select_sidesets()`, `cl_Mesh_PeriodicityFactory.cpp:1433`): the layer nodes Q are off-plane by construction. They are periodic **by inherited link**, not by geometric position. Accordingly, the thin-shell layer periodic facets are selected by **inherited flags** (flags 4/5): `flag_periodic_nodes()` (`cl_ThinShellFactory.cpp:2941`) and `flag_layer_nodes()` (`:2967`) mark the P/Q nodes, and `create_periodic_sideset()` (`:2990`) selects facets whose nodes are all flagged — geometry is not consulted.
+**Where a tape continues.** The partner of a surface node must be a surface node of the same shell, on the same face. Two cases are refused at setup with a message that names the remedy:
 
-### 5.1 Assumption — the shell normal never lies in a periodic (or boundary) plane
+| Case | Message | Remedy in the deck |
+|---|---|---|
+| The partner is on the other face of the shell | "The layers of a thin shell are upside down on one period plane" | change the sign of all sideset IDs of the tape at one of the two nodes that the message names |
+| The partner belongs to a shell of another `thinshell` section | "continues over the period in another thin shell" | name the sidesets of both tapes in one `thinshell` section |
 
-The extrusion and seam logic **assume** that the thin-shell normal `n` is **never coplanar with a periodic plane A** (nor with any boundary plane). Two consequences follow, both relied upon by the periodic rebuild:
+The second case occurs when the period is shorter than the pitch of a cable, so that each tape continues in its neighbour.
 
-1. **No PENTA face is ever a periodic seam facet.** A PENTA lateral face is QUAD4 and is spanned by `n` (it is the swept image of a surface edge along `n`). If `n` lay *in* A, such a lateral face could become coplanar with A and be selected as a seam facet. Because `n ∉ A`, this never happens. Therefore **every 3D periodic seam facet is a TRI3 backed by a TET4 volume element** (the surrounding bulk/air mesh), never a PENTA face. This is the invariant that makes the edge-sourcing in §6 safe: `TET4::get_edges_of_facet` is defined for all four faces, whereas `PENTA6TS::get_edges_of_facet` only covers the triangular caps (3,4) — the QUAD4 laterals (0–2) deliberately have no through-thickness edges in the reduced TS edge model.
+**Q need not lie on the periodic plane A.** The extrusion steps along the shell normal `n`. Where the tape crosses A at a right angle, `n` is in A and Q is on the plane. On a twisted or tilted tape `n` is not in A. A layer node `q ∈ Q` is off the plane by its distance from the surface times the component of `n` along the plane normal. Q is periodic **by inherited link**, not by position.
 
-2. **The off-plane layer nodes Q never collapse onto A.** Since extrusion moves strictly along `n ∉ A`, an extruded node `q ∈ Q` is pushed off A by a non-degenerate amount; it cannot accidentally re-land on A and be mis-selected by geometric plane tests.
+For that reason the seam facets of the layers are never selected by geometry. `flag_periodic_nodes()` and `flag_layer_nodes()` mark the P and Q nodes with flags 4 and 5. `create_periodic_sideset()` builds hidden `DomainType::Periodic` wrapper facets from the lateral faces whose nodes are all flagged. `PeriodicityFactory::select_sidesets()` skips these sidesets, even where they happen to be on the plane. `PeriodicityFactory::append_thin_shell_facets()` pairs them. A facet's key is the sorted list of its four corner IDs on the master plane. A facet on the slave plane uses the IDs of the partners. Three cases are refused: a facet whose corners do not all descend from surface nodes of one plane, a key that occurs twice on one plane, and facets on one plane that have no facet with the same key on the other.
 
-This is a *modeling* assumption, not a checked precondition. An optional defensive guard could verify that no protoshell-surface facet normal is in-plane with any periodic/boundary plane and error out otherwise; this is **low priority** and not currently implemented.
+## 6. Consequence for edges and for the buffer potential
 
-## 6. Consequence for edges (ties to the periodic rebuild)
+**Edges.** The wrapper facets own no edge container. `PeriodicityFactory::collect_edges()` therefore asks the master element, `master()->get_edges_of_facet( index_on_master() )`. For a lateral face of a `PENTA6TS` (facets 0 to 2), this returns the two edges of that face that lie in the layer surfaces. The reduced thin-shell edge model has no edge through the thickness. `match_edges()` pairs the edges by the originals of their end nodes and turns the slave edge where the directions differ. Edges along a cut trace follow rules of their own in `match_edges()`. Only conductor layers carry edge unknowns (see `src/fem/maxwell/doc/thin_shell_virtual_domains.md`), so only their pairs become constraints.
 
-The generated periodic **wrapper facets** for the layer seam are created in `create_periodic_sideset()` (`cl_ThinShellFactory.cpp:2990`) as hidden `DomainType::Periodic` facets. It calls only `set_master()` / `set_sideset_id()` — it does **not** allocate or link the wrapper's edge container. So a thin-shell periodic wrapper has **no edges regardless of layer type** (`Facet::edge()` delegates to the wrapper element, `cl_Facet.hpp:405-416`; `has_edges()` is true only after `allocate_edge_container()`, `cl_ElementTemplate.hpp:397-412`).
+**Buffer nodes.** A buffer layer carries a scalar potential φ on its nodes. Tying φ(B) = φ(A) for every pair on the cap of a buffer would force the jump of φ over the period to zero. That jump is a result of the solve and is not zero in general: on a one-turn CORC model it is −25.2 A at 0.2 s, and the tie to zero raised the loss from 1.4·10⁻¹² W to 1.4·10⁻² W. `Periodicity::set_entity_dependencies()` therefore leaves one pair (A₀, B₀) free on each connected cap. It gives every other slave node B of that cap three sources:
 
-**This does not cost the conductor layers their periodic edge pairs.** For a **conductor** layer these facets must contribute periodic **edge** pairs (the layer carries H/edge DOFs); for ferro/void/non-conducting-buffer layers they carry none (see `src/fem/maxwell/doc/thin_shell_virtual_domains.md`). `PeriodicityFactory::collect_edges()` (`cl_Mesh_PeriodicityFactory.cpp:600`) gets the conductor case right **without** the wrapper owning edges: it tries the wrapper element first and, when that has no edge container, **reconstructs the edge set from the master volume element** via `master()->get_edges_of_facet( index_on_master() )` (`:624-635`). A bare `has_edges()` skip in its place would silently drop exactly these constraints.
+    φ(B) = φ(A) + φ(B₀) − φ(A₀)
 
-The reconstruction leans directly on the §5.1 invariant. Every 3D periodic seam facet is a TRI3 backed by a TET4, and `TET4::get_edges_of_facet` is defined for all four faces — whereas `PENTA6TS::get_edges_of_facet` covers only the triangular caps (3,4), the QUAD4 laterals (0–2) having no through-thickness edges in the reduced TS edge model. A PENTA lateral turned seam facet would leave the fallback with nothing to source, which is the concrete cost of violating §5.1. The differing edge enumeration and intrinsic direction on the two sides of the seam are harmless: `match_edges()` (`:886`) pairs by endpoint originals and aligns direction by node swap.
+A cap is a connected set of master-plane nodes of buffer elements (`Periodicity::collect_buffer_caps()`), so a tape whose crossings are not connected on the plane has one free pair for each of them. All other nodes follow the rule for air nodes: the slave takes its master as its one source with weight one, or the sources of the master if the master is hanging.
+
+**Files written before the layers were tied.**
+
+| File | What is wrong in it | What happens |
+|---|---|---|
+| mesh cache in the run directory | possibly layers that are free at the period planes | rebuilt: its stamp lacks the line `periodic.thinshell = tied` |
+| `.bfm` named in the deck | the same | refused if the file holds thin shells and the period comes with the file or from the deck; rebuild it from the `.msh` |
+| `memdump.hdf5` | possibly an edge history with the wrong sign on the slave edges that the tie turns | refused; delete it or set `restart : false` |
+
+The cache stamp carries the line for every deck with a `layers` section and a `periodic` block. A dump is marked for every periodic mesh with thin shells, even where no tape reaches a period plane.
+
+**Not covered.** The temperature of a thin shell is not tied over the period. A buffer whose nodes all lie on the two period planes (a tape one element long) has no node left for its gauge pin and is refused.
 
 ---
 

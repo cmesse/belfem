@@ -12,6 +12,8 @@
 #ifndef BELFEM_CL_MESH_PERIODICITY_HPP
 #define BELFEM_CL_MESH_PERIODICITY_HPP
 
+#include <map>
+
 #include "cl_Cell.hpp"
 #include "cl_Node.hpp"
 #include "cl_Edge.hpp"
@@ -144,6 +146,11 @@ namespace belfem
                 void
                 backup_node_pairs();
 
+                //! Refills the node lists and partner pointers from the saved pairs and keeps the
+                //! backup, so that nodes created afterwards can inherit and add pairs.
+                void
+                link_node_pairs();
+
                 void
                 restore_node_pairs();
 
@@ -181,6 +188,11 @@ namespace belfem
 
                 Vector< real > &
                 slave_hesse() ;
+
+                //! Maps every thin shell buffer node on the master plane to one root node per
+                //! connected cap. Needs the node pairs and valid node indices.
+                void
+                collect_buffer_caps( std::map< Node *, Node * > & aRoots );
 
                 int
                 pair_orientation( Node * aNodeA, Node * aNodeB, const real aTolerance = BELFEM_MESH_EPSILON  ) const;

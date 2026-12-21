@@ -684,3 +684,139 @@ TEST( Periodicity, PeriodicTypedSidesetIsAccepted )
     EXPECT_EQ( tBar.mMesh->sideset( 3 )->domain_type(), DomainType::Default );
 }
 
+//------------------------------------------------------------------------------
+// set_entity_dependencies: the potential of a thin shell buffer may jump over
+// the period, by one value per connected cap
+//------------------------------------------------------------------------------
+
+namespace
+{
+    // an H of unit cells in the x-z plane, extruded into one layer of PENTA6TS: two legs that
+    // cross both planes, z = 0 and z = 3, joined in the middle. Two caps, one connected block
+    struct BufferH
+    {
+        Mesh * mMesh ;
+        Cell< Node * > mMasters ;
+        Cell< Node * > mSlaves ;
+
+        Node *
+        node( const uint i, const uint k, const uint aLevel )
+        {
+            return mMesh->nodes()( i + 4 * ( k + 4 * aLevel ) );
+        }
+
+        explicit BufferH( const DomainType aType )
+        {
+            mMesh = new Mesh( 3, 0, true );
+            for ( uint l=0; l<2; ++l )
+                for ( uint k=0; k<4; ++k )
+                    for ( uint i=0; i<4; ++i )
+                        mMesh->nodes().push( new Node( mMesh->nodes().size() + 1, i, 0.1 * l, k ) );
+
+            const uint tCells[ 7 ][ 2 ] = { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 1, 1 }, { 2, 1 }, { 0, 2 }, { 2, 2 } };
+
+            ElementFactory tFactory ;
+            Block * tBlock = new Block( 1, 14 );
+            for ( const auto & tCell : tCells )
+            {
+                const uint i = tCell[ 0 ];
+                const uint k = tCell[ 1 ];
+                const uint tTriangles[ 2 ][ 3 ][ 2 ] = { { { i, k }, { i + 1, k     }, { i + 1, k + 1 } },
+                                                         { { i, k }, { i + 1, k + 1 }, { i,     k + 1 } } };
+                for ( const auto & tTriangle : tTriangles )
+                {
+                    Element * tElement = tFactory.create_element( ElementType::PENTA6TS, mMesh->elements().size() + 1 );
+                    for ( uint n=0; n<6; ++n )
+                    {
+                        tElement->insert_node( this->node( tTriangle[ n % 3 ][ 0 ], tTriangle[ n % 3 ][ 1 ], n / 3 ), n );
+                    }
+                    tElement->set_block_id( 1 );
+                    mMesh->elements().push( tElement );
+                    tBlock->insert_element( tElement );
+                }
+            }
+            tBlock->set_domain_type( aType );
+            mMesh->blocks().push( tBlock );
+            mMesh->update_node_indices();
+
+            Periodicity * tPeriodicity = new Periodicity( mMesh );
+            mMesh->set_periodicity( tPeriodicity );
+            for ( uint l=0; l<2; ++l )
+            {
+                for ( uint i=0; i<4; ++i )
+                {
+                    tPeriodicity->master_nodes().push( this->node( i, 0, l ) );
+                    tPeriodicity->slave_nodes().push( this->node( i, 3, l ) );
+                }
+            }
+            tPeriodicity->set_entity_dependencies();
+        }
+
+        BufferH( const BufferH & ) = delete ;
+        BufferH & operator=( const BufferH & ) = delete ;
+
+        ~BufferH()
+        {
+            delete mMesh ;
+        }
+
+        // slave minus master, each free node at the value of its id squared
+        real
+        jump( const uint i, const uint aLevel )
+        {
+            auto tValue = []( Node * aNode ) -> real { return ( real ) ( aNode->id() * aNode->id() ); };
+            Node * tSlave = this->node( i, 3, aLevel );
+            real aJump = -tValue( this->node( i, 0, aLevel ) );
+            if ( ! tSlave->is_hanging() ) return aJump + tValue( tSlave );
+            for ( uint s=0; s<tSlave->number_of_sources(); ++s )
+            {
+                aJump += tSlave->weight( s ) * tValue( static_cast< Node * >( tSlave->source( s ) ) );
+            }
+            return aJump ;
+        }
+
+        uint
+        number_of_free_slaves()
+        {
+            uint aCount = 0 ;
+            for ( Node * tNode : mMesh->periodicity()->slave_nodes() )
+            {
+                if ( ! tNode->is_hanging() ) ++aCount ;
+            }
+            return aCount ;
+        }
+    };
+}
+
+TEST( Periodicity, BufferJumpIsFreeOncePerCap )
+{
+    BufferH tBuffer( DomainType::Buffer );
+
+    EXPECT_EQ( tBuffer.number_of_free_slaves(), 2u );
+
+    // nodes 0 and 1 are the cap of one leg, 2 and 3 that of the other
+    for ( uint l=0; l<2; ++l )
+    {
+        EXPECT_EQ( tBuffer.jump( 1, l ), tBuffer.jump( 0, 0 ) );
+        EXPECT_EQ( tBuffer.jump( 0, l ), tBuffer.jump( 0, 0 ) );
+        EXPECT_EQ( tBuffer.jump( 2, l ), tBuffer.jump( 2, 0 ) );
+        EXPECT_EQ( tBuffer.jump( 3, l ), tBuffer.jump( 2, 0 ) );
+    }
+    EXPECT_NE( tBuffer.jump( 0, 0 ), 0.0 );
+    EXPECT_NE( tBuffer.jump( 2, 0 ), 0.0 );
+    EXPECT_NE( tBuffer.jump( 0, 0 ), tBuffer.jump( 2, 0 ) );
+}
+
+TEST( Periodicity, ConductorLayerHasNoJump )
+{
+    BufferH tLayer( DomainType::ThinShell );
+
+    EXPECT_EQ( tLayer.number_of_free_slaves(), 0u );
+    for ( uint l=0; l<2; ++l )
+    {
+        for ( uint i=0; i<4; ++i )
+        {
+            EXPECT_EQ( tLayer.jump( i, l ), 0.0 );
+        }
+    }
+}

@@ -77,9 +77,13 @@ if( USE_MAXWELL )
     list( APPEND SOURCES test_WarmRestartFrameIndex.cpp )
     list( APPEND SOURCES test_ControllerTimestep.cpp )
     list( APPEND SOURCES test_ConductorBoundary.cpp )
+    list( APPEND SOURCES test_PeriodicThinShell.cpp )
     list( APPEND LIBLIST maxwell )
 endif()
 
 list( APPEND LIBLIST materials )
 
 include( ${BELFEM_CONFIG_DIR}/scripts/Add_Test.cmake )
+
+target_compile_definitions( test_fem
+        PRIVATE BELFEM_TEST_MESHES="${CMAKE_SOURCE_DIR}/tests/meshes" )

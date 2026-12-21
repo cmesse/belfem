@@ -362,7 +362,22 @@ namespace belfem
             // no need to compute cohomologies for bfm meshes
             mComputeCohomologies = false;
 
-            return tFile.get();
+            std::unique_ptr< Mesh > aMesh( tFile.get() );
+
+            // the file is periodic, or the deck asks for a period. A file without the line may
+            // hold shell layers that are free at the period planes
+            const bool tIsPeriodic = aMesh->has_periodicity()
+                || (    mInputFile->section_exists( "topology" )
+                     && mInputFile->section( "topology" )->section_exists( "periodic" ) );
+
+            BELFEM_ERROR(
+                ! tIsPeriodic || aMesh->thin_shells().size() == 0
+                || ( "\n" + aMesh->config_text() + "\n" ).find( "\nperiodic.thinshell = tied\n" ) != string::npos,
+                "%s was built without the periodic ties of the thin shell layers. "
+                "Rebuild the file from the .msh.",
+                filename( tMeshPath ).c_str() );
+
+            return aMesh.release() ;
         }
 
         std::filesystem::path tBfmFilePath( tMeshPath );
@@ -1262,6 +1277,8 @@ namespace belfem
 
                 if ( mProtoshells.size() > 0 && mMesh->has_periodicity() )
                 {
+                    // the cut factory unfinalized the mesh, which cleared the partners
+                    mMesh->periodicity()->link_node_pairs();
                     tFactory.flag_periodic_nodes();
                 }
                 for ( Protoshell * tProtoshell : mProtoshells )
@@ -1303,6 +1320,12 @@ namespace belfem
                 }
                 if ( mProtoshells.size() > 0 )
                 {
+                    if ( mMesh->has_periodicity() )
+                    {
+                        // unfinalize() clears the partners of listed nodes only. find_autopins()
+                        // must see none: a free jump does not join two phi components
+                        mMesh->periodicity()->link_node_pairs();
+                    }
                     mMesh->unfinalize();
                     mMesh->finalize();
 

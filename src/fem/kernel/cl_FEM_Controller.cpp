@@ -4532,6 +4532,11 @@ namespace belfem
                 hdf5::save_scalar_to_file( tGroup, "delta_time", mDeltaTime, tStatus );
                 hdf5::save_scalar_to_file( tGroup, "delta_time_wish", mDeltaTimeWish, tStatus );
 
+                if ( mMesh->has_periodicity() && mMesh->thin_shells().size() > 0 )
+                {
+                    hdf5::save_scalar_to_file( tGroup, "periodic_thinshell", ( uint ) 1, tStatus );
+                }
+
                 // BDF state lets a warm start resume at full order. bdf_last_dt is the last completed
                 // step h_n of each equation.
                 {
@@ -4632,8 +4637,18 @@ namespace belfem
                     tFile.select_group( "meta" );
                     mRunningTimeStep = mMesh->load_meta( tFile.active_group() );
 
-                    // dumps without delta_time_wish hold the next timestep under delta_time
                     hid_t tGroup = tFile.active_group() ;
+
+                    // tying the layers of a periodic thin shell turns edges, so the edge history of a
+                    // dump without the key has the wrong sign there; the checksum does not see edges
+                    BELFEM_ERROR(
+                        ! mMesh->has_periodicity() || mMesh->thin_shells().size() == 0
+                        || hdf5::dataset_exists( tGroup, "periodic_thinshell" ),
+                        "%s was written without the periodic ties of the thin shell layers and cannot be "
+                        "resumed. Delete it, or set restart : false in the timestep section.",
+                        aPath.c_str() );
+
+                    // dumps without delta_time_wish hold the next timestep under delta_time
                     const string tLabel = hdf5::dataset_exists( tGroup, "delta_time_wish" ) ?
                                           "delta_time_wish" : "delta_time" ;
                     if ( hdf5::dataset_exists( tGroup, tLabel ) )

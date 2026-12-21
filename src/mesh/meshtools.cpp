@@ -884,6 +884,7 @@ namespace belfem
                     return ElementType::QUAD16;
                 }
                 case ElementType::PENTA6 :
+                case ElementType::PENTA6TS :
                 {
                     if( aFacetIndex < 3 )
                     {

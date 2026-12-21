@@ -1411,6 +1411,20 @@ namespace belfem
                         Node * tA  = aNodes( k );
                         Node * tB  = tA->periodic();
 
+                        BELFEM_ERROR( tB->index() >= mSlaveNodes.size() || mSlaveNodes( tB->index() ) != tB
+                            || ( tB->index() < tNumNodes && aNodes( tB->index() ) == tB ),
+                            "The layers of a thin shell are upside down on one period plane: node %lu continues "
+                            "on the other face of the shell, at node %lu. Change the sign of all sideset IDs of "
+                            "the tape at one of the two nodes in the thinshell section.",
+                            ( long unsigned int ) tA->id(),
+                            ( long unsigned int ) tB->id() );
+
+                        BELFEM_ERROR( tB->index() < tNumNodes && aNodes( tB->index() ) == tB,
+                            "Thin shell node %lu continues over the period in another thin shell, at node %lu. "
+                            "Name the sidesets of both in one thinshell section.",
+                            ( long unsigned int ) tA->id(),
+                            ( long unsigned int ) tB->id() );
+
                         Node * tD  = tNodes( tB->index() );
 
                         tC->flag();
@@ -1418,7 +1432,15 @@ namespace belfem
                         tC->set_periodic( tD );
                         tD->set_periodic( tC );
 
-                        tPeriodicity->add_node_pair_to_backup( tC, tD, tTolerance );
+                        // pass the master of the surface pair first ( see flag_periodic_nodes )
+                        if ( tA->is_flagged( 4 ) )
+                        {
+                            tPeriodicity->add_node_pair_to_backup( tC, tD, tTolerance );
+                        }
+                        else
+                        {
+                            tPeriodicity->add_node_pair_to_backup( tD, tC, tTolerance );
+                        }
 
                         if ( tA->is_flagged( 1 ) ) tC->flag( 1 );
                         if ( tA->is_flagged( 2 ) ) tC->flag( 2 );

@@ -107,6 +107,14 @@ namespace belfem
                 Cell< Facet * >   & aSourceFacets,
                 Cell< Facet * >   & aTargetFacets );
 
+            //! Appends the lateral facets of the thin shells on the two planes, paired through the
+            //! partners of their nodes. Needs the node pairs.
+            void
+            append_thin_shell_facets(
+                Cell< Facet * >   & aSourceFacets,
+                Cell< Facet * >   & aTargetFacets,
+                Cell< Node * >    & aSourceNodes );
+
             void
             collect_nodes(
                 Cell< Facet * >   & aFacets,

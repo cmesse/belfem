@@ -334,12 +334,14 @@ namespace belfem
             }
 
             // -- layer stacks, matched to a thin shell by label
+            bool tHaveLayers = false ;
             for ( index_t k = 0 ; k < aInputFile.num_sections() ; ++k )
             {
                 const input::Section * tSection = aInputFile.section( k );
 
                 if ( string_to_lower( tSection->type() ) == "layers" )
                 {
+                    tHaveLayers = true ;
                     config_tag::collect_layers( tSection, tLines );
                 }
             }
@@ -349,6 +351,14 @@ namespace belfem
             //    A cache without it misses and is rebuilt.
             tLines.push( string( "thinshell.ghost = " )
                          + ( fem::ghost_facets_requested( aInputFile ) ? "on" : "off" ) );
+
+            // -- the layers of a periodic thin shell are tied over the period.
+            //    A cache without the line holds free layers and is rebuilt
+            if (    tHaveLayers && aInputFile.section_exists( "topology" )
+                 && aInputFile.section( "topology" )->section_exists( "periodic" ) )
+            {
+                tLines.push( "periodic.thinshell = tied" );
+            }
 
             // sort so deck order cannot change the tag
             std::sort( tLines.vector_data().begin(), tLines.vector_data().end() );

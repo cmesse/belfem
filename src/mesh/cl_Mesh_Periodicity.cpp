@@ -13,7 +13,11 @@
 #include "cl_Mesh_Periodicity.hpp"
 
 #include "cl_Communicator.hpp"
+#include "cl_Logger.hpp"
 #include "cl_Mesh.hpp"
+#include "cl_Block.hpp"
+#include "cl_Element.hpp"
+#include "cl_DynamicBitset.hpp"
 #include "cl_Mesh_PeriodicityFactory.hpp"
 namespace belfem
 {
@@ -50,6 +54,11 @@ namespace belfem
         {
             BELFEM_ASSERT( gComm.rank() == 0, "Only rank 0 can set entity dependencies" );
 
+            // root node of the buffer cap on the master plane -> its free pair
+            std::map< Node *, Node * > tCaps ;
+            this->collect_buffer_caps( tCaps );
+            std::map< Node *, std::pair< Node *, Node * > > tFreePairs ;
+
             index_t n = mMasterNodes.size();
             for ( index_t k = 0; k < n; ++k )
             {
@@ -57,6 +66,26 @@ namespace belfem
                 Node * B = mSlaveNodes( k );
 
                 if ( B->is_hanging() ) B->reset_source_container();
+
+                // The current in the conductors next to a buffer is periodic if phi( B ) - phi( A ) is
+                // one value on the whole cap. The solve finds that value; it is not zero in general.
+                auto tCap = tCaps.find( A );
+                if ( tCap != tCaps.end() )
+                {
+                    BELFEM_ERROR( ! A->is_hanging(), "periodic buffer node %lu is hanging",
+                                  ( long unsigned int ) A->id() );
+
+                    auto tFree = tFreePairs.emplace( tCap->second, std::make_pair( A, B ) );
+                    if ( ! tFree.second )
+                    {
+                        // phi( B ) = phi( A ) + jump of the free pair
+                        B->allocate_source_container( 3 );
+                        B->add_source( A, 1.0 );
+                        B->add_source( tFree.first->second.second,  1.0 );
+                        B->add_source( tFree.first->second.first,  -1.0 );
+                    }
+                    continue ;
+                }
 
                 if ( A->is_hanging() )
                 {
@@ -72,6 +101,12 @@ namespace belfem
                     B->allocate_source_container( 1 );
                     B->add_source( A, 1.0 );
                 }
+            }
+
+            if ( tFreePairs.size() > 0 )
+            {
+                gLog.message( InfoLevel::Detailed, "    periodic buffer caps : %lu, one free pair each",
+                    ( long unsigned int ) tFreePairs.size() );
             }
 
             if ( mMesh->edges_exist() )
@@ -166,6 +201,50 @@ namespace belfem
                     B->allocate_source_container( 1 );
                     B->add_source( A, BELFEM_QUIET_NAN );
                 }
+            }
+        }
+
+        void
+        Periodicity::collect_buffer_caps( std::map< Node *, Node * > & aRoots )
+        {
+            DynamicBitset tIsMaster( mMesh->number_of_nodes() );
+            for ( Node * tNode : mMasterNodes )
+            {
+                tIsMaster.set( tNode->index() );
+            }
+
+            // union-find: the master nodes of one element belong to one cap
+            auto tFind = [ &aRoots ]( Node * aNode ) -> Node *
+            {
+                Node * aRoot = aNode ;
+                while ( aRoots.at( aRoot ) != aRoot ) aRoot = aRoots.at( aRoot );
+                return aRoot ;
+            };
+
+            for ( Block * tBlock : mMesh->blocks() )
+            {
+                if ( tBlock->domain_type() != DomainType::Buffer ) continue ;
+
+                for ( Element * tElement : tBlock->elements() )
+                {
+                    if ( ! tElement->is_thinshell() ) continue ;
+
+                    Node * tFirst = nullptr ;
+                    for ( uint k=0; k<tElement->number_of_nodes(); ++k )
+                    {
+                        Node * tNode = tElement->node( k );
+                        if ( ! tIsMaster.test( tNode->index() ) ) continue ;
+
+                        aRoots.emplace( tNode, tNode );
+                        if ( tFirst == nullptr ) tFirst = tNode ;
+                        aRoots[ tFind( tNode ) ] = tFind( tFirst );
+                    }
+                }
+            }
+
+            for ( auto & tPair : aRoots )
+            {
+                tPair.second = tFind( tPair.first );
             }
         }
 
@@ -273,7 +352,7 @@ namespace belfem
         }
 
         void
-        Periodicity::restore_node_pairs()
+        Periodicity::link_node_pairs()
         {
             index_t n = mNodePairBackup.size();
 
@@ -297,6 +376,13 @@ namespace belfem
                 mSlaveNodes ( k ) = B ;
             }
 
+            this->flag( EntityType::NODE );
+        }
+
+        void
+        Periodicity::restore_node_pairs()
+        {
+            this->link_node_pairs();
             mNodePairsRestored = true ;
         }
 

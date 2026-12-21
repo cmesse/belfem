@@ -111,6 +111,11 @@
 # cannot see an edited deck under an unchanged .msh; the tag cannot see a
 # changed .msh. Both are required.
 #
+# One line in the tag does not come from a key. The tag for a deck with a
+# `layers` section and a `topology/periodic` block contains
+# `periodic.thinshell = tied`. A cache without it may hold thin-shell layers
+# that are free at the period planes, so it is rebuilt.
+#
 # `mesh_config_tag:` records how a section or key reaches that fingerprint:
 #
 #   wholesale   the entire section is walked recursively: every key in the
@@ -872,6 +877,12 @@ sections:
               integrator history is restored and before dof-manager init;
               fields and circuit state are already read by then. Escape with
               restart : false.
+
+              On a periodic deck with thin shells, a dump without
+              periodic_thinshell in its meta group is refused: it may have been
+              written before the shell layers were tied over the period. The
+              edge history of such a dump has the other sign on the target
+              plane.
 
               iv_results.csv is continued: rows later than the restart time are
               removed. A file whose columns differ from the deck is moved to

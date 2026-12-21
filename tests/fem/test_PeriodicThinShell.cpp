@@ -1,0 +1,530 @@
+/*
+ * BELFEM -- The Berkeley Lab Finite Element Framework
+ * Copyright (c) 2026, The Regents of the University of California,
+ * through Lawrence Berkeley National Laboratory (subject to receipt of any
+ * required approvals from the U.S. Dept. of Energy).  All rights reserved.
+ *
+ * Developers: Christian Messe, Gregory Giard
+ *
+ * See the top-level LICENSE file for the complete license and disclaimer.
+ *
+ * A tape in air that crosses both period planes: every layer node and every
+ * cap edge must be tied, and the potential of the buffer may jump over the
+ * period by one value.
+ */
+
+#include <gtest/gtest.h>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+
+#include "typedefs.hpp"
+#include "commtools.hpp"
+#include "cl_Cell.hpp"
+#include "cl_Mesh.hpp"
+#include "cl_Node.hpp"
+#include "cl_Edge.hpp"
+#include "cl_Element.hpp"
+#include "cl_Block.hpp"
+#include "cl_ThinShell.hpp"
+#include "cl_FEM_Kernel.hpp"
+#include "cl_FEM_DofManager.hpp"
+#include "cl_FEM_Dof.hpp"
+#include "cl_IWG.hpp"
+#include "cl_MaxwellFactory.hpp"
+#include "cl_FEM_Controller.hpp"
+#include "cl_Mesh_BfmFile.hpp"
+#include "hdf5_tools.hpp"
+
+#ifdef BELFEM_HDF5
+
+using namespace belfem;
+
+namespace
+{
+    // a fresh working directory under the test temp directory, removed on scope exit
+    class ScratchDir
+    {
+        std::string           mPath ;
+        std::filesystem::path mPrevious ;
+
+    public:
+
+        ScratchDir()
+        {
+            std::string tTemplate = ::testing::TempDir() + "periodic_thin_shell_XXXXXX" ;
+            if ( mkdtemp( tTemplate.data() ) == nullptr )
+            {
+                throw std::runtime_error( "could not create a directory from " + tTemplate );
+            }
+            mPath = tTemplate + "/" ;
+            mPrevious = std::filesystem::current_path();
+            std::filesystem::current_path( mPath );
+        }
+
+        ScratchDir( const ScratchDir & ) = delete ;
+        ScratchDir( ScratchDir && ) = delete ;
+        ScratchDir & operator=( const ScratchDir & ) = delete ;
+        ScratchDir & operator=( ScratchDir && ) = delete ;
+
+        ~ScratchDir()
+        {
+            std::error_code tIgnored ;
+            std::filesystem::current_path( mPrevious, tIgnored );
+            std::filesystem::remove_all( mPath, tIgnored );
+        }
+
+        std::string
+        write( const std::string & aName, const std::string & aBody ) const
+        {
+            std::ofstream tFile( mPath + aName );
+            tFile << aBody ;
+            if ( ! tFile ) throw std::runtime_error( "could not write " + aName );
+            return mPath + aName ;
+        }
+    };
+
+    const real gPeriod = 4.0 ; // [mm]
+
+    // periodic_tape_tet4 [mm], twisted by aTwist [rad] over the period; exchanging the ids 1 and 38 turns slave cap edges
+    std::string
+    box_mesh( const real aTwist, const bool aExchange )
+    {
+        std::ifstream tFile( std::string( BELFEM_TEST_MESHES ) + "/periodic_tape_tet4.msh" );
+        if ( ! tFile ) throw std::runtime_error( "could not read periodic_tape_tet4.msh" );
+
+        auto tID = [ aExchange ]( const id_t aID ) -> id_t
+        {
+            if ( ! aExchange ) return aID ;
+            return aID == 1 ? 38 : aID == 38 ? 1 : aID ;
+        };
+
+        std::ostringstream aText ;
+        aText.precision( 15 );
+        std::string tLine ;
+        std::string tSection ;
+
+        while ( std::getline( tFile, tLine ) )
+        {
+            if ( tLine[ 0 ] == '$' ) tSection = tLine ;
+
+            std::istringstream tWords( tLine );
+            id_t tNode ;
+            real x, y, z ;
+            id_t tElement, tType, tNumTags, tTag ;
+
+            if ( tSection == "$Nodes" && tWords >> tNode >> x >> y >> z )
+            {
+                const real c = std::cos( aTwist * z / gPeriod );
+                const real s = std::sin( aTwist * z / gPeriod );
+                aText << tID( tNode ) << " " << c * x - s * y << " " << s * x + c * y << " " << z << "\n" ;
+            }
+            else if ( tSection == "$Elements" && tWords >> tElement >> tType >> tNumTags )
+            {
+                aText << tElement << " " << tType << " " << tNumTags ;
+                for ( id_t k=0; k<tNumTags; ++k )
+                {
+                    tWords >> tTag ;
+                    aText << " " << tTag ;
+                }
+                while ( tWords >> tNode ) aText << " " << tID( tNode );
+                aText << "\n" ;
+            }
+            else
+            {
+                aText << tLine << "\n" ;
+            }
+        }
+        return aText.str() ;
+    }
+
+    const char * gDeck =
+        "mesh\n{\n    file : box.msh ;\n    unit : mm ;\n}\n\n"
+        "solver\n{\n    linear\n    {\n        library : mumps ;\n    }\n"
+        "    nonlinear\n    {\n        tolerance : 1e-10 ;\n    }\n"
+        "    timestep\n    {\n        initial timestep : 1 ms ;\n        simulation time : 2 ms ;\n    }\n}\n\n"
+        "materials\n{\n"
+        "    copper\n    {\n        builtin : copper ;\n        RRR : 50 ;\n    }\n"
+        "    buffer\n    {\n        builtin : magnesia ;\n    }\n}\n\n"
+        "layers : tape\n{\n    copper : 20 mum ;\n    copper : 2 mum ;\n"
+        "    buffer : 1 mum ;\n    copper : 20 mum ;\n}\n\n"
+        "homology\n{\n    algorithm : generalized pellikka ;\n}\n\n"
+        "topology\n{\n"
+        "    thinshell : tape\n    {\n        sidesets : 32 ;\n    }\n"
+        "    air\n    {\n        blocks : 1, 2 ;\n    }\n"
+        "    curves\n    {\n        1 : 1 @ 32 ;\n        2 : 41 @ 32 ;\n    }\n"
+        "    periodic\n    {\n        source : 1, 2, 4 ;\n        target : 9, 10, 28 ;\n    }\n}\n\n"
+        "boundary conditions\n{\n    current\n    {\n"
+        "        input curves : [1] ;\n        output curves : [2] ;\n"
+        "        type : constant ;\n        amplitude : 1 A ;\n    }\n}\n" ;
+
+    // the deck for the mesh periodic_two_tapes_tet4
+    std::string
+    two_tape_deck( const std::string & aShells )
+    {
+        std::string aDeck = gDeck ;
+        auto tReplace = [ & ]( const std::string & aOld, const std::string & aNew )
+        {
+            aDeck.replace( aDeck.find( aOld ), aOld.size(), aNew );
+        };
+        tReplace( "    thinshell : tape\n    {\n        sidesets : 32 ;\n    }\n", aShells );
+        tReplace( "blocks : 1, 2 ;", "blocks : 1, 2, 3, 4, 5, 6 ;" );
+        tReplace( "1 : 1 @ 32 ;", "1 : 1 @ 37 ;" );
+        tReplace( "2 : 41 @ 32 ;", "2 : 78 @ 69 ;" );
+        tReplace( "source : 1, 2, 4 ;", "source : 1, 2, 5 ;" );
+        tReplace( "target : 9, 10, 28 ;", "target : 563, 567, 106 ;" );
+        tReplace( "homology\n", "layers : tape2\n{\n    copper : 20 mum ;\n    copper : 2 mum ;\n"
+                                "    buffer : 1 mum ;\n    copper : 20 mum ;\n}\n\nhomology\n" );
+        return aDeck ;
+    }
+
+    const uint gNumLevels = 5 ;
+
+    struct Geometry
+    {
+        real mTwist ;          // [rad]
+        real mPeriod ;         // [mm]
+        uint mNumTapes ;       // a second tape has y > 0 on the master plane
+        uint mNumCapNodes ;    // per tape
+    };
+
+    // the value of a dof for arbitrary values of the free ones
+    real
+    value( fem::Dof * aDof )
+    {
+        if ( ! aDof->is_hanging() ) return std::sin( ( real ) aDof->id() );
+
+        real aValue = 0.0 ;
+        for ( uint s=0; s<aDof->number_of_sources(); ++s )
+        {
+            EXPECT_FALSE( aDof->source( s )->is_hanging() );
+            aValue += aDof->weight( s ) * std::sin( ( real ) aDof->source( s )->id() );
+        }
+        return aValue ;
+    }
+
+    void
+    check_ties( Mesh * aMesh, fem::DofManager * aField, const Geometry & aGeometry )
+    {
+        auto tPhi = [ & ]( mesh::Node * aNode ) -> fem::Dof *
+        {
+            return aField->dof( aField->calculate_dof_id( aNode, aField->iwg()->doftype( "phi" ) ) );
+        };
+        auto tH = [ & ]( mesh::Edge * aEdge ) -> fem::Dof *
+        {
+            return aField->dof( aField->calculate_dof_id( aEdge, aField->iwg()->doftype( "edge_h" ) ) );
+        };
+
+        // an extruded node is at most the thickness of the tape off its plane
+        const real tLength = aGeometry.mPeriod * 1e-3 ;
+        const real tNear   = 50e-6 ;
+        const real c = std::cos( aGeometry.mTwist );
+        const real s = std::sin( aGeometry.mTwist );
+
+        auto tSide = [ & ]( mesh::Node * aNode ) -> int
+        {
+            if ( std::abs( aNode->z() ) < tNear ) return 0 ;
+            return std::abs( aNode->z() - tLength ) < tNear ? 1 : -1 ;
+        };
+
+        ASSERT_EQ( aMesh->thin_shells().size(), 1u );
+
+        // a buffer is its own phi component, also where its tape continues in another one
+        std::set< mesh::Node * > tBufferNodes ;
+        for ( mesh::Block * tBlock : aMesh->blocks() )
+        {
+            if ( tBlock->domain_type() != DomainType::Buffer ) continue ;
+            for ( mesh::Element * tElement : tBlock->elements() )
+            {
+                for ( uint k=0; k<tElement->number_of_nodes(); ++k ) tBufferNodes.insert( tElement->node( k ) );
+            }
+        }
+        uint tNumPins = 0 ;
+        for ( mesh::Node * tPin : aMesh->autopins() ) tNumPins += tBufferNodes.count( tPin );
+        EXPECT_EQ( tNumPins, aGeometry.mNumTapes );
+
+        std::map< mesh::Node *, uint > tLevels ;
+        uint tNumBlocks = 0 ;
+        for ( mesh::Block * tBlock : aMesh->thin_shells()( 0 )->blocks() )
+        {
+            for ( mesh::Element * tElement : tBlock->elements() )
+            {
+                for ( uint k=0; k<6; ++k )
+                {
+                    tLevels[ tElement->node( k ) ] = tNumBlocks + k / 3 ;
+                }
+            }
+            ++tNumBlocks ;
+        }
+
+        std::set< mesh::Node * > tMasters ;
+        std::set< mesh::Node * > tBuffer ;
+        std::set< mesh::Edge * > tMasterEdges ;
+        uint tNumInner = 0 ;
+        uint tNumLayers = 0 ;
+
+        for ( mesh::Block * tBlock : aMesh->thin_shells()( 0 )->blocks() )
+        {
+            for ( mesh::Element * tElement : tBlock->elements() )
+            {
+                for ( uint k=0; k<tElement->number_of_nodes(); ++k )
+                {
+                    mesh::Node * tNode = tElement->node( k );
+                    if ( tSide( tNode ) < 0 ) continue ;
+
+                    ASSERT_TRUE( tNode->is_periodic() ) << "node " << tNode->id() ;
+                    if ( tSide( tNode ) == 1 ) continue ;
+
+                    // same level, same place in the turned cross section; the nodes are 1 mm apart
+                    mesh::Node * tOther = tNode->periodic();
+                    EXPECT_EQ( tSide( tOther ), 1 );
+                    EXPECT_EQ( tLevels.at( tOther ), tLevels.at( tNode ) );
+                    EXPECT_NEAR( tOther->x(), c * tNode->x() - s * tNode->y(), tNear );
+                    EXPECT_NEAR( tOther->y(), s * tNode->x() + c * tNode->y(), tNear );
+
+                    tMasters.insert( tNode );
+                    if ( tBlock->domain_type() == DomainType::Buffer ) tBuffer.insert( tNode );
+                }
+
+                for ( uint e=0; e<tElement->number_of_edges(); ++e )
+                {
+                    mesh::Edge * tEdge = tElement->edge( e );
+                    const int tPlane = tSide( tEdge->node( 0 ) );
+                    if ( tPlane < 0 || tPlane != tSide( tEdge->node( 1 ) ) ) continue ;
+
+                    ASSERT_TRUE( tEdge->is_periodic() ) << "edge " << tEdge->id() ;
+                    EXPECT_EQ( tEdge->periodic()->node( 0 ), tEdge->node( 0 )->periodic() );
+                    EXPECT_EQ( tEdge->periodic()->node( 1 ), tEdge->node( 1 )->periodic() );
+
+                    if ( tPlane == 0 && tMasterEdges.insert( tEdge ).second )
+                    {
+                        EXPECT_NEAR( value( tH( tEdge->periodic() ) ), value( tH( tEdge ) ), 1e-12 )
+                            << "edge " << tEdge->id() << " of layer " << tNumLayers ;
+                        if ( ! tH( tEdge )->is_hanging() ) ++tNumInner ;
+                    }
+                }
+            }
+            ++tNumLayers ;
+        }
+
+        const uint tNumTapes = aGeometry.mNumTapes ;
+        const uint tNumCapNodes = aGeometry.mNumCapNodes ;
+        EXPECT_EQ( tMasters.size(), tNumTapes * gNumLevels * tNumCapNodes );
+        EXPECT_EQ( tMasterEdges.size(), tNumTapes * gNumLevels * ( tNumCapNodes - 1 ) );
+
+        // the copper-copper interface, the only level whose edges carry their own unknowns
+        EXPECT_EQ( tNumInner, tNumTapes * ( tNumCapNodes - 1 ) );
+
+        // the two levels of a tape's buffer share one jump, which one free node decides
+        for ( uint t=0; t<tNumTapes; ++t )
+        {
+            uint tNumNodes = 0 ;
+            uint tNumFree = 0 ;
+            real tJump = 0.0 ;
+            for ( mesh::Node * tNode : tBuffer )
+            {
+                if ( tNumTapes == 2 && ( tNode->y() > 0.0 ) != ( t == 1 ) ) continue ;
+
+                fem::Dof * tMaster = tPhi( tNode );
+                fem::Dof * tSlave  = tPhi( tNode->periodic() );
+                EXPECT_FALSE( tMaster->is_hanging() );
+
+                if ( tNumNodes++ == 0 ) tJump = value( tSlave ) - value( tMaster );
+                EXPECT_NEAR( value( tSlave ) - value( tMaster ), tJump, 1e-12 );
+
+                if ( ! tSlave->is_hanging() )
+                {
+                    ++tNumFree ;
+                    EXPECT_FALSE( tSlave->is_fixed() );
+                }
+
+                // the thermal kernel reads the sources of these nodes next; a temperature has no jump
+                EXPECT_FALSE( tNode->periodic()->is_hanging() );
+            }
+            EXPECT_EQ( tNumNodes, 2 * tNumCapNodes );
+            EXPECT_EQ( tNumFree, 1u );
+            EXPECT_GT( std::abs( tJump ), 1e-6 );
+        }
+    }
+
+    bool
+    can_run()
+    {
+#ifndef BELFEM_MUMPS
+        return false ;
+#else
+        return comm_size() == 1 ;
+#endif
+    }
+
+    // a fresh setup, then one that reads the .bfm of the first
+    void
+    run( const real aTwist, const bool aExchange )
+    {
+        ScratchDir tDir ;
+        tDir.write( "box.msh", box_mesh( aTwist, aExchange ) );
+        const std::string tDeck = tDir.write( "input.conf", gDeck );
+
+        std::filesystem::file_time_type tWritten ;
+
+        for ( const bool tFresh : { true, false } )
+        {
+            SCOPED_TRACE( tFresh ? "fresh mesh" : "saved mesh" );
+            fem::MaxwellFactory tFactory( tDeck );
+            auto tKernel = tFactory.create_magnetic_kernel();
+            check_ties( tFactory.mesh(), tKernel->dofmgr(), { aTwist, gPeriod, 1, 3 } );
+
+            if ( tFresh ) tWritten = std::filesystem::last_write_time( "box.bfm" );
+            EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
+        }
+    }
+
+    // the message of a refusal, empty if there was none
+    template< typename F >
+    std::string
+    refusal( F && aCall )
+    {
+        try
+        {
+            aCall();
+        }
+        catch ( const std::runtime_error & aError )
+        {
+            return aError.what();
+        }
+        return "" ;
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST( PeriodicThinShell, StraightTapeIsTiedOnEveryLevel )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+    run( 0.0, false );
+}
+
+TEST( PeriodicThinShell, TwistedTapeIsTiedOnEveryLevel )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+    run( 0.8, false );
+}
+
+TEST( PeriodicThinShell, OppositeEdgesKeepTheirSign )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+    run( 0.8, true );
+}
+
+// files written while the layers were free at the planes lack the marks
+TEST( PeriodicThinShell, FilesWithFreeLayersAreRefused )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    tDir.write( "box.msh", box_mesh( 0.8, false ) );
+    const std::string tDeck = tDir.write( "input.conf", gDeck );
+
+    fem::MaxwellFactory tFactory( tDeck );
+    auto tKernel  = tFactory.create_magnetic_kernel();
+    auto tControl = tFactory.create_controller();
+
+    // a dump needs one accepted step
+    tControl->initialize_timestep();
+    tControl->finalize( false );
+    tControl->save_memdump( "new.hdf5" );
+    EXPECT_EQ( refusal( [ & ]() { tControl->load_memdump( "new.hdf5" ); } ), "" );
+
+    std::filesystem::copy_file( "new.hdf5", "old.hdf5" );
+    hid_t tFile = H5Fopen( "old.hdf5", H5F_ACC_RDWR, H5P_DEFAULT );
+    ASSERT_GE( H5Ldelete( tFile, "meta/periodic_thinshell", H5P_DEFAULT ), 0 );
+    H5Fclose( tFile );
+    EXPECT_NE( refusal( [ & ]() { tControl->load_memdump( "old.hdf5" ); } ).find( "without the periodic ties" ),
+               std::string::npos );
+
+    std::string tNamesBfm = gDeck ;
+    tNamesBfm.replace( tNamesBfm.find( "box.msh" ), 7, "box.bfm" );
+    const std::string tBfmDeck = tDir.write( "bfm.conf", tNamesBfm );
+    EXPECT_EQ( refusal( [ & ]() { fem::MaxwellFactory tOther( tBfmDeck ); } ), "" );
+
+    // the file brings its period along, so the deck needs no periodic block
+    const std::string tPeriodic = "    periodic\n    {\n        source : 1, 2, 4 ;\n        target : 9, 10, 28 ;\n    }\n" ;
+    ASSERT_NE( tNamesBfm.find( tPeriodic ), std::string::npos );
+    tNamesBfm.erase( tNamesBfm.find( tPeriodic ), tPeriodic.size() );
+    const std::string tBareDeck = tDir.write( "bare.conf", tNamesBfm );
+    EXPECT_EQ( refusal( [ & ]()
+    {
+        fem::MaxwellFactory tOther( tBareDeck );
+        auto tOtherKernel = tOther.create_magnetic_kernel();
+        check_ties( tOther.mesh(), tOtherKernel->dofmgr(), { 0.8, gPeriod, 1, 3 } );
+
+        auto tOtherControl = tOther.create_controller();
+        tOtherControl->initialize_timestep();
+        tOtherControl->finalize( false );
+        tOtherControl->save_memdump( "bare.hdf5" );
+        EXPECT_TRUE( std::filesystem::exists( "bare.hdf5" ) );
+        tOtherControl->load_memdump( "bare.hdf5" );
+        tOtherControl->load_memdump( "new.hdf5" );
+    } ), "" );
+
+    mesh::BfmFile tSaved( "box.bfm" );
+    std::string tText = tSaved.config_text();
+    const std::string tMark = "periodic.thinshell = tied\n" ;
+    ASSERT_NE( tText.find( tMark ), std::string::npos );
+    tText.erase( tText.find( tMark ), tMark.size() );
+
+    tSaved.load();
+    std::unique_ptr< Mesh > tMesh( tSaved.get() );
+    tMesh->set_config_tag( 1, tText );
+    tMesh->save( "box.bfm" );
+    EXPECT_NE( refusal( [ & ]() { fem::MaxwellFactory tOther( tBfmDeck ); } ).find( "without the periodic ties" ),
+               std::string::npos );
+    EXPECT_NE( refusal( [ & ]() { fem::MaxwellFactory tOther( tBareDeck ); } ).find( "without the periodic ties" ),
+               std::string::npos );
+}
+
+// half a turn over the period: each tape continues in the other one
+TEST( PeriodicThinShell, TapesThatSwapPlacesAreTied )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    std::filesystem::copy_file( std::string( BELFEM_TEST_MESHES ) + "/periodic_two_tapes_tet4.msh", "box.msh" );
+
+    auto tSetup = [ & ]( const std::string & aShells ) -> std::string
+    {
+        const std::string tDeck = tDir.write( "input.conf", two_tape_deck( aShells ) );
+        return refusal( [ & ]()
+        {
+            fem::MaxwellFactory tFactory( tDeck );
+            auto tKernel = tFactory.create_magnetic_kernel();
+            check_ties( tFactory.mesh(), tKernel->dofmgr(), { 0.0, 6.0, 2, 3 } );
+        } );
+    };
+
+    // the second setup reads the mesh that the first one saved
+    std::filesystem::file_time_type tWritten ;
+    for ( uint k=0; k<2; ++k )
+    {
+        EXPECT_EQ( tSetup( "    thinshell : tape\n    {\n        sidesets : 37, 69, -111, -153 ;\n    }\n" ), "" );
+
+        if ( k == 0 ) tWritten = std::filesystem::last_write_time( "box.bfm" );
+        EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
+    }
+
+    EXPECT_NE( tSetup( "    thinshell : tape\n    {\n        sidesets : 37, 69, 111, 153 ;\n    }\n" )
+               .find( "upside down" ), std::string::npos );
+
+    EXPECT_NE( tSetup( "    thinshell : tape\n    {\n        sidesets : 37, 69 ;\n    }\n"
+                       "    thinshell : tape2\n    {\n        sidesets : -111, -153 ;\n    }\n" )
+               .find( "in one thinshell section" ), std::string::npos );
+}
+
+#endif // BELFEM_HDF5
