@@ -148,10 +148,8 @@ off), `ThinShellFactory::create()` builds one connector block per side curve
   duplication because temporary and layer edges reference original-normalized nodes, and
   the station-to-edge lookup keys are original-normalized as well (a side-curve station
   that is itself a cut duplicate resolves correctly);
-  outer nodes and outer edges are created as **hanging** entities whose sources are
-  mid-plane curve *nodes* (outer edges hang on their mid-plane edge's end nodes, not on
-  the edge entity) — the T-matrix weights are computed later by the dof manager
-  (`DofData::create_dofwise_t_matrices_master`);
+  outer nodes and outer edges are new entities of the wall. By default the outer edges
+  are **free unknowns**; see §3.4;
 - assembles one **HEX8TB** element per station and layer gap, edge-driven with a
   per-station orientation flag, so the node-container ordering is not load-bearing;
 - builds one **recovery facet** per wall element into a hidden sideset (one sideset per
@@ -169,8 +167,8 @@ former work-in-progress stop at the end of the factory path has been removed.
 Construction now proceeds through assembly in both serial and multi-rank
 configurations (§6).
 
-Because the outer entities own no dofs, **periodicity is inherited through their
-sources** — no partner pairing or backup registration is needed, and cross-block periodic
+With tied outer edges the outer entities own no dofs, and **periodicity is inherited through
+their sources** — no partner pairing or backup registration is needed, and cross-block periodic
 partners (twisted-helix meshes) cannot be corrupted by the connector construction.
 
 ### 3.3 The HEX8TB element template
@@ -190,6 +188,34 @@ partners (twisted-helix meshes) cannot be corrupted by the connector constructio
 The wall's two thin dimensions are physical model data, stored as block thicknesses; the
 mesh node positions of the outer sheet are partly a **drawing proxy** (chosen for
 visualization), a fact that drives the edge-function metric below.
+
+### 3.4 The outer edges: free by default, tied behind a switch
+
+Apart from contact resistance, the wall resistance is `r′ = ρ·h_path/t_w` only if the outer
+edges carry the air value. Free outer edges satisfy the natural condition n×e = 0. This makes the
+outer face a perfect conductor, and the transfer resistance then increases as the wall gets wider.
+The table gives the dissipation of the wall kernel per unit length, in units of ρ, for a
+23/0.2/72 µm stack with the prescribed inner values 0, 1, 1, 0:
+
+| width | free | tied |
+|---|---|---|
+| 5 µm | 0.270 | 6.469 |
+| 10 µm | 0.467 | 3.378 |
+| 20 µm | 0.670 | 1.976 |
+
+With one element across the wall, the tied value for this stack and these inner values reaches a
+minimum near 41 µm and rises again for wider walls. Discretization error causes this rise.
+
+`mesh::tie_coating_trace()` (`fn_coating_trace.hpp`) ties the outer edges. This experimental
+switch is off by default, and the input deck cannot set it. When it is on:
+
+- At every level, each outer edge hangs on the bottom rim edge of its station with weight 1.
+  The bottom rim edge is anchored to the air or to a conductor afterwards. The outer edge
+  inherits the cut jump, the periodic tie and the value of a soldered face.
+- `mesh::check_coating` stops the setup if the bottom and top rim edges resolve to different
+  sources. One outer value cannot represent both.
+- The mesh cache and the restart file record whether the outer edges are tied. BELFEM rejects
+  or rebuilds files that use the other setting.
 
 ## 4. The edge function EF_HEX8TB (implemented)
 
@@ -432,8 +458,13 @@ through assembly, serial and multi-rank):
   `edge coating : on` (16-wall tape-stack case) construct the connector geometry
   and run real physics through it.
 
+- **Tied outer edges** behind `mesh::tie_coating_trace()`, off by default (§3.4).
+
 Pending:
 
+- **Controlled transfer test:** a defined current from one tape half to the other, at three wall
+  widths. Until it has run, the designed resistance of the tied wall is shown for the element
+  only, not in a simulation.
 - **Verification gates (§4.3 calibration included):** numeric handedness/orientation
   checks on both connector signs; a single-tape open-curve case comparing wall
   current against analytic r′; multilayer trace probes; a twisted-helix periodic

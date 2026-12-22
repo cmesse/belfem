@@ -60,6 +60,7 @@ namespace belfem
                 Cell< Edge * >    InnerEdgeDuplicateReference ;
                 Cell< Edge * >    OuterEdgeDuplicates ;
 
+                //! the outer edges hang on the rim edges of aBottomLayer; nullptr leaves them free
                 SideLayer(
                     const real aSign,
                     Curve * aCurve,
@@ -70,7 +71,7 @@ namespace belfem
                     const real aCoatingThickness,
                           id_t & aMaxNodeID,
                           id_t & aMaxEdgeID,
-                    const bool aFuseSideEdges )
+                    Layer * aBottomLayer )
                     : Sign ( aSign )
                 {
                     // collect the inner edges and their UNIQUE nodes: shared
@@ -294,18 +295,11 @@ namespace belfem
                             }
                             tOuterEdges.push( tDupO );
 
-                            // fusing the outer side edges
-                            if( aFuseSideEdges )
+                            // all layers keep the orientation of the reference edge, so the weight is +1
+                            if ( aBottomLayer != nullptr )
                             {
-                                // layer edge copies carry no index of their own
-                                Edge * tOrg = aReferenceEdges( aEdgeIndices( tCount++ ) );
-                                tDupO->allocate_source_container( tOrg->number_of_nodes() );
-                                for ( uint k=0; k<tOrg->number_of_nodes(); ++k )
-                                {
-                                    // weights are computed later in
-                                    // DofData::create_dofwise_t_matrices_master()
-                                    tDupO->add_source( tOrg->node( k ) );
-                                }
+                                tDupO->allocate_source_container( 1 );
+                                tDupO->add_source( aBottomLayer->Edges( aEdgeIndices( tCount++ ) ), 1.0 );
                             }
                         }
 
@@ -340,12 +334,10 @@ namespace belfem
 
             Map< key_t , index_t > mEdgeMap ;
 
-            // The switches fuse the side edges to the air trace. With both off, rims stay free.
-            // Fusing suppresses the through-thickness branch transition where the upper
-            // and lower cuts differ, and appears to overconstrain the rim.
+            // On uncoated tapes, fusing to the air trace suppresses the through-thickness branch
+            // transition where the upper and lower cuts differ. This may overconstrain the rim.
             // TODO(cm): finish or remove the fuse.
             bool mFuseEdges = false ;
-            bool mFuseEdgesWhenHavingSideConnectors = false ;
 //------------------------------------------------------------------------------
         public :
 //------------------------------------------------------------------------------
@@ -475,12 +467,6 @@ namespace belfem
                 Cell< Edge * > & aEdges,
                 const Cell< index_t > & aEdgeIndices,
                 const Cell< Node * > & aEdgeSources );
-
-            void
-            connect_side_edges(
-                SideLayer * aSideLayer,
-                Cell< Edge * > & aEdges,
-                const Cell< index_t > & aEdgeIndices );
 
             void
             connect_side_nodes(

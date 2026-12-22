@@ -2257,9 +2257,11 @@ namespace belfem
 
                     if ( m == 0 ) continue ;
 
+                    // one block per side of the tape, one seam per side curve
+                    const uint tNumSeams = tShell->side_connector_sidesets().size() ;
 
                     id_t * tIDs   = tCoatingIDs.set_size( s, m );
-                    id_t * tSeam  = tSeamIDs.set_size( s, m );
+                    id_t * tSeam  = tSeamIDs.set_size( s, tNumSeams );
                     real * tWidth = tWidths.set_size( s, m );
 
                     for ( uint k=0; k<m; ++k )
@@ -2267,8 +2269,12 @@ namespace belfem
                         Block * tBlock =  tShell->side_connector_blocks()( k ) ;
 
                         tIDs[ k ] = tBlock->id() ;
-                        tSeam[ k ] = tShell->side_connector_sidesets()( k )->id() ;
                         tWidth[ k ] = tBlock->thickness() ;
+                    }
+
+                    for ( uint k=0; k<tNumSeams; ++k )
+                    {
+                        tSeam[ k ] = tShell->side_connector_sidesets()( k )->id() ;
                     }
                 }
 
@@ -2375,14 +2381,19 @@ namespace belfem
                     ThinShell * tShell = mMesh->thin_shells()( s );
 
                     tShell->side_connector_blocks().reserve( m );
-                    tShell->side_connector_sidesets().reserve( m );
+
+                    const uint tNumSeams = tSeamIDs.length( s );
+                    tShell->side_connector_sidesets().reserve( tNumSeams );
 
                     for ( uint k=0; k<m; ++k )
                     {
                         Block * tBlock = mProto->block( tIDs[ k ] ) ;
                         tBlock->set_thickness( tWidth[ k ] );
                         tShell->side_connector_blocks().push( tBlock ) ;
+                    }
 
+                    for ( uint k=0; k<tNumSeams; ++k )
+                    {
                         SideSet * tSeam = mProto->sideset( tIDs2[ k ] ) ;
                         tShell->side_connector_sidesets().push( tSeam ) ;
 

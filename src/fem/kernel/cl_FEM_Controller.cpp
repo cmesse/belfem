@@ -23,6 +23,7 @@
 
 #include "cl_FEM_Controller.hpp"
 #include "fn_FEM_ghost_switch.hpp"
+#include "fn_coating_trace.hpp"
 #include "fn_FEM_resume_iv_trace.hpp"
 #include "fn_FEM_timestep_control.hpp"
 #include "cl_Map.hpp"
@@ -4542,6 +4543,11 @@ namespace belfem
                     hdf5::save_scalar_to_file( tGroup, "periodic_temperature", ( uint ) 1, tStatus );
                 }
 
+                if ( mesh::coating_trace( mMesh ) == mesh::CoatingTrace::Tied )
+                {
+                    hdf5::save_scalar_to_file( tGroup, "coating_tied", ( uint ) 1, tStatus );
+                }
+
                 // BDF state lets a warm start resume at full order. bdf_last_dt is the last completed
                 // step h_n of each equation.
                 {
@@ -4662,6 +4668,19 @@ namespace belfem
                         "%s was written without the periodic tie of the temperature and cannot be "
                         "resumed. Delete it, or set restart : false in the timestep section.",
                         aPath.c_str() );
+
+                    // the mesh checksum excludes the sources of the wall edges
+                    {
+                        const mesh::CoatingTrace tTrace = mesh::coating_trace( mMesh );
+
+                        BELFEM_ERROR(
+                            tTrace == mesh::CoatingTrace::None
+                            || tTrace == ( hdf5::dataset_exists( tGroup, "coating_tied" ) ?
+                                           mesh::CoatingTrace::Tied : mesh::CoatingTrace::Free ),
+                            "%s was written with another tie of the coating walls and cannot be "
+                            "resumed. Delete it, or set restart : false in the timestep section.",
+                            aPath.c_str() );
+                    }
 
                     // dumps without delta_time_wish hold the next timestep under delta_time
                     const string tLabel = hdf5::dataset_exists( tGroup, "delta_time_wish" ) ?

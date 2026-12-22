@@ -1,0 +1,336 @@
+/*
+ * BELFEM -- The Berkeley Lab Finite Element Framework
+ * Copyright (c) 2026, The Regents of the University of California,
+ * through Lawrence Berkeley National Laboratory (subject to receipt of any
+ * required approvals from the U.S. Dept. of Energy).  All rights reserved.
+ *
+ * Developers: Christian Messe, Gregory Giard
+ *
+ * See the top-level LICENSE file for the complete license and disclaimer.
+ */
+
+#include <gtest/gtest.h>
+#include <chrono>
+#include <set>
+
+#include "cl_Block.hpp"
+#include "cl_Element.hpp"
+#include "cl_Facet.hpp"
+#include "cl_FEM_Controller.hpp"
+#include "cl_FEM_Kernel.hpp"
+#include "cl_MaxwellFactory.hpp"
+#include "cl_Mesh.hpp"
+#include "cl_SideSet.hpp"
+#include "cl_ThinShell.hpp"
+#include "fn_mesh_config_tag.hpp"
+#include "hdf5_tools.hpp"
+#include "support/side_coating.hpp"
+
+#ifdef BELFEM_HDF5
+
+using namespace belfem;
+using namespace belfem::test;
+
+namespace
+{
+    struct Count
+    {
+        uint mEdges = 0 ;
+        uint mRims  = 0 ;   // stations
+        uint mCuts  = 0 ;   // stations with a cut unknown
+    };
+
+    Count
+    check_tied( Mesh * aMesh, fem::DofManager * aField )
+    {
+        std::set< id_t > tCuts ;
+        for ( mesh::Node * tNode : aField->iwg()->abstract_nodes() )
+        {
+            tCuts.insert( aField->calculate_dof_id( tNode, aField->iwg()->doftype( "phi" ) ) );
+        }
+
+        Count aCount ;
+        for ( mesh::ThinShell * tShell : aMesh->thin_shells() )
+        {
+            std::set< mesh::Edge * > tSeen ;
+            for ( mesh::Block * tBlock : tShell->side_connector_blocks() )
+            {
+                const uint tOuter = tBlock->domain_type() == DomainType::RightCoating ? 0 : 1 ;
+                for ( mesh::Element * tElement : tBlock->elements() )
+                {
+                    for ( uint e=tOuter; e<4; e+=2 )
+                    {
+                        mesh::Edge * tEdge = tElement->edge( e );
+                        if ( ! tSeen.insert( tEdge ).second ) continue ;
+
+                        EXPECT_TRUE( tEdge->is_hanging() ) << "edge " << tEdge->id() ;
+                        if ( ! tEdge->is_hanging() ) return aCount ;
+                        EXPECT_EQ( tEdge->source( 0 )->entity_type(), EntityType::EDGE );
+                        if ( tEdge->source( 0 )->entity_type() != EntityType::EDGE ) return aCount ;
+
+                        mesh::Edge * tRim = static_cast< mesh::Edge * >( tEdge->source( 0 ) );
+                        expect_equal( row( aField, tEdge ), row( aField, tRim ), tEdge->id() );
+
+                        // 43 um of layers and 20 um of wall; the next station is 1 mm away
+                        for ( uint k=0; k<2; ++k )
+                        {
+                            const mesh::Node * tA = tEdge->node( k );
+                            const mesh::Node * tB = tRim->node( k );
+                            EXPECT_LT( std::hypot( tA->x() - tB->x(), tA->y() - tB->y(), tA->z() - tB->z() ), 70e-6 )
+                                << "edge " << tEdge->id() ;
+                        }
+                    }
+                }
+            }
+            aCount.mEdges += tSeen.size();
+
+            for ( mesh::SideSet * tSeam : tShell->side_connector_sidesets() )
+            {
+                for ( mesh::Facet * tFacet : tSeam->facets() )
+                {
+                    if ( tFacet->master()->block_id() != tShell->blocks().last()->id() ) continue ;
+
+                    const Row tTop = row( aField, tFacet->slave()->edge( 2 ) );
+                    expect_equal( tTop, row( aField, tFacet->slave()->edge( 3 ) ), tFacet->id() );
+
+                    ++aCount.mRims ;
+                    for ( const auto & tEntry : tTop )
+                    {
+                        if ( tCuts.count( tEntry.first ) > 0 )
+                        {
+                            ++aCount.mCuts ;
+                            break ;
+                        }
+                    }
+                }
+            }
+        }
+        return aCount ;
+    }
+
+    struct CoatedCase
+    {
+        fem::MaxwellFactory mFactory ;
+        std::shared_ptr< fem::Kernel > mKernel ;
+
+        explicit CoatedCase( const std::string & aDeck ) :
+            mFactory( aDeck ), mKernel( mFactory.create_magnetic_kernel() ) {}
+
+        Mesh * mesh() { return mFactory.mesh(); }
+        Count check() { return check_tied( this->mesh(), mKernel->dofmgr() ); }
+    };
+
+    void
+    make_old( const char * aPath )
+    {
+        std::filesystem::last_write_time( aPath,
+            std::filesystem::last_write_time( aPath ) - std::chrono::hours( 1 ) );
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST( SideCoating, OuterEdgesHangOnTheRim )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    for ( const real tTwist : { 0.0, 0.8 } )
+    {
+        SCOPED_TRACE( tTwist );
+        ScratchDir tDir ;
+        tDir.write( "box.msh", box_mesh( tTwist, false ) );
+        const std::string tDeck = tDir.write( "input.conf", coated( gDeck ) );
+
+        CoatingGuard tGuard( true );
+        for ( const bool tFresh : { true, false } )
+        {
+            SCOPED_TRACE( tFresh ? "fresh mesh" : "saved mesh" );
+
+            // with a resolution of one second, the file time can hide a rewrite
+            if ( ! tFresh ) make_old( "box.bfm" );
+            const auto tWritten = tFresh ? std::filesystem::file_time_type() :
+                std::filesystem::last_write_time( "box.bfm" );
+
+            CoatedCase tSetup( tDeck );
+            const Count tCount = tSetup.check();
+            EXPECT_EQ( tCount.mRims, 8u );
+            EXPECT_EQ( tCount.mEdges, gNumLevels * tCount.mRims );
+
+            // a rim without a cut cannot tell the original nodes from the right sources
+            EXPECT_EQ( tCount.mCuts, 2u );
+
+            if ( ! tFresh )
+            {
+                EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten );
+            }
+        }
+
+        mesh::tie_coating_trace() = false ;
+        make_old( "box.bfm" );
+        const auto tWritten = std::filesystem::last_write_time( "box.bfm" );
+        CoatedCase tSetup( tDeck );
+        EXPECT_EQ( mesh::coating_trace( tSetup.mesh() ), mesh::CoatingTrace::Free );
+        EXPECT_NE( std::filesystem::last_write_time( "box.bfm" ), tWritten );
+    }
+}
+
+TEST( SideCoating, WallsAreTiedWithAGhost )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    tDir.write( "box.msh", box_mesh( 0.0, false ) );
+    std::string tDeck = coated( gDeck );
+    replace( tDeck, "        tolerance : 1e-10 ;\n",
+             "        tolerance : 1e-10 ;\n"
+             "        nitsche ghost penalty\n        {\n            eta : 4 ;\n            k_reg : 1e-3 Ohm ;\n        }\n" );
+    // a ghost splits the interface of two different metals
+    replace( tDeck, "copper : 2 mum", "silver : 2 mum" );
+    replace( tDeck, "materials\n{\n",
+             "materials\n{\n    silver\n    {\n        builtin : silver ;\n        RRR : 10 ;\n    }\n" );
+    tDir.write( "input.conf", tDeck );
+
+    CoatingGuard tGuard( true );
+    CoatedCase tSetup( "input.conf" );
+    const Count tCount = tSetup.check();
+    EXPECT_EQ( tCount.mRims, 8u );
+    EXPECT_EQ( tCount.mEdges, ( gNumLevels + 1 ) * tCount.mRims );
+}
+
+TEST( SideCoating, WallsAreTiedOnSolder )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    std::filesystem::copy_file( std::string( BELFEM_TEST_MESHES ) + "/periodic_soldered_tapes_tet4.msh", "box.msh" );
+    const std::string tDeck = tDir.write( "input.conf", coated( soldered_deck() ) );
+
+    CoatingGuard tGuard( true );
+    for ( const bool tFresh : { true, false } )
+    {
+        SCOPED_TRACE( tFresh ? "fresh mesh" : "saved mesh" );
+        CoatedCase tSetup( tDeck );
+        mesh::ThinShell * tShell = tSetup.mesh()->thin_shells()( 0 );
+        EXPECT_EQ( tShell->side_connector_blocks().size(), 2u );
+        EXPECT_EQ( tShell->side_connector_sidesets().size(), 4u );
+        for ( mesh::SideSet * tSeam : tShell->side_connector_sidesets() )
+        {
+            for ( mesh::Facet * tFacet : tSeam->facets() )
+            {
+                EXPECT_TRUE( tFacet->element()->has_edges() ) << "facet " << tFacet->id() ;
+            }
+        }
+
+        // four side curves with three elements each
+        const Count tCount = tSetup.check();
+        EXPECT_EQ( tCount.mRims, 12u );
+        EXPECT_EQ( tCount.mEdges, gNumLevels * tCount.mRims );
+    }
+}
+
+TEST( SideCoating, WrongTiesAreFound )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    tDir.write( "box.msh", box_mesh( 0.0, false ) );
+    const std::string tDeck = tDir.write( "input.conf", coated( gDeck ) );
+    CoatingGuard tGuard( true );
+
+    CoatedCase tSetup( tDeck );
+    Mesh * tMesh = tSetup.mesh();
+    auto tCheck = [ & ]() { return refusal( [ & ]() { mesh::check_coating( tMesh, "box" ); } ); };
+    EXPECT_EQ( tCheck(), "" );
+
+    mesh::Block * tBlock = tMesh->thin_shells()( 0 )->side_connector_blocks()( 0 );
+    const bool tIsRight  = tBlock->domain_type() == DomainType::RightCoating ;
+    mesh::Element * tTop  = tBlock->elements().last();
+    mesh::Element * tNext = tBlock->elements()( tBlock->elements().size() - 2 );
+    mesh::Edge * tOuter = tTop->edge( tIsRight ? 2 : 3 );
+    mesh::Edge * tInner = tTop->edge( tIsRight ? 3 : 2 );
+
+    auto tHang = [ & ]( mesh::Edge * aEdge, mesh::Basis * aSource, const real aWeight )
+    {
+        aEdge->reset_source_container();
+        aEdge->allocate_source_container( 1 );
+        aEdge->add_source( aSource, aWeight );
+    };
+    mesh::Basis * tRim = tOuter->source( 0 );
+
+    tHang( tOuter, tNext->edge( tIsRight ? 2 : 3 )->source( 0 ), 1.0 );
+    EXPECT_EQ( mesh::coating_trace( tMesh ), mesh::CoatingTrace::Other );
+    EXPECT_NE( tCheck().find( "not tied" ), std::string::npos );
+
+    tHang( tOuter, tRim, -1.0 );
+    EXPECT_EQ( mesh::coating_trace( tMesh ), mesh::CoatingTrace::Other );
+
+    tOuter->reset_source_container();
+    EXPECT_EQ( mesh::coating_trace( tMesh ), mesh::CoatingTrace::Other );
+
+    tHang( tOuter, tRim, 1.0 );
+    EXPECT_EQ( tCheck(), "" );
+    tHang( tInner, tNext->edge( tIsRight ? 3 : 2 )->source( 0 ), 1.0 );
+    EXPECT_NE( tCheck().find( "two air values" ), std::string::npos );
+}
+
+TEST( SideCoating, FilesWithAnotherTieAreRefused )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    for ( const bool tTie : { true, false } )
+    {
+        SCOPED_TRACE( tTie );
+        ScratchDir tDir ;
+        tDir.write( "box.msh", box_mesh( 0.0, false ) );
+        const std::string tDeck = tDir.write( "input.conf", coated( gDeck ) );
+        std::string tNamesBfm = coated( gDeck );
+        tNamesBfm.replace( tNamesBfm.find( "box.msh" ), 7, "box.bfm" );
+        const std::string tBfmDeck = tDir.write( "bfm.conf", tNamesBfm );
+        {
+            CoatingGuard tGuard( tTie );
+            fem::MaxwellFactory tFactory( tDeck );
+            auto tKernel  = tFactory.create_magnetic_kernel();
+            auto tControl = tFactory.create_controller();
+            tControl->initialize_timestep();
+            tControl->finalize( false );
+            tControl->save_memdump( "new.hdf5" );
+            EXPECT_EQ( refusal( [ & ]() { tControl->load_memdump( "new.hdf5" ); } ), "" );
+            EXPECT_EQ( refusal( [ & ]() { fem::MaxwellFactory tOther( tBfmDeck ); } ), "" );
+
+            hid_t tFile = H5Fopen( "new.hdf5", H5F_ACC_RDWR, H5P_DEFAULT );
+            if ( tTie )
+            {
+                ASSERT_GE( H5Ldelete( tFile, "meta/coating_tied", H5P_DEFAULT ), 0 );
+            }
+            else
+            {
+                hid_t  tGroup  = H5Gopen2( tFile, "meta", H5P_DEFAULT );
+                herr_t tStatus = 0 ;
+                hdf5::save_scalar_to_file( tGroup, "coating_tied", ( uint ) 1, tStatus );
+                H5Gclose( tGroup );
+            }
+            H5Fclose( tFile );
+            EXPECT_NE( refusal( [ & ]() { tControl->load_memdump( "new.hdf5" ); } ).find( "tie of the coating walls" ),
+                       std::string::npos );
+        }
+        CoatingGuard tGuard( ! tTie );
+        EXPECT_NE( refusal( [ & ]() { fem::MaxwellFactory tOther( tBfmDeck ); } ).find( "coating walls" ),
+                   std::string::npos );
+    }
+}
+
+TEST( SideCoating, TheTagNeedsACoatedTape )
+{
+    ScratchDir tDir ;
+    InputFile tBare( tDir.write( "bare.conf", gDeck ) );
+    InputFile tCoated( tDir.write( "coated.conf", coated( gDeck ) ) );
+
+    const string tBareText   = fem::maxwell::mesh_config_text( tBare );
+    const string tCoatedText = fem::maxwell::mesh_config_text( tCoated );
+
+    CoatingGuard tGuard( true );
+    EXPECT_EQ( fem::maxwell::mesh_config_text( tBare ), tBareText );
+    EXPECT_NE( fem::maxwell::mesh_config_text( tCoated ), tCoatedText );
+}
+
+#endif // BELFEM_HDF5

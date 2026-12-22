@@ -37,8 +37,9 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (13)
+## Active (14)
 
+- [side_coating_outer_trace_tie](side_coating_outer_trace_tie.md) — **IMPLEMENTED, SWITCH OFF ( DR-213 stays open: the controlled transfer test has no deck ):** the coating wall's outer edges are free, so its resistance grows with its width; hang them on the tape's bottom rim edge, check top = bottom, mark caches and dumps. Switch stays off
 - [rutherford_terminal_cut_axial_pairing](rutherford_terminal_cut_axial_pairing.md) — **REPORT for Gregory ( DR-223 ):** `rutherford` stops in `clean_spfa` on the 4 mm air mesh because the terminal cut pairs with the axial loop to ≥ 3 on a two-edge loop; the 3 mm mesh has one too and passes ( pairing ≤ 2 ), so the class depends on the mesh. Lean: certificate, bound, and the shift by the free cut that keeps terminal pairings and zeroes the axial one; Maxima cross-check. Proposed core change, not made.
 - [first_cleaning_stops_on_raw_generator](first_cleaning_stops_on_raw_generator.md) — **PLAN ( DR-223 ), rewritten after jury round 1, both parts tried in a sandbox ( first cleaning, shift by the free cut ), waits for Gregory:** `rutherford` stops on 4 mm because the `Cohomology` constructor cleans the raw basis and raw generator 0 has no thin representative, although both recombined cuts are thin. Make that first test provisional. Closed core: Gregory.
 - [code_findings_from_comment_sweep_3](code_findings_from_comment_sweep_3.md) — fourteen code defects found while comments were compared with the code; user callbacks for `mu(H,T)` and field-dependent `lambda`, `rho` do not work (F1, F2); open

@@ -527,6 +527,122 @@ TEST( InterfaceOrientation, Hex8TbUnitCirculation )
     }
 }
 
+namespace
+{
+    // the dofs are circulations: the extra factor L turns the volume integral into cross-section energy
+    void
+    wall_matrix( const real aLength, const real aWidth, const real aThickness, Matrix< real > & aK )
+    {
+        fem::test::TS_TestWall tWall( aLength, aWidth, aThickness );
+
+        const real g = 1.0 / std::sqrt( 3.0 );
+        Matrix< real > tXi( 3, 8 );
+        for ( uint k = 0; k < 8; ++k )
+        {
+            tXi( 0, k ) = k & 1 ? g : -g ;
+            tXi( 1, k ) = k & 2 ? g : -g ;
+            tXi( 2, k ) = k & 4 ? g : -g ;
+        }
+
+        fem::EF_HEX8TB tEF ;
+        tEF.precompute( tXi );
+        tEF.link( tWall.element() );
+
+        aK.set_size( 4, 4, 0.0 );
+        const real tScale = aLength * aLength * aWidth * aThickness / 8.0 ;
+        for ( uint k = 0; k < 8; ++k )
+        {
+            const Matrix< real > & C = tEF.C( k );
+            for ( uint j = 0; j < 4; ++j )
+            {
+                for ( uint i = 0; i < 4; ++i )
+                {
+                    for ( uint r = 0; r < C.n_rows(); ++r )
+                    {
+                        aK( i, j ) += C( r, i ) * C( r, j ) * tScale ;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Reference: bilinear stream function on a width x thickness rectangle, integrated by hand.
+TEST( InterfaceOrientation, Hex8TbStiffnessIsTheCrossSectionEnergy )
+{
+    const real tKx[ 4 ][ 4 ] = { { 2,-2, 1,-1 }, {-2, 2,-1, 1 }, { 1,-1, 2,-2 }, {-1, 1,-2, 2 } };
+    const real tKz[ 4 ][ 4 ] = { { 2, 1,-2,-1 }, { 1, 2,-1,-2 }, {-2,-1, 2, 1 }, {-1,-2, 1, 2 } };
+
+    for ( const real w : { 5e-6, 20e-6 } )
+    {
+        for ( const real d : { 0.2e-6, 20e-6, 72e-6 } )
+        {
+            Matrix< real > K ;
+            wall_matrix( 400e-6, w, d, K );
+
+            // the entries scale with the aspect ratio
+            const real tTol = 1e-12 * ( w / d + d / w );
+            for ( uint j = 0; j < 4; ++j )
+            {
+                for ( uint i = 0; i < 4; ++i )
+                {
+                    EXPECT_NEAR( K( i, j ), ( d / w * tKx[ i ][ j ] + w / d * tKz[ i ][ j ] ) / 6.0, tTol )
+                        << "w " << w << " d " << d << " entry " << i << " " << j ;
+                }
+            }
+        }
+    }
+}
+
+// reference: exact rational integration of the bilinear wall energy
+TEST( InterfaceOrientation, Hex8TbTransferResistanceAgainstWidth )
+{
+    const real tHeight[ 3 ] = { 23e-6, 0.2e-6, 72e-6 };
+    const real tInner[ 4 ]  = { 0.0, 1.0, 1.0, 0.0 };
+
+    const real tWidth[ 3 ] = { 5e-6, 10e-6, 20e-6 };
+    const real tFree[ 3 ]  = { 0.26952215, 0.46728860, 0.66986664 };
+    const real tTied[ 3 ]  = { 6.46894525, 3.37789050, 1.97578100 };
+
+    for ( uint c = 0; c < 3; ++c )
+    {
+        // for the outer values o, the energy is tE0 + 2 trans( b ) * o + trans( o ) * A * o
+        real A[ 4 ][ 4 ] = {} ;
+        real b[ 4 ] = {} ;
+        real tE0 = 0.0 ;
+
+        for ( uint l = 0; l < 3; ++l )
+        {
+            Matrix< real > K ;
+            wall_matrix( 400e-6, tWidth[ c ], tHeight[ l ], K );
+            for ( uint q = 0; q < 2; ++q )
+            {
+                for ( uint p = 0; p < 2; ++p )
+                {
+                    tE0 += K( 2 * p, 2 * q ) * tInner[ l + p ] * tInner[ l + q ];
+                    b[ l + p ] += K( 2 * p + 1, 2 * q ) * tInner[ l + q ];
+                    A[ l + p ][ l + q ] += K( 2 * p + 1, 2 * q + 1 );
+                }
+            }
+        }
+        EXPECT_NEAR( tE0, tTied[ c ], 1e-7 ) << "width " << tWidth[ c ];
+
+        // the minimum over the free outer values is tE0 - trans( b ) * inv( A ) * b
+        real tLeast = tE0 ;
+        for ( uint k = 0; k < 4; ++k )
+        {
+            tLeast -= b[ k ] * b[ k ] / A[ k ][ k ];
+            for ( uint i = k + 1; i < 4; ++i )
+            {
+                const real f = A[ i ][ k ] / A[ k ][ k ];
+                for ( uint j = k; j < 4; ++j ) A[ i ][ j ] -= f * A[ k ][ j ];
+                b[ i ] -= f * b[ k ];
+            }
+        }
+        EXPECT_NEAR( tLeast, tFree[ c ], 1e-7 ) << "width " << tWidth[ c ];
+    }
+}
+
 //------------------------------------------------------------------------------
 // get_top_nodes / get_bottom_nodes positional alignment ( 43474c9f class )
 //------------------------------------------------------------------------------

@@ -30,6 +30,7 @@ set( SOURCES
         cl_MeshChecker.cpp
         cl_Pipette.cpp
         cl_ThinShellFactory.cpp
+        fn_coating_trace.cpp
         cl_EdgeCutter.cpp
 )
 

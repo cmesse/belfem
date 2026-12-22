@@ -78,6 +78,7 @@ if( USE_MAXWELL )
     list( APPEND SOURCES test_ControllerTimestep.cpp )
     list( APPEND SOURCES test_ConductorBoundary.cpp )
     list( APPEND SOURCES test_PeriodicThinShell.cpp )
+    list( APPEND SOURCES test_SideCoating.cpp )
     list( APPEND LIBLIST maxwell )
 endif()
 
@@ -87,3 +88,16 @@ include( ${BELFEM_CONFIG_DIR}/scripts/Add_Test.cmake )
 
 target_compile_definitions( test_fem
         PRIVATE BELFEM_TEST_MESHES="${CMAKE_SOURCE_DIR}/tests/meshes" )
+
+if( USE_MAXWELL AND USE_MPI AND USE_MUMPS AND USE_HDF5 )
+
+    set( TESTNAME femmpi )
+    unset( TESTLABELS )
+    set( SOURCES test_SideCoatingMPI.cpp )
+    set( TESTRANKS 2 4 )
+
+    include( ${BELFEM_CONFIG_DIR}/scripts/Add_Test.cmake )
+
+    target_compile_definitions( test_femmpi
+            PRIVATE BELFEM_TEST_MESHES="${CMAKE_SOURCE_DIR}/tests/meshes" )
+endif()

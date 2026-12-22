@@ -57,6 +57,7 @@
 #include "fn_Graph_symrcm.hpp"
 #include "fn_Mesh_symrcm_nodes.hpp"
 #include "fn_mesh_config_tag.hpp"
+#include "fn_coating_trace.hpp"
 #include "fn_Graph_multibfs.hpp"
 #include "op_Graph_Vertex_ID.hpp"
 #include "op_Graph_Vertex_Index.hpp"
@@ -377,6 +378,8 @@ namespace belfem
                 "Rebuild the file from the .msh.",
                 filename( tMeshPath ).c_str() );
 
+            mesh::check_coating( aMesh.get(), filename( tMeshPath ) );
+
             return aMesh.release() ;
         }
 
@@ -439,7 +442,9 @@ namespace belfem
                     delete aMesh ;
                     tBfmFile.load();
                     mComputeCohomologies = false ;
-                    aMesh = tBfmFile.get();
+                    std::unique_ptr< Mesh > tMesh( tBfmFile.get() );
+                    mesh::check_coating( tMesh.get(), filename( tBfmFilePath.string() ) );
+                    aMesh = tMesh.release();
 
                     message( InfoLevel::Verbose,
                              "    Reusing processed mesh %s ( base mesh and settings unchanged )",
@@ -2315,6 +2320,14 @@ namespace belfem
                         tFacet->set_sources( tNodes, tWeights );
                     }
                 }
+            }
+
+            const auto tCount = mesh::check_coating( mMesh, "the new mesh" );
+            if ( tCount.first > 0 )
+            {
+                message( InfoLevel::Default,
+                    "    coating walls tied to the air at %lu rim edges, %lu of them with a cut",
+                    ( long unsigned int ) tCount.first, ( long unsigned int ) tCount.second );
             }
 
             mMesh->unflag_all_edges( );

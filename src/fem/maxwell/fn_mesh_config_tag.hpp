@@ -24,6 +24,7 @@
 #include "stringtools.hpp"
 #include "cl_InputFile.hpp"
 #include "fn_FEM_ghost_switch.hpp"
+#include "fn_coating_trace.hpp"
 #include "cl_Input_Section.hpp"
 
 namespace belfem
@@ -195,6 +196,22 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+            inline bool
+            has_edge_coating( const input::Section * aSection )
+            {
+                if ( aSection->key_exists( "edge coating" ) && aSection->get_bool( "edge coating" ) )
+                {
+                    return true ;
+                }
+                for ( index_t k = 0 ; k < aSection->num_sections() ; ++k )
+                {
+                    if ( has_edge_coating( aSection->section( k ) ) ) return true ;
+                }
+                return false ;
+            }
+
+//------------------------------------------------------------------------------
+
             /**
              * Collect the current-injection domains from a section tree. The search covers
              * `boundary conditions/current`, nested `boundary conditions/maxwell`, and
@@ -358,6 +375,13 @@ namespace belfem
                  && aInputFile.section( "topology" )->section_exists( "periodic" ) )
             {
                 tLines.push( "periodic.thinshell = tied" );
+            }
+
+            // -- a coated tape without this line has free outer edges
+            if (    mesh::tie_coating_trace() && aInputFile.section_exists( "topology" )
+                 && config_tag::has_edge_coating( aInputFile.section( "topology" ) ) )
+            {
+                tLines.push( "coating.outer = tied" );
             }
 
             // sort so deck order cannot change the tag

@@ -11,6 +11,7 @@
 
 #include "commtools.hpp"
 #include "cl_ThinShellFactory.hpp"
+#include "fn_coating_trace.hpp"
 
 #include "assert.hpp"
 #include "cl_Logger.hpp"
@@ -517,7 +518,7 @@ namespace belfem
                         tWidth,
                         mMaxNodeID,
                         mMaxElementID,
-                        mFuseEdgesWhenHavingSideConnectors ) );
+                        tie_coating_trace() ? aLayers.first() : nullptr ) );
                 }
 
                 uint n = tIndices.size() ;
@@ -659,9 +660,6 @@ namespace belfem
                     delete tSideLayer;
                 }
 
-                // one block and one sideset per curve, pushed together so that
-                // both containers stay index aligned ( the bfm file pairs them
-                // by position, see BfmFile::save_thinshell_data )
                 aThinShell->side_connector_sidesets().push( tSideSet );
             }
 
@@ -2623,44 +2621,6 @@ namespace belfem
                 }
 
                 if ( ! aLayer->hasDuplicates ) break ;
-            }
-        }
-
-        void
-        ThinShellFactory::connect_side_edges(
-            SideLayer * aSideLayer,
-            Cell< Edge * > & aEdges,
-            const Cell< index_t > & aEdgeIndices )
-        {
-
-            if ( aEdges.size() == 0 ) return ;
-
-            uint n = aEdges.first()->number_of_nodes();
-
-            Cell< Node * > tNodes( n, nullptr );
-            for ( uint d=0; d<2; ++d )
-            {
-                Cell< Edge * > & tOuterEdges = d == 0 ? aSideLayer->OuterEdges : aSideLayer->OuterEdgeDuplicates ;
-
-                index_t tCount = 0 ;
-
-                // e is the position in the temporary edge container;
-                // the layer edge copies carry no index of their own
-                for ( index_t e : aEdgeIndices )
-                {
-                    Edge * tOrg = aEdges( e );
-                    Edge * tDup = tOuterEdges( tCount++ );
-
-                    if ( tDup->is_hanging() ) tDup->reset_source_container() ;
-
-                    tDup->allocate_source_container( n );
-                    for ( uint s=0; s<n; ++s )
-                    {
-                        tDup->add_source( tOrg->node( s ) );
-                    }
-                }
-
-                if ( aSideLayer->OuterEdgeDuplicates.size() == 0) break ;
             }
         }
 
