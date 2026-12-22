@@ -458,7 +458,7 @@ so the two front-ends (BELFEM `circuit{}` and SPICE `.cir`) cannot drift apart.
   `tmp/ngspice-manuals/`; `ground`-alias dispute resolved → only `0`/`gnd`). **Code-audit
   round complete (Codex + Grok), all findings fixed:** post-scale overflow check ("1e300T"),
   missing LIBLIST (would not have linked — Grok caught what Codex passed), locale-independent
-  `std::from_chars` conversion (per `fn_GT_parse.hpp` precedent) with a guarded de_DE
+  `std::from_chars` conversion with a guarded de_DE
   regression test, magnitude policy pinned toolchain-independently (zero or normal double
   range, before and after scaling — subnormals reject loudly), A-is-atto-not-Ampere warning
   + tests, boundary battery. **Verified by execution: scratchpad probe mirroring the suite,

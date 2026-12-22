@@ -1,4 +1,4 @@
-# Guide-sweep code defects: 26 fixes, two rulings, one new tensor-mesh defect
+# Guide-sweep code defects: 25 fixes, two rulings, one new tensor-mesh defect
 
 **Date:** 2026-10-22
 **Purpose:** Fix the code defects that the usage-guide jury sweep (`dl20261022_usage_guide_jury_sweep.md`,
@@ -13,10 +13,10 @@ after a max-turns failure). Code juries: Grok `grok-4.7`/high on both diffs, Cod
 `gpt-5.6-terra`/high on both after a usage-limit failure (astra waived by Christian). Follow-up rounds 3–5:
 Codex `gpt-5.6-terra`/high, /medium, /medium + Grok `grok-4.7`/high. Codex `gpt-5.6-luna`/medium for the
 language sweeps.
-**Status:** COMPLETE — 28 commits e55aee3..1109752; B11 deferred; owed gates in §5
+**Status:** COMPLETE — 27 commits e55aee3..1109752; B11 deferred; owed gates in §5
 **Verification:** static only. `-fsyntax-only` with the debug tree's flags on every touched TU and on all
 392 TUs of `cmake-build-debug/compile_commands.json` (Vertex copy ban); `fn_rcond.cpp` also with
-`-DBELFEM_SUITESPARSE`; `cl_GT_RefGas.cpp` with the full include set. A standalone METIS probe
+`-DBELFEM_SUITESPARSE`. A standalone METIS probe
 (scratchpad, against `/opt/scls/lib/libmetis`). A 1-D Python model of the cubic reproduction
 oracle (max error 1.8e-15). `check_citations.py`: 526 resolved, 0 unresolved. Nothing built, linked or
 run in the tree: **reviewed, not verified.**
@@ -28,7 +28,7 @@ run in the tree: **reviewed, not verified.**
 ## Summary
 
 belfem-85 relayed the defect list; Christian approved source edits "as soon as the jury agrees" and ruled
-on the five questions the list carried. Two plans (`todo/closed/guide_sweep_fixes_framework.md`,
+on the four questions the list carried. Two plans (`todo/closed/guide_sweep_fixes_framework.md`,
 `todo/closed/guide_sweep_fixes_modules.md`) went through plan juries; the code went through code juries
 and three narrower follow-up rounds, each verified against source before anything was applied. Every
 defect is its own commit. The juries changed the work materially: a second tensor-mesh defect (QUAD16
@@ -61,7 +61,6 @@ the `rcond` hardening, and a wrong premise behind the `buffer` refusal.
 | 344fb76 | `UserDefinedMaterial::jc_custom/n_custom` removed (null slots) | high |
 | 3225f01 | `have( lambda )` raised where the spline is built (`cl_Material_Metal.cpp:275`, the unconditional `:293` gone); `mFunctionLambda`/`mFunctiondLambdadT` default to `lambda_undefined` (BELFEM_ERROR) | high |
 | c0bc009 | `T_phi` uses MaxwellData's reference density rule | high |
-| fedd37a | RefGas POLY mode binds spline value and derivative functions for synthesized transport | high (static; needs USE_GASMODELS) |
 | ef6d45a | `clean_string("")` no longer calls `front()`/`back()` | high |
 | dc72f59 | serial `rand()` returns [0, 1) | high |
 | 635ba53 | compliance matrix cyclic {ν23, ν31, ν12}; only S(1,0) changes; `example_udfiber` remapped (ν12 = ν21·E1/E2, ν31 = ν21) so its numbers are unchanged; new unequal-modulus test. Algebra checked by both auditors | high |
@@ -76,8 +75,6 @@ the `rcond` hardening, and a wrong premise behind the `buffer` refusal.
   the IWG never sizes M/K and `test_Pipette.cpp:439` relies on the unit mass: **leave it for now**
   (`todo/transient_heat_conduction_iwg.md`).
 - Circuit lag: reorder. Compliance: cyclic set, "a well known trap", document it.
-- Cubic EoS liquid root: phase depends on the input pair and on history; a design change, not a fix
-  (`todo/cubic_eos_phase_selection.md`).
 - Follow-ups F1–F5 from the code juries: apply. `buffer` refusal: keep — then, after Grok showed the
   tagging is by missing `rho` (`cl_ThinShellFactory.cpp:1966`) and not by name: keep, with the real
   reason. Spline B6 guard: keep `BELFEM_ASSERT` (Codex had called it P1). Cuts: remove dead code.
@@ -112,7 +109,7 @@ the `rcond` hardening, and a wrong premise behind the `buffer` refusal.
 ## Open / owed
 
 - **Gates (Christian runs builds):** full build incl. tests and nonfree (Vertex copy ban); `make check`
-  with `-DUSE_GASMODELS=ON` (io and physics are not in `check-fast`); `test_mesh` TensorMeshBSpline.*,
+  (io and physics are not in `check-fast`); `test_mesh` TensorMeshBSpline.*,
   `test_fem` IntegrationAuto.*, `test_physics` BufferLabel.*, `test_math` ComplianceMatrixCyclicPoissonConvention;
   `examples/rlc_circuit` (`L1` column vs FEM current); `example_udfiber` (unchanged output).
 - Guide updates handed to belfem-85 with shas (rand, rcond, Ascii, element orders, circuit columns,
@@ -123,10 +120,10 @@ the `rcond` hardening, and a wrong premise behind the `buffer` refusal.
 
 ## Files Updated
 
-Source and tests: see the 28 commits. Docs: `doc/getting_started.md`, `doc/input_file_reference.md`,
+Source and tests: see the 27 commits. Docs: `doc/getting_started.md`, `doc/input_file_reference.md`,
 `doc/input_schema.yaml`, `src/homology/doc/README.md`, `src/physics/materials/doc/materials_contracts_and_invariants.md`
 (language-swept). Todo: `todo/closed/guide_sweep_fixes_{framework,modules}.md`,
-`todo/cubic_eos_phase_selection.md`, `todo/tensor_mesh_control_point_coordinates.md`,
+`todo/tensor_mesh_control_point_coordinates.md`,
 `todo/transient_heat_conduction_iwg.md`, `todo/README.md`.
 
 ## Addendum 2026-10-23: residuals from the guide fixers

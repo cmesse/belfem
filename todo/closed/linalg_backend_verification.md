@@ -73,9 +73,7 @@ runs today.** No open design questions otherwise; implementation order is R0 →
 >   cannot tell whether something is a preset or a detection, the test is: *does it read a
 >   declaration, or does it go looking?*
 > - **All three `/opt/scls` build flavors must configure.** `gcc` and `debug` under `USE_MKL=OFF`,
->   `mkl` under `USE_MKL=ON`, selected by pointing `$SCLS` at the flavor. (`/opt/scls/cea` is *not*
->   a flavor — it holds CEA thermodynamic input decks and no `lib`/`include`, so `find_scls.cmake:4-20`
->   fails there before backend detection ever runs. Corrected after Codex round 1.) `$SCLS/lib64` is therefore the
+>   `mkl` under `USE_MKL=ON`, selected by pointing `$SCLS` at the flavor. `$SCLS/lib64` is therefore the
 >   *first* search root, ahead of system paths — mixing an SCLS-built MPI with a system BLAS is the
 >   toolchain mixing `find_mpi.cmake:9-11` already warns about.
 > - **Build system only.** No file under `src/` is touched. `BELFEM_MKL` / `BELFEM_NETLIB` keep
@@ -117,7 +115,7 @@ The backend is supplied by the SCLS flavor `$SCLS` points at, since `find_scls.c
 
 | Failure | Mechanism | Evidence |
 |---|---|---|
-| The debug SCLS flavor cannot be built with `USE_MKL=OFF` | The branch hardcodes `-lcblas`, which exists in exactly one of the four flavors | `config_mkl.cmake:74`; `ls /opt/scls/*/lib64/*cblas*` returns only the `gcc` flavor. Link probes above |
+| The debug SCLS flavor cannot be built with `USE_MKL=OFF` | The branch hardcodes `-lcblas`, which exists in exactly one of the three flavors | `config_mkl.cmake:74`; `ls /opt/scls/*/lib64/*cblas*` returns only the `gcc` flavor. Link probes above |
 | Nothing tells the user which flavor is usable | Neither branch checks any of the `-l` flags it emits | `config_mkl.cmake:41-63`, `:74` |
 | A trimmed oneAPI install configures clean and dies at the final link | `find_mkl.cmake` checks only that `$MKLROOT` is an existing **directory**; the five-to-six `-l` flags built from it are never checked | `config/system/find_mkl.cmake:12`; libs assembled at `config_mkl.cmake:41-63`. ScaLAPACK and the BLACS layer are separately deselectable in the Intel installer, so this is the common failure, not an exotic one |
 | The MKL library directory is chosen by existence, not by content | `IS_DIRECTORY "${BELFEM_MKLROOT}/lib/intel64"` picks `intel64` whenever the directory exists, even if the libraries live only in `lib` | `config_mkl.cmake:12-17` |
@@ -170,7 +168,7 @@ deliberate strictness, not a gap.
 | ~~4~~ | ~~Which system BLAS? (OpenBLAS / FlexiBLAS / netlib)~~ | ~~link line~~ | hardcoded netlib pair | **not a gap** | Decided 2026-08-30 (O6): the netlib *names* are the interface and already resolve to whatever a flavor ships — OpenBLAS on `gcc`, reference netlib on `debug`. Nothing to choose. See R4 |
 | 5 | Is ScaLAPACK present under MPI? | link line | no | (c) | `config_mkl.cmake:62,71` |
 | ~~6~~ | ~~Distinguishing "user chose OFF" from "nobody chose"~~ | ~~AUTO semantics~~ | impossible — `option()` is boolean | **not a gap** | The distinction is only needed by autodetection, withdrawn 2026-08-30. Unset means OFF, as it always has. See §6 |
-| 7 | Is `-lcblas` needed at all? | netlib link line | emitted unconditionally; present in 1 of 4 flavors | (c) → **D1** | measured blocker on the `debug` flavor; see §3.1 |
+| 7 | Is `-lcblas` needed at all? | netlib link line | emitted unconditionally; present in 1 of 3 flavors | (c) → **D1** | measured blocker on the `debug` flavor; see §3.1 |
 | 8 | What the configure reports | diagnosis | prints only "MKL" or "BLAS and LAPACK" | (c) | `config/summary.cmake:28-33` |
 | 9 | Which SCLS flavor is in use | defaulting `USE_MKL`/`USE_DEBUG` | **not read at all** — `$SCLS_FLAVOR` is never referenced in any CMake file | (c) → **R0** | `find_scls.cmake` reads `$SCLS` only, and not until `CMakeLists.txt:158` |
 | 10 | `USE_DEBUG` matching the flavor's own libraries | build/TPL consistency | no — defaults ON everywhere, including against release-built flavors | (c) → **R0** | `CMakeLists.txt:90`; see §6.2a for the compatibility break this fixes |
@@ -238,7 +236,7 @@ deliberate strictness, not a gap.
       2. Read `$SCLS_FLAVOR`. If unset but `$SCLS` is set, **derive it from the basename of
          `$SCLS`** — the flavors live at `/opt/scls/<flavor>`, so the basename is the flavor by
          construction, and this keeps a shell that exports only `SCLS` working.
-      3. Accept it only if it is one of `debug`, `gcc`, `mkl`. Anything else — `cea`, or a `$SCLS`
+      3. Accept it only if it is one of `debug`, `gcc`, `mkl`. Anything else — a `$SCLS`
          pointing at some private prefix — sets no preset and emits `message( STATUS )` saying the
          prefix is used as a search root but its flavor is unrecognized, so the knobs keep their
          defaults. **Not a `FATAL_ERROR`:** pointing `$SCLS` at a hand-rolled prefix is legitimate,
@@ -371,7 +369,7 @@ deliberate strictness, not a gap.
       | `-DUSE_MKL=off` (lowercase), any flavor | behaves as `OFF` via CMake's own truthiness; no longer a regression test, since D4's chain is gone |
       | **`$SCLS` unset entirely** | unset | `USE_MKL=OFF`, `USE_DEBUG=OFF`, no preset messages; probes `-llapack -lblas` from the default paths. On this host that **errors**, since `/usr/lib64` has no `libblas.so`/`liblapack.so` devel symlinks — and the error text is then the whole user experience, so read it as a stranger would |
       | `$SCLS` set, `SCLS_FLAVOR` unset | unset | flavor derived from the basename; same outcome as the matching row above |
-      | `SCLS_FLAVOR=cea`, or `$SCLS` at a private prefix | unset | no preset, `STATUS` message, knobs keep plain defaults; must not abort in `find_scls_flavor.cmake` |
+      | `$SCLS` at a private prefix | unset | no preset, `STATUS` message, knobs keep plain defaults; must not abort in `find_scls_flavor.cmake` |
       | `SCLS_FLAVOR=mkl` with `SCLS=/opt/scls/debug` | unset | `WARNING` naming both, presets from `SCLS_FLAVOR`, then the MKL probe decides |
       | existing tree, `$SCLS` repointed `debug` → `mkl` | (cached `OFF`) | preset does **not** fire; the BLAS probe fails and errors. Verifies §6.4's third row |
 
@@ -451,7 +449,7 @@ agreement alone was not treated as evidence (protocol §11).
   bind mkl-prefix ScaLAPACK to a BLAS from elsewhere. **Probe ScaLAPACK together with the BLAS pair,
   and require them from the same root.**
 
-Converged independently in both audits (strongest signal in the round): `cea` is not a flavor, the
+Converged independently in both audits (strongest signal in the round): the
 ILP64 overclaim, the R1 call-site miscount, and the R7 `mkl`+`OFF` expectation.
 
 ## 5. Open Design Questions
@@ -526,7 +524,7 @@ whatever the knobs say can actually be linked.
 
 ### 6.1 The preset table
 
-`/opt/scls` holds three build flavors plus one impostor, verified 2026-08-30 by listing the tree:
+`/opt/scls` holds three build flavors, verified 2026-08-30 by listing the tree:
 
 | `$SCLS_FLAVOR` | `$SCLS` | BLAS/LAPACK it provides | `USE_MKL` default | `USE_DEBUG` default |
 |---|---|---|---|---|
@@ -534,7 +532,6 @@ whatever the knobs say can actually be linked.
 | `gcc` | `/opt/scls/gcc` | OpenBLAS — `libblas.so` / `liblapack.so` are symlinks to `libopenblas.so` | `OFF` | `OFF` |
 | `mkl` | `/opt/scls/mkl` | none of its own; the flavor's TPLs are built against oneAPI MKL at `$MKLROOT` | **`ON`** | `OFF` |
 | *(none — `$SCLS` unset)* | — | whatever `blas-devel` / `lapack-devel` put in the default paths | `OFF` | `OFF` |
-| ~~`cea`~~ | `/opt/scls/cea` | **not a flavor** — thermodynamic input decks, no `lib`/`include` | no preset | no preset |
 
 Two facts from that table do real work later. **`debug` and `gcc` are identical to link against** —
 both expose the netlib *names*, and only the implementation behind them differs — which is why one
@@ -718,13 +715,12 @@ per-flavor configure in the banner.
 - Round 1 (plan audit, 2026-08-30): Codex `gpt-5.6-terra`/`high`, Grok `grok-4.6`/`high`, parallel,
   identical brief.
 - **Codex round 1 — returned, reconciled.** Refuted D1's stated rationale (SLATE is a real cblas
-  consumer via STRUMPACK) and the claim that the probe detects ILP64 mismatch; refuted "all four
-  flavors" (`cea` is a data directory); corrected the R1 call-site count (three consumers, not four)
+  consumer via STRUMPACK) and the claim that the probe detects ILP64 mismatch; corrected the R1 call-site count (three consumers, not four)
   and the R7 `mkl`+`OFF` expectation. Confirmed the tri-state cache semantics, the rank ordering, the
   placement, and the override table. Added: validate the cache value explicitly, clear
   `find_library`/`try_compile` caches on repoint, `include()` the helper before use, probe in C++
   with OpenMP/Fortran/runtime libs passed explicitly. Every refutation was re-verified against the
-  tree (`nm -D` on the SLATE and BLAS DSOs, `ls` on `/opt/scls/cea`) before being accepted.
+  tree (`nm -D` on the SLATE and BLAS DSOs) before being accepted.
 - **Grok round 1 — returned, reconciled.** Independently reproduced the flavor table, the cache
   semantics and D2, then found four things Codex did not: **D4** (a three-way `STREQUAL` treats
   `-DUSE_MKL=off` as AUTO and silently promotes a rejected backend — the round's most serious
@@ -734,7 +730,7 @@ per-flavor configure in the banner.
   `FATAL_ERROR` must go), and **D7** (Apple AUTO aborts the configure, because `AUTO` is truthy before
   resolution). Also D8, D10, D11 and the `debug`+AUTO gap in R7. Grok flagged one gate it could not
   run — `readelf -d` on the debug `blaspp` — which Claude ran, closing D1.
-- Both auditors converged independently on four items: `cea` is not a flavor, the ILP64 overclaim,
+- Both auditors converged independently on three items: the ILP64 overclaim,
   the R1 call-site miscount, and the R7 `mkl`+`OFF` expectation. Convergence is corroboration here
   only because each was separately checked against the tree.
 - Claude self-found, before either auditor returned: D2 (`try_compile` ignores `link_directories()`),

@@ -38,14 +38,6 @@ set( LIBLIST
 
 include( ${BELFEM_CONFIG_DIR}/scripts/Add_Test.cmake )
 
-# Gas tables and gas models. Their data lives in share/fluid and is found at
-# runtime, so these tests are gated at configure time on the modules existing and
-# skip themselves at runtime when the tables cannot be located.
-if( USE_GASMODELS )
-    add_subdirectory( gastables )
-    add_subdirectory( gasmodels )
-endif()
-
 # compile-only gate: user-material API must build without a linalg backend
 add_subdirectory( backendfree )
 

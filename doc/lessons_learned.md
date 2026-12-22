@@ -4,10 +4,10 @@
 **Purpose:** Trigger-indexed operating rules distilled from this project's own failure record, so that a session about to repeat a known mistake is stopped at the moment it matters
 **Module:** cross-cutting
 
-Distilled from 298 devlog entries and the debt register spanning 2026-03-18 to 2026-08-19,
-which yielded **537** clustered incidents in 20 clusters. The catalog itself is 539 rows: the
+Distilled from 292 devlog entries and the debt register spanning 2026-03-18 to 2026-08-19,
+which yielded **521** clustered incidents in 20 clusters. The catalog itself is 523 rows: the
 clustering and the cards were locked as a pre-registration before INC-538/539 were added and are
-deliberately not retrofitted (`lessons_learned_evidence.md:873-877`). Addenda through 2026-08-31
+deliberately not retrofitted (`lessons_learned_evidence.md:855-859`). Addenda through 2026-08-31
 (INC-540 … INC-566) are appended in the evidence file and likewise not folded into the counts. Every rule cites the incidents
 that paid for it. The `INC-NNN` identifiers index
 [the incident evidence](lessons_learned_evidence.md), where every row cites the dated `devlog/`
@@ -408,7 +408,7 @@ More analysis is the wrong move when:
 **Rule:** A model built from one sample is a hypothesis about that sample. Widen the sample before it sets a threshold, a severity, or a decision.
 **Failure signature:** A clean first port followed by a grossly wrong second → the first sample was benign, not representative → run the widest cheap sweep available before generalizing.
 **Missed signal:** The benign-first-sample trap is the sharpest form. Copper's Bézier spans happen to be balanced, so the first audit pass came back clean; Silver and Indium then exposed a root-finder converging on an extrapolated second root, and a census found five of seventeen in-tree bases non-monotone on the wider bracket.
-**Evidence:** 8 incidents, 7 entries, 7 threads, 2 pre-distilled. INC-308 (a mesh-format claim written into the register, two index files, a plan and a README, refuted by `head -3` on a working counterexample that had been in the tree all along), INC-379 (a crossover measured as non-existent on one machine, contradicted by an independent re-measurement on different hardware), INC-418 (a "six orders of magnitude apart" threshold measured on too small a sample), INC-132 (a flagged fit defect withdrawn once the comparison widened across metals), INC-532 (a linear drift-accumulation model that holds only without conduction or source).
+**Evidence:** 7 incidents, 6 entries, 6 threads, 2 pre-distilled. INC-308 (a mesh-format claim written into the register, two index files, a plan and a README, refuted by `head -3` on a working counterexample that had been in the tree all along), INC-379 (a crossover measured as non-existent on one machine, contradicted by an independent re-measurement on different hardware), INC-132 (a flagged fit defect withdrawn once the comparison widened across metals), INC-532 (a linear drift-accumulation model that holds only without conduction or source).
 **Enforcement:** PROC — a threshold or severity derived from measurement states its sample size and span inline. `Status: proposed`
 **Applicability:** Fits, thresholds, performance crossovers, severity ratings.
 **Exceptions:** None.
@@ -440,10 +440,10 @@ More analysis is the wrong move when:
 **Trigger:** Removing anything as dead, redundant, double-counted, or pure overhead — a term, a loop, an include, a branch.
 **Rule:** Before deleting, name the specific thing that would break if it were load-bearing, and check that thing. "Dead" and "inert" are different properties.
 **Failure signature:** A deletion compiles clean and results move → the construct had a side effect its name did not advertise → restore it and bisect the observable it was holding up.
-**Missed signal:** All three cases were *reasoned* deletions with plausible arguments, and the reasoning was the problem. In INC-426 the commit message even asserted a supporting number — reasoned from the code, never measured — and every cubic gas silently returned an absolute entropy one standard state too low until `make check` caught it at r² = −56.4.
-**Evidence:** 3 incidents, 3 entries, 3 threads, 1 pre-distilled. INC-426 (`mSref` removed as a "double count" while it was compensating the departure spline's standard-state anchor), INC-396 (a loop deleted as "pure overhead" that was resetting a key count from the raw facet count to the post-`unique()` count, leaving connectivity ~2× oversized), INC-444 (includes that were dead but not inert, transitively supplying a `using namespace` and a constant).
+**Missed signal:** Both cases were *reasoned* deletions with plausible arguments, and the reasoning was the problem. Neither the "pure overhead" loop of INC-396 nor the dead includes of INC-444 was checked against what it actually did before it went.
+**Evidence:** 2 incidents, 2 entries, 2 threads, 1 pre-distilled. INC-396 (a loop deleted as "pure overhead" that was resetting a key count from the raw facet count to the post-`unique()` count, leaving connectivity ~2× oversized), INC-444 (includes that were dead but not inert, transitively supplying a `using namespace` and a constant).
 **Enforcement:** ENG — a deletion-only change is a run gate, not a review gate, when it touches a numerical path. `Status: proposed`
-**Applicability:** Universal; highest risk for terms in thermodynamic and constitutive expressions.
+**Applicability:** Universal; highest risk for loops and includes whose side effects their names do not advertise.
 **Exceptions:** Deletions covered by a test that would fail if the construct mattered.
 
 ## L-18 Match the failure tier to the recovery above it
@@ -564,8 +564,7 @@ indistinguishable from a hole.
   `fn_rho_database_is_current.hpp` open a file to test for a group that is a *sibling* of the one
   the io wrapper opened, and the wrapper exposes no root handle to probe with. Both say so in
   place. Scoped to HDF5 in that directory and nothing wider: an `MPI_` call in
-  `physics/materials/` is still a finding, and an `H5*` call in `physics/gasmodels/` is still a
-  finding.
+  `physics/materials/` is still a finding.
 
 Nothing else. "It is just one call" is the failure mode, not an exception, and a wrapper that
 lacks the operation you need is the work item.

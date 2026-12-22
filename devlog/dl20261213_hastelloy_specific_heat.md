@@ -5,7 +5,7 @@
 **Module:** `src/physics/materials`, `tests/physics`
 **AIs involved:** Claude (plan, code), Codex gpt-6.1-terra high and Grok grok-4.7 high (plan jury and code jury), Codex gpt-6-luna medium (language pass)
 **Status:** done, committed on `devel`
-**Verification:** `make check` 19 of 19 in a sandbox under `/tmp` (Blaze, release, gas models); the new test fails on the old source ( 8 of 12 points ) and passes on the new one; two mutations ( anchor 393, slope at 56 K off by 3 % ) each turn a test red. Armadillo not run.
+**Verification:** `make check` 19 of 19 in a sandbox under `/tmp` (Blaze, release, all optional suites); the new test fails on the old source ( 8 of 12 points ) and passes on the new one; two mutations ( anchor 393, slope at 56 K off by 3 % ) each turn a test red. Armadillo not run.
 **Literature References:** Lu 2008, Lu 2017 (arXiv 1704.04275), Haynes C-276 data sheet (`material_property_sources.md`)
 **Exchange:** `review_hastelloy_cp`
 

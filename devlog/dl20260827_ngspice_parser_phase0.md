@@ -116,7 +116,7 @@ round-1 disputed semantic settled at the source: ground is `0` + auto-converted 
 `.tran tstep` = print increment verbatim, `$`/`;`/`//` comments confirmed.
 
 **Landed:** `src/circuit/fn_spice_number.{hpp,cpp}` (ngspice number grammar → SI: validated
-prefix scan + locale-independent `std::from_chars` per the `fn_GT_parse.hpp` precedent,
+prefix scan + locale-independent `std::from_chars`,
 longest-match case-folded suffixes, trailing unit letters, hard errors on everything else) and
 a new `tests/circuit/` gtest suite (89 expectations / 21 tests, `fast`), wired into `check`
 AND `check-fast` foreach lists with `set( LIBLIST circuit )`.

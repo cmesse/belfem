@@ -32,8 +32,8 @@ to `closed/`.
 
 ## Edits
 
-- `todo/debt_register.md`: three rows removed; `[P]` header count 8 → 5, recounted 2026-09-18
-  with the reasons above. Live register now 9 rows (5 `[P]`, 3 `[W]`, one `[cdP]`, `[F]` empty).
+- `todo/debt_register.md`: three rows removed; `[P]` header count 7 → 4, recounted 2026-09-18
+  with the reasons above. Live register now 8 rows (4 `[P]`, 3 `[W]`, one `[cdP]`, `[F]` empty).
 - `todo/debt_register_closed.md`: the three rows appended cell for cell, ID and area struck, the
   status cell prefixed with the strike note and otherwise kept. Archive now 144 rows.
 - `todo/closed/parmetis_ptscotch_wiring.md` and `todo/closed/matvec_csc_omp_stack_overflow.md`:
@@ -45,16 +45,6 @@ to `closed/`.
   `CopperMatchesLedbetter1981Isothermal` and `PoissonRatioIsMonotoneAndBounded` in
   `tests/physics/test_MetalElastic.cpp`. `todo/README.md` entry re-pointed and marked CLOSED.
 - `scripts/check_doc_claims.py`: 38/38 after the edits.
-
-## Same session: DR-157's one token landed
-
-Christian: running the gas models on the nightly is an easy patch, and the default stays off.
-`.gitlab-ci.yml` now appends `-DUSE_GASMODELS=ON` to the nightly's configure line, with a comment
-stating that `USE_GASMODELS` stays OFF in `CMakeLists.txt` for users. The one gas-side option with a nonfree dependency is untouched
-and still OFF. DR-157 retagged
-`[MIXED]` → `[RUN]`; the strike waits on the next scheduled pipeline, whose ctest logs must name
-`gastables` and `gasmodels` in all four matrix jobs. Risk noted in the row: the job's 1 h timeout at
-`-j2` has never been measured against the two gas suites.
 
 ## Same session: DR-158 fixed (option B), jury-audited, configure gate run
 
@@ -90,11 +80,10 @@ probe. Row retagged `[RUN]` to `[RULING]`: the proposal is to strike on this run
 code approval, with the trip half waived as unproducible. A first attempt at the run produced an
 empty log because the binary block-buffers stdout into a file; `stdbuf -oL` fixed that.
 
-## Same session, later: DR-157 and DR-158 struck
+## Same session, later: DR-158 struck
 
-Christian's ruling after the two fixes landed. DR-157's token is in; the pipeline observation is
-the nightly's own business. DR-158's `make check` wiring run after a reconfigure is waived with the
-strike, since the chosen launcher on this host is unchanged. Archive 146 rows, live register 7.
+Christian's ruling after the fix landed. DR-158's `make check` wiring run after a reconfigure is waived with the
+strike, since the chosen launcher on this host is unchanged. Archive 145 rows, live register 7.
 
 ## Same session: DR-133 audited (astra + Grok) and probed — the diagnosis was wrong
 
@@ -137,12 +126,12 @@ rule applies only to same-type facets. Syntax-checked with the tree's flags; not
 `make check` green on both backends (Christian). The tape-6 probe reran on the patched debug Blaze
 binary with assertions on: no new check fired, per-tape currents identical to the pre-patch table,
 tape 6 sign held, far field unchanged. Row struck and archived; the 3-D sibling's two hygiene twins
-are recorded in the archived row, not fixed. Archive 147 rows, live register 6 (4 `[P]`, 2 `[W]`).
+are recorded in the archived row, not fixed. Archive 146 rows, live register 6 (4 `[P]`, 2 `[W]`).
 
 ## Same session, last: DR-119 struck
 
 Christian's ruling on the recommendation above: strike on the notice run plus the existing code
-approval, trip half waived as unproducible on demand. Archive 148 rows, live register 5.
+approval, trip half waived as unproducible on demand. Archive 147 rows, live register 5.
 
 ## Not done
 

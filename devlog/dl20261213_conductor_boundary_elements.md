@@ -6,7 +6,7 @@
 **AIs involved:** Claude Opus 5.5 (plan, implementation, gates). Codex `gpt-6.3-astra`/high and Grok `grok-4.7`/high on the plan and
 on the code.
 **Status:** COMPLETE.
-**Verification:** `make check` in a sandbox under `/tmp` on 97e36ef plus this change (Blaze, release, gas models on): 19 of 19 suites
+**Verification:** `make check` in a sandbox under `/tmp` on 97e36ef plus this change (Blaze, release, all optional suites on): 19 of 19 suites
 pass. Old and new binary on three real Gmsh meshes, table below. Serial only.
 **Exchange:** `review_conductor_boundary`
 

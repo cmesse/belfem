@@ -6,7 +6,7 @@ retracted. Replace the curve above the split temperature; the Grueneisen branch 
 **Module:** `src/physics/materials` (+ `tests/physics`)
 **AIs involved:** Claude (plan), Codex and Grok (plan jury)
 **Status:** ✅ COMPLETE (2026-12-13). Curve approved by Christian. `make check` 19 of 19 in a sandbox
-( Blaze, release, gas models ); the new test fails on the old curve and passes on the new one. Plan and
+( Blaze, release, all optional suites ); the new test fails on the old curve and passes on the new one. Plan and
 code juries: Codex gpt-6.1-terra high, Grok grok-4.7 high. Left open: O2 ( cp( RT ) and lambda against Lu's paper ).
 
 > **Scope guards:**

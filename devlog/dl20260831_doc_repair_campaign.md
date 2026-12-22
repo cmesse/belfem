@@ -30,7 +30,7 @@ would have been wrong in the same way the originals were.
 | R2 | A **mathematical error** — `dmudH` is dμ/dH, not ∂B/∂H; the differential permeability is μ + H·dμ/dH and is returned by nothing. Also taught an unsafe MPI pattern and missed a third valid pairing |
 | R3 | **A regression.** Replacing the non-existent `create_local_mesh()` with `run()`+`partial_mesh()` on every rank turned a compile error into a **runtime abort on rank 0** — `partial_mesh()` is worker-only. The original at least failed loudly at build time |
 | R4 | A flag that manufactured an open question the tree had **already answered** — `nedelec_derivation.md` settles the TRI6/TET10 circulation split explicitly, and my flag repeated the very conflation it was flagging |
-| R5 | Four defects created by my own corrections, including a rename that left `propane.v(...)` calling a variable I had renamed to `methane` |
+| R5 | Four defects created by my own corrections |
 | R6 | A false repository-wide negative, caused by tooling — see below |
 | R7 | A non-compiling example (`Objective` has a required ctor and a non-virtual `dimension()`), a descending line range, and an unchecked replacement claim |
 

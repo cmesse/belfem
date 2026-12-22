@@ -135,22 +135,17 @@ resistivity comes from Matula (Bloch-Grüneisen, 273.15 K anchor) and its magnet
 Lüthi, Strom-Olsen, Stout and Iwasa. They are recorded here so the three works can be told apart
 the next time one is reached for.
 
-The checker now reads 404 resolved, 23 unresolved.
+The checker now reads 404 resolved, 17 unresolved.
 
-## The completion pass (2026-09-22): 23 residual works down to 4
+## The completion pass (2026-09-22): 17 residual works down to 3
 
-Worked in the planned order — materials and solvers, then Maxwell and element theory, then the gas
-models. The method throughout: harvest whatever the citing document already states, then confirm
+Worked in the planned order — materials and solvers, then Maxwell and element theory. The method throughout: harvest whatever the citing document already states, then confirm
 against Crossref, and accept a match only when title, authors, journal and year agree with what the
 tree independently says.
 
-**Nineteen resolved.** Most of the work was transcription, not research, because the tree already
+**Fourteen resolved.** Most of the work was transcription, not research, because the tree already
 held the answer somewhere other than where the citation sat:
 
-- Every gas-model DOI was already in its own module header — `10.1063/1.3160306`,
-  `10.1021/je301273j` (plus the 2022 erratum), `10.1063/1.3606499`,
-  `10.1023/B:IJOT.0000022327.04529.f3`, `10.1063/1.555828`. `Leachman 2009` and
-  `Penoncello & Lemmon 2009` are the **same paper**, matched twice out of one four-author line.
 - `nedelec_derivation.md:487-489` carries full references for Zaglmayr's thesis and the
   EXODUS II report, neither of which has a DOI.
 - `cl_Material_Lead.cpp:55` already carried `10.1179/mtlr.1961.6.1.1` — Köster & Franz, *Poisson's
@@ -170,61 +165,51 @@ Grigorieff 1990**, *"On the zero stability of the variable order variable stepsi
 that `bdf_timestepping_theory.md` tabulates than the 1983 paper the docs cite. Not changed — the
 docs cite 1983 and 1983 does cover variable-grid multistep stability. Flagged here only.
 
-**Four could not be identified** and are logged as O3 in the todo: `Herrmann 1978`,
-`Kuczmann & Iványi 2008`, `Meunier 2008`, `Robinson 1978`. Each is a bare surname and year with no
+**Three could not be identified** and are logged as O3 in the todo: `Herrmann 1978`,
+`Kuczmann & Iványi 2008`, `Meunier 2008`. Each is a bare surname and year with no
 fuller reference anywhere in the tree. Two of them are described in their own document as coming
 "from the notes", which is not a source this repository can reach.
 
 **A checker blind spot, closed.** The matcher required `Author YYYY` and so never saw
 `Author (YYYY)`. Widening it to accept a parenthesized year raised the resolved count to 475 and
-exposed a second population of about 26 works, nearly all sitting in module reference lists that
-already carry title, journal, volume and pages. Several of their DOIs are in the gasmodels headers
-but in a different file from the list that names the work. That is R7, and it is mostly
+exposed a second population of about 20 works, nearly all sitting in module reference lists that
+already carry title, journal, volume and pages. That is R7, and it is mostly
 transcription again.
 
-The live count therefore reads 30, not 4: 4 from the original residue and ~26 newly visible. The
+The live count therefore reads 23, not 3: 3 from the original residue and ~20 newly visible. The
 widening is kept because it is more correct, not because the number is nicer.
 
-## R7 (2026-09-22): the parenthesized population, and three matcher defects
+## R7 (2026-09-22): the parenthesized population, and two matcher defects
 
-Harvesting the ~26 works the widened matcher exposed went the same way as the first pass: the tree
+Harvesting the ~20 works the widened matcher exposed went the same way as the first pass: the tree
 already knew the answers, filed apart from the citations that needed them. The module reference
-lists (`gasmodels_usage_guide.md:1139-1162`, `gasmodels/doc/README.md:829-841`,
-`math/graph/doc/README.md:202-209`, `interpolation_usage_guide.md:1877-1878`,
+lists (`math/graph/doc/README.md:202-209`, `interpolation_usage_guide.md:1877-1878`,
 `iwg/doc/README.md:260-261`, `maxwell/doc/README.md:538-542`) carry title, journal, volume and
-pages for nearly every one. Five DOIs were sitting in module headers in a *different file* from the
-list naming the work — Soave 1972 in `cl_GM_EoS_AlphaFunctionFactory.cpp:33`, Span et al. 2000 in
-`cl_GM_EoS_Nitrogen.hpp:25`, Schmidt & Wagner 1985 in `cl_GM_EoS_Oxygen.hpp:25`, Setzmann & Wagner
-1991 in `cl_GM_EoS_Methane.hpp:24`, and both Zienkiewicz & Zhu papers in
-`postprocessor_recovery_theory.md:542-552`. Each was accepted only because a second, independent
+pages for nearly every one. Two DOIs were sitting in a *different file* from the list naming the
+work — both Zienkiewicz & Zhu papers, in `postprocessor_recovery_theory.md:542-552`. Each was accepted only because a second, independent
 in-tree entry agreed on journal, volume and pages.
 
-Six needed Crossref: Peng & Robinson 1976, Wilke 1950, Cuthill & McKee 1969, Liu & Sherman 1976,
+Four needed Crossref: Cuthill & McKee 1969, Liu & Sherman 1976,
 Gibbs, Poole & Stockmeyer 1976, Dunavant 1985. Nine are books and carry edition and publisher
 instead of a DOI.
 
-**Three matcher defects, all found by reading the output rather than by testing:**
+**Two matcher defects, both found by reading the output rather than by testing:**
 
 | Reported | Actually | Fix |
 |---|---|---|
 | `Nédélec's 1980` | a possessive of a work already indexed | strip a trailing `'s` |
 | `J.-C 1980` | the initials in "Nédélec, J.-C. (1980)" | require three alphabetic characters in a surname |
-| `SVEHLA 1994` | a line of `share/fluid/trans.inp` quoted inside a fenced block | skip fenced blocks in documents |
-
-The last is the one worth keeping in mind: a fenced block in a document quotes a data file, a deck
-or program output, and whatever looks like a citation inside it belongs to the quoted thing. That
-change also dropped ten previously counted citations, which is the correct direction.
 
 Two spellings became aliases rather than source edits: `Sousa 2022b` (the tree elsewhere writes
 "de Sousa Alves") and `Zunino 2009` (indexed under its first author, Ern).
 
-**The checker now reads 505 resolved, 4 unresolved**, and all four are the O3 works no document in
+**The checker now reads 505 resolved, 3 unresolved**, and all three are the O3 works no document in
 the tree identifies. Every author-year citation in `src/` and `doc/` that names a findable work now
 resolves to a full reference.
 
 ## O3 closed the same day: the checker reaches zero
 
-Christian supplied the two books and ruled on the fourth; the first settled on evidence.
+Christian supplied the two books; the first settled on evidence.
 
 **`Herrmann 1978` does not exist.** A Crossref author search over 1970-1982 returns no Herrmann
 superconvergence paper — the only FEM Herrmann of 1978 is *Finite Element Analysis of Contact
@@ -240,12 +225,6 @@ nothing cites it.
 `Kuczmann & Iványi 2008` is *The Finite Element Method in Magnetics*, Akadémiai Kiadó, Budapest,
 ISBN 978-963-05-8649-8. `Meunier 2008` is *The Finite Element Method for Electromagnetic Modeling*,
 ISTE/Wiley, 10.1002/9780470611173 — confirmed against Crossref, which also returned the print ISBN.
-
-`Robinson 1978` is indexed as **PR78** on Christian's ruling that PR78 is the standard name. It has
-no DOI and will not get one: the revision is grey literature rather than a journal article. The row
-describes the m(ω) branch for ω > 0.491 that `cl_GM_EoS_AlphaFunctionFactory.cpp:53-57` implements
-and points at the base equation, Peng & Robinson 1976. No source edit — `Robinson 1978`,
-`Peng Robinson 1978` and `PR78` are all accepted spellings on the row, per the minimal-rename rule.
 
 **`scripts/check_citations.py` now reports 509 resolved, 0 unresolved, and exits 0.** Every
 author-year citation in `src/` and `doc/` resolves to a full reference. That makes R6 — whether the

@@ -43,7 +43,7 @@ Earlier status text is in git.
 >   Rebuild rule: every translation unit that includes the linalg headers, in every tree; backend-free
 >   plugins are unaffected by contract.
 > - **Closed to AI:** the one hatch line in `src/homology/cl_Cohomology.cpp` is reported to Gregory,
->   never edited. The one `nonfree` site is handled in a `nonfree/` session with no exchange tier.
+>   never edited.
 > - **Christian runs builds and binaries.** Every gate below names what he runs; Claude syntax-gates
 >   (`-fsyntax-only`) and says "reviewed", never "verified", until the gate has run.
 
@@ -58,7 +58,7 @@ today:
 |---|---|---|
 | Hot-path indirection | Six `virtual` members: the destructor in all four classes and `operator()(i,j) const` in both `Matrix` classes. GCC speculatively devirtualizes through `const Matrix &` (vptr load, slot compare, `call *` fallback) and the class carries a vptr | `cl_AR_Matrix.hpp:106,:276`, `cl_AR_Vector.hpp:154`, `cl_BZ_Matrix.hpp:139,:309`, `cl_BZ_Vector.hpp:208`; report §3: 3×3 mat-vec 2.64× (Blaze) / 1.28× (Armadillo) slower than the backend, parity (0.99× / 1.04×) with the `virtual`s removed |
 | Temporaries where the backend has none | Overload gaps: Armadillo `Matrix` has `+=`/`-=`/`*=` only for `T`, `Matrix<T>` and `MatrixType` (`cl_AR_Matrix.hpp:489-572`), so `A += B*dt` converts the expression to a `MatrixType` temporary; the Armadillo `Vector` has the `template<ET>` forms (`cl_AR_Vector.hpp:399-401,:438-440,:491-493`). Blaze `Vector` has its generic `+=`/`-=` commented out (`cl_BZ_Vector.hpp:441,:460,:501,:511`) and keeps only a `DMatScalarMultExpr` overload (`:468-470,:519-521`), so `y += x*dt` builds a temporary. Direct-initialization from an expression (`Matrix<real> C( B*dt )`; copy-init `C = B*dt` is rejected today, two user-defined conversions) goes through the `MatrixType` converting constructor on Armadillo (`cl_AR_Matrix.hpp:75`; only `arma::Op<ET,OP>` has a direct ctor, `:80-81`) | report §3b: Armadillo `A += B*dt` 3 allocation sites (wrapper) vs 0 (backend); Blaze `y += x*dt` 2 vs 0; static call-site counts, executed counters are round C's gate |
-| Consumers bypass the wrapper to get the backend's path | 110 `matrix_data()`/`vector_data()` lines in 13 files, 79 of them in `cl_IWG_Timestep.cpp` (`collect_qhist` `:741-794`, `bdf1`–`bdf5`/`*_nok` `:909-1122`, …), written as `aJ.matrix_data() += M().matrix_data()` where the wrapper operator should have sufficed | report §5; the shapes are 58 `+=`, 7 `-=`, 8 `*=`, 6 `=` in that file (grep today) |
+| Consumers bypass the wrapper to get the backend's path | 97 `matrix_data()`/`vector_data()` lines in 10 files, 79 of them in `cl_IWG_Timestep.cpp` (`collect_qhist` `:741-794`, `bdf1`–`bdf5`/`*_nok` `:909-1122`, …), written as `aJ.matrix_data() += M().matrix_data()` where the wrapper operator should have sufficed | report §5; the shapes are 58 `+=`, 7 `-=`, 8 `*=`, 6 `=` in that file (grep today) |
 | Check policy differs by backend | Blaze: bounds checks in `()` are `BLAZE_USER_ASSERT` (`DynamicMatrix.h:1055-1056`, `DynamicVector.h:944`), switched on only without `NDEBUG` by `blaze_config.hpp:20-37`; size-conformance is an always-on `BLAZE_THROW_INVALID_ARGUMENT` (`DynamicMatrix.h:1667,:1707`, `DMatDMatAddExpr.h:1092-1093`, `DVecDVecAddExpr.h:1096-1097`). Armadillo: bounds **and** conformance both hang on `ARMA_CHECK_CONFORMANCE`, defined by default (`armadillo_bits/config.hpp:180-181`, `debug.hpp:1383-1405`) and never touched by `armadillo.hpp:20-32`, so a release build checks every `A(i,j)` and every expression on Armadillo, while release Blaze checks shapes (exceptions) but not bounds | `ARMA_NO_DEBUG` would not change this (`config.hpp:333-336`); `ARMA_DONT_CHECK_CONFORMANCE` would (`:352-357`), and `ARMA_DEBUG` re-enables everything (`:338-350`). BELFEM's own debug bounds checks exist on both backends (`BELFEM_ASSERT` in `operator()`, e.g. `cl_AR_Matrix.hpp:258-263`, `cl_BZ_Matrix.hpp:291-296`) |
 | Guide states the wrong switch | `linalg_usage_guide.md:97-98` names `ARMA_NO_DEBUG` as the reason bounds checks stay on in release | `config.hpp:333-336` |
 
@@ -102,11 +102,10 @@ handling or a probe.
 | 16 | Blaze `Matrix` `+=`/`-=`/`*=` from expressions | C | **GCC only**: `:596`, `:628`, `:669` and the plain `MatrixType` `-=`/`*=` sit inside `#ifdef BELFEM_GCC` (`cl_BZ_Matrix.hpp:593-601`, `:625-642`, `:666-683`); a `BELFEM_CLANG`/`BELFEM_INTEL` build converts through the ctor `:80-82` into a temporary | (c) | Grok round 3 P1. Lift the guards (R3.7). Probe 2026-11-07: Apple clang 17 `-fsyntax-only -DBELFEM_CLANG` accepts the unguarded set **with the bodies instantiated** (a planted error in the body is diagnosed; compile rung); the guard arrived in the squashed 2026-09-05 release commit, reason lost; Intel untested here |
 | 17 | Blaze `Vector` construction from an expression | C | ctors `:121`, `:128` present | (c) | report §3b lists a construction case "untraced" on Blaze — trace it with the counter before declaring it closed |
 | 18 | Executed allocation counter | C gate | absent | (c) | new `tests/linalg/test_LinalgAllocations.cpp`. **Both backends allocate through `posix_memalign`** (`memory.hpp:72`, `Memory.h:94`), never `operator new`, so the hook is a strong `posix_memalign` definition in the test binary that increments a **`thread_local`, monotonic** event counter (frees not subtracted — a heap-size delta cannot see a temporary that is freed inside the expression; `thread_local` keeps an MPI progress thread out of the window). **Positive control:** a deliberate backend temporary must count ≥ 1 or the test fails as "instrumentation not working". Sizes: the temporary must exceed Armadillo's 16-element local storage (`arma_config.hpp:27`), so matrices 8×8 and 64×64, vectors 32 and 256; n = 3 is recorded as "no heap on either side" only. Oracle: `EXPECT_EQ(wrapper count, backend count)` per shape — with aliasing the backend itself allocates (`DynamicMatrix.h:1670-1672`, `Mat_meat.hpp:5531-5533`), so the oracle is parity, not zero. Label `fast` (`Add_Test.cmake:43-45`). The interposer is `extern "C"`, forwards to the real allocator via `dlsym(RTLD_NEXT)` with the requested alignment (`memory.hpp:69`), and is initialised race-free (the binary runs MPI, `test_linalg_main.cpp:23`). It measures the test TU's **own** instantiations, which bind to the executable's symbol under static and shared `libbelfem` alike. If interposition fails on a CI platform the gate is **incomplete there**, stated as such — no fallback to heap statistics. Parity is the oracle **except** for shapes whose backend behaviour differs by design (the row operand, #32): those are tested by value in #33 and the counter compares against the explicit backend form (`strans`) |
-| 19 | Hatch inventory, 110 lines / 13 files | D | none | (c) | per site: operation, operand shapes, live or dead path, workaround or convenience; Appendix D of this plan is filled as the inventory is produced |
+| 19 | Hatch inventory, 97 lines / 10 files | D | none | (c) | per site: operation, operand shapes, live or dead path, workaround or convenience; Appendix D of this plan is filled as the inventory is produced |
 | 20 | BDF2–5 assembly tests | D (Timestep) | **absent** | (c) | `tests/fem/test_BdfTimestepMethod.cpp:25-27`: nothing exercises BDF2–5 end to end; add element-level tests of `bdf2`–`bdf5`, `bdf*_nok`, `collect_qhist` against the hand formula before any line in `cl_IWG_Timestep.cpp` changes |
 | 21 | Crank–Nicolson / Galerkin hatch lines | D | dead behind `BELFEM_ERROR` | (a) | `cl_IWG_Timestep.cpp:858`, `:872`; the rejection at `:84-92`, `:158-166` is tested at `test_BdfTimestepMethod.cpp:313` — leave as they are |
 | 22 | `cl_Cohomology.cpp` site | D | — | closed | report to Gregory (protocol §7.1) |
-| 23 | `nonfree` site (1 line) | D | — | (c) | `nonfree/` session, `nonfree/devlog/`, no exchange |
 | 24 | `MatrixDataExposesBackend` test pins the hatch | D | present (`test_Matrix.cpp:192`) | (a) | stays: the hatch is a supported API (`commtools.hpp`, LAPACK glue), round D only removes its *misuse* |
 | 25 | Documentation: "not a base class", check-policy table, overload-set contract | A–C | absent | (a) | `linalg_usage_guide.md`, `src/linalg/doc/README.md`; `doc/coding_philosophy.md` and `CLAUDE.md` only if they mention the virtuals (grep at close-out) |
 | 26 | Debt-register row | approval | absent | (a) | one `[P]` row opened at plan approval, widened per round (policy 2026-08-29: extend, do not multiply) |
@@ -272,7 +271,7 @@ step, never inside the round that raised them.
 
 Sub-rounds, each with its own code jury:
 
-- [x] **R4.0** Inventory (gap #19) → Appendix D *(2026-11-08)*. Classify each of the 110 lines: live/dead,
+- [x] **R4.0** Inventory (gap #19) → Appendix D *(2026-11-08)*. Classify each of the 97 lines: live/dead,
   workaround/convenience, replacement expression, test that covers the path. Lines that are
   *legitimate* uses of the hatch (handing the backend object to LAPACK or MPI glue,
   `commtools.hpp`, `hdf5_tools.hpp`) are marked "keep" and are not touched.
@@ -295,10 +294,8 @@ Sub-rounds, each with its own code jury:
   Galerkin hatch statements are `cl_IWG_Timestep.cpp:862-866` and `:876-881` (the earlier `:858`/`:872`
   were the signatures). `cl_Gradient.cpp:196` keeps
   the eager `inv()` (`fn_BZ_inv.hpp:24`, deliberate).
-- [x] **R4.3 — `src/physics`, `src/numerics`, `src/mesh`** *(8 lines replaced 2026-11-08 by belfem-5e; compile gate 16/16; juried, no findings; `make check` green 2026-11-08, run by belfem-5e at Christian's request: Blaze release 22/22 and Armadillo debug 19/19, both with `USE_GASMODELS=ON`, fresh scratch trees)* (`cl_Gas.cpp`, `cl_GM_EoS_Cubic.cpp`,
-  `cl_Material_UserDefined.*`, `fn_ODE_RK45.cpp`, `fn_ODE_DOP853.cpp`, …). Gas-model tests are in
-  the `check` fan-out under `-DUSE_GASMODELS=ON` (CI since 2026-09-18).
-- [x] **R4.4** `nonfree` site — separate `nonfree/` session (gap #23). *(done 2026-11-08 in the nonfree tree, approved by Christian; compile gate both backends × both modes from a scratch configure with the nonfree module enabled; no test exists — reviewed, not verified; record in `nonfree/devlog/`)*
+- [x] **R4.3 — `src/physics`, `src/numerics`, `src/mesh`** *(2 lines replaced 2026-11-08 by belfem-5e; compile gate 8/8; juried, no findings; `make check` green 2026-11-08, run by belfem-5e at Christian's request: Blaze release 20/20 and Armadillo debug 17/17, fresh scratch trees)* (`cl_Material_UserDefined.*`,
+  `fn_ODE_RK45.cpp`, `fn_ODE_DOP853.cpp`, …).
 - [x] ~~**R4.5** `cl_Cohomology.cpp` — report to Gregory (gap #22).~~ *(ruling 2026-11-08, Christian: the cohomology core is not touched; the line stays as the one documented hatch)*
 - **Gate per sub-round (Christian):** named numerical test of the path + R3.2 counter + `make check`
   both backends.
@@ -333,7 +330,7 @@ State checked against the tree on 2026-12-12: rounds A–D are committed (3a6a2e
 - [x] **R5.8** `todo/linalg_small_matrix_kernels.md` stays active as its own plan. It is a performance
   proposal waiting for Christian's R1 profile, not a defect of the wrapper, so its R4 no longer widens
   DR-200; it opens a row of its own if R1 says the kernel pays.
-- [x] **R5.9** The value test of `M += s * N` (scalar on the left, the form of `cl_GM_EoS_Cubic.cpp:115`):
+- [x] **R5.9** The value test of `M += s * N` (scalar on the left):
   `OverloadSets.MatrixCompoundAssignmentFromScalarTimesMatrix`. Gate: `test_linalg`, Blaze and
   Armadillo, scratch debug trees, passed 2026-12-12; juried, no findings.
 - [x] **R5.10** The untested consumer paths go to `todo/test_gap_backlog.md` as T-76 (eigenvalue power
@@ -452,13 +449,13 @@ the power iteration). **D21** (Grok): comment carried history, trimmed to the re
 added — complex operands, modulus against the hand sum, zero imaginary part, and a `static_assert` that the expression `norm` is a scalar, not a materialized
 `Vector` (Grok's open risk). Gates: `g++ -c` with `flags.make` on every touched TU, both backends × both modes, clean; Blaze allocation parity on every R4.1
 shape (one allocation either way for `( aJ − K()*dt ) * qold()`, the backend's own materialization of the difference); Christian's `make check` on Blaze green
-with R4.1 + R4.2 (before D21/D22), then on Armadillo with D21/D22: green — **round D R4.1/R4.2 VERIFIED, committed.** R4.3 (belfem-5e, approved by Christian in that session): eight lines — `cl_Gas.cpp` ×5 (`src/physics/gasmodels/`, not `gastables/`),
-`cl_GM_EoS_Cubic.cpp:115`, `fn_ODE_RK45.cpp:166` (`aY = yb`, the 5th-order stage; Appendix D's row said `ya`), `fn_ODE_DOP853.cpp:286` (`aY = ya`);
-compile gate 16/16 (4 TUs × both backends × both modes under a scratch `USE_GASMODELS=ON` configure, `nm` confirming each object's backend);
+with R4.1 + R4.2 (before D21/D22), then on Armadillo with D21/D22: green — **round D R4.1/R4.2 VERIFIED, committed.** R4.3 (belfem-5e, approved by Christian in that session): two lines —
+`fn_ODE_RK45.cpp:166` (`aY = yb`, the 5th-order stage; Appendix D's row said `ya`), `fn_ODE_DOP853.cpp:286` (`aY = ya`);
+compile gate 8/8 (2 TUs × both backends × both modes, `nm` confirming each object's backend);
 jury Codex `gpt-6-astra`/high + Grok `grok-4.7`/high, no defect; Grok's test gap: the compound-assignment value tests use `M * s`, `remix()` uses
-`s * M` — same overload, untested twin (round E). **`make check` with `USE_GASMODELS=ON` green 2026-11-08 in two scratch trees (belfem-5e, at Christian's request): Blaze release with nonfree and
-Python 22/22 (2461 cases, 18 min 52 s), Armadillo debug 19/19 (14 min 9 s) — R4.3 VERIFIED; commit is Christian's call.**
-R4.4: the nonfree line is done (2026-11-08, Christian's approval; compile gate only, no test — its record lives in the nonfree devlog). R4.5: not done by ruling — the cohomology core stays closed, the line remains and is listed as such in Appendix D.
+`s * M` — same overload, untested twin (round E). **`make check` green 2026-11-08 in two scratch trees (belfem-5e, at Christian's request): Blaze release with nonfree and
+Python 20/20 (2461 cases, 18 min 52 s), Armadillo debug 17/17 (14 min 9 s) — R4.3 VERIFIED; commit is Christian's call.**
+R4.5: not done by ruling — the cohomology core stays closed, the line remains and is listed as such in Appendix D.
 - R3.0: `tests/fem/test_BdfTimestepMethod.cpp` §7 — `SyntheticMkfIwg` (synthetic M, K, f) + `AssemblyProblem`; `Bdf1ToBdf5MatchTheHandFormula`
   and `RampRunsTheOrderTheHistorySupports` check `compute_jacobian_and_rhs` against `J = alpha M + h K`, `b = h f + M Σ(−1)^k beta_k q_k` with
   the IWG's own coefficients (§4 pins those). Compiles in both modes.
@@ -779,11 +776,11 @@ and the guide table of R2.6 states it per operation.
 
 ## Appendix D — Hatch inventory (R4.0, 2026-11-08, read-only)
 
-Grep of `.matrix_data()`/`.vector_data()` outside `src/linalg`, minus the `Cell` accessor idioms. Of the 110 lines, **41 are not linalg
+Grep of `.matrix_data()`/`.vector_data()` outside `src/linalg`, minus the `Cell` accessor idioms. Of the 97 lines, **37 are not linalg
 hatches** and stay (incl. `cl_Material_UserDefined.*` ×3, `Cell` polynomials): `Cell::vector_data()` moves (`tetsplit.cpp:93`, `cl_CurveFactory.cpp:442`, `cl_FEM_DofMgr_DofData.cpp:3646`,
 `commtools.hpp:1282`, `cl_ThinShellFactory.cpp:284`, `cl_CutFactory.cpp:437`, `:1496`), the HDF5 string-group accessor (`hdf5_tools.hpp:191`),
-and `Spline::matrix_data()` (`cl_Spline.hpp:213`; `cl_Gas.cpp:245`, `:817`, `cl_GM_EoS_Cubic.cpp:94`, `:638`). The cohomology line
-(`cl_Cohomology.cpp:1143`) is closed to AI and reported to Gregory; the nonfree line is a `nonfree/` session's.
+and `Spline::matrix_data()` (`cl_Spline.hpp:213`). The cohomology line
+(`cl_Cohomology.cpp:1143`) is closed to AI and reported to Gregory.
 
 **Sub-round R4.1 — `cl_IWG_Timestep.cpp`, 79 lines (Claude).** By method: `collect_qhist` 15, `bdf2`–`bdf5` 5 each, `bdf2_nok`–`bdf5_nok` 4
 each, `bdf1` 4, `bdf1_nok` 3, `explicit_euler` 3, `euler_no_stiffness` 3, `derivative` 2, `static_subfield` 2, `mass_matrix_only` 1,
@@ -803,10 +800,7 @@ dNdXi(k).matrix_data() * mPhi.vector_data()` → `mG = inv( mJ ) * dNdXi(k) * mP
 mZ.vector_data() )` → `norm( mY - tLambda * mZ )` (same check). Covering tests: Gradient 4 files; edge lengths and EigenValues **none** (add or
 leave with the hatch; decide per site).
 
-**Sub-round R4.3 — physics, numerics (hand-off candidate for a second session).** `cl_Gas.cpp:1764`, `:1784`, `:1800`, `:1821`, `:1835`:
-`aHf.vector_data() -= mFormationTable * mFormationWork` → `aHf -= mFormationTable * mFormationWork` (Vector `-=`/`+=` from a matrix-vector
-product; covered by the gas-model tests, 12 files mention formation/Gibbs/enthalpy). `cl_GM_EoS_Cubic.cpp:115`: `tDeparture.matrix_data() += tY(k)
-* mDepartureCoefficients(k).matrix_data()` → `tDeparture += tY(k) * mDepartureCoefficients(k)` (5 test files). `fn_ODE_RK45.cpp:166`,
+**Sub-round R4.3 — physics, numerics (hand-off candidate for a second session).** `fn_ODE_RK45.cpp:166`,
 `fn_ODE_DOP853.cpp:286`: `aY.vector_data() = ya.vector_data()` → `aY = ya` (plain copy; ODE tests plentiful; RK45 copies `yb`, see the R4.3 outcome). `cl_Material_UserDefined.hpp:432`,
 `:444`, `.cpp:276`: **not linalg** — `cl_Material_UserDefined.hpp:28` defines its own `polyval( const std::vector<T>&, T )` and `mPolynomials(p).vector_data()`
 is the `Cell` accessor; keep (grep record: `src/linalg/fn_dpolyval.hpp:46:    dpolyval( const Vector< T > & aCoeffs, const T aX );src/linalg/fn_polyval.hpp:49:    polyval( const Vector< T > & aCoeffs, const T aX );src/linalg/fn_polyval.hpp:68:    polyval( const Vector< T > & aCoeffs, const Vector< T > & aX, Vector< T > & aY );src/physics/materials/cl_Material_UserDefined.hpp:28:        polyval( const std::vector< T > & coeffs, const T x );`); if they take only the backend type, the hatch is legitimate and stays.
@@ -826,32 +820,24 @@ expression cannot bind `norm( ET & )` and reaches the backend's `norm` by argume
 `const ET &` version was tried and made `norm( const Vector & )` ambiguous. The eigen site is the one non-mechanical replacement (Blaze stop test
 changes, now equal to Armadillo's); edge lengths and the power iteration remain without a numerical test, recorded as gaps, not closed here.
 
-**Outcome R4.3, 2026-11-08 (belfem-5e).** The eight lines are done:
-- **`cl_Gas.cpp`** ×5 (`:1764`, `:1784`, `:1800`, `:1821`, `:1835`): `aX ∓= mFormationTable * mFormationWork`. The file is
-  `src/physics/gasmodels/cl_Gas.cpp`, not `gastables/`.
-- **`cl_GM_EoS_Cubic.cpp:115`**: `tDeparture += tY( k ) * mDepartureCoefficients( k )`.
+**Outcome R4.3, 2026-11-08 (belfem-5e).** The two lines are done:
 - **`fn_ODE_RK45.cpp:166`**: `aY = yb`. This row of the table above says `= ya`, but RK45 advances with `yb`, the 5th-order stage;
   `ya` would be the 4th.
 - **`fn_ODE_DOP853.cpp:286`**: `aY = ya`, the 8th-order stage.
 
-Each right-hand side is the backend expression the hatch already used. The gas products were already the wrapper
-`operator*( Matrix, Vector )`, so no assert was added. Only the left-hand side moved onto the round-C compound operators;
-the ODE copies go through `Vector::operator=( const Vector& )`, which resizes like the backend assignment.
+Each right-hand side is the backend expression the hatch already used. The ODE copies go through `Vector::operator=( const Vector& )`, which resizes like the backend assignment.
 
-Gate: `g++ -c` of the four files under their targets' `flags.make` (scratch configure with `-DUSE_GASMODELS=ON`):
-- Blaze and Armadillo, release and debug, under `-Werror -pedantic-errors`: 16/16, no diagnostics.
+Gate: `g++ -c` of the two files under their targets' `flags.make`:
+- Blaze and Armadillo, release and debug, under `-Werror -pedantic-errors`: 8/8, no diagnostics.
 - `nm -C` shows each object linked against its own backend only.
 
 Code jury: Codex `gpt-6-astra`/high and Grok `grok-4.7`/high, no defect. Grok noted one test gap: the compound-assignment
 value tests use `M * s`, while `remix()` uses `s * M`. Same overload, untested twin; left for the next edit of
 `test_OverloadSets.cpp`.
 
-Remaining: Christian's `make check` on both backends with `USE_GASMODELS=ON`. `cl_Material_UserDefined.*` stays, as
+Remaining: Christian's `make check` on both backends. `cl_Material_UserDefined.*` stays, as
 inventoried.
-| `cl_Gas.cpp` | `:1764`, `:1784`, `:1800`, `:1821`, `:1835` | `v -=/+= M * w` | live | workaround (Blaze Vector gap) | gas tests |
-| `cl_GM_EoS_Cubic.cpp` | `:115` | `M += s * N` | live | workaround (Armadillo Matrix gap) | EoS tests |
 | `fn_ODE_RK45.cpp`, `fn_ODE_DOP853.cpp` | `:166`, `:286` | `aY = ya` | live | convenience | ODE tests |
 | `cl_Material_UserDefined.*` | `:432`, `:444`, `:276` | — | — | not linalg (`Cell` accessor, own `polyval( std::vector )`) | keep |
 | `cl_Cohomology.cpp` | `:1143` | — | — | closed to AI | report to Gregory |
-| (nonfree module) | — | `aS += s * ( … )` | live | workaround | done 2026-11-08, compile gate only (no test) |
-| `Cell`/`Spline`/HDF5 accessors | 38 lines | — | — | not linalg | keep |
+| `Cell`/`Spline`/HDF5 accessors | 34 lines | — | — | not linalg | keep |

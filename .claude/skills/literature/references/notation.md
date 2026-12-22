@@ -11,7 +11,6 @@ which document governs which half.
 |---|---|---|
 | Framework code | `a` argument, `t` temporary, `m` member, `g` global, then camelCase | CLAUDE.md, "Naming Conventions" |
 | `src/math`, `src/physics` kernels | plain mathematical names — `a, b, c`, `p, q, r`, `D`, `lambda`; `m` and `g` still apply | CLAUDE.md, "Math/physics module exemption" |
-| `physics/gastables`, `gasmodels` | the fixed thermophysical symbol table — `T`, `p`, `rho`, `v`, `h`, `s`, `u`, `A`, `alpha` | CLAUDE.md, "Canonical thermophysical symbols" |
 
 The literature adds a fourth layer, and it is the one that is easy to miss: **which symbol the
 source used**. That is what a symbol annotation records.
@@ -66,7 +65,6 @@ in its own context:
 | Symbol | One meaning | Another meaning |
 |---|---|---|
 | `B` | flux density **b** in the Maxwell calculator (`mB = mu * h`) | the gradient operator **B** in the notation guide |
-| `u` | velocity in the gas flow routines | internal energy in the caloric accessors |
 | `J` | current density | the Jacobian |
 | `N` | node interpolation operator | the layer count in a thin-shell model |
 | `n` | outward normal | the power-law exponent |

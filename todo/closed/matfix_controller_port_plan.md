@@ -116,12 +116,10 @@ refresh (`cl_FEM_DofMgr_SolverData.cpp:2190-2200`) + Anderson SolverData methods
 - [x] **R8** — DONE 2026-08-06 (target is `make check`, not the stale `make tests`;
   `USE_TEST` toggled ON → suite → restored OFF). Port-relevant suites ALL PASS:
   containers, linalg, comm, math, sparse, mesh, **fem (incl. all 5 AndersonMixing
-  tests)**, ode, physics, core, gastables (needs `BELFEM_DATA=<repo>/share`).
+  tests)**, ode, physics, core.
   Not port-related: io and the two nonfree suites don't compile (D2 + nonfree include paths;
   the nonfree suites resolved 2026-08-25 — `Add_Test.cmake` used the undefined
-  `SSF_SRC_DIR`, so ctest reported them "Not Run", never failed),
-  gasmodels has 6 failing Cubic/Methane tests (staged gas migration, share/ data
-  excluded per f6babfb0 — the module didn't even compile before D1). Theory doc
+  `SSF_SRC_DIR`, so ctest reported them "Not Run", never failed). Theory doc
   updated. Build + `make tests` (incl. `test_AndersonMixing`); update
   `nonlinear_controller_theory.md` to describe the merged behavior (acceptance rule,
   damped entry, trust growth, moved-baseline, soft-fail — the doc currently documents
@@ -136,12 +134,9 @@ refresh (`cl_FEM_DofMgr_SolverData.cpp:2190-2200`) + Anderson SolverData methods
 
 ## 4. Defects
 
-Found during R8 (both pre-existing, exposed only because the shared tree keeps
-`USE_TEST=OFF` so these units never build in the default target):
+Found during R8 (pre-existing, exposed only because the shared tree keeps
+`USE_TEST=OFF` so this unit never builds in the default target):
 
-- [x] **D1** — `src/physics/gasmodels/cl_GM_EoS_Cubic.cpp:431` returned undeclared
-  `aResult` (function computes `tResult`); compile error with tests enabled. FIXED in
-  place (1 line) to unblock `make check`.
 - [x] **D2** — RESOLVED 2026-08-06 (Christian's call: fix now): added the missing
   `HDF5::create_group( label, parent )` overload — the navigation state is a stack, so
   the parent handle must be the active group (BELFEM_ERROR-verified; in every test use

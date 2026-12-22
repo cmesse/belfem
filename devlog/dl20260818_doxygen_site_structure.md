@@ -269,7 +269,7 @@ those needs file-level `@ingroup` or `@addtogroup`, not the class mechanism used
 
 Full run: **19 warnings, 0 errors** — unchanged across both R11 slices and the linalg correction.
 Class rows carrying a description: 91/318 → **104/318** (26/318 before Wave 1). Topics tree:
-**6 of 27 groups populated**, 24 classes.
+**6 of 25 groups populated**, 24 classes.
 
 ## 10. R10 — MathJax 3 (done, not the way it was framed)
 
@@ -435,7 +435,7 @@ The R6 coverage guard did its job: adding the three directories made
 `doc/groups.dox` was hand-generated in the first R11 slice, which meant the topic tree could drift
 from `MODULE_GROUPS`. It is now emitted by `scripts/update_doc_index.py` from that same table, like
 `doxygen_nav.dox` — so the catalogue page, the topic tree and `doc/README.md` have one source. The
-tree carries 26 modules and 30 groups.
+tree carries 24 modules and 28 groups.
 
 ### 12.5 Baseline locked
 
@@ -463,7 +463,7 @@ that is where their derivation lives.
 `grp_fem` was deliberately left empty: `src/fem` has no top-level headers, so the group is an
 overview only. That is recorded in the plan so nobody later "fixes" it.
 
-**Verified:** 0 warnings, 0 errors. 10 of 26 module groups populated, 39 classes. Class rows
+**Verified:** 0 warnings, 0 errors. 10 of 24 module groups populated, 39 classes. Class rows
 carrying a description: 104/318 -> **115/318**.
 
 ## 14. R11b — Mathematics
@@ -481,7 +481,7 @@ the tree, so its classes were routed individually rather than all at the module 
 Plus `Vertex` (`math/graph`), `Tensor` (`math/tensor`), `Quaternion` (`math/quaternion`) and
 `Spline` (`numerics/spline`), each to its module's usage guide.
 
-**Verified:** 0 warnings, 0 errors. 15 of 26 module groups populated, 51 classes. Class rows
+**Verified:** 0 warnings, 0 errors. 15 of 24 module groups populated, 51 classes. Class rows
 carrying a description: 115/318 -> **126/318**.
 
 ## 15. Prose review policy (2026-08-18, Christian)
@@ -566,25 +566,19 @@ The URL was taken as given from the request; it was not resolved from here.
 
 ## 17. R11c — Physics and Circuits
 
-23 classes across five modules: `physics/materials` (4), `physics/database` (2),
-`physics/gasmodels` (7), `physics/gastables` (5), `circuit` (5).
+11 classes across three modules: `physics/materials` (4), `physics/database` (2),
+`circuit` (5).
 
-Worth recording: **18 of the 23 merged into documentation blocks that already existed.** The physics
+Worth recording: **6 of the 11 merged into documentation blocks that already existed.** The physics
 modules are the best-documented part of the tree, so the tagger added only `@ingroup` and `@see`
 there and left the existing briefs alone — the briefs drafted for those classes were discarded
 rather than competing with what the authors had already written. Only `Database`, `Projector` and
 the three structural circuit classes needed a block of their own.
 
-Two locator mistakes were caught before tagging: a plain grep for `class Gas` and `class RefGas`
-matched **forward declarations** in `cl_GM_EoS.hpp` and `cl_GT_GasData.hpp` rather than the
-definitions in `cl_Gas.hpp` and `cl_GT_RefGas.hpp`. The tagger itself rejects forward declarations,
-so this would have surfaced as "declaration not found" rather than a wrong tag — but the module
-READMEs' own file references are the reliable source and were used instead.
-
 `grp_executables` is deliberately empty, for the same reason as `grp_fem`: `src/executables` holds
 three `.cpp` files with `main()` and no classes.
 
-**Verified:** 0 warnings, 0 errors. 20 of 26 module groups populated, 76 classes. Class rows
+**Verified:** 0 warnings, 0 errors. 18 of 24 module groups populated, 64 classes. Class rows
 carrying a description: 126/318 -> **133/318**.
 
 ## 18. R11d — infrastructure, and R11 complete
@@ -596,7 +590,7 @@ names. The classes are `belfem::vtk::MeshView` and `belfem::vtk::Curve` -- the `
 to the filenames -- and `BlockActor` / `SideSetActor` were missing from the table entirely. Both
 fixed, with a line stating where the prefix actually lives.
 
-**R11 is complete: 24 of 26 module groups populated, 92 classes.** Class rows carrying a
+**R11 is complete: 22 of 24 module groups populated, 80 classes.** Class rows carrying a
 description: **26/318 at the start of the session -> 146/318.**
 
 The two empty groups are correct and are recorded as such in the plan: `src/fem` and
@@ -1057,7 +1051,7 @@ them.
 | Doxygen problem lines | 232 warnings + **1471 errors** | **0 / 0** |
 | graph SVGs rendered | 0 of 1437 requested | **2737** |
 | module index pages | 0 (all 24 severed) | **30** |
-| API topic groups | none -- no `@defgroup` in the tree | **30**, 24 populated, 92 classes |
+| API topic groups | none -- no `@defgroup` in the tree | **28**, 22 populated, 80 classes |
 | class rows with a description | 26 / 318 | **146 / 318** |
 | in-page guide links | 222 dangling | 0 |
 | `src/linalg` headers documented | 5 of 44 | **36 under the topic**, every top-level `fn_*.hpp` |

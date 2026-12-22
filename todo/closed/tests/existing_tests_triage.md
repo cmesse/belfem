@@ -23,8 +23,6 @@ All existing tests already use **Google Test**. Every directory has a `test_*_ma
 | `test/math/tensor/` | 5 tests | contract42, contract44, rotate, kelvin_christoffel, invert_symmetric | Very good | Builds |
 | `test/fem/` | 9 tests | Normal computation (TRI3/6, QUAD4/9, TET4/10, HEX8/27), interface integration | Data-driven | **Partial** — `cl_IntegrationData_Interface.cpp` cannot compile (missing `FEM_geometry.hpp`) |
 | `test/maxwell/` | 4 tests | End-to-end Maxwell h-phi solver (TRI3/6, TET4/10) | Integration | **Disabled** — commented out in `test/CMakeLists.txt` |
-| `test/physics/gastables/` | 4 tests | Gas data parsing, N2 reference properties vs NIST | Thorough | Builds |
-| `test/physics/gasmodels/` | 15 tests | EoS, caloric, vapor, transport for H2/O2/CH4/air vs NIST/VDI | Excellent | Builds |
 
 ---
 
@@ -33,9 +31,8 @@ All existing tests already use **Google Test**. Every directory has a `test_*_ma
 **Do NOT move existing tests to `test/old/`.** Reasons:
 
 1. The existing tests already use GTest and follow BELFEM conventions — they're not broken legacy code.
-2. The gasmodels and gastables tests (19 files) are outside the scope of tests_01–13 and should continue running as-is.
-3. The maxwell tests are disabled but represent future integration test targets.
-4. Moving files breaks the existing CMake build and git history for no gain.
+2. The maxwell tests are disabled but represent future integration test targets.
+3. Moving files breaks the existing CMake build and git history for no gain.
 
 **Instead:** Add new test files alongside the existing ones, in the same directory structure. Where an existing test partially covers a new plan's scope, extend it rather than replacing it.
 
@@ -72,8 +69,6 @@ All existing tests already use **Google Test**. Every directory has a `test_*_ma
 
 | Existing Files | Reason |
 |---|---|
-| `test/physics/gasmodels/` (15 files) | Not covered by tests_01–13. Excellent quality, keep running. |
-| `test/physics/gastables/` (4 files) | Same. |
 | `test/maxwell/` (4 files) | Disabled, integration-level. Future work. |
 | `test/core/stringtools.cpp` | No core test plan yet. Keep as-is. |
 
@@ -191,9 +186,8 @@ For modules that don't need MPI (containers, linalg, math), the Communicator ini
 ## Patterns Worth Emulating from Existing Tests
 
 1. **Naive-loop reference implementations** (`test/math/tensor/`) — the gold standard for testing optimized kernels.
-2. **NIST/literature-validated data** (`test/physics/gasmodels/`) — r2 goodness-of-fit against published tables.
-3. **Graph-based SpMatrix construction** (`test/sparse/`) — realistic sparse pattern, not just dense-to-sparse conversion.
-4. **NASA polynomial data for splines** (`test/spline/`) — uses real thermodynamic coefficients, analytical derivatives.
+2. **Graph-based SpMatrix construction** (`test/sparse/`) — realistic sparse pattern, not just dense-to-sparse conversion.
+3. **NASA polynomial data for splines** (`test/spline/`) — uses real thermodynamic coefficients, analytical derivatives.
 
 ---
 

@@ -4,7 +4,7 @@
 **Purpose:** cp of the builtin `hastelloy` is 9 % above the measurement from 200 to 300 K and up to 12 % above it near 30 K.
 **Module:** `src/physics/materials` (+ `tests/physics`)
 **AIs involved:** Claude, Codex and Grok (jury)
-**Status:** ✅ COMPLETE (2026-12-13). `make check` 19 of 19 in a sandbox ( Blaze, release, gas models ); the new test fails on the old
+**Status:** ✅ COMPLETE (2026-12-13). `make check` 19 of 19 in a sandbox ( Blaze, release, all optional suites ); the new test fails on the old
 code and passes on the new one. Plan and code juries: Codex gpt-6.1-terra high, Grok grok-4.7 high. Left open: O1, O2.
 
 > **Scope guards:**

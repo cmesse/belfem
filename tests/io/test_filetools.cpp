@@ -175,12 +175,12 @@ TEST( SearchDataFile, EmptyRootLeavesOnlyTheRunDirectory )
 // down and reached through step 2
 TEST( SearchDataFile, EmptySubdirectorySearchesTheRoot )
 {
-    const std::string tFluid = "fluid/gasdata.inp" ;
+    const std::string tFile = "material/bhdata.hdf5" ;
 
-    ASSERT_FALSE( belfem::file_exists( tFluid ) );
+    ASSERT_FALSE( belfem::file_exists( tFile ) );
 
-    EXPECT_EQ( belfem::search_data_file( tFluid, "" ),
-               belfem::gBelfemDataPath + "/" + tFluid );
+    EXPECT_EQ( belfem::search_data_file( tFile, "" ),
+               belfem::gBelfemDataPath + "/" + tFile );
 }
 
 //------------------------------------------------------------------------------

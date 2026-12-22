@@ -69,8 +69,8 @@ refused. The unrecognized-flavor notice went with it — a flavor is just a name
 | `todo/linalg_backend_verification.md` → `todo/closed/` | banner, Status, R0/R0b ticked, R2–R7 and D3/D5/D9–D11 struck with dated reasons, §7 boxes struck |
 | `todo/README.md` | active count 5 → 4, closure sentence |
 
-`cmake -P` on the flavor file alone: `mkl` presets ON/ON/OFF, `debug` presets OFF/OFF/ON, `cea`
-and `gcc` preset all OFF silently, and a `SCLS_FLAVOR=mkl` over `/opt/scls/debug` warns and
+`cmake -P` on the flavor file alone: `mkl` presets ON/ON/OFF, `debug` presets OFF/OFF/ON,
+`gcc` presets all OFF silently, and a `SCLS_FLAVOR=mkl` over `/opt/scls/debug` warns and
 trusts the variable. Christian ran a real configure against the first cut, which is what
 surfaced the refusal as unwanted.
 

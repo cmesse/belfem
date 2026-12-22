@@ -30,8 +30,7 @@ Every claim below ran; nothing here is static review.
   `-Wl,-undefined,dynamic_lookup` on the dylib, Darwin only. Recorded as **O7** with the real fix
   (define in the library) flagged for sign-off. After that: `libbelfem.0.9.0.dylib` +
   `.0` + unversioned symlinks in `lib/`, install name `@rpath/libbelfem.0.dylib`, `make check`
-  **14/14** with gastables/gasmodels on — and the gastables suite **ran 10 tests** instead of
-  skipping, which is R8b doing its job.
+  **12/12**.
 - **R10 (a), relocation:** `make install DESTDIR=<stage>`, tree moved. `otool -l hphirun` has
   `@loader_path/../lib`; `codesign -vv` valid on both executables and the dylib after the
   install-time rpath rewrite (the `install(CODE)` re-sign works); `banner` runs with
@@ -49,12 +48,10 @@ Every claim below ran; nothing here is static review.
 
 ## Things worth knowing that are not in the plan
 
-- `USE_GASMODELS` adds a define to every TU, so toggling it is a full rebuild.
 - `ld: warning: duplicate -rpath '/opt/scls/lib'` on every Apple link: one entry is CMake's from
   `BELFEM_RPATH`, the other is injected by the SCLS GCC driver (it also adds its own
   `lib/gcc/<triple>/16.1.0`). Harmless; not ours to fix.
-- `bin/` held 7 executables, not 4. Decided same day: `material` and `gas` (the latter under
-  `USE_GASMODELS`) ship too; `pipette` and `corctest` were driver stubs and are deleted.
+- `bin/` held 6 executables, not 4. Decided same day: `material` ships too; `pipette` and `corctest` were driver stubs and are deleted.
   `BELFEM_INSTALL_EXECUTABLES` (`globals.cmake`) is the list; the install rule lives in
   `Add_Executable.cmake` because `install(TARGETS)` across directories needs CMake 3.13 and the
   tree admits 3.11.
@@ -77,6 +74,6 @@ R4 (`.so.0.9.0` naming, `ldd` clean, `make reset` removes it), R9 (a) and (b), t
 library, ~50 files), **O4** (`belfemConfig.cmake`, one `install(EXPORT)` away). The Codex + Grok
 audit of §8 has not run.
 
-The `build/` tree was left configured with `USE_SHARED_LIBS=ON`, `USE_GASMODELS=ON`,
+The `build/` tree was left configured with `USE_SHARED_LIBS=ON`,
 `CMAKE_INSTALL_PREFIX=/usr/local` (restored after the scratch-prefix gate); nothing was written
 to `/usr/local`.

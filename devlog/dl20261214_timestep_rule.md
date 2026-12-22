@@ -8,7 +8,7 @@
 with Claude Fable 5.2 blind. Code jury: the same three seats. Review of the fixes: Codex `gpt-6.3-astra`/xhigh, Grok `grok-4.7`/xhigh. Mathematics and replays: two
 other Claude sessions ( Lean, Maxima ). Comments swept by Codex `gpt-6.2-sol`/high, documents by `gpt-6.3-astra`/high.
 **Status:** DR-216 closed. DR-217 open until the two long runs are read. DR-218 ( tolerances of the decks ) and the relaxation ramp ( R7 ) follow.
-**Verification:** `make check` in a sandbox, release/Blaze and debug/Armadillo, 17 of 17 each, gas models not built. After the last one-line change `test_fem` alone
+**Verification:** `make check` in a sandbox, release/Blaze and debug/Armadillo, 17 of 17 each, optional suites not built. After the last one-line change `test_fem` alone
 again in both. Runs below.
 **Literature References:** Messe et al. 2023 §4; Hairer et al. 1993 §III.5, Table 5.1 and Exercise 2
 **Exchange:** `review_timestep_payoff`, `review_timestep_rule`, `review_timestep_grid`, `review_timestep_code`, `review_timestep_fixes` ( with `_fable` twins )

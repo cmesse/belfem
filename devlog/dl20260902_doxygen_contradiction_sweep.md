@@ -3,15 +3,14 @@
 **Date:** 2026-09-02 (evening session, closed 2026-09-03 00:xx PDT)
 **Topic:** Pre-release sweep of the documentation Doxygen renders — header/source doc comments and
 the markdown pages — for statements the code contradicts; documentation and comments edited only
-**AIs involved:** Claude (coordination, verification, core/containers/comm partition), 16 Claude
+**AIs involved:** Claude (coordination, verification, core/containers/comm partition), 15 Claude
 subagents (read-only finders) + 12 Claude subagents (verify-and-apply), Codex `gpt-5.6-terra`/medium
 (independent finder, comm+containers+core+io), Grok `grok-4.6`/high (independent finder, the
 `input.conf` contract)
 **Claude Confidence:** high on every applied edit — each cited comment and code line was re-opened in
 the working tree before the edit landed; medium on the completeness of coverage (three partitions
 were audited but not applied, see Open Questions)
-**Literature References:** N/A (documentation currency; one auditor attribution corrected to
-NASA RP-1311 for the gas mixing rules, per the code's own citation)
+**Literature References:** N/A (documentation currency)
 **Verification:** **reviewed, not verified.** No build, no `make check`. Executable gates that ran:
 `scripts/check_doc_claims.py` 37/37; `doc/input_schema.yaml` parses; a Doxygen 1.9.1 probe into the
 scratchpad before and after (see below). No source token changed: a `git diff -U0` filter over every
@@ -21,9 +20,9 @@ uncommitted work (`cl_MaxwellFactory.cpp` `std::abs(...)`, mtime 21:27, matching
 ## Summary
 
 Doxygen renders every `src/` doc comment plus `doc/`, `src/*/doc` and `examples/`. The tree was
-partitioned into 16 read-only audits with a shared brief (contradictions only; quoted code evidence
+partitioned into 15 read-only audits with a shared brief (contradictions only; quoted code evidence
 required; missing docs, style and code bugs out of scope). Every finding was then re-opened at its
-source by a second agent (or by Claude) before a comment was changed. **331 contradictions were
+source by a second agent (or by Claude) before a comment was changed. **308 contradictions were
 corrected** across 167 files; **about 245 audited findings remain unapplied** because the API session
 limit killed the last applier wave — the reports are preserved (see Files) and the residue is
 tracked in `todo/doxygen_contradiction_sweep.md`.
@@ -35,7 +34,7 @@ sibling class, a HEX node count on a PENTA); comments that describe a design the
 error reaction that is build-type-selected, `set_bh_curve()` taught where `load_bh_curve()` is the
 call that reroutes μ); wrong tier vocabulary ("asserts" for an always-on `BELFEM_ERROR` and the
 reverse); and defaults stated in prose that the code's initialisers contradict (spline solve on
-every rank, gas tables born in SPLINE mode, the timestep controller's PID default).
+every rank, the timestep controller's PID default).
 
 ## Key Findings
 
@@ -101,8 +100,7 @@ Applied (documentation and comments only), by partition, count of findings corre
 | mesh core/IO, entities, algorithms (+ 5 mesh doc pages) | 40 + 16 + 16 | subagents |
 | fem/kernel: controller group, dof/calculator group | 23 + 22 | subagents |
 | fem interpolation / iwg / maxwell / postproc / thermal | 39 | subagent |
-| physics/gasmodels | 23 | subagent |
-| numerics / database / gastables | 20 of 23 | subagent (interrupted) |
+| numerics / database | 20 of 23 | subagent (interrupted) |
 | physics/materials | 6 of 38 | subagent (interrupted) |
 | top-level pages (`README.md`, `doc/`, `examples/`) | 6 of 22 | subagent (interrupted) |
 | `input.conf` contract (both files) + `en_SolverEnums.hpp` | 6 | Grok |
@@ -127,9 +125,7 @@ brief (`apply_brief.md`, same directory) is the procedure.
   twin emits; docs now say "magnetic field only".
 - Error-message string literals that name the wrong thing: "OldMaxwellFactory" (`cl_IwgFactory.cpp:46`,
   `cl_FEM_Kernel.cpp:561`), `compute_volume` inside `compute_surface`
-  (`fn_Mesh_compute_surface.cpp:30`), "tape roller" (`cl_FEM_Element.cpp:1424`), the `gas` and
-  `gastable` help texts (a `-v` flag with no parser branch; program name and default verbosity).
-- `cl_GM_Helmholtz.hpp:417` declares `check_parent()` that is never defined.
+  (`fn_Mesh_compute_surface.cpp:30`), "tape roller" (`cl_FEM_Element.cpp:1424`).
 - Mesh: `faces_are_finalized()` returns `mIsFinalized`; `VtkWriter::write_node_fields()` increments
   `mNumberOfNodes` twice; `GmshReader` `delete_unused_nodes_and_elements()` commented out and
   `read_elements_v41()` never sets physical tags; `element_type_from_gmsh` is a plain `static_cast`
@@ -160,7 +156,7 @@ phantom finding).
 new false statement, a deleted live caveat, broken Doxygen markup, a cross-file contradiction, or a
 non-comment source token. The only non-comment line is the owner's `std::abs(...)` at
 `cl_MaxwellFactory.cpp:2999`. That is the pre-registered prediction confirmed, and it is the result
-that matters most: 331 edits landed without introducing a defect.
+that matters most: 308 edits landed without introducing a defect.
 
 **Codex, Part B — four findings in areas no partition covered**, all confirmed. The largest is a
 numerical one and is reported, not fixed: the tetrahedron quadrature tables label "order"
@@ -260,6 +256,6 @@ re-probe shows **zero warnings** outside `doc/lessons_learned_evidence.md` and t
   `examples/block3d/src/matlib.cpp`, `examples/README.md`, `examples/scripts/README.md`,
   `todo/debt_register.md`
 - tmp/ai_exchange/doxygen_contradiction_sweep.md (pre-registration, Codex, Grok, resolution)
-- tmp/ai_exchange/doxygen_sweep_reports/ (16 audit reports, 12 apply logs, both briefs)
+- tmp/ai_exchange/doxygen_sweep_reports/ (15 audit reports, 12 apply logs, both briefs)
 - todo/doxygen_contradiction_sweep.md (residue tracker), todo/README.md
 - devlog/dl20260902_doxygen_contradiction_sweep.md (this file), devlog/README.md

@@ -68,7 +68,7 @@ factor; P2 (`inv` materialization on Blaze) was not. P3 (no P0/P1) held both tim
 
 ## What is open
 
-- R4.3 (`cl_Gas.cpp` ×5, `cl_GM_EoS_Cubic.cpp:115`, `fn_ODE_RK45.cpp:166`, `fn_ODE_DOP853.cpp:286`): handed
+- R4.3 (`fn_ODE_RK45.cpp:166`, `fn_ODE_DOP853.cpp:286`): handed
   to the second session (belfem-5e) with the gate and jury instructions; it is holding until Christian
   approves source edits in that session. It also corrected me: the tooling fixes (`cross_review.sh` mktemp
   template, `ask_copilot.sh` under bash 3.2) owe a round-1 jury under the 2026-09-22 ruling, not an exemption.

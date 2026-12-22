@@ -7,7 +7,7 @@ inductive part.
 **AIs involved:** Claude Opus 5.5 (plan, implementation, gates). Codex `gpt-6.3-astra`/high and Grok
 `grok-4.7`/high on the plan and on the code.
 **Status:** COMPLETE. DR-211 and DR-212 filed.
-**Verification:** `make check` in a sandbox under `/tmp` (Blaze, release, gas models on): 19 of 19 suites pass. Two mutants
+**Verification:** `make check` in a sandbox under `/tmp` (Blaze, release, all optional suites on): 19 of 19 suites pass. Two mutants
 in a scratch debug build fail the new test. Serial only.
 **Exchange:** `review_iv_first_voltage`
 

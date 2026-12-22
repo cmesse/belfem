@@ -19,7 +19,7 @@ the sign/orientation/master-slave/indexing bug class behind a minutes-scale gate
 (`make check-fast`: 4 modules, <1 s test time after build, both backends, bare-env
 capable). The evidence hierarchy ("reviewed" ≠ "verified", 7-level ladder, review stop
 condition, same-session campaign/register rule) is in the protocol §11, the
-`/cross-review` reconciliation table, and the devlog template. Six campaign pages and a
+`/cross-review` reconciliation table, and the devlog template. Five campaign pages and a
 45+3-row debt register seed the compression layer (everything `[seeded — confirm]`).
 
 ## The battery (10 active tests, 2 documented scaffolds)
@@ -100,7 +100,7 @@ Measured: 0.93 s (Armadillo) / 0.50 s (Blaze) test time; green from `env -i` thr
   `**Verification:**` field, `/cross-review` evidence column + stop condition — diffs
   shown in-session for approval before commit.
 - `devlog/campaigns/`: side_connector_wall_element, 2d_thinshell_validation,
-  controller_anderson, bfm_persistence, gasmodels_migration, release_1.0 (periodic +
+  controller_anderson, bfm_persistence, release_1.0 (periodic +
   double-corc folded in as dormant). ALL claims `[seeded — confirm]`.
 - `todo/debt_register.md`: DR-01…DR-48, blocking-1.0 column proposed; seeded in one
   pass from the 56 Open-items sections of the June+ devlogs (timebox held).
@@ -151,5 +151,5 @@ tests/fem/support/cl_TS_TestStack.hpp, tests/fem/test_InterfaceOrientation.cpp,
 tests/fem/CMakeLists.txt, tests/{containers,linalg,mesh}/CMakeLists.txt (labels),
 config/scripts/Add_Test.cmake, CMakeLists.txt (check-fast),
 doc/ai_collaboration_protocol.md, .claude/commands/cross-review.md,
-devlog/campaigns/*.md (6 new), todo/debt_register.md, todo/falsification_tooling.md,
+devlog/campaigns/*.md (5 new), todo/debt_register.md, todo/falsification_tooling.md,
 .gitignore (cmake-build-*)

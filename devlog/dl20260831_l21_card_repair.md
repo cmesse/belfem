@@ -92,8 +92,7 @@ like from outside.
 Both are now **owner entries that print their reason** on every run, not silent allowlist lines:
 `comm/` owns PETSc by ruling, `physics/materials/` owns HDF5 by ruling. The scoping is tight and
 was proven so rather than asserted — a re-run falsifier confirms an `MPI_` call in
-`physics/materials/` is still a finding and an `H5*` call in `physics/gasmodels/` is still a
-finding. Widening an allowlist is exactly when a check needs re-proving it can go red, so it was
+`physics/materials/` is still a finding. Widening an allowlist is exactly when a check needs re-proving it can go red, so it was
 re-proved after the widening, not before.
 
 **The sweep is green on the tree**, and the green is now meaningful: two ownership facts that

@@ -140,15 +140,12 @@ A/B numbers mean anything. Nothing else in `./todo/` unblocks as much per unit o
 3. **`maxwell_postprocessor_gpu_acceleration.md`** (deferred) — its own stated precondition
    ("implement element-field caching first, GPU may then be unnecessary") is now met. Keep or
    drop.
-4. **The `[seeded — confirm]` pass** on `debt_register.md` and the six `devlog/campaigns/`
+4. **The `[seeded — confirm]` pass** on `debt_register.md` and the five `devlog/campaigns/`
    pages. This sweep verified 13 register rows; the rest are still mechanical lifts, and at
    least one campaign page is now factually wrong.
 
 ## Hygiene finds (small, unrelated to any plan)
 
-- `scripts/fluidprop/__pycache__/*.pyc` are git-tracked — remove before the open-source cut.
-- `tests/physics/gasmodels` has **five** `DISABLED_` tests, not the four the migration plan
-  records.
 - `Hex8TbUnitCirculation` is still marked DISABLED although its blocker (DR-47, the missing
   HEX8TB Lagrange factory case) landed on 2026-08-08 — a free test re-enable.
 

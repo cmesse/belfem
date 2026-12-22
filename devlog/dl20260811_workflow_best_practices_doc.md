@@ -20,7 +20,7 @@ and cites no devlog, todo file, or tracker ID, per the documentation rule.
 
 ## Source material
 
-The devlog corpus 2026-03 → 2026-08 (248 entries), the six campaign pages, the debt
+The devlog corpus 2026-03 → 2026-08 (248 entries), the five campaign pages, the debt
 register, the protocol, `METHODOLOGY.md`, and the commit log. Introduction dates confirmed
 from git rather than from prose: protocol `2026-03-16`, `ask_codex.sh` `2026-06-11`, the
 per-topic sharded exchange `2026-06-18` (protocol §10), `ask_grok.sh` `2026-07-23`,

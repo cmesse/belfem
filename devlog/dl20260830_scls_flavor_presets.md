@@ -81,7 +81,7 @@ include possible (its later duplicate removed).
 | *(no `$SCLS`)* | whatever the devel packages installed | OFF | OFF |
 
 `$SCLS` set but `SCLS_FLAVOR` unset derives the flavor from the basename (the flavors live at
-`/opt/scls/<flavor>`). A flavor outside the three — `cea`, or a private prefix — presets nothing and
+`/opt/scls/<flavor>`). A flavor outside the three — a private prefix — presets nothing and
 says so with `STATUS`, deliberately **not** a `FATAL_ERROR`, since pointing `$SCLS` at a hand-rolled
 prefix is legitimate and `find_scls.cmake` already aborts on a prefix with no `lib`. A disagreement
 between `$SCLS_FLAVOR` and the basename warns naming both and trusts `$SCLS_FLAVOR` as the more
@@ -93,10 +93,10 @@ one deliberate compatibility break here.
 
 ## 4. Verified, and what is not
 
-**Verified** — ten cases against a standalone CMake project in the scratchpad, each a fresh
+**Verified** — nine cases against a standalone CMake project in the scratchpad, each a fresh
 configure unless stated: the three flavors give the table above; no `$SCLS` gives OFF/OFF silently;
 basename derivation works with `SCLS_FLAVOR` unset; the mismatch case warns and follows
-`SCLS_FLAVOR`; `cea` and a private prefix both preset nothing without aborting; `-DUSE_MKL=OFF`
+`SCLS_FLAVOR`; a private prefix presets nothing without aborting; `-DUSE_MKL=OFF`
 beats an `mkl` preset; and a tree configured as `debug` then reconfigured as `mkl` keeps its cached
 `USE_MKL=OFF`/`USE_DEBUG=ON` while the flavor line reads `mkl`.
 

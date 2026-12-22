@@ -126,7 +126,7 @@ The project has extensive configuration options in `CMakeLists.txt`:
 - Matrix libraries: Armadillo (default everywhere except Apple) or Blaze (default on Apple)
 - Linear algebra: SuperLU, MUMPS, STRUMPACK, PETSc, ARPACK on by default; MKL, SuiteSparse, PARDISO opt-in
 - I/O: HDF5, Exodus formats
-- Optional: Maxwell modules (ON), gas models (OFF), tests (ON), coding examples (OFF)
+- Optional: Maxwell modules (ON), tests (ON), coding examples (OFF)
 
 ## Architecture
 
@@ -154,7 +154,7 @@ BELFEM is a finite element framework with modular architecture. All paths below 
 - **homology/**: Topological analysis and cut algorithms — its **cohomology core is closed to AI edits** (protocol §7.1)
 - **math/**: Mathematical utilities (graph algorithms, tensors, quaternions)
 - **numerics/**: Numerical methods (Bezier curves, splines, integration, ODE, source functions, and an NLOPT-backed `opt` optimizer)
-- **physics/**: Material, gas, and database property definitions
+- **physics/**: Material and database property definitions
 - **visualizer/**: Rendering utilities — built only under `USE_VTK`, which defaults OFF
 
 ### Applications
@@ -199,10 +199,7 @@ The `nonfree/` directory is a separate, non-open-source repository (proprietary 
 debug/release × Armadillo/Blaze matrix, so `make check` on a workstation is no longer the only thing
 that ever executes the suite. `make check` includes the Tier 2 MPI suites (`commmpi`, `sparsempi`),
 each registered at 2 and 4 ranks; the runner has two cores, so the 4-rank cases run oversubscribed,
-which is a correctness run and not a timing one. Since 2026-09-18 the job configures with
-`-DUSE_GASMODELS=ON`, so the gas-table and gas-model tests, most of the physics test code by line
-count, are built and in the `check` fan-out; whether they fit the job's 1 h timeout at `-j2` is for
-the scheduled runs to show (DR-157). Three limits still hold. The pipeline definition,
+which is a correctness run and not a timing one. Three limits still hold. The pipeline definition,
 `.gitlab-ci.yml` at the repository root, runs only on a scheduled or manually started pipeline and on
 a runner tagged `belfem-local`, so a clone carries the definition but cannot reproduce the run. There is still no sanitizer
 configuration (`-fsanitize` appears in no CMake file), and Valgrind is run by hand. And a nightly
@@ -243,33 +240,6 @@ snake_case (`create_facet_map`, `comm_rank`). Capitalized mathematical symbols k
   `D`, `lambda`, …) so the code reads like the derivation. The `m` (member)
   and `g` (global) prefixes still apply. Example: `fn_cardano.hpp` /
   `fn_ferrari.hpp`.
-- **Canonical thermophysical symbols (2026-08-06):** `src/physics/gastables`
-  and `src/physics/gasmodels` apply the exemption above with a fixed symbol
-  table, in both the API and the implementation:
-
-  | quantity | symbol | | quantity | symbol |
-  |---|---|---|---|---|
-  | temperature | `T` | | mass specific enthalpy | `h` |
-  | pressure | `p` | | mass specific entropy | `s` |
-  | density | `rho` | | velocity | `u` |
-  | mass specific volume | `v` | | cross section | `A` |
-  | angles | `alpha`, `beta` | | | |
-
-  Numbered states carry the index: a shock reads
-  `shock( T1, p1, u1, alpha, T2, p2, u2, beta )`.
-
-  Two rules make this safe, and both must be kept:
-  1. **Always call member functions through `this->`.** The accessors are named
-     `T`, `p`, `v`, `h`, `s`, `u`, `cp`, `mu`, … , so a parameter of the same
-     name shadows them. Every self-call in these modules is already qualified;
-     an unqualified one would silently become a compile error.
-  2. **`u` is velocity in the flow routines and internal energy in the caloric
-     accessors.** Both meanings are standard, so the symbol is context-bound —
-     do not "unify" them.
-
-  Not renamed, because the letters are taken by non-physical objects:
-  `aA`/`aB` (comparator pointees, species labels in `RefGasFactory`) and `aC`
-  (coefficient vector in `fn_GT_create_glue_poly.hpp`).
 
 ### Container Selection (Critical for Performance)
 
@@ -571,7 +541,7 @@ or a task ID as its source — devlogs may cite documentation, not the reverse.
 `circuit`, `comm`, `containers`, `core`, `executables`, `fem`, `fem/interpolation`, `fem/iwg`,
 `fem/kernel`, `fem/maxwell`, `fem/postproc`, `fem/thermal`, `homology`, `io`, `linalg`,
 `math/graph`, `math/quaternion`, `math/tensor`, `mesh`, `numerics/opt`, `numerics/spline`,
-`physics/database`, `physics/gasmodels`, `physics/gastables`, `physics/materials`, `sparse`,
+`physics/database`, `physics/materials`, `sparse`,
 `visualizer`.
 
 **A module README typically provides:**

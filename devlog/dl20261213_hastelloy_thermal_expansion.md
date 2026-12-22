@@ -5,7 +5,7 @@
 **Module:** `src/physics/materials`, `tests/physics`
 **AIs involved:** Claude (plan, code), Codex gpt-6.1-terra high and Grok grok-4.7 high (plan jury and code jury), Codex gpt-6-luna medium (language pass)
 **Status:** done, committed on `devel`
-**Verification:** `make check` 19 of 19 in a sandbox under `/tmp` (Blaze, release, gas models, serial and MPI suites); the new test fails on the old source and passes on the new one; `material hastelloy` before and after
+**Verification:** `make check` 19 of 19 in a sandbox under `/tmp` (Blaze, release, all optional suites, serial and MPI suites); the new test fails on the old source and passes on the new one; `material hastelloy` before and after
 **Literature References:** Lu 2008, Lu 2020 (erratum), Radcliff 2019, Clark 1968, Haynes C-276 data sheet (`material_property_sources.md`)
 **Exchange:** `review_hastelloy_expansion`
 

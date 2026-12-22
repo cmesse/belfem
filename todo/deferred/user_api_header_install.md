@@ -68,7 +68,7 @@ Measured 2026-08-29: **629 headers** across 14 module trees.
 |---|---|---|
 | No API boundary — every header is a de-facto promise | directory glob; no public/private marker exists in the tree | `CMakeLists.txt:341-346`; no `PUBLIC_HEADER` property, no `BELFEM_API` macro |
 | `include/belfem` alone resolves nothing | headers include each other by bare name; in-tree this works only because `config/scripts/Add_Library.cmake:3-25` puts every module dir on the path | consumer needs 6–13 `-I` entries |
-| Headers ship for modules absent from the library | the glob has no option gate | `src/CMakeLists.txt:20-22` (`USE_VTK` OFF, `CMakeLists.txt:104`); `src/physics/CMakeLists.txt:11-14` (`USE_GASMODELS` OFF, `:97`) |
+| Headers ship for modules absent from the library | the glob has no option gate | `src/CMakeLists.txt:20-22` (`USE_VTK` OFF, `CMakeLists.txt:104`) |
 | Those headers are unusable as a public API | `cl_VTK_Curve.hpp:15-18` includes `cl_Matrix.hpp`; `cl_VTK_MeshView.hpp:15-17` includes `cl_Mesh.hpp` — neither is in the API set | *(Revision 1 claimed `vtktypes.hpp` had unguarded VTK includes. **False** — they sit inside `#ifdef BELFEM_VTK`, `vtktypes.hpp:15-30`, and `BELFEM_VTK` is set only under `USE_VTK`, `CMakeLists.txt:209-212`. Retracted; the row survives on the mechanism at left.)* |
 | The include-dir list is triplicated by hand | `UserMaterialTemplate.cmake:78`, `UserLibraryTemplate.cmake:99-108`, `examples/2D_Undulator/lib/CMakeLists.txt:47-56` | which is why the third copy rotted — D2 |
 | Neither working template is installed | the glob matches `*.hpp` only; `src/physics/materials/CMakeLists.txt` has no `install()` | `grep -rn "UserMaterialTemplate\|UserLibraryTemplate" --include=CMakeLists.txt --include=*.cmake` → one comment hit |
@@ -128,7 +128,7 @@ clause belonged to the pre-decoupling 57-header measurement and contradicted §6
 | 7 | `belfem_version.hpp` | version inspection | (a) keep | `CMakeLists.txt:349-350`; already lands at the include root |
 | 8 | Plugin CMake templates | telling a user how to build | (c) explicit | D3 |
 | 9 | `LICENSE` | every installed header points to it | (c) explicit | D4 |
-| 10 | `visualizer`, `gastables`, `gasmodels` headers | nothing in the user API | (a) dissolved | the replacement ships none of them |
+| 10 | `visualizer` headers | nothing in the user API | (a) dissolved | the replacement ships none of them |
 | 11 | Programs linking `libbelfem` | not a supported install use case | (b) → **decided** | scope guards |
 
 ### 3.1 Cross-cutting findings
