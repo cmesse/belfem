@@ -18,6 +18,8 @@
 #include "cl_Facet.hpp"
 #include "cl_FEM_Controller.hpp"
 #include "cl_FEM_Kernel.hpp"
+#include "cl_IWG_Maxwell.hpp"
+#include "cl_Material.hpp"
 #include "cl_MaxwellFactory.hpp"
 #include "cl_Mesh.hpp"
 #include "cl_SideSet.hpp"
@@ -119,6 +121,82 @@ namespace
         Mesh * mesh() { return mFactory.mesh(); }
         Count check() { return check_tied( this->mesh(), mKernel->dofmgr() ); }
     };
+
+    struct TbulkGuard
+    {
+        const real mSaved ;
+        TbulkGuard() : mSaved( gTbulk ) { gTbulk = 77.0 ; }
+        ~TbulkGuard() { gTbulk = mSaved ; }
+    };
+
+    struct Transfer
+    {
+        real mVoltage = BELFEM_QUIET_NAN ;
+        real mDrift   = BELFEM_QUIET_NAN ;   // change over the last step
+        real mRho     = BELFEM_QUIET_NAN ;
+        real mLeft    = 0.0 ;                // current in the wall at the lower face of the buffer
+        real mRight   = 0.0 ;
+    };
+
+    // circulation along +z
+    real
+    circulation( fem::DofManager * aField, mesh::Edge * aEdge )
+    {
+        real aValue = 0.0 ;
+        for ( const auto & tEntry : row( aField, aEdge ) )
+        {
+            aValue += tEntry.second * aField->dof( tEntry.first )->value();
+        }
+        return aEdge->node( 1 )->z() > aEdge->node( 0 )->z() ? aValue : -aValue ;
+    }
+
+    // 1 A from the lower to the upper lead, steady
+    Transfer
+    transfer( const std::string & aDeck )
+    {
+        fem::MaxwellFactory tFactory( aDeck );
+        auto tKernel = tFactory.create_magnetic_kernel();
+        tKernel->mesh()->field_data( "phi" ).fill( 0.0 );
+        auto tControl = tFactory.create_controller();
+        auto tBCs = tFactory.current_BCs();
+        auto tIWG = static_cast< fem::IWG_Maxwell * >( tKernel->dofmgr()->iwg() );
+
+        Transfer aTransfer ;
+        Vector< real > tCurrents( tBCs.size(), BELFEM_EPS );
+        tIWG->set_currents( tCurrents );
+
+        while ( tControl->time() < tControl->simulation_time() )
+        {
+            tControl->initialize_timestep();
+            for ( uint k=0; k<tBCs.size(); ++k ) tCurrents( k ) = tBCs( k )->value();
+            tIWG->set_currents( tCurrents );
+            tControl->solve_coupled();
+            if ( tControl->reset() ) throw std::runtime_error( "rejected step" );
+            tControl->finalize( true );
+            tControl->save_IV( "" );
+
+            const real tVoltage = tKernel->mesh()->global_variable( "U_1" )->value();
+            aTransfer.mDrift   = tVoltage - aTransfer.mVoltage ;
+            aTransfer.mVoltage = tVoltage ;
+        }
+
+        Mesh * tMesh = tKernel->mesh();
+        for ( mesh::Block * tBlock : tMesh->thin_shells()( 0 )->side_connector_blocks() )
+        {
+            const bool tIsRight = tBlock->domain_type() == DomainType::RightCoating ;
+            for ( mesh::Element * tElement : tBlock->elements() )
+            {
+                const id_t tMaster = tMesh->facet( tElement->id() + 1 )->master()->block_id();
+                if ( tMesh->block( tMaster )->domain_type() != DomainType::Buffer ) continue ;
+
+                real & tCurrent = tElement->node( 0 )->x() < 0.0 ? aTransfer.mLeft : aTransfer.mRight ;
+                tCurrent += circulation( tKernel->dofmgr(), tElement->edge( tIsRight ? 0 : 1 ) )
+                          - circulation( tKernel->dofmgr(), tElement->edge( tIsRight ? 1 : 0 ) );
+            }
+        }
+        aTransfer.mRho = tKernel->dofmgr()->block( 3 )->material()->rho( gTbulk );
+        return aTransfer ;
+    }
 
     void
     make_old( const char * aPath )
@@ -271,6 +349,51 @@ TEST( SideCoating, WrongTiesAreFound )
     EXPECT_EQ( tCheck(), "" );
     tHang( tInner, tNext->edge( tIsRight ? 3 : 2 )->source( 0 ), 1.0 );
     EXPECT_NE( tCheck().find( "two air values" ), std::string::npos );
+}
+
+TEST( SideCoating, TransferVoltageAgainstWidth )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    std::filesystem::copy_file( std::string( BELFEM_TEST_MESHES ) + "/tape_between_leads_tet4.msh", "box.msh" );
+    TbulkGuard tBulk ;
+
+    // exact minimum of the bilinear wall energy, 20 / 1 / 20 um, inner values 1, 0, 0, 1, outer free or 1
+    struct Case { const char * mWidth ; bool mTie ; real mLoss ; real mCopper ; };
+    const Case tCases[] = { {  "5", false, 0.42914747, 0.13824885 }, {  "5", true, 3.03333333, 1.0 },
+                            { "10", false, 0.63823529, 0.35294118 }, { "10", true, 1.76666667, 1.0 },
+                            { "20", false, 0.81730769, 0.57692308 }, { "20", true, 1.38333333, 1.0 } };
+
+    const real tCurrent = 1.0 ;   // A
+    const real tLength  = 1e-3 ;  // m
+
+    // the leads give nearly the same voltage in all cases, so the first case is the origin
+    real tOrigin = 0.0 ;
+    for ( const Case & tCase : tCases )
+    {
+        SCOPED_TRACE( std::string( tCase.mWidth ) + ( tCase.mTie ? " um, tied" : " um, free" ) );
+        const std::string tDeck = tDir.write( "input.conf", lead_deck( tCase.mWidth ) );
+        CoatingGuard tGuard( tCase.mTie );
+        const Transfer tResult = transfer( tDeck );
+
+        ASSERT_TRUE( std::isfinite( tResult.mVoltage ) );
+        ASSERT_GT( tResult.mRho, 0.0 );
+        EXPECT_LT( std::abs( tResult.mDrift ), 1e-6 * tResult.mVoltage );
+
+        // the mesh has no mirror symmetry, so the halves differ slightly
+        EXPECT_NEAR( std::abs( tResult.mLeft  ), 0.5 * tCase.mCopper * tCurrent, 5e-3 );
+        EXPECT_NEAR( std::abs( tResult.mRight ), 0.5 * tCase.mCopper * tCurrent, 5e-3 );
+        EXPECT_NEAR( std::abs( tResult.mLeft - tResult.mRight ), tCase.mCopper * tCurrent, 1e-3 );
+
+        if ( & tCase == tCases )
+        {
+            tOrigin = tResult.mVoltage ;
+            continue ;
+        }
+        const real tExpected = tResult.mRho * tCurrent / ( 2.0 * tLength ) * ( tCase.mLoss - tCases[ 0 ].mLoss );
+        EXPECT_NEAR( tResult.mVoltage - tOrigin, tExpected, 1e-3 * tExpected );
+    }
 }
 
 TEST( SideCoating, FilesWithAnotherTieAreRefused )

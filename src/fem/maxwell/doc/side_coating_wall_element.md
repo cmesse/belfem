@@ -458,13 +458,12 @@ through assembly, serial and multi-rank):
   `edge coating : on` (16-wall tape-stack case) construct the connector geometry
   and run real physics through it.
 
-- **Tied outer edges** behind `mesh::tie_coating_trace()`, off by default (§3.4).
+- **Tied outer edges** behind `mesh::tie_coating_trace()`, off by default (§3.4). A regression
+  test drives a current from one tape half to the other at wall widths of 5, 10 and 20 µm. The
+  voltage rises with the width for free outer edges and falls for tied ones.
 
 Pending:
 
-- **Controlled transfer test:** a defined current from one tape half to the other, at three wall
-  widths. Until it has run, the designed resistance of the tied wall is shown for the element
-  only, not in a simulation.
 - **Verification gates (§4.3 calibration included):** numeric handedness/orientation
   checks on both connector signs; a single-tape open-curve case comparing wall
   current against analytic r′; multilayer trace probes; a twisted-helix periodic

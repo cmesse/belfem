@@ -7,7 +7,7 @@ bottom level, which is itself anchored to the air, so the outer trace is the air
 of a cut; a setup check refuses a rim where the top level has another value.
 **Module:** `src/fem/kernel` ( `ThinShellFactory` ), `src/fem/maxwell` ( mesh cache tag ), `tests/fem`
 **AIs involved:** Claude ( plan, code ); jury: Codex `gpt-6.3-astra`, Grok `grok-4.7`, Fable
-**Status:** v2 implemented with the six fixes of the code jury and committed, switch off. `ctest` 19/19 in Release/Blaze and Debug/Armadillo ( sandbox ), incl. `femmpi` on 2 and 4 ranks. Open: R8.4 ( stack still running, tape deck stopped ), R8.5 has no deck. DR-213 stays open.
+**Status:** v2 implemented with the six fixes of the code jury and committed, switch off. `ctest` 19/19 in Release/Blaze and Debug/Armadillo ( sandbox ), incl. `femmpi` on 2 and 4 ranks. R8.5 done. Open: R8.4 ( stack still running, tape deck stopped ), O1. DR-213 stays open for ( b ), ( d ) and O1.
 
 > **Scope guards:**
 > - The tie stays behind the existing switch, `false` by default, not readable from a deck ( ruling
@@ -119,6 +119,7 @@ multiplier ( a new parameter or a zero diagonal ).
   5. **Controlled transfer, owed by DR-213:** a defined current from one half of the tape to the other,
      5, 10, 20 µm, one step history, dissipated power read; must fall with the width. The deck does not exist;
      how to impose the current per half is O4. Without it DR-213 stays open.
+     **Done 2026-12-22**, test `SideCoating.TransferVoltageAgainstWidth`: free rises, tied falls, within 0.1 % of the prediction.
 
 ## 5. Open Design Questions
 
@@ -130,7 +131,8 @@ multiplier ( a new parameter or a zero diagonal ).
   On the inner tapes of `tapestack3d` these faces touch solder.
 - **O3 — a rim with two air values** is refused by R3. The CORC deck of August ( 90 of 348 stacks ) may be such
   a case: with the tie as default it would go from running to refused.
-- **O4 — the transfer deck.** The cut imposes the tape's total current, there is no unknown per half.
+- ~~**O4 — the transfer deck.** The cut imposes the tape's total current, there is no unknown per half.~~ Solved
+  2026-12-22 by the geometry: tape between two leads, current from lead to lead.
 
 ## 6. What Would Refute This Plan
 

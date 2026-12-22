@@ -68,6 +68,27 @@ namespace test
         return aDeck ;
     }
 
+    // the ids are those of tape_between_leads_tet4.msh
+    inline std::string
+    lead_deck( const std::string & aWidth )
+    {
+        std::string aDeck = gDeck ;
+        replace( aDeck, "tolerance : 1e-10 ;", "tolerance : 1e-11 ;" );
+        replace( aDeck, "initial timestep : 1 ms ;\n        simulation time : 2 ms ;",
+                        "initial timestep : 100 ms ;\n        maximum timestep : 100 ms ;\n        simulation time : 400 ms ;" );
+        replace( aDeck, "    copper : 20 mum ;\n    copper : 2 mum ;\n", "    copper : 20 mum ;\n" );
+        replace( aDeck, "        sidesets : 32 ;",
+                        "        edge coating : on ;\n        edge coating width : " + aWidth + " mum ;\n        sidesets : 84 ;" );
+        replace( aDeck, "blocks : 1, 2 ;\n    }\n", "blocks : 1, 2 ;\n    }\n"
+                        "    conductor\n    {\n        blocks : 3, 4 ;\n        material : copper ;\n    }\n" );
+        replace( aDeck, "1 : 1 @ 32 ;\n        2 : 41 @ 32 ;", "1 : 4 @ 84 ;\n        2 : 111 @ 84 ;" );
+        replace( aDeck, "source : 1, 2, 4 ;", "source : 1, 4, 7 ;" );
+        replace( aDeck, "target : 9, 10, 28 ;", "target : 11, 26, 24 ;" );
+        replace( aDeck, "input curves : [1] ;\n        output curves : [2] ;",
+                        "input terminals : 76 ;\n        output terminals : 106 ;" );
+        return aDeck ;
+    }
+
     typedef std::map< id_t, real > Row ;
 
     inline Row
