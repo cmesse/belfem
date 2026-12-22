@@ -884,6 +884,12 @@ sections:
               edge history of such a dump has the other sign on the target
               plane.
 
+              On a periodic deck with a thermal solver, a dump without
+              periodic_temperature in its meta group is refused. It may have
+              been written before temperature was tied over the period. The
+              temperature history of the target-plane nodes is read back as
+              it was saved.
+
               iv_results.csv is continued: rows later than the restart time are
               removed. A file whose columns differ from the deck is moved to
               iv_results.csv.<n>. With restart : false it is replaced.
@@ -1475,7 +1481,9 @@ sections:
           sideset is tagged Periodic when ALL its nodes lie in one of the two
           planes (PeriodicityFactory::tag_periodic_sidesets), so the periodic
           faces must be their own sidesets, not part of a larger boundary
-          group.
+          group. In a coupled run the temperature of every node on the target
+          plane is tied to its partner on the source plane. Setup stops if
+          only one node in a pair carries a temperature.
 
   # -------------------------------------------------------------------------
   boundary conditions:

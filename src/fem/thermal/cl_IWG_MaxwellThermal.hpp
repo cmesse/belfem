@@ -50,6 +50,13 @@ namespace belfem
             void
             create_custom_vectors_and_matrices( Calculator * aCalc ) override ;
 
+            // the node sources of a Maxwell mesh are written for phi
+            bool
+            ties_nodes_over_period() const override
+            {
+                return true ;
+            }
+
 //------------------------------------------------------------------------------
             protected:
 //------------------------------------------------------------------------------

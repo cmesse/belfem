@@ -38,7 +38,10 @@
 #include "cl_FEM_DofManager.hpp"
 #include "cl_FEM_Dof.hpp"
 #include "cl_IWG.hpp"
+#include "cl_IWG_Timestep.hpp"
 #include "cl_MaxwellFactory.hpp"
+#include "cl_ThermalFactory.hpp"
+#include "cl_Mesh_Periodicity.hpp"
 #include "cl_FEM_Controller.hpp"
 #include "cl_Mesh_BfmFile.hpp"
 #include "hdf5_tools.hpp"
@@ -163,6 +166,23 @@ namespace
         "    periodic\n    {\n        source : 1, 2, 4 ;\n        target : 9, 10, 28 ;\n    }\n}\n\n"
         "boundary conditions\n{\n    current\n    {\n"
         "        input curves : [1] ;\n        output curves : [2] ;\n"
+        "        type : constant ;\n        amplitude : 1 A ;\n    }\n}\n" ;
+
+    // the deck for the mesh periodic_wire_tet4: a copper wire through the box, no shell
+    const char * gWireDeck =
+        "mesh\n{\n    file : wire.msh ;\n    unit : mm ;\n}\n\n"
+        "solver\n{\n    linear\n    {\n        library : mumps ;\n    }\n"
+        "    nonlinear\n    {\n        tolerance : 1e-10 ;\n    }\n"
+        "    timestep\n    {\n        initial timestep : 1 ms ;\n        simulation time : 2 ms ;\n    }\n}\n\n"
+        "materials\n{\n"
+        "    copper\n    {\n        builtin : copper ;\n        RRR : 50 ;\n    }\n}\n\n"
+        "homology\n{\n    algorithm : generalized pellikka ;\n}\n\n"
+        "topology\n{\n"
+        "    air\n    {\n        blocks : 2 ;\n    }\n"
+        "    conductor\n    {\n        blocks : 1 ;\n        material : copper ;\n    }\n"
+        "    periodic\n    {\n        source : 1, 2, 3 ;\n        target : 19, 20, 24 ;\n    }\n}\n\n"
+        "boundary conditions\n{\n    current\n    {\n"
+        "        input terminals : 1 ;\n        output terminals : 30 ;\n"
         "        type : constant ;\n        amplitude : 1 A ;\n    }\n}\n" ;
 
     // the deck for the mesh periodic_two_tapes_tet4
@@ -354,6 +374,50 @@ namespace
         }
     }
 
+    //! the thermal factory refuses a NaN bulk temperature
+    struct TbulkGuard
+    {
+        const real mSaved ;
+        TbulkGuard() : mSaved( gTbulk ) { gTbulk = 77.0 ; }
+        ~TbulkGuard() { gTbulk = mSaved ; }
+    };
+
+    // aNumExpected comes from the fixture
+    void
+    check_temperature_ties( Mesh * aMesh, fem::DofManager * aField, const uint aNumExpected )
+    {
+        ASSERT_TRUE( aMesh->has_periodicity() );
+        Cell< mesh::Node * > & tMasters = aMesh->periodicity()->master_nodes();
+        Cell< mesh::Node * > & tSlaves  = aMesh->periodicity()->slave_nodes();
+        ASSERT_GT( tMasters.size(), 0u );
+        ASSERT_EQ( tMasters.size(), tSlaves.size() );
+
+        const uint tType = aField->iwg()->doftype( "T" );
+        uint tNumTied = 0 ;
+
+        for ( index_t k=0; k<tMasters.size(); ++k )
+        {
+            if ( tMasters( k ) == tSlaves( k ) ) continue ;
+
+            const id_t tMasterID = aField->calculate_dof_id( tMasters( k ), tType );
+            const id_t tSlaveID  = aField->calculate_dof_id( tSlaves( k ), tType );
+
+            ASSERT_EQ( aField->dof_exists( tMasterID ), aField->dof_exists( tSlaveID ) )
+                << "nodes " << tMasters( k )->id() << " and " << tSlaves( k )->id() ;
+            if ( ! aField->dof_exists( tMasterID ) ) continue ;
+
+            fem::Dof * tMaster = aField->dof( tMasterID );
+            fem::Dof * tSlave  = aField->dof( tSlaveID );
+
+            EXPECT_FALSE( tMaster->is_hanging() ) << "node " << tMasters( k )->id() ;
+            ASSERT_EQ( tSlave->number_of_sources(), 1u ) << "node " << tSlaves( k )->id() ;
+            EXPECT_EQ( tSlave->source( 0 ), tMaster );
+            EXPECT_EQ( tSlave->weight( 0 ), 1.0 );
+            ++tNumTied ;
+        }
+        EXPECT_EQ( tNumTied, aNumExpected );
+    }
+
     bool
     can_run()
     {
@@ -383,6 +447,35 @@ namespace
 
             if ( tFresh ) tWritten = std::filesystem::last_write_time( "box.bfm" );
             EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
+        }
+    }
+
+    void
+    run_thermal( const real aTwist )
+    {
+        ScratchDir tDir ;
+        tDir.write( "box.msh", box_mesh( aTwist, false ) );
+        const std::string tDeck = tDir.write( "input.conf", gDeck );
+        TbulkGuard tGuard ;
+
+        std::filesystem::file_time_type tWritten ;
+
+        for ( const bool tFresh : { true, false } )
+        {
+            SCOPED_TRACE( tFresh ? "fresh mesh" : "saved mesh" );
+            fem::MaxwellFactory tFactory( tDeck );
+            auto tKernel = tFactory.create_magnetic_kernel();
+            fem::ThermalFactory tThermal( tDeck, tKernel.get() );
+            auto tKernel2 = tThermal.create_thermal_kernel();
+
+            if ( tFresh ) tWritten = std::filesystem::last_write_time( "box.bfm" );
+            EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
+
+            // one tape: three cap nodes on each of the five levels
+            check_temperature_ties( tFactory.mesh(), tKernel2->dofmgr(), 3 * gNumLevels );
+
+            // the buffer keeps its jump in phi
+            check_ties( tFactory.mesh(), tKernel->dofmgr(), { aTwist, gPeriod, 1, 3 } );
         }
     }
 
@@ -421,6 +514,74 @@ TEST( PeriodicThinShell, OppositeEdgesKeepTheirSign )
 {
     if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
     run( 0.8, true );
+}
+
+TEST( PeriodicThinShell, TemperatureIsTiedOnEveryLevel )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+    run_thermal( 0.0 );
+    run_thermal( 0.8 );
+}
+
+TEST( PeriodicThinShell, TemperatureOfAWireIsTied )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    std::filesystem::copy_file( std::string( BELFEM_TEST_MESHES ) + "/periodic_wire_tet4.msh", "wire.msh" );
+    const std::string tDeck = tDir.write( "input.conf", gWireDeck );
+    TbulkGuard tGuard ;
+
+    std::filesystem::file_time_type tWritten ;
+
+    for ( const bool tFresh : { true, false } )
+    {
+        SCOPED_TRACE( tFresh ? "fresh mesh" : "saved mesh" );
+        fem::MaxwellFactory tFactory( tDeck );
+        auto tKernel = tFactory.create_magnetic_kernel();
+        fem::ThermalFactory tThermal( tDeck, tKernel.get() );
+        auto tKernel2 = tThermal.create_thermal_kernel();
+
+        if ( tFresh ) tWritten = std::filesystem::last_write_time( "wire.bfm" );
+        EXPECT_EQ( std::filesystem::last_write_time( "wire.bfm" ), tWritten ) << "the mesh was rebuilt" ;
+
+        // the wire has twelve nodes on a plane, eight of them twins of the interface to the air
+        check_temperature_ties( tFactory.mesh(), tKernel2->dofmgr(), 12 );
+    }
+}
+
+// the temperature history of a slave node is read back as it was saved
+TEST( PeriodicThinShell, DumpsWithAFreeTemperatureAreRefused )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    tDir.write( "box.msh", box_mesh( 0.0, false ) );
+    const std::string tDeck = tDir.write( "input.conf", gDeck );
+    TbulkGuard tGuard ;
+
+    fem::MaxwellFactory tFactory( tDeck );
+    auto tKernel  = tFactory.create_magnetic_kernel();
+    auto tControl = tFactory.create_controller();
+    fem::ThermalFactory tThermal( tDeck, tKernel.get() );
+    auto tKernel2 = tThermal.create_thermal_kernel();
+    static_cast< fem::IWG_Timestep * >( tKernel2->dofmgr()->iwg() )
+        ->set_timestepping_method( tControl->euler_method() );
+    tControl->set_thermal_kernel( tKernel2.get() );
+
+    tControl->initialize_timestep();
+    tControl->finalize( false );
+    tControl->save_memdump( "new.hdf5" );
+    EXPECT_EQ( refusal( [ & ]() { tControl->load_memdump( "new.hdf5" ); } ), "" );
+
+    std::filesystem::copy_file( "new.hdf5", "old.hdf5" );
+    hid_t tFile = H5Fopen( "old.hdf5", H5F_ACC_RDWR, H5P_DEFAULT );
+    const herr_t tDeleted = H5Ldelete( tFile, "meta/periodic_temperature", H5P_DEFAULT );
+    H5Fclose( tFile );
+    ASSERT_GE( tDeleted, 0 );
+    EXPECT_NE( refusal( [ & ]() { tControl->load_memdump( "old.hdf5" ); } )
+                   .find( "without the periodic tie of the temperature" ),
+               std::string::npos );
 }
 
 // files written while the layers were free at the planes lack the marks

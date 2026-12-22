@@ -8,12 +8,13 @@ correct tie has to satisfy, how it is made, and the gate.
 ( factory ), `src/homology` ( cut factory, open part )
 **AIs involved:** Claude ( reading, probes read ), Codex and Grok ( two blind re-derivations of
 the cause from the source, 2026-12-13 )
-**Status:** THE TIE IS COMMITTED ( 2026-12-21, steps R1 to R9 ). DR-214 stays open for R10 to R13: Christian
-ruled on 2026-12-21 that a register row closes only when it is resolved, so the leftovers stay here and get no
-rows of their own. The contract is one free pair per connected buffer cap, which is one per end of a tape on
-the period plane ( Christian, 2026-12-21 ). Four jury rounds are reconciled; none found a way to admit free
-layers through a file the factory wrote. Gates on a copy of the tree in `/tmp/dr214_landing` ( R9 ); `make check`
-in the shared build trees has not run.
+**Status:** THE TIE OF THE LAYERS ( R1 to R9 ) AND THE TIE OF THE TEMPERATURE ( R10b, R10c, R10f ) ARE COMMITTED
+( 2026-12-21 ). R10 is not finished: its effect gate, assembly check and restart comparison did not run, and two
+refusals have no test ( R10d, R10e ). DR-214 stays open for R10 to R13: Christian ruled on 2026-12-21 that a
+register row closes only when it is resolved, so the leftovers stay here and get no rows of their own. The
+contract is one free pair per connected buffer cap, which is one per end of a tape on the period plane
+( Christian, 2026-12-21 ). Seven jury rounds are reconciled. Gates on a copy of the tree in `/tmp/dr214_landing`;
+`make check` in the shared build trees has not run.
 
 > **Scope guards**
 > - The cohomology core is not involved. `CutFactory::run` is in an open file and stays unchanged.
@@ -192,6 +193,34 @@ balanced flow through the metal layers instead.
   surface only; the probe has to look at such a deck ( `helix` with a thermal section ) as well. Design question
   for Christian before a plan: sources written for the thermal field after the magnetic dofs exist, or
   constraints per field in the dof manager.
+  Probe on 2026-12-21 ( a print in a sandbox copy of `ThermalFactory::create_thermal_kernel`, release/Blaze, one
+  rank, stopped after setup; `tapestack3d` as shipped and `helix` with a thermal section added in the sandbox ):
+
+  | | `helix` | `tapestack3d` |
+  |---|---|---|
+  | thermal unknowns | 16128 | 95863 |
+  | of which with a source ( tied to anything ) | 0 | 0 |
+  | thermal nodes on the slave plane | 492 | 1540 |
+  | thermal nodes with a mesh source | 7982 | 3015 |
+  | of which the source is a node of a thermal block | 0 | 0 |
+  | thermal slave nodes whose partner is a thermal node on the master plane | 492 of 492 | 1540 of 1540 |
+
+  So the tie is missing on a bulk conductor as well, not only on thin shells, and the reading above ( "the surface
+  may be tied" ) was wrong. The thermal nodes that have a mesh source are the conductor-side twins of the
+  conductor-air interface; their one source is the air node at the same place ( on the slave plane: the air node
+  on the master plane, the chain being flattened ). The air node has no temperature, `create_dofwise_t_matrices_master`
+  finds no unknown of the same type on the source and leaves the dof free. The node pairs are complete: every
+  thermal node on the slave plane, layer nodes and interface twins included, has a partner pointer to a thermal
+  node of the same kind on the master plane. A master has a pointer to its slave too, so the side is told by the
+  slave list, not by `is_periodic()`.
+  What it means for the three shipped decks, by argument and not by a run: all are straight, and the two with a
+  defect have it at mid-length, so the problem is mirror-symmetric about the middle of the period; the periodic
+  solution then has no heat flux through the period planes, which is what the free ( adiabatic ) planes give.
+  A twisted periodic conductor with a thermal section has no such symmetry.
+  **Decision ( Christian, 2026-12-21 ): the temperature is tied in the thermal field, from the node pairs.** The
+  mesh node sources stay the magnetic field's. Declined: adiabatic planes by ruling; node sources rewritten for
+  the thermal kernel. Plan in section 6a; steps R10a to R10f.
+
 - [ ] **R11** A dump does not record the mesh configuration ( was O5 ). Exchanging `source` and `target` of the
   period, or any other change that turns edges, between a run and its restart is not seen; bulk conductors
   included. Remedy to be planned: the configuration tag in the dump, checked at the load.
@@ -200,6 +229,144 @@ balanced flow through the metal layers instead.
   No caller in `src/` saves a `.bfm` after setup. To be shown on a test first.
 - [ ] **R13** A shell with a corner on the axis of a rotational period is refused by `append_thin_shell_facets`
   ( was O6; by source, no fixture ). Show it on a fixture, then lift it or name it in the guide.
+
+## 6a. Plan for R10: the thermal field ties its unknowns over the period
+
+Second version, after the plan jury of 2026-12-21 ( Codex gpt-6.3-astra/high, Grok grok-4.7/high; exchange
+`review_periodic_shell_tie`, round 5 ). What the jury changed is marked ( J ).
+
+**Defect.** On a periodic deck with a thermal section no temperature unknown is tied between the period planes
+( probe above: 0 of 16128 and 0 of 95863 ). The planes are adiabatic walls instead of a period.
+
+**Why the existing mechanism gives nothing.** `DofData::collect_hanging_dofs` ( rank 0 ) takes as candidates
+the dofs whose mesh basis has sources, and `DofData::create_dofwise_t_matrices_master` gives a node dof the dofs
+of the same type on the node's mesh sources. The mesh sources are written for phi, and after the magnetic field
+is made `create_postprocessors` keeps a source only where the source node is in an air, buffer or ferro block
+of the topology, then clears the ferro nodes ( `cl_MaxwellFactory.cpp:2753-2837` ). What is left on a thermal node
+is the air twin of an interface node, which has no temperature. ( J ) A thermal node whose remaining source is a
+thermal node would be tied today; by source that is a bulk buffer block, not a ferro block as first written here.
+
+**Mechanism of the fix.** Rank 0, `src/fem/kernel/cl_FEM_DofMgr_DofData.cpp`; nothing changes in `src/mesh` or
+in `MaxwellFactory`.
+
+1. A weak form says whether it ties its node dofs by the periodic node pairs: `virtual bool
+   IWG::ties_nodes_over_period() const`, `false` in the base, `true` in `IWG_MaxwellThermal`. A general rule
+   ( "tie every node dof on a slave node whose sources give nothing" ) is wrong: it would tie the free pair
+   ( A0, B0 ) of a buffer cap in the magnetic field and set the buffer's jump to zero. The generic heat forms
+   ( `IWG_StaticHeatConduction`, `IWG_TransientHeatConduction` ) keep the base: outside `MaxwellFactory` nobody
+   strips the mesh sources, and they tie through those.
+2. ( J ) A new `DofData::tie_node_dofs_over_period()`, called in `collect_hanging_dofs` directly after
+   `create_dofwise_t_matrices_master()` and before the list of hanging dofs is rebuilt from `is_hanging()`
+   ( `:2010-2050` ). After the mesh-source pass, so that a dof it tied is seen as tied; before the rebuild, so that
+   no candidate has to be marked. No node flag and no partner pointer is read: the function walks
+   `Periodicity::master_nodes()` and `slave_nodes()`, which are paired by index, and looks the dofs up by id
+   ( `node_dof_id`, `dof_exists` ). For a pair ( A, B ) and each dof type:
+   - A is B ( a node on both planes ): nothing. The pointer differs between a fresh mesh and a cached one
+     ( `cl_Mesh_PeriodicityFactory.cpp:832-840` against `.hpp:226-230` ); the lists do not.
+   - neither node has the dof: nothing ( air ).
+   - one has it and the other has not: `BELFEM_ERROR` naming both nodes. The two planes carry different blocks.
+   - the slave's dof has sources already: it must be the master's dof alone, weight 1; anything else is an error.
+   - the master's dof has sources: error ( a chain; the readers expand one level,
+     `cl_FEM_DofManager.cpp:1276-1318`, `cl_FEM_DofMgr_SolverData.cpp:2516-2525` ).
+   - otherwise `slave->set_source( master, 1.0 )`.
+   A mesh with a periodicity and empty lists is an error too: a cache without the pair table loads without a
+   word ( `cl_Mesh_BfmFile.cpp:2025-2028` ). The number of ties goes to the setup log.
+3. ( J ) Worker ranks: where a worker makes a source dof it does not have, the node must be on its submesh
+   ( `:2289`, today a debug assert inside `Mesh::node` ). An always-active `BELFEM_ERROR( mMesh->node_exists( id ) )`
+   with the node id, so that a missing master stops the run instead of reading past a map.
+   The mesh distributor puts a slave's mesh sources on its rank ( `cl_Mesh_Distributor.cpp:526-569, 902-917` ), which
+   covers a slave whose magnetic source is its master. It does not cover the free pair of a buffer cap or a
+   slave that took over its master's sources. **Contingency:** if the gate on 2, 3, 4 and 8 ranks hits the
+   error, the distributor has to close over the periodic partners; that is a change in `src/mesh` and comes
+   back to Christian as an amendment before it is written.
+4. Everything after that is the existing path: the hanging dofs and their source ids go to the other ranks by
+   dof id ( barriers 1 to 6 ), `DofManager` builds the element T-matrices from `Dof::source`, and `SolverData`
+   recovers the value of a hanging dof after every accepted update.
+5. ( J ) Old dumps. `Calculator::qold` reads the history of an element's own dof from the field
+   ( `cl_FEM_Calculator.cpp:2729-2753` ), and a hanging dof's field entry is written only after an update. A dump
+   written before the tie holds slave temperatures that were free, at every history level, and they would enter
+   the right-hand side as saved. Decision O9 below; the plan assumes the refusal: `save_memdump` writes
+   `periodic_temperature` when the mesh has a periodicity and the run a thermal kernel, `load_memdump` refuses a
+   dump without it in that case, with the message of the layer mark ( delete it, or `restart : false` ).
+
+**What could break.**
+
+| # | risk | how the plan meets it |
+|---|---|---|
+| 1 | the magnetic field changes | the hook is `false` for every form but `IWG_MaxwellThermal`; gate: voltages and dof counts of a magnetic run unchanged to the last digit |
+| 2 | ( J ) a chain, a self-source, a null or one-sided pair | refused by name in step 2; `set_source` itself checks nothing ( `cl_FEM_Dof.cpp:176-187` ) |
+| 3 | a mesh read from the `.bfm` cache | probed on `tapestack3d`: 1540 of 1540 pairs after "Reusing processed mesh"; the test runs fresh and saved; an empty table is refused |
+| 4 | ( J ) two or more ranks: the master's node is not on the worker | step 3; gate on 2, 3, 4, 8 ranks; contingency named |
+| 5 | ( J ) a thermal Dirichlet value on the plane | a bearing and an ordinary sideset node forward to the source; a duplicate node is fixed directly ( `cl_FEM_SideSet.cpp:329-336` ) and would be overwritten from its master. `ThermalFactory` has no thermal conditions on sidesets today; recorded as not supported, not exercised |
+| 6 | ( J ) a restart from a dump written before the tie | step 5 |
+| 7 | numbers of the shipped thermal decks move | measured in R10e against thresholds; a larger move stops the landing |
+| 8 | second-order nodes or any thermal node on a plane that the periodicity did not pair | not seen by this change: the tie covers what is paired. Stated in the guide as a limit, not fixed here |
+| 9 | ( J ) a refusal thrown between `new DynamicBitset` ( `:1975` ) and its `delete` ( `:2052` ) | leaks one bitset where errors throw ( test builds ); production aborts. Accepted, or the two bitsets become locals if the jury on the code asks |
+
+**Literature.** Not required: no new formulation. The tie is the master-slave elimination the dof manager
+already performs for phi and for the edge unknowns.
+
+**Steps.**
+
+- [x] **R10a** Read before writing ( answered by the jury and re-read ): a node on both planes is listed with
+  itself on a fresh mesh and without a pointer on a cached one; a node dof has no source when the node loop
+  starts, and the branch `tDof->number_of_sources() == 1` at its head cannot run ( `set_source` asserts zero
+  sources ). That branch is older than this plan and is reported, not touched.
+- [x] **R10b** `src/fem/iwg/cl_IWG.hpp/.cpp`: the hook. `src/fem/thermal/cl_IWG_MaxwellThermal.hpp`: the override.
+- [x] **R10c** `src/fem/kernel/cl_FEM_DofMgr_DofData.hpp/.cpp`: `tie_node_dofs_over_period()` as in step 2, its
+  call, the check of step 3. `src/fem/kernel/cl_FEM_Controller.cpp`: the dump mark of step 5, if O9 is decided so.
+  Done 2026-12-21. After the code jury the check of the master moved behind the loop, so that a chain ( A, B ),
+  ( C, A ) is stopped in either order; both auditors re-read it.
+- [ ] **R10d** Tests.
+  1. `tests/fem/test_PeriodicThinShell.cpp`, a case that builds the thermal kernel on the one-tape fixture
+     ( bulk temperature set by a guard as in `tests/fem/test_ThinShellSelection.cpp:64-69` ), straight and twisted,
+     fresh and saved mesh. Looked up in the thermal manager by dof id, for every pair of the lists: both or
+     neither carry a temperature; the slave's dof has one source, the master's dof, weight 1; the master has
+     none. The number of ties equals a count made from the geometry of the fixture ( levels times cap nodes;
+     Codex reads 15, to be confirmed ), not from the code under test. The magnetic assertions of `check_ties`
+     ( free jump, one free pair ) run again after the thermal kernel exists. On the present source the case
+     must fail with 0 ties; shown by running it before R10c.
+  2. ( J ) A fixture with a bulk conductor, `tests/meshes/periodic_wire_tet4.geo/.msh`: a straight wire through
+     a periodic box. The same assertions; the count from the wire's nodes on the plane, interface twins
+     included. Without it the twin path is covered by a sandbox run only.
+  3. ( J ) The refusals: a pair table removed from a saved mesh; a dump without the mark ( if O9 ).
+  Items 1 and 2 are done ( 15 and 12 ties, both fail with the hook off ), of item 3 the dump without the mark.
+  NOT done: the refusal of a mesh without its pair table, and a test of the chain check. The chain test was
+  written and dropped ( Christian, 2026-12-21 ): in release/Blaze `test_fem` ended with SIGSEGV in 4 of 13 runs.
+  The refusal throws in the middle of the thermal dof-manager setup; where the invalid access sits is not
+  found. A refusal thrown there is not safe to unwind in a test build.
+- [ ] **R10e** Gates, sandbox in `/tmp`, release/Blaze and debug/Armadillo. Run on 2026-12-21: 1 and 2 ( 1540 on
+  `tapestack3d` and 492 on `helix` with a thermal section, each on 1, 2, 3, 4, 8 ranks, no worker stop ), and a
+  debug run of three coupled steps of `tapestack3d` without an assertion. NOT run: 3, 4, 7 ( the off-centre
+  defect deck stalls at 0.175 s with a step of 0.09 ms, with and without the tie, and never heats; at a uniform
+  77 K the mismatch is 3.9e-10 K without the tie and 0 with it ), 5 beyond the first step, 6. The next attempt
+  needs a small asymmetric coupled case that heats within minutes.
+  1. `make check-fast` in both; the new cases in both, none skipped.
+  2. The probe of 2026-12-21 again: unknowns with a source 492 on `helix` with a thermal section, 1540 on
+     `tapestack3d`, fresh and cached mesh; setup on 2, 3, 4 and 8 ranks without the error of step 3.
+  3. Effect. `helix` cannot show it ( a uniformly loaded helix has no heat flow along the conductor ). The deck
+     is `tape_with_contact_and_defect` with the defect and its mesh refinement moved to z = 2.5 mm of 10 mm.
+     From the dump, with the node pairs of the processed mesh: the largest |T( slave ) - T( master )| before
+     the change must exceed 1e-3 K once the defect heats, or the gate is void; after it the difference is
+     exactly 0 ( the slave's value is a copy ).
+  4. ( J ) Assembly, not only reconstruction: a period has no origin, so the deck with the defect at 2.5 mm
+     and the shipped one at 5 mm must give the same peak temperature rise and voltage at the same time, up to
+     the difference of the two meshes. Before the change they differ by the wall; the gate asks that the
+     difference shrinks by at least a factor of 10 with the tie. One against two ranks: the temperature field
+     of the dump equal to 1e-9 relative.
+  5. No move where none is expected: `tapestack3d` to its first saves, before and after. Thresholds: voltages
+     to 1e-6 relative, temperatures to 1e-6 K. The mesh is a translate between its end faces, not a mirror
+     image about its middle, so a small move is possible; a larger one stops the landing and is reported.
+  6. A magnetic deck ( `corc_twolayer` to 0.1 s ): dof counts and voltages equal to the run of R9.
+  7. ( J, if O9 ) Restart: a run interrupted at a save and resumed against the uninterrupted run, on the
+     off-centre deck; the same voltages and temperatures to the solver's reproducibility.
+- [x] **R10f** Records: `src/mesh/doc/thin_shell_geometry_and_periodicity.md` ( what is tied in which field, the
+  limits of risks 5 and 8; `:78` says today that the temperature is not tied ), `src/mesh/doc/periodicity.md:176`
+  ( names a function that is not in the tree ), `doc/input_file_reference.md` at `periodic` ( `:916` ) and the
+  schema's note, Codex sweep of the touched guide text, devlog, register row.
+
+Older than this plan, found on the way, reported and not touched: the dead branch of R10a;
+`ThermalFactory` selects blocks but no sidesets before it would call `impose_dirichlet` ( Codex, not verified ).
 
 ## 7. Open questions
 
@@ -218,6 +385,13 @@ balanced flow through the metal layers instead.
 - **O8** Not part of this plan: a `BELFEM_ERROR` thrown in the constructor of `MaxwellFactory` leaves
   `mInputFile` and the materials without an owner, because the destructor does not run ( jury round 4, both;
   true of every error in that constructor, test builds only ).
+
+- **O9** ( R10 ) A dump of a coupled periodic run written before the temperature tie. My first proposal, to
+  accept it, was wrong ( jury ): the saved slave temperatures of every history level enter the right-hand side.
+  Refuse it with a mark as for the layers ( proposed ), reconcile it on load ( copy the master's value over the
+  slave's in the temperature and each history field; more code in the restart path ), or accept it for decks
+  that are mirror-symmetric and say so. **Decided ( Christian, 2026-12-21 ): refuse it.** `save_memdump` writes
+  `meta/periodic_temperature`, `load_memdump` refuses a periodic coupled dump without it.
 
 ## 8. Threads and records
 

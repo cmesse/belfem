@@ -270,6 +270,16 @@ namespace belfem
 
 //-------------------------------------------------------------------------------
 
+                /**
+                 * on rank 0, after create_dofwise_t_matrices_master() and before the hanging list is
+                 * rebuilt: each slave node dof gets its master's dof of the same type as source.
+                 * Stops setup if only one node of a pair carries the dof or if the master is tied itself
+                 */
+                void
+                tie_node_dofs_over_period();
+
+//-------------------------------------------------------------------------------
+
                 void
                 collect_hanging_dofs();
 

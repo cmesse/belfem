@@ -4537,6 +4537,11 @@ namespace belfem
                     hdf5::save_scalar_to_file( tGroup, "periodic_thinshell", ( uint ) 1, tStatus );
                 }
 
+                if ( mMesh->has_periodicity() && mEquation2 != nullptr && mEquation2->ties_nodes_over_period() )
+                {
+                    hdf5::save_scalar_to_file( tGroup, "periodic_temperature", ( uint ) 1, tStatus );
+                }
+
                 // BDF state lets a warm start resume at full order. bdf_last_dt is the last completed
                 // step h_n of each equation.
                 {
@@ -4645,6 +4650,16 @@ namespace belfem
                         ! mMesh->has_periodicity() || mMesh->thin_shells().size() == 0
                         || hdf5::dataset_exists( tGroup, "periodic_thinshell" ),
                         "%s was written without the periodic ties of the thin shell layers and cannot be "
+                        "resumed. Delete it, or set restart : false in the timestep section.",
+                        aPath.c_str() );
+
+                    // slave history is read as saved; without the periodic temperature tie
+                    // it was not the master's
+                    BELFEM_ERROR(
+                        ! mMesh->has_periodicity() || mEquation2 == nullptr
+                        || ! mEquation2->ties_nodes_over_period()
+                        || hdf5::dataset_exists( tGroup, "periodic_temperature" ),
+                        "%s was written without the periodic tie of the temperature and cannot be "
                         "resumed. Delete it, or set restart : false in the timestep section.",
                         aPath.c_str() );
 

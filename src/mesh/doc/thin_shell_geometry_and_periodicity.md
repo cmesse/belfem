@@ -65,6 +65,8 @@ For that reason the seam facets of the layers are never selected by geometry. `f
 
 A cap is a connected set of master-plane nodes of buffer elements (`Periodicity::collect_buffer_caps()`), so a tape whose crossings are not connected on the plane has one free pair for each of them. All other nodes follow the rule for air nodes: the slave takes its master as its one source with weight one, or the sources of the master if the master is hanging.
 
+**Temperature.** The node sources of a Maxwell mesh are written for φ. After the magnetic field is built, `MaxwellFactory::create_postprocessors()` keeps only those sources that lie in an air, buffer or ferro block. The thermal field therefore does not read the node sources for the period. The thermal weak form opts in through `IWG::ties_nodes_over_period()`. `DofData::tie_node_dofs_over_period()` walks the paired lists `Periodicity::master_nodes()` and `slave_nodes()`. The temperature on a slave node gets the temperature on its master as its one source, with weight one. This covers the nodes of every layer of a thin shell, including the buffer. A temperature has no jump. It also covers the nodes of a bulk conductor and their twins on the conductor-air interface. A node that is its own partner is skipped. Setup stops if only one node in a pair carries a temperature. It also stops if the master's temperature itself depends on other unknowns. If a periodic mesh has no table of node pairs, setup stops; delete the processed mesh and run again. The magnetic field is not affected. `IWG::ties_nodes_over_period()` is false for every other weak form.
+
 **Files written before the layers were tied.**
 
 | File | What is wrong in it | What happens |
@@ -72,10 +74,11 @@ A cap is a connected set of master-plane nodes of buffer elements (`Periodicity:
 | mesh cache in the run directory | possibly layers that are free at the period planes | rebuilt: its stamp lacks the line `periodic.thinshell = tied` |
 | `.bfm` named in the deck | the same | refused if the file holds thin shells and the period comes with the file or from the deck; rebuild it from the `.msh` |
 | `memdump.hdf5` | possibly an edge history with the wrong sign on the slave edges that the tie turns | refused; delete it or set `restart : false` |
+| `memdump.hdf5` of a coupled run | a temperature history saved while the slave nodes were free | refused because the dump lacks `periodic_temperature`; delete it or set `restart : false` |
 
 The cache stamp carries the line for every deck with a `layers` section and a `periodic` block. A dump is marked for every periodic mesh with thin shells, even where no tape reaches a period plane.
 
-**Not covered.** The temperature of a thin shell is not tied over the period. A buffer whose nodes all lie on the two period planes (a tape one element long) has no node left for its gauge pin and is refused.
+**Not covered.** The temperature tie reaches the nodes paired by the periodicity. A thermal node on a period plane without a partner stays free. A gauge that fixes the temperature on a slave node pins its master instead (`Bearing` forwards it). Two gauges with different values on the two nodes of a pair overwrite one another without a message. The standalone constructor `ThermalFactory( file, Mesh * )` on a mesh that carries the buffer sources of the magnetic field stops at setup. A buffer whose nodes all lie on the two period planes (a tape one element long) has no node left for its gauge pin. It is refused.
 
 ---
 

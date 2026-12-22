@@ -913,7 +913,12 @@ messages otherwise:
 | "The layers of a thin shell are upside down on one period plane" | change the sign of all sideset IDs of the tape at one of the two nodes that the message names (see signed sidesets under `thinshell`) |
 | "continues over the period in another thin shell" | name the sidesets of both tapes in one `thinshell` section |
 
-The temperature of a thin shell is not tied over the period.
+**Temperature on a periodic model.** In a coupled run, temperature is also tied over
+the period. Every node of a conductor, ferro, buffer or thin-shell block on the target
+plane takes the temperature of its partner on the source plane. Setup stops if only one
+node in a pair carries a temperature. This means the two planes do not cut the same
+blocks. A `memdump.hdf5` of a periodic coupled run written before temperature was tied
+is refused at startup. Delete it, or set `restart : false ;` in the `timestep` section.
 
 ---
 

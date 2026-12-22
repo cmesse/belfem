@@ -173,7 +173,7 @@ This applies to nodes, edges, and faces. Self-paired entities (on the rotation a
 
 Nodes that lie on both periodic planes (e.g., on the rotation axis of a cylindrical geometry) are paired with themselves: `node->periodic() == node`. This is necessary for edge and face matching to work correctly, since matching keys are built from periodic indices which require every boundary node to have a valid index.
 
-Self-paired entities are skipped in `create_dofwise_periodicities_master()` (since constraining a DOF to itself is a no-op).
+On a mesh read from the `.bfm` cache, the pointer of a self-paired node is not set. `PeriodicityFactory::crosslink()` skips `A == B`. To recognize a self-paired node, code compares the aligned entries of `master_nodes()` and `slave_nodes()`. `DofData::tie_node_dofs_over_period()` uses this comparison and skips the node. This function ties the temperature over the period.
 
 ---
 
@@ -242,4 +242,4 @@ tPeriodicity->update();
 | `src/homology/cl_CutFactory.cpp` | Periodicity propagation through thin-shell and cut duplicates |
 | `src/fem/kernel/cl_ThinShellFactory.cpp` (namespace `mesh`) | Periodicity propagation through layer nodes |
 | `src/fem/maxwell/cl_MaxwellFactory.cpp` | Orchestrates rebuild via `collect_nodes_from_flags_12()` + `update()` |
-| `src/fem/kernel/cl_FEM_DofMgr_DofData.cpp` | DOF-level periodic constraints (`create_dofwise_periodicities_master()`) |
+| `src/fem/kernel/cl_FEM_DofMgr_DofData.cpp` | DOF-level constraints from node sources (`create_dofwise_t_matrices_master()`) and the temperature tie from node pairs (`tie_node_dofs_over_period()`) |

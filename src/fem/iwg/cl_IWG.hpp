@@ -848,6 +848,15 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
              /**
+              * true if node dofs are tied between period planes by mesh node
+              * pairs, slave = master; node sources belong to another field
+              */
+             virtual bool
+             ties_nodes_over_period() const ;
+
+//-----------------------------------------------------------------------------
+
+             /**
               * if this number is > 0, we have langrande dofs such as contact
               */
              uint
@@ -1514,6 +1523,14 @@ namespace belfem
 
         inline bool
         IWG::has_edge_dofs() const
+        {
+            return false ;
+        }
+
+//------------------------------------------------------------------------------
+
+        inline bool
+        IWG::ties_nodes_over_period() const
         {
             return false ;
         }

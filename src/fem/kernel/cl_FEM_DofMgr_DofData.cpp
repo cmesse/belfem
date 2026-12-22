@@ -10,6 +10,7 @@
  */
 
 #include "cl_FEM_DofMgr_DofData.hpp"
+#include "cl_Logger.hpp"
 #include "cl_FEM_DofMgr_SolverData.hpp"
 
 #include "cl_FEM_DofManager.hpp"
@@ -2009,6 +2010,11 @@ namespace belfem
 
                     this->create_dofwise_t_matrices_master() ;
 
+                    if ( mParent->iwg()->ties_nodes_over_period() )
+                    {
+                        this->tie_node_dofs_over_period() ;
+                    }
+
                     // Remove DoFs from mHangingDOFs that ended up not being hanging
                     // (sources couldn't be set because of missing matching DoF types)
 
@@ -2299,6 +2305,11 @@ namespace belfem
                         {
                             case EntityType::NODE :
                             {
+                                BELFEM_ERROR( mMesh->node_exists( tMeshID ),
+                                    "rank %u has a hanging dof whose source sits on node %lu, and that node is not on its part of the mesh",
+                                    ( unsigned int ) mCommRank,
+                                    ( long unsigned int ) tMeshID );
+
                                 tNewDofs( tCount ) = new Dof( tID, tType, mMesh->node( tMeshID ) );
                                 break ;
                             }
@@ -3507,6 +3518,102 @@ namespace belfem
                     tDof->set_sources( tSources, tWeights );
 
                 }
+            }
+
+//------------------------------------------------------------------------------
+
+            void
+            DofData::tie_node_dofs_over_period()
+            {
+                if ( ! mMesh->has_periodicity() ) return ;
+
+                // paired by index
+                Cell< mesh::Node * > & tMasters = mMesh->periodicity()->master_nodes() ;
+                Cell< mesh::Node * > & tSlaves  = mMesh->periodicity()->slave_nodes() ;
+
+                BELFEM_ERROR( tMasters.size() > 0 && tMasters.size() == tSlaves.size(),
+                    "the mesh is periodic but has no table of node pairs ( %lu master and %lu slave nodes ). Delete the processed mesh ( .bfm ) and run again.",
+                    ( long unsigned int ) tMasters.size(),
+                    ( long unsigned int ) tSlaves.size() );
+
+                index_t tNumTied = 0 ;
+
+                for ( index_t k = 0; k < tMasters.size(); ++k )
+                {
+                    const mesh::Node * tA = tMasters( k );
+                    const mesh::Node * tB = tSlaves( k );
+
+                    // a node on both planes
+                    if ( tA == tB ) continue ;
+
+                    for ( uint t = 0; t < mNumDofTypes; ++t )
+                    {
+                        const id_t tMasterID = this->node_dof_id( tA->id(), t );
+                        const id_t tSlaveID  = this->node_dof_id( tB->id(), t );
+
+                        const bool tHasMaster = mDofMap.key_exists( tMasterID );
+                        const bool tHasSlave  = mDofMap.key_exists( tSlaveID );
+
+                        if ( ! tHasMaster && ! tHasSlave ) continue ;
+
+                        BELFEM_ERROR( tHasMaster && tHasSlave,
+                            "nodes %lu and %lu are a pair of the period, but only node %lu carries dof type %u: the two period planes do not cut the same blocks",
+                            ( long unsigned int ) tA->id(),
+                            ( long unsigned int ) tB->id(),
+                            ( long unsigned int ) ( tHasMaster ? tA->id() : tB->id() ),
+                            ( unsigned int ) t );
+
+                        Dof * tMaster = mDofMap( tMasterID );
+                        Dof * tSlave  = mDofMap( tSlaveID );
+
+                        BELFEM_ERROR( tMaster->entity_type() == EntityType::NODE
+                                   && tSlave->entity_type() == EntityType::NODE,
+                            "dof ids %lu and %lu of the period pair ( %lu, %lu ) do not belong to nodes",
+                            ( long unsigned int ) tMasterID,
+                            ( long unsigned int ) tSlaveID,
+                            ( long unsigned int ) tA->id(),
+                            ( long unsigned int ) tB->id() );
+
+                        if ( tSlave->is_hanging() )
+                        {
+                            // tied through the node sources already
+                            BELFEM_ERROR( tSlave->number_of_sources() == 1
+                                       && tSlave->source( 0 ) == tMaster
+                                       && tSlave->weight( 0 ) == 1.0,
+                                "node %lu is the slave of node %lu over the period, but its dof of type %u depends on something else",
+                                ( long unsigned int ) tB->id(),
+                                ( long unsigned int ) tA->id(),
+                                ( unsigned int ) t );
+                        }
+                        else
+                        {
+                            tSlave->set_source( tMaster, 1.0 );
+                        }
+
+                        ++tNumTied ;
+                    }
+                }
+
+                // the readers of a hanging dof expand one level only, so no master may hang
+                // once all pairs are tied, whatever the order of the pairs
+                for ( index_t k = 0; k < tMasters.size(); ++k )
+                {
+                    if ( tMasters( k ) == tSlaves( k ) ) continue ;
+
+                    for ( uint t = 0; t < mNumDofTypes; ++t )
+                    {
+                        const id_t tMasterID = this->node_dof_id( tMasters( k )->id(), t );
+
+                        BELFEM_ERROR( ! mDofMap.key_exists( tMasterID ) || ! mDofMap( tMasterID )->is_hanging(),
+                            "node %lu is the master of node %lu over the period, but its dof of type %u depends on other dofs itself",
+                            ( long unsigned int ) tMasters( k )->id(),
+                            ( long unsigned int ) tSlaves( k )->id(),
+                            ( unsigned int ) t );
+                    }
+                }
+
+                gLog.message( InfoLevel::Detailed, "    periodic node dofs : %lu tied",
+                    ( long unsigned int ) tNumTied );
             }
 
 //------------------------------------------------------------------------------
