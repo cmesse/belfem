@@ -384,6 +384,13 @@ namespace belfem
                 aPeriodicity->master_facets(),
                 aPeriodicity->slave_facets() );
 
+            for ( const bool tMaster : { true, false } )
+            {
+                BELFEM_ERROR( ( tMaster ? aPeriodicity->master_facets() : aPeriodicity->slave_facets() ).size() > 0,
+                    "the %s plane of the period has no facets. Add the plane to the physical surfaces of the mesh.",
+                    tMaster ? "source" : "target" );
+            }
+
             this->reset_bitsets( mMesh->number_of_nodes(),
                                  mMesh->number_of_edges(),
                                  mMesh->number_of_faces() );

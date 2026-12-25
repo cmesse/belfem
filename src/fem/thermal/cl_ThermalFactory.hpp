@@ -65,6 +65,7 @@ namespace belfem
         public:
 //------------------------------------------------------------------------------
 
+            //! for a run without a magnetic field; no node of a buffer layer may have sources
             ThermalFactory( const string & aInputFile, Mesh * aMesh );
 
             ThermalFactory( const string & aInputFile, Kernel * aMagneticKernel );

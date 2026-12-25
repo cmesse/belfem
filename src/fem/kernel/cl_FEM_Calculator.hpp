@@ -231,8 +231,10 @@ namespace belfem
                 //! "binomial" and "Tseam" workspaces of the wall calculator
                 Vector< real > * mBinomialVec = nullptr ;
                 Vector< real > * mTseamVec = nullptr ;
-                //! scratch for the master in-plane field ( Em * q_master )
+                //! scratch for the in-plane field of the master
                 Vector< real > mWork ;
+                //! circulation of h along the three edges of each face of the master
+                Vector< real > mCirculation ;
 
             public:
 

@@ -23,6 +23,7 @@
 
 #include "cl_FEM_Controller.hpp"
 #include "fn_FEM_ghost_switch.hpp"
+#include "fn_buffer_rim.hpp"
 #include "fn_coating_trace.hpp"
 #include "fn_FEM_resume_iv_trace.hpp"
 #include "fn_FEM_timestep_control.hpp"
@@ -4543,6 +4544,11 @@ namespace belfem
                     hdf5::save_scalar_to_file( tGroup, "periodic_temperature", ( uint ) 1, tStatus );
                 }
 
+                if ( mesh::has_buffer_layers( mMesh ) )
+                {
+                    hdf5::save_scalar_to_file( tGroup, "buffer_rim", mMesh->buffer_rim_tag(), tStatus );
+                }
+
                 if ( mesh::coating_trace( mMesh ) == mesh::CoatingTrace::Tied )
                 {
                     hdf5::save_scalar_to_file( tGroup, "coating_tied", ( uint ) 1, tStatus );
@@ -4668,6 +4674,24 @@ namespace belfem
                         "%s was written without the periodic tie of the temperature and cannot be "
                         "resumed. Delete it, or set restart : false in the timestep section.",
                         aPath.c_str() );
+
+                    // without the tie, part of the saved current may run along the rim of a buffer
+                    if ( mesh::has_buffer_layers( mMesh ) )
+                    {
+                        BELFEM_ERROR( hdf5::dataset_exists( tGroup, "buffer_rim" ),
+                            "%s was written with an open potential step at the rims of the buffer layers and "
+                            "cannot be resumed. Delete it, or set restart : false in the timestep section.",
+                            aPath.c_str() );
+
+                        herr_t   tStatus = 0 ;
+                        uint64_t tTag = 0 ;
+                        hdf5::load_scalar_from_file( tGroup, "buffer_rim", tTag, tStatus );
+                        BELFEM_ERROR( tTag == mMesh->buffer_rim_tag(),
+                            "%s was written with other nodes tied at the rims of the buffer layers and cannot "
+                            "be resumed. Check the symmetry planes, delete the file, or set restart : false in "
+                            "the timestep section.",
+                            aPath.c_str() );
+                    }
 
                     // the mesh checksum excludes the sources of the wall edges
                     {

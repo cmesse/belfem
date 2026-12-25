@@ -80,6 +80,24 @@ namespace belfem
         uint64_t mConfigTag = 0 ;
         string   mConfigText ;
 
+        // fingerprint of the buffer layers, their rim ties and the abstract nodes; zero without buffer layers
+        uint64_t mBufferRimTag = 0 ;
+
+        // The terminals of the build in the order of their conductors: the number of groups,
+        // then per group 1 for a thin shell, the number of ids, and the ids
+        Cell< id_t > mTerminalRecord ;
+        bool mHasTerminalRecord = false ;
+
+        // the solver setup has removed node sources, so a mesh file would lack them
+        bool mNodeTiesRemoved = false ;
+
+        // The boundary of the tapes as the rim search read it, pairs of an id and a value.
+        // Planes: sideset that holds a boundary edge of a tape with a buffer, and its mesh::RimEdge.
+        // Curves: terminal curve of a tape, and 1 if that tape has a buffer and an open long edge
+        Cell< std::pair< id_t, id_t > > mRimPlanes ;
+        Cell< std::pair< id_t, id_t > > mRimCurves ;
+        bool mHasRimRecord = false ;
+
         string mPath ;
 
         Cell< mesh::Element * > mElements;
@@ -1025,6 +1043,74 @@ namespace belfem
 
         const string &
         config_text() const ;
+
+        void
+        set_buffer_rim_tag( const uint64_t aTag )
+        {
+            mBufferRimTag = aTag ;
+        }
+
+        uint64_t
+        buffer_rim_tag() const
+        {
+            return mBufferRimTag ;
+        }
+
+        //! after this call, save() refuses to write a .bfm or .hdf5
+        void
+        mark_node_ties_removed()
+        {
+            mNodeTiesRemoved = true ;
+        }
+
+        //! see mRimPlanes; the mesh file keeps the record
+        void
+        set_rim_record(
+            const Cell< std::pair< id_t, id_t > > & aPlanes,
+            const Cell< std::pair< id_t, id_t > > & aCurves )
+        {
+            mRimPlanes    = aPlanes ;
+            mRimCurves    = aCurves ;
+            mHasRimRecord = true ;
+        }
+
+        bool
+        has_rim_record() const
+        {
+            return mHasRimRecord ;
+        }
+
+        //! see mTerminalRecord; the mesh file keeps the record
+        void
+        set_terminal_record( const Cell< id_t > & aRecord )
+        {
+            mTerminalRecord    = aRecord ;
+            mHasTerminalRecord = true ;
+        }
+
+        bool
+        has_terminal_record() const
+        {
+            return mHasTerminalRecord ;
+        }
+
+        const Cell< id_t > &
+        terminal_record() const
+        {
+            return mTerminalRecord ;
+        }
+
+        const Cell< std::pair< id_t, id_t > > &
+        rim_planes() const
+        {
+            return mRimPlanes ;
+        }
+
+        const Cell< std::pair< id_t, id_t > > &
+        rim_curves() const
+        {
+            return mRimCurves ;
+        }
 
 //------------------------------------------------------------------------------
 

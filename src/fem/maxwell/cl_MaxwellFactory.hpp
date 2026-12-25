@@ -108,6 +108,8 @@ namespace belfem
             Cell< mesh::Node * >    mThinShellMasterNodes ;
             Cell< mesh::Node * >    mThinShellSlaveNodes ;
 
+            Cell< std::pair< mesh::Node *, mesh::Node * > > mBufferRims ;
+
             struct EdgeWorkData
             {
                 Cell< mesh::Node * > NodesOnThinShell ;
@@ -218,6 +220,12 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+            //! Compares the mesh's record of the tape boundaries with the types and conditions of this
+            //! run. Refuses buffer layers or planes of another kind, a driven tape with an open long edge
+            //! and, beside one, other terminals than the build had. Rank 0, after create_thinshells()
+            void
+            check_buffer_edges();
+
             //! Refuses a conductor facet against air, buffer or ferro that lies in no interface or
             //! thin-shell sideset. Rank 0 only, call before the cuts.
             void
@@ -293,6 +301,10 @@ namespace belfem
 
             void
             create_terminal_list();
+
+            //! mTerminals in the layout of Mesh::terminal_record()
+            Cell< id_t >
+            terminal_record() const ;
 
 //------------------------------------------------------------------------------
 

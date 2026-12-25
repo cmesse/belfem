@@ -208,13 +208,16 @@ namespace
             uint tNumNodes = 0 ;
             uint tNumFree = 0 ;
             real tJump = 0.0 ;
+            const real tCenter = tNumTapes == 1 ? 0.0 : t == 1 ? 1e-3 : -1e-3 ;
             for ( mesh::Node * tNode : tBuffer )
             {
                 if ( tNumTapes == 2 && ( tNode->y() > 0.0 ) != ( t == 1 ) ) continue ;
 
                 fem::Dof * tMaster = tPhi( tNode );
                 fem::Dof * tSlave  = tPhi( tNode->periodic() );
-                EXPECT_FALSE( tMaster->is_hanging() );
+                // the buffer lies between levels 2 and 3 of this stack
+                const bool tIsRim = std::abs( std::hypot( tNode->x(), tNode->y() - tCenter ) - 1e-3 ) < 1e-6 ;
+                EXPECT_EQ( tMaster->is_hanging(), tIsRim && tLevels.at( tNode ) == 3 );
 
                 if ( tNumNodes++ == 0 ) tJump = value( tSlave ) - value( tMaster );
                 EXPECT_NEAR( value( tSlave ) - value( tMaster ), tJump, 1e-12 );
@@ -450,14 +453,17 @@ TEST( PeriodicThinShell, FilesWithFreeLayersAreRefused )
     const std::string tBfmDeck = tDir.write( "bfm.conf", tNamesBfm );
     EXPECT_EQ( refusal( [ & ]() { fem::MaxwellFactory tOther( tBfmDeck ); } ), "" );
 
-    // the file brings its period along, so the deck needs no periodic block
+    // with a buffer layer, the file takes only the settings of its build
     const std::string tPeriodic = "    periodic\n    {\n        source : 1, 2, 4 ;\n        target : 9, 10, 28 ;\n    }\n" ;
     ASSERT_NE( tNamesBfm.find( tPeriodic ), std::string::npos );
     tNamesBfm.erase( tNamesBfm.find( tPeriodic ), tPeriodic.size() );
     const std::string tBareDeck = tDir.write( "bare.conf", tNamesBfm );
+    EXPECT_NE( refusal( [ & ]() { fem::MaxwellFactory tOther( tBareDeck ); } ).find( "different mesh configuration" ),
+               std::string::npos );
+
     EXPECT_EQ( refusal( [ & ]()
     {
-        fem::MaxwellFactory tOther( tBareDeck );
+        fem::MaxwellFactory tOther( tBfmDeck );
         auto tOtherKernel = tOther.create_magnetic_kernel();
         check_ties( tOther.mesh(), tOtherKernel->dofmgr(), { 0.8, gPeriod, 1, 3 } );
 
@@ -484,6 +490,15 @@ TEST( PeriodicThinShell, FilesWithFreeLayersAreRefused )
                std::string::npos );
     EXPECT_NE( refusal( [ & ]() { fem::MaxwellFactory tOther( tBareDeck ); } ).find( "without the periodic ties" ),
                std::string::npos );
+
+    // without a buffer layer, the file brings its period along and the deck needs no periodic block
+    std::filesystem::remove( "box.bfm" );
+    {
+        fem::MaxwellFactory tPlain( tDir.write( "plain.conf", without_buffer( gDeck ) ) );
+        tPlain.create_magnetic_kernel();
+    }
+    const std::string tBarePlain = tDir.write( "bare_plain.conf", without_buffer( tNamesBfm ) );
+    EXPECT_EQ( refusal( [ & ]() { fem::MaxwellFactory tOther( tBarePlain ); tOther.create_magnetic_kernel(); } ), "" );
 }
 
 // half a turn over the period: each tape continues in the other one

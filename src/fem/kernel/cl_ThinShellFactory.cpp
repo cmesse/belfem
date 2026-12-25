@@ -9,9 +9,12 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
+#include <map>
+
 #include "commtools.hpp"
 #include "cl_ThinShellFactory.hpp"
 #include "fn_coating_trace.hpp"
+#include "fn_buffer_rim.hpp"
 
 #include "assert.hpp"
 #include "cl_Logger.hpp"
@@ -147,6 +150,15 @@ namespace belfem
                     tMaterials( b ).c_str() );
             }
 
+            // the outer edges of the stack hang on the air, those of a buffer on its own nodes
+            for ( const string & tLabel : { tMaterials.first(), tMaterials.last() } )
+            {
+                BELFEM_ERROR( mMaterialMap->find( string_to_lower( tLabel ) )->second->have( MaterialProperty::rho ),
+                    "The outermost layer '%s' of thin shell '%s' has no resistivity. A buffer must lie between two conducting layers.",
+                    tLabel.c_str(),
+                    aProtoShell->label().c_str() );
+            }
+
             if ( mCreateGhostFacets )
             {
                 // this sequence makes sure that we only create duplicates
@@ -234,6 +246,7 @@ namespace belfem
             }
 
             this->create_buffers( aProtoShell->materials(), tLayers, tBlocks );
+            this->collect_buffer_rims( aProtoShell, tNodes, tFacets, tLayers, tBlocks );
 
             index_t g = 0 ;
             if ( mCreateGhostFacets )
@@ -857,6 +870,218 @@ namespace belfem
             for ( Node * tNode : aNodes )
             {
                 tNode->set_index( tCount++ );
+            }
+        }
+
+        void
+        ThinShellFactory::collect_buffer_rims(
+            Protoshell * aProtoShell,
+            const Cell< Node * > & aNodes,
+            const Cell< Facet * > & aFacets,
+            const Cell< Layer * > & aLayers,
+            const Cell< Block * > & aBlocks )
+        {
+            bool tHaveBuffer = false ;
+            for ( const Block * tBlock : aBlocks )
+            {
+                tHaveBuffer = tHaveBuffer || tBlock->domain_type() == DomainType::Buffer ;
+            }
+            if ( ! tHaveBuffer )
+            {
+                for ( const Curve * tCurve : aProtoShell->terminal_curves() )
+                {
+                    mRimCurves.push( std::make_pair( tCurve->id(), id_t( 0 ) ) );
+                }
+                return ;
+            }
+
+            BELFEM_ERROR( aLayers.size() == aBlocks.size() + 1,
+                "buffer layers are only implemented for first order thin shells" );
+
+            const bool    tIs3D     = mMesh->number_of_dimensions() == 3 ;
+            const index_t tNumNodes = aNodes.size() ;
+
+            // the opened shell has two faces, and a terminal curve runs along both. The layers use
+            // the nodes of the master face
+            std::map< const Node *, const Node * > tMasters ;
+            for ( index_t k=0; k<mMasterNodes.size(); ++k )
+            {
+                tMasters[ mSlaveNodes( k ) ] = mMasterNodes( k );
+            }
+
+            // position on the surface, or tNumNodes for a node that is not on it
+            auto tPosition = [ & ]( const Node * aNode ) -> index_t
+            {
+                const auto   tMaster = tMasters.find( aNode->original() );
+                const Node * tNode   = tMaster == tMasters.end() ? aNode->original() : tMaster->second ;
+                return tNode->index() < tNumNodes && aNodes( tNode->index() ) == tNode ?
+                    tNode->index() : tNumNodes ;
+            };
+
+            // facets per edge; in 2D the edge is a pair of identical indices
+            std::map< std::pair< index_t, index_t >, uint > tEdges ;
+
+            auto tKey = []( const index_t aA, const index_t aB )
+            {
+                return std::make_pair( std::min( aA, aB ), std::max( aA, aB ) );
+            };
+
+            // union-find: a shell can hold several tapes that do not touch
+            Cell< index_t > tTapes( tNumNodes, 0 );
+            for ( index_t k=0; k<tNumNodes; ++k ) tTapes( k ) = k ;
+
+            auto tTape = [ & ]( index_t aNode ) -> index_t
+            {
+                while ( tTapes( aNode ) != aNode ) aNode = tTapes( aNode ) = tTapes( tTapes( aNode ) );
+                return aNode ;
+            };
+
+            for ( const Facet * tFacet : aFacets )
+            {
+                for ( uint k=0; k<mNumDimensions; ++k )
+                {
+                    const index_t tA = tPosition( tFacet->node( k ) );
+                    const index_t tB = tIs3D ? tPosition( tFacet->node( ( k + 1 ) % 3 ) ) : tA ;
+                    ++tEdges[ tKey( tA, tB ) ];
+                    if ( tA < tNumNodes && k > 0 ) tTapes( tTape( tA ) ) = tTape( tPosition( tFacet->node( 0 ) ) );
+                }
+            }
+
+            // boundary edges of the terminal curves, with the id of the curve
+            std::map< std::pair< index_t, index_t >, id_t > tOnCurve ;
+            if ( tIs3D )
+            {
+                for ( Curve * tCurve : aProtoShell->terminal_curves() )
+                {
+                    const Cell< Node * > & tNodes = tCurve->nodes() ;
+                    for ( index_t k=1; k<tNodes.size(); ++k )
+                    {
+                        const auto tEdge = tEdges.find( tKey( tPosition( tNodes( k-1 ) ), tPosition( tNodes( k ) ) ) );
+                        if ( tEdge == tEdges.end() ) continue ;
+
+                        if ( tEdge->second == 1 ) tOnCurve[ tEdge->first ] = tCurve->id() ;
+                        tEdges.erase( tEdge );
+                    }
+                }
+            }
+
+            // a shell edge lies on the boundary if both ends belong to one boundary facet. An edge
+            // can lie on two planes, so the edges that are no rim are removed after the loop
+            std::map< std::pair< index_t, index_t >, id_t > tInside = tOnCurve ;
+            DynamicBitset tIsOpen( tNumNodes );
+            Cell< std::pair< index_t, index_t > > tNoRim ;
+            for ( SideSet * tSideSet : mMesh->sidesets() )
+            {
+                if ( tSideSet->number_of_facets() == 0 || tSideSet->facets()( 0 )->has_slave() ) continue ;
+
+                const RimEdge tType = rim_edge( tSideSet->domain_type() );
+                if ( tType == RimEdge::Ignored ) continue ;
+
+                bool tHoldsRim = false ;
+                bool tHoldsTerminal = false ;
+                for ( const Facet * tFacet : tSideSet->facets() )
+                {
+                    for ( uint i=0; i<tFacet->number_of_nodes(); ++i )
+                    {
+                        const index_t tA = tPosition( tFacet->node( i ) );
+                        if ( tA == tNumNodes ) continue ;
+
+                        for ( uint j=i; j<tFacet->number_of_nodes(); ++j )
+                        {
+                            const index_t tB = tPosition( tFacet->node( j ) );
+
+                            // no current crosses a symmetry plane, so no terminal lies in one
+                            const auto tCurve = tOnCurve.find( tKey( tA, tB ) );
+                            BELFEM_ERROR( tType != RimEdge::Tied || tCurve == tOnCurve.end(),
+                                "Curve %lu of thin shell %s runs along the symmetry plane of sideset %lu. No current "
+                                "crosses a symmetry plane, so a tape with a buffer layer has no terminal there. "
+                                "Remove the curve from the topology.",
+                                ( long unsigned int ) ( tCurve == tOnCurve.end() ? 0 : tCurve->second ),
+                                aProtoShell->label().c_str(),
+                                ( long unsigned int ) tSideSet->id() );
+                            tHoldsTerminal = tHoldsTerminal || tCurve != tOnCurve.end() ;
+                            tInside.erase( tKey( tA, tB ) );
+
+                            const auto tEdge = tEdges.find( tKey( tA, tB ) );
+                            if ( tB == tNumNodes || tEdge == tEdges.end() || tEdge->second != 1 ) continue ;
+
+                            tHoldsRim = true ;
+                            if ( tType == RimEdge::Tied ) continue ;
+
+                            tNoRim.push( tEdge->first );
+                            if ( tType == RimEdge::Open ) tIsOpen.set( tTape( tA ) );
+                        }
+                    }
+                }
+                if ( tHoldsRim || tHoldsTerminal )
+                {
+                    mRimPlanes.push( std::make_pair( tSideSet->id(),
+                        static_cast< id_t >( tHoldsRim ? tType : RimEdge::Terminal ) ) );
+                }
+            }
+            for ( const auto & tEdge : tNoRim ) tEdges.erase( tEdge );
+
+            // a declared curve off the outer boundary would take the tie from a long edge
+            BELFEM_ERROR( tInside.empty(),
+                "Curve %lu of thin shell %s runs along an edge of the tape inside the mesh. A "
+                "terminal of a tape with a buffer layer lies on the outer boundary of the mesh. "
+                "Remove the curve from the topology.",
+                ( long unsigned int ) ( tInside.empty() ? 0 : tInside.begin()->second ),
+                aProtoShell->label().c_str() );
+
+            for ( const Curve * tCurve : aProtoShell->terminal_curves() )
+            {
+                bool tOpen = false ;
+                for ( const Node * tNode : tCurve->nodes() )
+                {
+                    const index_t tA = tPosition( tNode );
+                    tOpen = tOpen || ( tA < tNumNodes && tIsOpen.test( tTape( tA ) ) );
+                }
+                mRimCurves.push( std::make_pair( tCurve->id(), id_t( tOpen ) ) );
+            }
+
+            // the curve of another shell drives an open tape of this one if a step of it runs along that tape
+            for ( const Curve * tCurve : mDeclaredCurves )
+            {
+                bool tIsOwn = false ;
+                for ( const Curve * tOwn : aProtoShell->terminal_curves() ) tIsOwn = tIsOwn || tOwn == tCurve ;
+                if ( tIsOwn ) continue ;
+
+                const Cell< Node * > & tNodes = tCurve->nodes() ;
+                bool tRunsAlong = false ;
+                for ( index_t k=1; k<tNodes.size(); ++k )
+                {
+                    const index_t tA = tPosition( tNodes( k-1 ) );
+                    const index_t tB = tPosition( tNodes( k ) );
+                    tRunsAlong = tRunsAlong || ( tA < tNumNodes && tB < tNumNodes && tA != tB
+                        && tTape( tA ) == tTape( tB ) && tIsOpen.test( tTape( tA ) ) );
+                }
+                if ( tRunsAlong ) mRimCurves.push( std::make_pair( tCurve->id(), id_t( 1 ) ) );
+            }
+
+            DynamicBitset tIsStation( tNumNodes );
+            for ( const auto & tEdge : tEdges )
+            {
+                if ( tEdge.second != 1 ) continue ;
+                tIsStation.set( tEdge.first.first );
+                tIsStation.set( tEdge.first.second );
+            }
+            Cell< index_t > tStations ;
+            tIsStation.where( tStations );
+
+            // buffers in contact share the lowest node of the group
+            index_t tLowest = 0 ;
+            for ( index_t b=0; b<aBlocks.size(); ++b )
+            {
+                if ( aBlocks( b )->domain_type() != DomainType::Buffer )
+                {
+                    tLowest = b + 1 ;
+                    continue ;
+                }
+                for ( const index_t k : tStations )
+                {
+                    mBufferRims.push( std::make_pair( aLayers( tLowest )->Nodes( k ), aLayers( b+1 )->Nodes( k ) ) );
+                }
             }
         }
 

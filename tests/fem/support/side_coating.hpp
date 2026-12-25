@@ -92,18 +92,28 @@ namespace test
     typedef std::map< id_t, real > Row ;
 
     inline Row
-    row( fem::DofManager * aField, mesh::Basis * aEdge )
+    row( fem::Dof * aDof )
     {
-        fem::Dof * tDof = aField->dof( aField->calculate_dof_id(
-            static_cast< mesh::Edge * >( aEdge ), aField->iwg()->doftype( "edge_h" ) ) );
-
         Row aRow ;
-        if ( ! tDof->is_hanging() ) aRow[ tDof->id() ] = 1.0 ;
-        for ( uint s=0; s<tDof->number_of_sources(); ++s )
+        if ( ! aDof->is_hanging() ) aRow[ aDof->id() ] = 1.0 ;
+        for ( uint s=0; s<aDof->number_of_sources(); ++s )
         {
-            if ( std::abs( tDof->weight( s ) ) > 1e-12 ) aRow[ tDof->source( s )->id() ] += tDof->weight( s );
+            if ( std::abs( aDof->weight( s ) ) > 1e-12 ) aRow[ aDof->source( s )->id() ] += aDof->weight( s );
         }
         return aRow ;
+    }
+
+    inline Row
+    row( fem::DofManager * aField, mesh::Basis * aEdge )
+    {
+        return row( aField->dof( aField->calculate_dof_id(
+            static_cast< mesh::Edge * >( aEdge ), aField->iwg()->doftype( "edge_h" ) ) ) );
+    }
+
+    inline Row
+    row( fem::DofManager * aField, mesh::Node * aNode, const std::string & aType="phi" )
+    {
+        return row( aField->dof( aField->calculate_dof_id( aNode, aField->iwg()->doftype( aType ) ) ) );
     }
 
     inline void

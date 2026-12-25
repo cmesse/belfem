@@ -58,6 +58,7 @@
 #include "fn_Mesh_symrcm_nodes.hpp"
 #include "fn_mesh_config_tag.hpp"
 #include "fn_coating_trace.hpp"
+#include "fn_buffer_rim.hpp"
 #include "fn_Graph_multibfs.hpp"
 #include "op_Graph_Vertex_ID.hpp"
 #include "op_Graph_Vertex_Index.hpp"
@@ -378,6 +379,24 @@ namespace belfem
                 "Rebuild the file from the .msh.",
                 filename( tMeshPath ).c_str() );
 
+            BELFEM_ERROR(
+                ! mesh::has_buffer_layers( aMesh.get() )
+                || ( "\n" + aMesh->config_text() + "\n" ).find( "\nbuffer.rim = closed\n" ) != string::npos,
+                "%s was built with an open potential step at the rims of its buffer layers. "
+                "Rebuild the file from the .msh.",
+                filename( tMeshPath ).c_str() );
+
+            // the ties at the rims of a buffer fit the configuration of the build only
+            if ( mesh::has_buffer_layers( aMesh.get() ) && tFileTag != maxwell::mesh_config_tag( *mInputFile ) )
+            {
+                this->report_config_difference( aMesh->config_text(), maxwell::mesh_config_text( *mInputFile ) );
+
+                BELFEM_ERROR( false,
+                    "%s has buffer layers and was built with a different mesh configuration than this "
+                    "input file describes. Rebuild the file from the .msh.",
+                    filename( tMeshPath ).c_str() );
+            }
+
             mesh::check_coating( aMesh.get(), filename( tMeshPath ) );
 
             return aMesh.release() ;
@@ -603,6 +622,12 @@ namespace belfem
             mesh::Curve * tCurve ;
             std::string tKey = aSection->key( i ) ;
             id_t tID = std::stoi( tKey ) ;
+            for ( const mesh::Curve * tOther : mCurves )
+            {
+                BELFEM_ERROR( tOther->id() != tID,
+                    "Curve %lu is declared twice in the topology ( the key %s is the same number )",
+                    ( long unsigned int ) tID, tKey.c_str() );
+            }
             if (mMesh->number_of_dimensions() == 2)
             {
                 Vector < id_t > aIDs ;
@@ -697,6 +722,11 @@ namespace belfem
         this->create_edges_and_faces_on_mesh();
         this->create_thinshells();
 
+        if ( mCommRank == 0 )
+        {
+            this->check_buffer_edges();
+        }
+
         this->synch_material_map();
 
         comm_barrier();
@@ -712,6 +742,20 @@ namespace belfem
                 mMesh->periodicity()->update() ;
                 mMesh->periodicity()->set_entity_dependencies();
             }
+
+            BELFEM_ERROR( mMesh->periodicity()->master_nodes().size() > 0,
+                "the mesh is periodic but has no table of node pairs. Delete the processed mesh ( .bfm ) and run again." );
+        }
+
+        // empty for a loaded mesh, which has the ties already
+        if ( mCommRank == 0 && mBufferRims.size() > 0 )
+        {
+            mesh::check_rims_over_period( mMesh, mBufferRims );
+            const index_t tNumTies = mesh::close_buffer_rims( mMesh, mBufferRims );
+
+            message( InfoLevel::Default,
+                "    no potential step across the buffer at %lu rim nodes",
+                ( long unsigned int ) tNumTies );
         }
 
         if ( mCommRank == 0 && mComputeCohomologies )
@@ -734,8 +778,20 @@ namespace belfem
             BELFEM_ERROR( ! mUseEnrichment,
                 "storing a .bfm of an enriched mesh is not supported" );
 
+            mMesh->set_buffer_rim_tag( mesh::compute_buffer_rim_tag( mMesh ) );
             mMesh->save( mMeshPath );
 
+        }
+        else if ( mCommRank == 0 )
+        {
+            const uint64_t tTag = mesh::compute_buffer_rim_tag( mMesh );
+
+            BELFEM_ERROR( ! mMesh->has_rim_record() || tTag == mMesh->buffer_rim_tag(),
+                "The buffer layers, the ties at their rims or the order of the conductors are not those the "
+                "mesh file was built with. "
+                "Delete the processed mesh ( .bfm ), or name the .msh in the input file, and run again." );
+
+            mMesh->set_buffer_rim_tag( tTag );
         }
 
         comm_barrier();
@@ -1166,6 +1222,7 @@ namespace belfem
             }
 
             this->create_terminal_list() ;
+            mMesh->set_terminal_record( this->terminal_record() );
 
             tFactory.set_terminals( mTerminals, mThinShellTerminalIndices ) ;
 
@@ -1246,6 +1303,23 @@ namespace belfem
                         uint b = 0;
                         for ( mesh::Block * tBlock : tShell->blocks() )
                         {
+                            // The layers were meshed as conductor or as buffer by what the material was
+                            // then. A block that the input file retypes is left to check_buffer_edges
+                            const string tMaterial = mMaterialBlockAssignment.key_exists( tBlock->id() ) ?
+                                mMaterialBlockAssignment( tBlock->id() ) : tMaterials( b );
+                            const string tName = string_to_lower( tMaterial );
+                            BELFEM_ERROR( mMaterialMap.key_exists( tName ),
+                                "Material %s of thin shell %s is not defined", tMaterial.c_str(), tShell->label().c_str() );
+                            const bool tConducts = mMaterialMap( tName )->have( MaterialProperty::rho );
+                            const DomainType tType = tBlock->domain_type();
+                            BELFEM_ERROR( ( tType != DomainType::ThinShell && tType != DomainType::Buffer )
+                                          || tConducts == ( tType == DomainType::ThinShell ),
+                                "Layer %u of thin shell %s was meshed as a %s layer, but its material %s is %s now. "
+                                "Delete the processed mesh ( .bfm ), or name the .msh in the input file, and run again.",
+                                ( unsigned int ) b + 1, tShell->label().c_str(),
+                                tConducts ? "buffer" : "conducting", tMaterial.c_str(),
+                                tConducts ? "a conductor" : "an insulator" );
+
                             if ( ! mMaterialBlockAssignment.key_exists( tBlock->id() ) )
                             {
                                 mMaterialBlockAssignment[ tBlock->id() ] = tMaterials( b );
@@ -1279,6 +1353,8 @@ namespace belfem
                     mThinShellSlaveNodes,
                        & mMaterialMap,
                     tGhostFacets );
+
+                tFactory.set_declared_curves( mCurves );
 
                 if ( mProtoshells.size() > 0 && mMesh->has_periodicity() )
                 {
@@ -1340,6 +1416,14 @@ namespace belfem
                     }
                 }
                 this->find_autopins( mMesh->autopins() ) ;
+                mBufferRims = tFactory.buffer_rims() ;
+
+                if ( mProtoshells.size() > 0 )
+                {
+                    Cell< std::pair< id_t, id_t > > tPlanes = tFactory.rim_planes() ;
+                    unique( tPlanes );
+                    mMesh->set_rim_record( tPlanes, tFactory.rim_curves() );
+                }
 
             }
             comm_barrier();
@@ -1430,6 +1514,150 @@ namespace belfem
                     tNumConditions++;
                 }
             }
+        }
+
+//------------------------------------------------------------------------------
+
+        Cell< id_t >
+        MaxwellFactory::terminal_record() const
+        {
+            Cell< id_t > aRecord ;
+            aRecord.push( mTerminals.size() );
+
+            for ( index_t k=0; k<mTerminals.size(); ++k )
+            {
+                bool tIsThinShell = false ;
+                for ( const id_t tIndex : mThinShellTerminalIndices )
+                {
+                    tIsThinShell = tIsThinShell || tIndex == k ;
+                }
+
+                aRecord.push( tIsThinShell ? 1 : 0 );
+                aRecord.push( mTerminals( k ).size() );
+                for ( const id_t tID : mTerminals( k ) ) aRecord.push( tID );
+            }
+            return aRecord ;
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        MaxwellFactory::check_buffer_edges()
+        {
+            const bool tHasBuffer = mesh::has_buffer_layers( mMesh );
+
+            const string tRebuild = mComputeCohomologies ? "" :
+                " Delete the processed mesh ( .bfm ), or name the .msh in the input file, and run again." ;
+
+            if ( ! mMesh->has_rim_record() )
+            {
+                BELFEM_ERROR( ! tHasBuffer,
+                    "the mesh file does not tell how the edges of its buffer layers were treated.%s",
+                    tRebuild.c_str() );
+                return ;
+            }
+
+            // the record counts, not the block types of this run: the ties follow the build
+            BELFEM_ERROR( mComputeCohomologies || tHasBuffer == ( mMesh->buffer_rim_tag() != 0 ),
+                "The tapes in the mesh file were built %s buffer layers, and this input file gives them %s.%s",
+                tHasBuffer ? "without" : "with",
+                tHasBuffer ? "some" : "none",
+                tRebuild.c_str() );
+
+            // a sideset keeps the type of the mesh file unless the input file names it, and of two
+            // declarations the last one counts. So the types are compared, not the declarations
+            Cell< id_t > tOpen ;
+            for ( const auto & tPlane : mMesh->rim_planes() )
+            {
+                const mesh::RimEdge tThen = static_cast< mesh::RimEdge >( tPlane.second );
+
+                // a plane of terminal curves may take any kind but that of a symmetry plane
+                const mesh::RimEdge tNow = mMesh->sideset_exists( tPlane.first ) ?
+                    mesh::rim_edge( mMesh->sideset( tPlane.first )->domain_type() ) : mesh::RimEdge::Ignored ;
+
+                BELFEM_ERROR( mMesh->sideset_exists( tPlane.first )
+                    && ( tThen == mesh::RimEdge::Terminal ? tNow != mesh::RimEdge::Tied : tNow == tThen ),
+                    "An edge of a tape with a buffer layer lies on sideset %lu. The mesh was built with "
+                    "this sideset as %s, and this input file makes it %s, so other rim nodes of the "
+                    "buffer would be tied.%s",
+                    ( long unsigned int ) tPlane.first,
+                    to_string( tThen ),
+                    mMesh->sideset_exists( tPlane.first ) ? to_string( tNow ) : "nothing",
+                    tRebuild.c_str() );
+
+                if ( tThen == mesh::RimEdge::Open ) tOpen.push( tPlane.first );
+            }
+
+            // The net current in a buffer is the difference of its potential steps at the two long
+            // edges, so a driven tape needs both tied. The conditions of this run count, also for
+            // a mesh that was built with others
+            bool tHaveBulk = false ;
+            for ( PhysicalBoundaryCondition * tBC : mBoundaryConditionFactory->boundary_conditions() )
+            {
+                if (    tBC->type() != BoundaryConditionType::Current
+                     && tBC->type() != BoundaryConditionType::CircuitCurrent
+                     && tBC->type() != BoundaryConditionType::Voltage
+                     && tBC->type() != BoundaryConditionType::CircuitVoltage ) continue ;
+
+                if ( ! tBC->is_thinshell() )
+                {
+                    tHaveBulk = true ;
+                    continue ;
+                }
+
+                for ( const id_t tID : tBC->domains() )
+                {
+                    bool tIsKnown = false ;
+                    for ( const auto & tCurve : mMesh->rim_curves() )
+                    {
+                        if ( tCurve.first != tID ) continue ;
+                        tIsKnown = true ;
+
+                        BELFEM_ERROR( tCurve.second == 0,
+                            "A tape with a buffer layer is driven through curve %lu, but a long edge of that "
+                            "tape lies on a plane that is not a symmetry plane. There, the current can bypass "
+                            "the conducting layers along the buffer. Declare the plane as air symmetry, or "
+                            "model the full width of the tape.",
+                            ( long unsigned int ) tID );
+                    }
+
+                    // the cut of any other curve may enclose the tape with the open edge
+                    BELFEM_ERROR( tIsKnown || tOpen.size() == 0,
+                        "Curve %lu carries a current or a voltage and is no terminal curve of a tape, while a "
+                        "long edge of a tape with a buffer layer lies on a plane that is not a symmetry plane. "
+                        "The setup cannot tell whether this current reaches that tape. Drive the tapes "
+                        "through their own curves.",
+                        ( long unsigned int ) tID );
+                }
+            }
+
+            if ( tOpen.size() == 0 ) return ;
+
+            // the k-th current of the run goes to the k-th conductor of the build, so on a loaded
+            // mesh the curves above say which tape is driven only if the terminals are the same
+            if ( ! mComputeCohomologies )
+            {
+                this->create_terminal_list();
+
+                BELFEM_ERROR( mMesh->has_terminal_record()
+                    && mMesh->terminal_record().vector_data() == this->terminal_record().vector_data(),
+                    "A long edge of a tape with a buffer layer lies on a plane that is not a symmetry plane, "
+                    "and the terminals of this input file are not those the mesh was built with, in the "
+                    "same order. So a current could reach that tape.%s",
+                    tRebuild.c_str() );
+            }
+
+            // which tapes a current of the bulk terminals reaches is not known here
+            if ( ! tHaveBulk ) return ;
+
+            string tSideSets ;
+            for ( const id_t tID : tOpen ) tSideSets += ( tSideSets.empty() ? "" : ", " ) + std::to_string( tID );
+
+            message( InfoLevel::Default,
+                "\n    Warning: a long edge of a tape with a buffer layer lies on a plane that is not a\n"
+                "             symmetry plane ( sidesets %s ). If a current of the bulk terminals reaches\n"
+                "             that tape, it can bypass the conducting layers along the buffer there.",
+                tSideSets.c_str() );
         }
 
 //------------------------------------------------------------------------------
@@ -2805,6 +3033,8 @@ namespace belfem
                                 ++tCount;
                             }
                         }
+                        if ( tCount < tNode->number_of_sources() ) mMesh->mark_node_ties_removed();
+
                         tCoeffs.set_size( tCount );
                         tSources.set_size( tCount, nullptr );
                         tCount = 0;
@@ -2846,6 +3076,7 @@ namespace belfem
                 {
                     if ( tNode->is_flagged() && tNode->is_hanging() )
                     {
+                        mMesh->mark_node_ties_removed();
                         tNode->reset_source_container();
                     }
                 }
@@ -3649,6 +3880,11 @@ namespace belfem
                             label() ];
 
                         uint tNumLayers = tLayer->num_keys();
+
+                        BELFEM_ERROR( tNumLayers > 0,
+                            "the layers section of thin shell %s is empty",
+                            tShell->label().c_str() );
+
                         tShell->thicknesses().set_size( tNumLayers, 0.0 );
                         tShell->materials().set_size( tNumLayers, "" );
 

@@ -344,6 +344,11 @@ namespace belfem
 
             if( tType == "hdf5" || tType == "bfm" )
             {
+                BELFEM_ERROR( ! mNodeTiesRemoved,
+                    "%s cannot be written: the magnetic setup has removed the ties between the nodes. "
+                    "Use the file that the setup has written.",
+                    filename( aFilePath ).c_str() );
+
                 mesh::BfmFile tFile( aFilePath , this );
                 tFile.save();
             }

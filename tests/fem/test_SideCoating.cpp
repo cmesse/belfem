@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include <chrono>
 #include <set>
+#include <tuple>
 
 #include "cl_Block.hpp"
 #include "cl_Element.hpp"
@@ -25,8 +26,11 @@
 #include "cl_SideSet.hpp"
 #include "cl_ThinShell.hpp"
 #include "fn_mesh_config_tag.hpp"
+#include "cl_FEM_Calculator.hpp"
+#include "cl_FEM_Element.hpp"
 #include "hdf5_tools.hpp"
 #include "support/side_coating.hpp"
+#include "support/steady_current.hpp"
 
 #ifdef BELFEM_HDF5
 
@@ -54,7 +58,7 @@ namespace
         Count aCount ;
         for ( mesh::ThinShell * tShell : aMesh->thin_shells() )
         {
-            std::set< mesh::Edge * > tSeen ;
+            std::set< mesh::Edge * > tCoveredSides ;
             for ( mesh::Block * tBlock : tShell->side_connector_blocks() )
             {
                 const uint tOuter = tBlock->domain_type() == DomainType::RightCoating ? 0 : 1 ;
@@ -63,7 +67,7 @@ namespace
                     for ( uint e=tOuter; e<4; e+=2 )
                     {
                         mesh::Edge * tEdge = tElement->edge( e );
-                        if ( ! tSeen.insert( tEdge ).second ) continue ;
+                        if ( ! tCoveredSides.insert( tEdge ).second ) continue ;
 
                         EXPECT_TRUE( tEdge->is_hanging() ) << "edge " << tEdge->id() ;
                         if ( ! tEdge->is_hanging() ) return aCount ;
@@ -84,7 +88,7 @@ namespace
                     }
                 }
             }
-            aCount.mEdges += tSeen.size();
+            aCount.mEdges += tCoveredSides.size();
 
             for ( mesh::SideSet * tSeam : tShell->side_connector_sidesets() )
             {
@@ -122,17 +126,8 @@ namespace
         Count check() { return check_tied( this->mesh(), mKernel->dofmgr() ); }
     };
 
-    struct TbulkGuard
+    struct Transfer : Steady
     {
-        const real mSaved ;
-        TbulkGuard() : mSaved( gTbulk ) { gTbulk = 77.0 ; }
-        ~TbulkGuard() { gTbulk = mSaved ; }
-    };
-
-    struct Transfer
-    {
-        real mVoltage = BELFEM_QUIET_NAN ;
-        real mDrift   = BELFEM_QUIET_NAN ;   // change over the last step
         real mRho     = BELFEM_QUIET_NAN ;
         real mLeft    = 0.0 ;                // current in the wall at the lower face of the buffer
         real mRight   = 0.0 ;
@@ -156,29 +151,9 @@ namespace
     {
         fem::MaxwellFactory tFactory( aDeck );
         auto tKernel = tFactory.create_magnetic_kernel();
-        tKernel->mesh()->field_data( "phi" ).fill( 0.0 );
-        auto tControl = tFactory.create_controller();
-        auto tBCs = tFactory.current_BCs();
-        auto tIWG = static_cast< fem::IWG_Maxwell * >( tKernel->dofmgr()->iwg() );
 
         Transfer aTransfer ;
-        Vector< real > tCurrents( tBCs.size(), BELFEM_EPS );
-        tIWG->set_currents( tCurrents );
-
-        while ( tControl->time() < tControl->simulation_time() )
-        {
-            tControl->initialize_timestep();
-            for ( uint k=0; k<tBCs.size(); ++k ) tCurrents( k ) = tBCs( k )->value();
-            tIWG->set_currents( tCurrents );
-            tControl->solve_coupled();
-            if ( tControl->reset() ) throw std::runtime_error( "rejected step" );
-            tControl->finalize( true );
-            tControl->save_IV( "" );
-
-            const real tVoltage = tKernel->mesh()->global_variable( "U_1" )->value();
-            aTransfer.mDrift   = tVoltage - aTransfer.mVoltage ;
-            aTransfer.mVoltage = tVoltage ;
-        }
+        static_cast< Steady & >( aTransfer ) = run_steady( tFactory, tKernel.get() );
 
         Mesh * tMesh = tKernel->mesh();
         for ( mesh::Block * tBlock : tMesh->thin_shells()( 0 )->side_connector_blocks() )
@@ -351,6 +326,109 @@ TEST( SideCoating, WrongTiesAreFound )
     EXPECT_NE( tCheck().find( "two air values" ), std::string::npos );
 }
 
+TEST( SideCoating, WallReadsTheFieldOfItsLayer )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    struct Case { std::string mMesh ; std::string mDeck ; };
+    std::ifstream tFile( std::string( BELFEM_TEST_MESHES ) + "/periodic_soldered_tapes_tet4.msh" );
+    std::ostringstream tSoldered ;
+    tSoldered << tFile.rdbuf();
+    const Case tCases[] = { { box_mesh( 0.0, false ), coated( gDeck ) }, { box_mesh( 0.0, true ), coated( gDeck ) },
+                            { tSoldered.str(), coated( soldered_deck() ) } };
+
+    std::set< std::tuple< bool, bool, uint > > tCoveredSides ;
+    TbulkGuard tBulk ;
+
+    for ( const Case & tCase : tCases )
+    {
+        ScratchDir tDir ;
+        tDir.write( "box.msh", tCase.mMesh );
+        CoatedCase tSetup( tDir.write( "input.conf", tCase.mDeck ) );
+        Mesh * tMesh = tSetup.mesh();
+        run_steady( tSetup.mFactory, tSetup.mKernel.get() );
+
+        // reference: h = - grad phi in the buffer, h = omega ( z, 0, -x ) in the conductors [ A/m ]
+        const real tLow[ 2 ] = { 300.0, -700.0 };
+        const real tUp[ 2 ]  = { -500.0, 200.0 };
+        const real tOmega    = 4.0e5 ;
+
+        Vector< real > & tPhi = tMesh->field_data( "phi" );
+        Vector< real > & tH   = tMesh->field_data( "edge_h" );
+        tPhi.fill( 0.0 );
+        tH.fill( 0.0 );
+
+        for ( mesh::ThinShell * tShell : tMesh->thin_shells() )
+        {
+            for ( mesh::Block * tBlock : tShell->blocks() )
+            {
+                for ( mesh::Element * tElement : tBlock->elements() )
+                {
+                    if ( tBlock->domain_type() == DomainType::Buffer )
+                    {
+                        for ( uint k=0; k<6; ++k )
+                        {
+                            const mesh::Node * tNode = tElement->node( k );
+                            const real * g = k < 3 ? tLow : tUp ;
+                            tPhi( tNode->index() ) = 5.0 + g[ 0 ] * tNode->x() + g[ 1 ] * tNode->z() ;
+                        }
+                        continue ;
+                    }
+                    for ( uint e=0; e<6; ++e )
+                    {
+                        const mesh::Edge * tEdge = tElement->edge( e );
+                        const mesh::Node * A = tEdge->node( 0 );
+                        const mesh::Node * B = tEdge->node( 1 );
+                        tH( tEdge->index() ) = 0.5 * tOmega * (
+                              ( A->z() + B->z() ) * ( B->x() - A->x() )
+                            - ( A->x() + B->x() ) * ( B->z() - A->z() ) );
+                    }
+                }
+            }
+        }
+
+        for ( mesh::ThinShell * tShell : tMesh->thin_shells() )
+        {
+            for ( mesh::Block * tMeshBlock : tShell->side_connector_blocks() )
+            {
+                fem::Block * tWall = tSetup.mKernel->dofmgr()->block( tMeshBlock->id() );
+                fem::Calculator * tCalc = tWall->calculator();
+                const bool tIsRight = tMeshBlock->domain_type() == DomainType::RightCoating ;
+                const Matrix< real > & tPoints = tCalc->integration()->points();
+
+                for ( fem::Element * tElement : tWall->elements() )
+                {
+                    const id_t tMaster = tElement->reference()->element()->block_id();
+                    const bool tIsBuffer = tMesh->block( tMaster )->domain_type() == DomainType::Buffer ;
+                    tCoveredSides.insert( { tIsRight, tIsBuffer, tElement->facet()->index_on_master() } );
+
+                    const mesh::Node * tA = tElement->element()->node( tIsRight ? 3 : 0 );
+                    const mesh::Node * tB = tElement->element()->node( tIsRight ? 2 : 1 );
+
+                    tCalc->link( tElement );
+                    for ( uint k=0; k<tPoints.n_cols(); ++k )
+                    {
+                        const real tPsi  = tPoints( 0, k );
+                        const real tZeta = tPoints( 2, k );
+                        const real tX = 0.5 * ( ( 1.0 - tPsi ) * tA->x() + ( 1.0 + tPsi ) * tB->x() );
+                        const real tZ = 0.5 * ( ( 1.0 - tPsi ) * tA->z() + ( 1.0 + tPsi ) * tB->z() );
+
+                        // the normals of both walls are parallel to x
+                        const real tExpected = tIsBuffer ?
+                            -0.5 * ( ( 1.0 - tZeta ) * tLow[ 0 ] + ( 1.0 + tZeta ) * tUp[ 0 ] ) :
+                            tOmega * tZ ;
+                        EXPECT_NEAR( tCalc->maxwell()->compute_h( k )( 0 ), tExpected, 1e-6 * tOmega * 1e-3 )
+                            << "wall " << tElement->id() << " at x = " << tX << ", z = " << tZ
+                            << ( tIsBuffer ? ", buffer" : ", copper" )
+                            << ", side " << tElement->facet()->index_on_master() ;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_EQ( tCoveredSides.size(), 12u );
+}
+
 TEST( SideCoating, TransferVoltageAgainstWidth )
 {
     if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
@@ -405,8 +483,8 @@ TEST( SideCoating, FilesWithAnotherTieAreRefused )
         SCOPED_TRACE( tTie );
         ScratchDir tDir ;
         tDir.write( "box.msh", box_mesh( 0.0, false ) );
-        const std::string tDeck = tDir.write( "input.conf", coated( gDeck ) );
-        std::string tNamesBfm = coated( gDeck );
+        const std::string tDeck = tDir.write( "input.conf", coated( without_buffer( gDeck ) ) );
+        std::string tNamesBfm = coated( without_buffer( gDeck ) );
         tNamesBfm.replace( tNamesBfm.find( "box.msh" ), 7, "box.bfm" );
         const std::string tBfmDeck = tDir.write( "bfm.conf", tNamesBfm );
         {

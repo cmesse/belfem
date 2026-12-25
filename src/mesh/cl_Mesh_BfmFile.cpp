@@ -365,6 +365,11 @@ namespace belfem
                 mFile->save_data( "abstract" , tData );
             }
 
+            if ( mMesh->has_terminal_record() )
+            {
+                mFile->save_data( "terminals", mMesh->terminal_record() );
+            }
+
             if ( mMesh->autopins().size() > 0 )
             {
                 Cell< id_t > tData( mMesh->autopins().size() );
@@ -415,6 +420,13 @@ namespace belfem
                 {
                     tNodes.push( mProto->node( tID ) );
                 }
+            }
+
+            if ( hdf5::dataset_exists( mFile->active_group(), "terminals" ) )
+            {
+                Cell< id_t > tData ;
+                mFile->load_data( "terminals", tData );
+                mMesh->set_terminal_record( tData );
             }
 
             if ( hdf5::group_exists( mFile->active_group(), "pinned" ) )
@@ -2282,6 +2294,31 @@ namespace belfem
                 tSeamIDs.save();
                 tWidths.save();
             }
+
+            // both lengths, then the ids and the values of the planes and of the curves
+            if ( mMesh->has_rim_record() )
+            {
+                const Cell< std::pair< id_t, id_t > > & tPlanes = mMesh->rim_planes();
+                const Cell< std::pair< id_t, id_t > > & tCurves = mMesh->rim_curves();
+
+                Vector< id_t > tRims( 2 + 2 * ( tPlanes.size() + tCurves.size() ) );
+                tRims( 0 ) = tPlanes.size();
+                tRims( 1 ) = tCurves.size();
+
+                index_t tCount = 2 ;
+                for ( const auto & tPlane : tPlanes )
+                {
+                    tRims( tCount++ ) = tPlane.first ;
+                    tRims( tCount++ ) = tPlane.second ;
+                }
+                for ( const auto & tCurve : tCurves )
+                {
+                    tRims( tCount++ ) = tCurve.first ;
+                    tRims( tCount++ ) = tCurve.second ;
+                }
+                mFile->save_data( "rims", tRims );
+                mFile->save_data( "rim_tag", mMesh->buffer_rim_tag() );
+            }
             mFile->close_active_group();
 
 #endif
@@ -2413,6 +2450,34 @@ namespace belfem
                         }
                     }
                 }
+            }
+
+            if ( hdf5::dataset_exists( mFile->active_group(), "rims" ) )
+            {
+                Vector< id_t > tRims ;
+                mFile->load_data( "rims", tRims );
+
+                BELFEM_ERROR( tRims.length() >= 2 && tRims.length() == 2 + 2 * ( size_t( tRims( 0 ) ) + tRims( 1 ) )
+                    && hdf5::dataset_exists( mFile->active_group(), "rim_tag" ),
+                    "the record of the tape boundaries in %s is damaged", mFilePath.c_str() );
+
+                uint64_t tTag = 0 ;
+                mFile->load_data( "rim_tag", tTag );
+                mMesh->set_buffer_rim_tag( tTag );
+
+                Cell< std::pair< id_t, id_t > > tPlanes ;
+                Cell< std::pair< id_t, id_t > > tCurves ;
+
+                index_t tCount = 2 ;
+                for ( id_t k=0; k<tRims( 0 ); ++k, tCount += 2 )
+                {
+                    tPlanes.push( std::make_pair( tRims( tCount ), tRims( tCount + 1 ) ) );
+                }
+                for ( id_t k=0; k<tRims( 1 ); ++k, tCount += 2 )
+                {
+                    tCurves.push( std::make_pair( tRims( tCount ), tRims( tCount + 1 ) ) );
+                }
+                mMesh->set_rim_record( tPlanes, tCurves );
             }
 
             mFile->close_active_group();

@@ -145,6 +145,15 @@ namespace test
         "        input curves : [1] ;\n        output curves : [2] ;\n"
         "        type : constant ;\n        amplitude : 1 A ;\n    }\n}\n" ;
 
+    // a mesh file with a buffer layer takes only the deck of its build; without one, any deck
+    inline std::string
+    without_buffer( std::string aDeck )
+    {
+        const std::string tLayer = "    buffer : 1 mum ;\n" ;
+        aDeck.replace( aDeck.find( tLayer ), tLayer.size(), "    copper : 1 mum ;\n" );
+        return aDeck ;
+    }
+
     // the deck for the mesh periodic_two_tapes_tet4
     inline std::string
     two_tape_deck( const std::string & aShells )

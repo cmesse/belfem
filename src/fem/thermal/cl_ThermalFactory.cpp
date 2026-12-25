@@ -27,6 +27,26 @@ namespace belfem
             mBoundaryConditionFactory( this->create_bc_factory() ),
             mMesh( aMesh )
         {
+            // a tie of the magnetic potential would also constrain the temperature of the node
+            for ( mesh::ThinShell * tShell : aMesh->thin_shells() )
+            {
+                for ( mesh::Block * tBlock : tShell->blocks() )
+                {
+                    if ( tBlock->domain_type() != DomainType::Buffer ) continue ;
+
+                    for ( mesh::Element * tElement : tBlock->elements() )
+                    {
+                        for ( uint k=0; k<tElement->number_of_nodes(); ++k )
+                        {
+                            BELFEM_ERROR( ! tElement->node( k )->is_hanging(),
+                                "node %lu of a buffer layer still holds the ties of the magnetic potential. "
+                                "Create the thermal factory from the magnetic kernel.",
+                                ( long unsigned int ) tElement->node( k )->id() );
+                        }
+                    }
+                }
+            }
+
             // create a parameter object
             mKernelParameters = new KernelParameters( aMesh );
         }

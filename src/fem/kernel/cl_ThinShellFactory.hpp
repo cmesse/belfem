@@ -332,6 +332,13 @@ namespace belfem
             bool mCreateSideConnectors = false ;
             bool mConnectorsForAllLayers = true ;
 
+            Cell< std::pair< Node *, Node * > > mBufferRims ;
+            Cell< std::pair< id_t, id_t > > mRimPlanes ;
+            Cell< std::pair< id_t, id_t > > mRimCurves ;
+
+            //! the curves of the input file; one of them may run over tapes of several shells
+            Cell< Curve * > mDeclaredCurves ;
+
             Map< key_t , index_t > mEdgeMap ;
 
             // On uncoated tapes, fusing to the air trace suppresses the through-thickness branch
@@ -365,6 +372,36 @@ namespace belfem
 
             ThinShell *
             create( Protoshell * aProtoShell );
+
+            //! rim pairs of all shells created so far; each upper node is paired with the lowest
+            //! node of its group of consecutive buffers
+            const Cell< std::pair< Node *, Node * > > &
+            buffer_rims() const
+            {
+                return mBufferRims ;
+            }
+
+            //! the one-sided sidesets that hold a boundary edge of a tape with a buffer, each with
+            //! its mesh::RimEdge. A sideset can appear more than once
+            const Cell< std::pair< id_t, id_t > > &
+            rim_planes() const
+            {
+                return mRimPlanes ;
+            }
+
+            void
+            set_declared_curves( const Cell< Curve * > & aCurves )
+            {
+                mDeclaredCurves = aCurves ;
+            }
+
+            //! the terminal curves of all shells created so far, each with 1 if its tape has a
+            //! buffer and an open long edge
+            const Cell< std::pair< id_t, id_t > > &
+            rim_curves() const
+            {
+                return mRimCurves ;
+            }
 
             void
             flag_periodic_nodes();
@@ -416,6 +453,19 @@ namespace belfem
 
             void
             collect_nodes( Cell< Facet * > & aFacets, Cell< Node * > & aNodes );
+
+//------------------------------------------------------------------------------
+
+            // A rim edge belongs to one shell facet, but not to a terminal curve or a domain
+            // boundary other than a symmetry plane. Both of its ends are stations.
+            // The indices of aNodes must match the node positions on every layer.
+            void
+            collect_buffer_rims(
+                Protoshell * aProtoShell,
+                const Cell< Node * > & aNodes,
+                const Cell< Facet * > & aFacets,
+                const Cell< Layer * > & aLayers,
+                const Cell< Block * > & aBlocks );
 
 //------------------------------------------------------------------------------
 // Begin new Side connector functions

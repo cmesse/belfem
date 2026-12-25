@@ -225,6 +225,7 @@ namespace belfem
 
                     // scratch for the master in-plane field
                     mWork.set_size( 3, BELFEM_QUIET_NAN );
+                    mCirculation.set_size( 6, BELFEM_QUIET_NAN );
                 }
                 else if ( tIsThinShell )
                 {
@@ -477,6 +478,24 @@ namespace belfem
                     tMaster->element()->block_id() )->calculator();
                 mReferenceCalc->link( tMaster );
 
+                if ( mReferenceCalc->group()->domain_type() == DomainType::Buffer )
+                {
+                    // h = - grad phi
+                    const Vector< real > & tPhi = mReferenceCalc->q() ;
+                    real s[ 6 ];
+                    tMaster->edge_directions( s );
+                    for ( uint k=0; k<3; ++k )
+                    {
+                        const uint l = ( k + 1 ) % 3 ;
+                        mCirculation( k )     = s[ k ]     * ( tPhi( k ) - tPhi( l ) );
+                        mCirculation( k + 3 ) = s[ k + 3 ] * ( tPhi( k + 3 ) - tPhi( l + 3 ) );
+                    }
+                }
+                else
+                {
+                    mCirculation = mReferenceCalc->q() ;
+                }
+
                 // normal field component, evaluated on the master ( writes the
                 // master's "hn" and "n" workspaces; linear elements: constant
                 // per element, so k = 0 ). Both results are copied over: the
@@ -582,7 +601,7 @@ namespace belfem
                             }
                             case 2 :
                             {
-                                aXi = 0.5 * ( 1. + aPsi );
+                                aXi = 0.5 * ( 1. - aPsi );
                                 aEta = 0. ;
                                 return ;
                             }
@@ -610,7 +629,7 @@ namespace belfem
                             }
                             case 2 :
                             {
-                                aXi = 0.5 * ( 1. - aPsi );
+                                aXi = 0.5 * ( 1. + aPsi );
                                 aEta = 0. ;
                                 return ;
                             }
@@ -652,7 +671,7 @@ namespace belfem
                 const Matrix< real > & Em = maxwell::side_connector_edge_function(
                     mReferenceCalc, xi, eta, tPoints( 2, aIndex ) );
 
-                mWork = Em * mReferenceCalc->q() ;
+                mWork = Em * mCirculation ;
 
                 // h = hb + ht + hn
                 const Vector< real > & tBinomial = * mBinomialVec ;

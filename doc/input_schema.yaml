@@ -116,6 +116,23 @@
 # `periodic.thinshell = tied`. A cache without it may hold thin-shell layers
 # that are free at the period planes, so it is rebuilt.
 #
+# The tag for every deck with a `layers` section contains `buffer.rim = closed`.
+# A cache without it may allow a potential step across a buffer layer at the
+# edges of the tape, so it is rebuilt. A .bfm named in the deck is refused if it
+# holds a buffer layer and lacks the line, or if it holds a buffer layer and its
+# tag is not the tag of the deck (without a buffer layer: a warning).
+#
+# The mesh file also records, outside the tag, which boundary planes hold an
+# edge of a tape with a buffer layer and of which kind each plane was (symmetry,
+# period, other), and which curves belong to a tape with an open long edge.
+# Every run compares the record with the sideset types and the boundary
+# conditions in use. It stops if a recorded plane has another kind, if a current
+# or voltage is imposed through a curve of a tape with an open long edge, or,
+# beside such an edge, through a curve that is no terminal curve of a tape or
+# with other terminals than the build had, or if the record is missing. The file
+# also holds a fingerprint of the buffer layers, their rim ties and the order of
+# the conductors; a loaded file whose fingerprint differs is refused.
+#
 # `mesh_config_tag:` records how a section or key reaches that fingerprint:
 #
 #   wholesale   the entire section is walked recursively: every key in the
@@ -884,6 +901,10 @@ sections:
               edge history of such a dump has the other sign on the target
               plane.
 
+              On a deck with a buffer layer, a dump is refused if buffer_rim in
+              its meta group is absent or differs from the tag of the current
+              mesh. Other nodes were tied at the edges of the buffer.
+
               On a periodic deck with a thermal solver, a dump without
               periodic_temperature in its meta group is refused. It may have
               been written before temperature was tied over the period. The
@@ -1211,6 +1232,15 @@ sections:
       unit_mandatory: true
       unit_missing: fatal
       materials_must_resolve_in: materials
+      empty: fatal
+      outermost_layer: "must have a resistivity; a buffer as first or last layer is fatal"
+      imposed_current: >
+        with a buffer in the stack and a long edge of the tape on a plane that
+        is neither a symmetry plane nor a period plane (undeclared planes are
+        antisymmetry): fatal for a current or voltage through input curves of
+        that tape, a warning for a current through input terminals. Checked on
+        every run with the boundary conditions in use, also on a mesh from the
+        cache or from a .bfm named in the deck
     note: >
       Read line-by-line from the raw buffer, NOT through the key map. This is
       why repeated material names survive. A tool that round-trips this section

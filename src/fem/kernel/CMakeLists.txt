@@ -31,6 +31,7 @@ set( SOURCES
         cl_Pipette.cpp
         cl_ThinShellFactory.cpp
         fn_coating_trace.cpp
+        fn_buffer_rim.cpp
         cl_EdgeCutter.cpp
 )
 

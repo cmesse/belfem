@@ -172,6 +172,48 @@ that are free at the period planes, so it is rebuilt. A `.bfm` named directly in
 deck is refused if it holds thin shells, is periodic by its own data or by the deck, and
 lacks the line. Rebuild it from the `.msh`.
 
+The tag for every deck with a `layers` section also contains the line `buffer.rim = closed`.
+Without this line, a cache may allow a potential step across a buffer layer at the tape
+edges, so the cache is rebuilt. A `.bfm` named directly in the deck is refused if it holds a
+buffer layer but lacks the line. Rebuild it from the `.msh`.
+
+If a `.bfm` with a buffer layer is named directly in the deck, its tag must match the deck's
+tag. For other files, a different tag gives only a warning. With a buffer layer, the run
+stops because the ties at the tape edges fit only the mesh settings used to build the file.
+The message lists the settings that differ. The tag compares the settings as text, so
+`sidesets : 5, 6` and `sidesets : 5:6` count as different. Rebuild the file from the `.msh`.
+
+The mesh file also records how the edges of each tape were read when the mesh was built. It
+records which boundary planes hold an edge of a tape with a buffer layer, whether each plane
+was a symmetry plane, a period plane or another plane, and which curves belong to a tape
+with an open long edge. It also stores the build terminals in order and a fingerprint of the
+buffer layers, tied rim nodes, and conductor order. Every run compares this record with the
+deck in use, whether the mesh comes from the `.msh`, the cache, or a `.bfm`. The run stops if:
+
+- a recorded plane now has another kind. For example, the mesh was built with
+  `air symmetry` and now uses `air antisymmetry`. The sideset types are compared as the
+  solver uses them: a sideset not named in the deck keeps the type in the file, and if two
+  sections name the same sideset, the last one counts;
+- a current or voltage is imposed through a curve of a tape with an open long edge;
+- a tape with a buffer layer has an open long edge, and a current or voltage is imposed
+  through a curve that is not a terminal curve of a tape. For example, the curve may go
+  around the domain and enclose the tape with the open edge;
+- a tape with a buffer layer has an open long edge, and the deck's `current` and `voltage`
+  conditions do not use the same terminals, in the same order, as the mesh build. A mesh
+  file gives the k-th current of the run to the k-th conductor of its build, so different
+  terminals could send a current to that tape;
+- the deck gives the file's buffer layers another type, or the file has none and the deck
+  adds some;
+- the buffer layers, tied rim nodes with their weights, or conductor order in the file
+  differ from the build;
+- a layer's material has changed kind since the build: a layer meshed as a conductor now
+  has a material with no resistivity, or the reverse. The tag holds the material's name,
+  not its definition, so the cache does not detect this change by itself. This check
+  applies to every tape, with or without a buffer layer;
+- a file with a buffer layer has no such record.
+
+Delete the cache, or name the `.msh` in the deck, and run again.
+
 The machine-readable half of this list is the `mesh_config_tag:` field in
 `doc/input_schema.yaml`, which records how each section reaches the tag. For example,
 `topology` and `layers` are walked `wholesale`, so a new key under them is covered
@@ -353,7 +395,7 @@ Same shape as §4.2; only differences are listed
 | `maximum timestep` | value, s | unbounded. This is the only key that keeps the time integration error small. The controller does not estimate this error. Δt continues to increase while the iterations converge quickly. | `"maximum timestep"` in `cl_FEM_Controller.cpp` |
 | `minimum timestep` | value, s | `1e-10` s — enforced since 2026-08-09: timestep cuts clamp to this floor and never halve below it. The actual step can be shorter than `minimum timestep` near a save point, near the end of the run, or after a very short step. At-floor behavior was revised on 2026-08-10; see the floor policy below and `src/fem/doc/timestepping_strategy.md` §4. | `:3148-3150`, floor policy `:1851-1918` |
 | `floor retries` | int, `0` = unlimited | `20` — backstop for the floor policy below. After this many consecutive retries at the `minimum timestep`, the run stops with a diagnosis instead of spinning on a residual that responds to neither the timestep nor a 4× iteration budget; this prevents unattended jobs from burning an allocation. Results up to the last accepted step are already on disk. | `:3284-3289`, backstop `:2040-2054` |
-| `restart` | bool | `true` — a rerun resumes from an existing `memdump.hdf5`, restoring the saved state (fields, globals, thermal fields, and circuit state when present) together with the time, and prints a WARM RESTART banner naming the resume point (before 2026-08-10 this resume happened silently). **Since 2026-08-19, the restored Δt cannot exceed `initial timestep`.** The saved Δt is usually larger in an established run. In that case, the first step after restart is at most the smaller of `initial timestep` and twice the last step before restart. Δt then increases according to the BDF growth limit (see the `initial timestep` row). With `adapt timestep : false` there is no growth path, so the cap is **permanent**: such a deck restarts at `initial timestep` and stays there — safe, but not a resumption of the dumped step size. The trace `iv_results.csv` is continued: rows up to the restart time are kept, and later rows are removed. If its columns do not match the deck, it is moved to `iv_results.csv.1` (or the next free number), and a new one is started. The dump and the trace must come from the same run; this is not checked. Set `restart : false ;` to ignore the dump and start fresh; the dump and the trace are then overwritten at the first save. Since 2026-08-15 the BDF step-size history is carried over as well (`bdf_h`/`bdf_step_count`/`bdf_last_dt` in the dump's `meta` group), so a warm start resumes at the full BDF order it had earned. **Since 2026-08-30 that history is MANDATORY**: a dump without the triple is refused with a named error instead of silently re-anchoring the order ramp at BDF1, because every dump this binary writes carries it and one that does not was written by an older binary. A coupled run additionally requires the thermal triple (`bdf_h2`/`bdf_step_count2`/`bdf_last_dt2`), so a coupled deck cannot resume a magnetic-only dump. Both checks fire before either BDF integrator history is restored and before the dof manager is initialized and distributed — note that fields, globals and circuit state have already been read on rank 0 by that point, so this is a guarantee about integrator state, not about the whole restore. **On a periodic deck with thin shells, a dump without `periodic_thinshell` in its `meta` group is refused**: it may have been written before the shell layers were tied over the period. The tie turns edges on the target plane, and the edge history of such a dump has the other sign there. The escape is `restart : false ;`, which ignores the dump entirely. One further integration detail is deliberately **not** carried over: the coupling factor (returns to its deck value). | `Controller::load_memdump` |
+| `restart` | bool | `true` — a rerun resumes from an existing `memdump.hdf5`, restoring the saved state (fields, globals, thermal fields, and circuit state when present) together with the time, and prints a WARM RESTART banner naming the resume point (before 2026-08-10 this resume happened silently). **Since 2026-08-19, the restored Δt cannot exceed `initial timestep`.** The saved Δt is usually larger in an established run. In that case, the first step after restart is at most the smaller of `initial timestep` and twice the last step before restart. Δt then increases according to the BDF growth limit (see the `initial timestep` row). With `adapt timestep : false` there is no growth path, so the cap is **permanent**: such a deck restarts at `initial timestep` and stays there — safe, but not a resumption of the dumped step size. The trace `iv_results.csv` is continued: rows up to the restart time are kept, and later rows are removed. If its columns do not match the deck, it is moved to `iv_results.csv.1` (or the next free number), and a new one is started. The dump and the trace must come from the same run; this is not checked. Set `restart : false ;` to ignore the dump and start fresh; the dump and the trace are then overwritten at the first save. Since 2026-08-15 the BDF step-size history is carried over as well (`bdf_h`/`bdf_step_count`/`bdf_last_dt` in the dump's `meta` group), so a warm start resumes at the full BDF order it had earned. **Since 2026-08-30 that history is MANDATORY**: a dump without the triple is refused with a named error instead of silently re-anchoring the order ramp at BDF1, because every dump this binary writes carries it and one that does not was written by an older binary. A coupled run additionally requires the thermal triple (`bdf_h2`/`bdf_step_count2`/`bdf_last_dt2`), so a coupled deck cannot resume a magnetic-only dump. Both checks fire before either BDF integrator history is restored and before the dof manager is initialized and distributed — note that fields, globals and circuit state have already been read on rank 0 by that point, so this is a guarantee about integrator state, not about the whole restore. **On a periodic deck with thin shells, a dump without `periodic_thinshell` in its `meta` group is refused**: it may have been written before the shell layers were tied over the period. The tie turns edges on the target plane, and the edge history of such a dump has the other sign there. **On a deck with a buffer layer, a dump without `buffer_rim` in its `meta` group is refused**, as is one whose value differs from that of the current mesh: other nodes were tied at the edges of the buffer. For either refusal, the escape is `restart : false ;`, which ignores the dump entirely. One further integration detail is deliberately **not** carried over: the coupling factor (returns to its deck value). | `Controller::load_memdump` |
 | `simulation time` | value, s | **required** — read unconditionally | `:3168-3169` |
 | `adapt timestep` | bool | `true` | `:3171-3174` |
 | `scheme` (legacy alias `method`; `scheme` wins) | `bdf1`…`bdf5`, `explicit`, `crc`/`crank-nicolson`, `galerkin` | **`bdf1`**: validated baseline (Messe et al. 2023 §4); guidance §4.5. Crank-Nicolson and Galerkin parse, then hard-error downstream with stiffness. The configured scheme labels the per-timestep box in the log (`BDF1`, `BDF2`, …) since 2026-08-10. | `:3178-3225` |
@@ -692,7 +734,16 @@ layers : tape
 ```
 
 The **unit is mandatory** on every thickness (fatal without it); materials
-must resolve in `materials`.
+must resolve in `materials`. An empty block is fatal.
+
+A material without resistivity (`magnesia`, for example) forms a **buffer layer**. It must
+lie between two conducting layers; as the first or last layer it is fatal. At the long edges
+of the tape, the two faces of a buffer share one potential, so no current can bypass the
+metal there.
+
+In 3-D, a long edge without `edge coating` connects the conducting layers on both sides of
+the buffer. Current can pass between them at that edge without resistance. With
+`edge coating : on`, current passes through the wall and its resistance.
 
 Several tape types coexist as separately *labeled* blocks (`layers : tape1`,
 `layers : tape2`, …); each `thinshell : <tape>` resolves its stack by that
@@ -793,6 +844,35 @@ the section label.
 Symmetry vs antisymmetry encodes current polarity: preserved → B×n = 0,
 inverted → B·n = 0 (natural).
 
+A tape with a buffer layer may be cut lengthwise by a symmetry plane. However, it cannot
+carry an imposed current if either long edge lies on an antisymmetry plane. A plane without a
+declared type is an antisymmetry plane; a period plane is not. The current could bypass the
+metal along the buffer, and the voltage would decay to zero. Model the tape at its full width
+instead.
+
+No current crosses a symmetry plane, so a tape has no terminal there. If a topology curve
+runs along a symmetry plane on a tape with a buffer layer, the run stops with an error.
+Remove the curve.
+
+A terminal of a tape with a buffer layer lies on the mesh's outer boundary. If a topology
+curve runs along an edge of such a tape inside the mesh, the run stops with an error, even
+if no boundary condition uses the curve. Remove the curve.
+
+On a periodic mesh, a tape with a buffer layer must meet the same kind of plane at both
+ends of the period. If its edge lies on a symmetry plane at one end and another plane at
+the other, the run stops with an error that names two nodes. Declare the symmetry on all
+sidesets on that side of the mesh.
+
+- **Current or voltage through `input curves`:** the run stops with an error. The check
+  applies to each tape, so it does not affect other tapes in the same `thinshell` section.
+  A curve that follows tapes in several `thinshell` sections drives each tape.
+- **Current through `input terminals`:** the run prints a warning naming the sidesets of
+  the planes, then continues because the setup does not know which tapes the current
+  reaches.
+
+Both checks use the boundary conditions of the current run, even when the mesh comes from
+the cache or from a `.bfm` named in the deck.
+
 ### `thinshell : <tape>` specifics
 
 `sideset`/`sidesets` required (xor, fatal otherwise); the label must match
@@ -870,7 +950,8 @@ non-positive value, is fatal.
 
 Used only when the mesh carries no curves. Every key is a curve id:
 2-D `1 : 5, 6 ;` (from sidesets); 3-D `1 : 12 @ 4 ;` (sideset
-intersection) (`cl_MaxwellFactory.cpp:359-387`).
+intersection) (`cl_MaxwellFactory.cpp:359-387`). Two keys with the same number, such as
+`1` and `01`, cause a fatal error.
 
 ### `periodic`
 

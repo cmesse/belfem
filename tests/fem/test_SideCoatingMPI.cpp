@@ -16,10 +16,12 @@
 #include "cl_FEM_Kernel.hpp"
 #include "cl_MaxwellFactory.hpp"
 #include "cl_Mesh.hpp"
+#include "cl_ThermalFactory.hpp"
 #include "cl_Vector.hpp"
 #include "commtools.hpp"
 #include "fn_sum.hpp"
 #include "support/side_coating.hpp"
+#include "support/steady_current.hpp"
 
 using namespace belfem;
 using namespace belfem::test;
@@ -54,6 +56,46 @@ TEST( SideCoatingMPI, OuterEdgesHaveTheRowOfTheRimOnEveryRank )
                 if ( ! tEdge->is_hanging() ) continue ;
                 expect_equal( row( tField, tEdge ), row( tField, tEdge->source( 0 ) ), tEdge->id() );
                 ++tNumEdges ;
+            }
+        }
+    }
+
+    // the tape is 2 mm wide and centered at x = 0
+    for ( mesh::Block * tBlock : tKernel->mesh()->blocks() )
+    {
+        if ( tBlock->domain_type() != DomainType::Buffer ) continue ;
+        for ( mesh::Element * tElement : tBlock->elements() )
+        {
+            if ( tElement->owner() != comm_rank() ) continue ;
+            for ( uint k=0; k<3; ++k )
+            {
+                mesh::Node * tLower = tElement->node( k );
+                mesh::Node * tUpper = tElement->node( k + 3 );
+                if ( std::abs( std::abs( tUpper->x() ) - 1e-3 ) < 1e-9 )
+                {
+                    expect_equal( row( tField, tUpper ), row( tField, tLower ), tUpper->id() );
+                }
+                else
+                {
+                    EXPECT_NE( row( tField, tUpper ), row( tField, tLower ) ) << "node " << tUpper->id() ;
+                }
+            }
+        }
+    }
+
+    TbulkGuard tBulk ;
+    fem::ThermalFactory tThermal( tDeck, tKernel.get() );
+    auto tKernel2 = tThermal.create_thermal_kernel();
+    for ( mesh::Block * tBlock : tKernel2->mesh()->blocks() )
+    {
+        if ( tBlock->domain_type() != DomainType::Buffer ) continue ;
+        for ( mesh::Element * tElement : tBlock->elements() )
+        {
+            if ( tElement->owner() != comm_rank() ) continue ;
+            for ( uint k=0; k<3; ++k )
+            {
+                EXPECT_NE( row( tKernel2->dofmgr(), tElement->node( k + 3 ), "T" ),
+                           row( tKernel2->dofmgr(), tElement->node( k ), "T" ) ) << "node " << tElement->node( k )->id() ;
             }
         }
     }

@@ -386,6 +386,9 @@ design is:
   the edge station, is the primary donor. It is tangential to the shell and therefore the
   physically consistent source, and it is smoother than air ∇φ evaluated at the tape-edge
   corner singularity. Air −∇φ serves as fallback/diagnostic only.
+  Next to a **buffer layer** the donor has no edge unknowns: its circulations are the
+  differences of the nodal potentials along the triangle edges, `h = −∇φ`, on each face.
+  A constant added to φ does not change the field.
 - Across the wall cross-section, blend the four per-slot donor values with the bilinear
   corner weights N_k = 2F_k — consistent with the lowest-order element.
 

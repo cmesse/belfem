@@ -377,6 +377,12 @@ namespace belfem
                 tLines.push( "periodic.thinshell = tied" );
             }
 
+            // -- the text does not know which material is a buffer, so every layered deck gets it
+            if ( tHaveLayers )
+            {
+                tLines.push( "buffer.rim = closed" );
+            }
+
             // -- a coated tape without this line has free outer edges
             if (    mesh::tie_coating_trace() && aInputFile.section_exists( "topology" )
                  && config_tag::has_edge_coating( aInputFile.section( "topology" ) ) )
