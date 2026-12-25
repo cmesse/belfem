@@ -2295,7 +2295,7 @@ namespace belfem
                 tWidths.save();
             }
 
-            // both lengths, then the ids and the values of the planes and of the curves
+            // Plane count, curve count, then (id, value) pairs for planes followed by curves.
             if ( mMesh->has_rim_record() )
             {
                 const Cell< std::pair< id_t, id_t > > & tPlanes = mMesh->rim_planes();

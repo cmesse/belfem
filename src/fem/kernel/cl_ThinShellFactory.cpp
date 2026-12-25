@@ -150,7 +150,7 @@ namespace belfem
                     tMaterials( b ).c_str() );
             }
 
-            // the outer edges of the stack hang on the air, those of a buffer on its own nodes
+            // The outer edges of the stack hang on the medium outside, those of a buffer on its own nodes.
             for ( const string & tLabel : { tMaterials.first(), tMaterials.last() } )
             {
                 BELFEM_ERROR( mMaterialMap->find( string_to_lower( tLabel ) )->second->have( MaterialProperty::rho ),
@@ -901,8 +901,8 @@ namespace belfem
             const bool    tIs3D     = mMesh->number_of_dimensions() == 3 ;
             const index_t tNumNodes = aNodes.size() ;
 
-            // the opened shell has two faces, and a terminal curve runs along both. The layers use
-            // the nodes of the master face
+            // A terminal curve runs along both faces of the opened shell.
+            // The layers use the nodes of the master face.
             std::map< const Node *, const Node * > tMasters ;
             for ( index_t k=0; k<mMasterNodes.size(); ++k )
             {
@@ -965,8 +965,8 @@ namespace belfem
                 }
             }
 
-            // a shell edge lies on the boundary if both ends belong to one boundary facet. An edge
-            // can lie on two planes, so the edges that are no rim are removed after the loop
+            // A shell edge lies on the boundary if both ends belong to the same boundary facet.
+            // An edge can lie on two planes, so remove non-rim edges only after the loop.
             std::map< std::pair< index_t, index_t >, id_t > tInside = tOnCurve ;
             DynamicBitset tIsOpen( tNumNodes );
             Cell< std::pair< index_t, index_t > > tNoRim ;
@@ -990,7 +990,6 @@ namespace belfem
                         {
                             const index_t tB = tPosition( tFacet->node( j ) );
 
-                            // no current crosses a symmetry plane, so no terminal lies in one
                             const auto tCurve = tOnCurve.find( tKey( tA, tB ) );
                             BELFEM_ERROR( tType != RimEdge::Tied || tCurve == tOnCurve.end(),
                                 "Curve %lu of thin shell %s runs along the symmetry plane of sideset %lu. No current "
@@ -1021,7 +1020,7 @@ namespace belfem
             }
             for ( const auto & tEdge : tNoRim ) tEdges.erase( tEdge );
 
-            // a declared curve off the outer boundary would take the tie from a long edge
+            // A declared curve inside the mesh would remove the tie from a long edge.
             BELFEM_ERROR( tInside.empty(),
                 "Curve %lu of thin shell %s runs along an edge of the tape inside the mesh. A "
                 "terminal of a tape with a buffer layer lies on the outer boundary of the mesh. "
@@ -1040,7 +1039,7 @@ namespace belfem
                 mRimCurves.push( std::make_pair( tCurve->id(), id_t( tOpen ) ) );
             }
 
-            // the curve of another shell drives an open tape of this one if a step of it runs along that tape
+            // Another shell's curve drives an open tape here if one segment runs along that tape.
             for ( const Curve * tCurve : mDeclaredCurves )
             {
                 bool tIsOwn = false ;

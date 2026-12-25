@@ -26,9 +26,9 @@ namespace belfem
         bool
         has_buffer_layers( Mesh * aMesh );
 
-        // How the rim search reads a boundary edge of a tape on a one-sided sideset: tied on a
-        // symmetry plane, open on another plane, periodic on a period plane, ignored on a cut.
-        // Terminal: the plane holds terminal curves only. The values are written to the mesh file
+        // On a one-sided sideset, a tape edge is tied on a symmetry plane, periodic on a
+        // period plane and open on other planes. Cuts are ignored. Terminal means the plane
+        // holds only terminal curves. The mesh file stores these values.
         enum class RimEdge : id_t
         {
             Tied     = 0,
@@ -41,7 +41,6 @@ namespace belfem
         RimEdge
         rim_edge( const DomainType aType );
 
-        //! for messages
         const char *
         to_string( const RimEdge aType );
 
@@ -59,15 +58,15 @@ namespace belfem
         index_t
         close_buffer_rims( Mesh * aMesh, const Cell< std::pair< Node *, Node * > > & aRims );
 
-        //! A periodic slave takes its step from its master, so the tied stations of the two ends
-        //! of a period must be partners. Stops the setup otherwise. Call before close_buffer_rims
+        //! A periodic slave takes its master's step. Setup stops if only one node of a
+        //! periodic pair is tied at the rim. Call before close_buffer_rims.
         void
         check_rims_over_period( Mesh * aMesh, const Cell< std::pair< Node *, Node * > > & aRims );
 
         /**
-         * Fingerprint of the buffer blocks, of every buffer node with a single source ( with
-         * that source and its weight ) and of the abstract nodes in their order; zero without
-         * buffer layers. Call on rank 0, before the magnetic setup removes the ties.
+         * Fingerprint of buffer block ids, each single-source buffer node with its source
+         * and weight, and the abstract nodes in order. Returns zero without buffer layers.
+         * Call on rank 0 before the magnetic setup removes the ties.
          */
         uint64_t
         compute_buffer_rim_tag( Mesh * aMesh );

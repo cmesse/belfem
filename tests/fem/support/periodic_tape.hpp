@@ -145,7 +145,6 @@ namespace test
         "        input curves : [1] ;\n        output curves : [2] ;\n"
         "        type : constant ;\n        amplitude : 1 A ;\n    }\n}\n" ;
 
-    // a mesh file with a buffer layer takes only the deck of its build; without one, any deck
     inline std::string
     without_buffer( std::string aDeck )
     {

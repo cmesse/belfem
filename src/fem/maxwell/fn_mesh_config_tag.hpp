@@ -377,7 +377,7 @@ namespace belfem
                 tLines.push( "periodic.thinshell = tied" );
             }
 
-            // -- the text does not know which material is a buffer, so every layered deck gets it
+            // -- the deck text alone cannot identify buffer materials, so tag every layered deck
             if ( tHaveLayers )
             {
                 tLines.push( "buffer.rim = closed" );

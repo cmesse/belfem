@@ -113,8 +113,8 @@ namespace belfem
         index_t
         close_buffer_rims( Mesh * aMesh, const Cell< std::pair< Node *, Node * > > & aRims )
         {
-            // the potential jump of a periodic cap is common to both nodes, so it keeps the tie.
-            // The free slave of the cap must stay independent, it determines that jump
+            // Both nodes share the potential jump of the periodic cap, so the tie holds.
+            // The free slave determines that jump and must stay independent.
             DynamicBitset tIsSlave( aMesh->number_of_nodes() );
             if ( aMesh->has_periodicity() )
             {
@@ -204,7 +204,7 @@ namespace belfem
                 tHash( tTie.second.second );
             }
 
-            // the k-th current of a run goes to the k-th of these nodes
+            // The k-th abstract node receives the k-th current of the run.
             for ( Node * tNode : aMesh->abstract_nodes() )
             {
                 tHash( tNode->id() );

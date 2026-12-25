@@ -108,7 +108,7 @@ namespace
         return aDeck ;
     }
 
-    // tape 8 starts on the plane x = 0 of two_tapes_one_open_tri3.msh, tape 10 touches no boundary
+    // In two_tapes_one_open_tri3.msh, tape 8 starts at x = 0. Tape 10 touches no boundary.
     std::string
     one_open( const std::string & aDriven )
     {
@@ -119,7 +119,7 @@ namespace
         return aDeck ;
     }
 
-    // as one_open, with tape 18 as a second tape that touches no boundary; three_tapes_one_open_tri3.msh
+    // three_tapes_one_open_tri3.msh adds tape 18 to one_open as a second tape that touches no boundary.
     std::string
     two_closed_one_open( const std::string & aDriven )
     {
@@ -162,7 +162,7 @@ namespace
         return with_layers( aDeck, "    copper : 20 mum ;\n    buffer : 1 mum ;\n    copper : 20 mum ;\n" );
     }
 
-    // gives the mesh file the stamp of another input file, the route of a cache whose stamp misses a change
+    // A matching stamp simulates a cache that missed a change in the input file.
     void
     restamp( const std::string & aDeck )
     {
@@ -177,7 +177,7 @@ namespace
         H5Fclose( tFile );
     }
 
-    // a named mesh file with buffer layers and another stamp is refused; with the stamp, the message of the check
+    // A named mesh with buffer layers needs a matching stamp to expose the next refusal.
     std::string
     refusal_behind_the_stamp( const std::string & aDeck )
     {
@@ -251,7 +251,6 @@ namespace
     typedef std::vector< std::pair< id_t, id_t > > Pairs ;
     typedef std::pair< Pairs, Pairs > Record ;
 
-    // planes and curves
     Record
     record( Mesh * aMesh )
     {
@@ -347,12 +346,12 @@ TEST( BufferRim, StepIsClosedAtTheRimOnly )
             check_step( tSetup, tCase.mNumRim, tCase.mNumInner, tCase.mAxis,
                         ! tCase.mAxis && tCase.mDeck.find( "bearing" ) == std::string::npos );
 
-            // the plane x = 0 has two sidesets, and the tape of these meshes ends between them
+            // In the half-tape meshes, the tape ends where two sidesets meet at x = 0.
             ASSERT_TRUE( tSetup.mesh()->has_rim_record() );
             const Record tRead = record( tSetup.mesh() );
             EXPECT_EQ( count( tRead.first, mesh::RimEdge::Tied ),     tHas( tCase, "air symmetry" ) ? 2u : 0u );
             EXPECT_EQ( count( tRead.first, mesh::RimEdge::Open ),     tHas( tCase, "air antisymmetry" ) ? 2u : 0u );
-            // an edge of a terminal curve is no edge of its plane
+            // Terminal curve edges do not count as plane edges.
             EXPECT_EQ( count( tRead.first, mesh::RimEdge::Periodic ) > 0, tHas( tCase, "periodic" ) && ! tHas( tCase, "curves" ) );
             EXPECT_EQ( count( tRead.second, mesh::RimEdge::Open ) > 0,
                        tHas( tCase, "air antisymmetry" ) && tHas( tCase, "curves" ) );
@@ -363,7 +362,7 @@ TEST( BufferRim, StepIsClosedAtTheRimOnly )
             EXPECT_NE( tTag, 0u );
             if ( tFresh )
             {
-                // another mesh gives another tag, also where the number of ties is the same
+                // These meshes need distinct rim tags even when their tie counts match.
                 for ( const auto & tOther : tTags )
                 {
                     if ( tOther.first.first == tCase.mMesh ) continue ;
@@ -452,7 +451,7 @@ TEST( BufferRim, SlaveNodesAreSkippedAndPinsFollow )
     EXPECT_EQ( tMesh->autopins()( 0 ), tLower );
     EXPECT_NE( refusal( [ & ]() { mesh::close_buffer_rims( tMesh, tInner ); } ).find( "already" ), std::string::npos );
 
-    // such a mesh would tie the temperature
+    // Rim ties would also tie temperature.
     EXPECT_NE( refusal( [ & ]() { fem::ThermalFactory tThermal( "input.conf", tMesh ); } ).find( "magnetic kernel" ),
                std::string::npos );
 }
@@ -482,7 +481,7 @@ TEST( BufferRim, CurrentAlongAnOpenLongEdgeIsRefused )
         return aDeck ;
     };
 
-    // an undeclared plane is an antisymmetry plane; in 3D the cut generation refuses such a current
+    // An undeclared plane defaults to antisymmetry. In 3D, cut generation rejects this current.
     for ( const std::string & tText : { half( "air antisymmetry" ), flat( gDeck ), tVoltage( half( "air antisymmetry" ) ) } )
     {
         ScratchDir tDir ;
@@ -492,7 +491,7 @@ TEST( BufferRim, CurrentAlongAnOpenLongEdgeIsRefused )
         EXPECT_NE( tMessage.find( "a long edge of that tape" ), std::string::npos ) << tMessage ;
     }
 
-    // the mesh file of a run that ignored the current cannot tell the two input files apart
+    // The mesh stamp does not show that a run ignored the current.
     {
         ScratchDir tDir ;
         copy_mesh( "half_tape_tri3" );
@@ -509,7 +508,7 @@ TEST( BufferRim, CurrentAlongAnOpenLongEdgeIsRefused )
         EXPECT_NE( tMessage.find( "through curve 1," ), std::string::npos ) << tMessage ;
     }
 
-    // beside an open edge, a mesh file takes only the terminals it was built with
+    // An open edge requires the terminals used to build the mesh.
     {
         ScratchDir tDir ;
         copy_mesh( "two_tapes_one_open_tri3" );
@@ -552,7 +551,7 @@ TEST( BufferRim, CurrentAlongAnOpenLongEdgeIsRefused )
         EXPECT_NE( tMessage.find( "terminals of this input file" ), std::string::npos ) << tMessage ;
     }
 
-    // a curve of one shell runs on along the open tape of another; sideset 15 of the mesh ends on the plane x = 4
+    // One shell's curve follows another's open tape along sideset 15 to the plane x = 4.
     {
         ScratchDir tDir ;
         copy_mesh( "two_tapes_one_open_tri3" );
@@ -607,7 +606,7 @@ TEST( BufferRim, CurrentAlongAnOpenLongEdgeIsRefused )
         EXPECT_NE( tMessage.find( "through curve 1," ), std::string::npos ) << tMessage ;
     }
 
-    // only the tape with the open edge counts, not the shell
+    // The open edge rule applies per tape within a shell.
     ScratchDir tDir ;
     copy_mesh( "two_tapes_one_open_tri3" );
     const std::string tInner = tDir.write( "inner.conf", one_open( "10" ) );
@@ -681,7 +680,6 @@ TEST( BufferRim, IncompleteInputIsRefused )
         std::filesystem::remove( "box.bfm" );
     }
 
-    // a mesh file that does not tell how the tape boundaries were read
     {
         const std::string tDeck = tDir.write( "input.conf", gDeck );
         { TapeCase tSetup( tDeck ); }
@@ -762,7 +760,7 @@ TEST( BufferRim, FilesOfAnotherPlaneTypeAreRefused )
     EXPECT_NE( refusal( [ & ]() { tOpen.mesh()->save( "late.bfm" ); } ).find( "removed the ties" ), std::string::npos );
     EXPECT_FALSE( std::filesystem::exists( "late.bfm" ) );
 
-    // the open edge was checked without a current
+    // The open edge is valid without current.
     {
         std::string tDriven = half( "air antisymmetry" );
         replace( tDriven, "box.msh", "box.bfm" );
@@ -779,7 +777,7 @@ TEST( BufferRim, FilesOfAnotherPlaneTypeAreRefused )
     TapeCase tClosed( tClosedDeck );
     std::filesystem::copy_file( "box.bfm", "closed.bfm" );
 
-    // of two declarations of a sideset the last one counts
+    // The last of two sideset declarations takes precedence.
     {
         std::string tTwice = tText ;
         replace( tTwice, "    curves\n", "    air antisymmetry\n    {\n        sidesets : 6 ;\n    }\n    curves\n" );
@@ -792,7 +790,7 @@ TEST( BufferRim, FilesOfAnotherPlaneTypeAreRefused )
     EXPECT_EQ( refusal( [ & ]() { tControl->load_memdump( "closed.hdf5" ); } ), "" );
     EXPECT_NE( refusal( [ & ]() { tControl->load_memdump( "open.hdf5" ); } ), "" );
 
-    // the edge count tells these two meshes apart already, so the tag is changed alone
+    // Only the tag changes because the edge count already distinguishes the two meshes.
     {
         hid_t  tFile   = H5Fopen( "closed.hdf5", H5F_ACC_RDWR, H5P_DEFAULT );
         hid_t  tGroup  = H5Gopen2( tFile, "meta", H5P_DEFAULT );
@@ -804,7 +802,6 @@ TEST( BufferRim, FilesOfAnotherPlaneTypeAreRefused )
     }
     EXPECT_NE( refusal( [ & ]() { tControl->load_memdump( "closed.hdf5" ); } ).find( "other nodes tied" ), std::string::npos );
 
-    // the dump holds the tag of its mesh
     {
         hid_t  tFile   = H5Fopen( "open.hdf5", H5F_ACC_RDONLY, H5P_DEFAULT );
         hid_t  tGroup  = H5Gopen2( tFile, "meta", H5P_DEFAULT );
@@ -817,7 +814,6 @@ TEST( BufferRim, FilesOfAnotherPlaneTypeAreRefused )
         EXPECT_NE( tTag, 0u );
     }
 
-    // the tag of the reloaded mesh is that of the fresh one
     TapeCase tReloaded( tBfmDeck );
     EXPECT_NE( tClosed.mesh()->buffer_rim_tag(), 0u );
     EXPECT_NE( tClosed.mesh()->buffer_rim_tag(), tOpen.mesh()->buffer_rim_tag() );
@@ -844,7 +840,7 @@ TEST( BufferRim, ChangedFilesAreRefused )
     const std::string tDeck = tDir.write( "bfm.conf", tText );
     EXPECT_EQ( refusal( [ & ]() { TapeCase tSetup( tDeck ); } ), "" );
 
-    // the buffer block of the file under another type
+    // The deck changes the type of the saved buffer block.
     {
         std::string tOther = tText ;
         replace( tOther, "    curves\n", "    ferro\n    {\n        blocks : " + std::to_string( tBuffer )
@@ -863,7 +859,6 @@ TEST( BufferRim, ChangedFilesAreRefused )
         return tStatus ;
     };
 
-    // the file without its ties, with ties of another weight, and with ties to another node
     for ( const std::string tChange : { "none", "weight", "source" } )
     {
         if ( tChange == "none" )
@@ -907,7 +902,7 @@ TEST( BufferRim, ChangedFilesAreRefused )
     ASSERT_GE( tDelete( "thinshells/rim_tag" ), 0 );
     EXPECT_NE( refusal( [ & ]() { TapeCase tSetup( tDeck ); } ).find( "is damaged" ), std::string::npos );
 
-    // a layer of the shell without buffer becomes one, and the conductors in another order
+    // Separate cases add a buffer layer to the plain shell and reorder the conductors.
     copy_mesh( "two_tapes_one_open_tri3" );
     std::filesystem::remove( "box.bfm" );
     tText = one_open( "8" );
@@ -991,7 +986,7 @@ TEST( BufferRim, FilesWithAnOpenRimAreRefused )
 }
 
 
-// the stamp of the mesh file holds the name of a layer material, not what the material is
+// The mesh stamp records only the name of each layer material.
 TEST( BufferRim, LayersOfAnotherKindAreRefused )
 {
     if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
@@ -1024,7 +1019,7 @@ TEST( BufferRim, LayersOfAnotherKindAreRefused )
         EXPECT_EQ( refusal( [ & ]() { TapeCase tSetup( tUsed ); } ), "" );
     }
 
-    // the second of two shells
+    // Only the second of two shells changes.
     ScratchDir tDir ;
     copy_mesh( "three_tapes_tri3" );
     std::string tText = stack();
@@ -1047,7 +1042,7 @@ TEST( BufferRim, FingerprintNamesTheBufferLayers )
     TapeCase tSetup( tDir.write( "input.conf", without_buffer( flat( gDeck ) ) ) );
     EXPECT_EQ( mesh::compute_buffer_rim_tag( tSetup.mesh() ), 0u );
 
-    // one buffer layer each time, in another place
+    // Only the position of the one buffer layer changes.
     Cell< mesh::Block * > & tLayers = tSetup.mesh()->thin_shells()( 0 )->blocks();
     ASSERT_GE( tLayers.size(), 2u );
     uint64_t tTags[ 2 ] ;
@@ -1066,7 +1061,7 @@ TEST( BufferRim, CurveAlongASymmetryPlaneIsRefused )
 {
     if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
 
-    // curve 35 is the long edge of half_tape_tet4.msh on the plane x = 0
+    // Sideset 35 of half_tape_tet4.msh meets the tape along its long edge on the plane x = 0.
     ScratchDir tDir ;
     copy_mesh( "half_tape_tet4" );
     std::string tText = half_3d( "air symmetry" );
@@ -1075,12 +1070,12 @@ TEST( BufferRim, CurveAlongASymmetryPlaneIsRefused )
     EXPECT_NE( refusal( [ & ]() { TapeCase tSetup( tDeck ); } ).find( "Curve 3 of thin shell tape runs along the symmetry plane" ),
                std::string::npos );
 
-    // without a buffer layer the curve is the deck's own matter
+    // Without a buffer layer, the deck may use this terminal curve.
     const std::string tPlain = tDir.write( "plain.conf", without_buffer( tText ) );
     EXPECT_EQ( refusal( [ & ]() { TapeCase tSetup( tPlain ); } ), "" );
     std::filesystem::remove( "box.bfm" );
 
-    // a background field overrides the symmetry; the mesh of that build is not one for the deck without it
+    // A background field overrides symmetry. Removing it invalidates the saved mesh.
     const std::string tQuiet = without_current( tText );
     std::string tField = tQuiet ;
     replace( tField, "    bearing\n", "    background\n    {\n        sidesets : 35, 54 ;\n        direction : 1, 0, 0 ;\n"
@@ -1089,7 +1084,7 @@ TEST( BufferRim, CurveAlongASymmetryPlaneIsRefused )
     ASSERT_EQ( fem::maxwell::mesh_config_tag( InputFile( tBuilt ) ),
                fem::maxwell::mesh_config_tag( InputFile( tDir.write( "quiet.conf", tQuiet ) ) ) );
     EXPECT_EQ( refusal( [ & ]() { TapeCase tSetup( tBuilt ); } ), "" );
-    // the edge lies on both sidesets of the plane; each alone is a symmetry plane again
+    // The edge lies on both sidesets. Either one alone can restore symmetry.
     for ( const char * tStill : { "35", "54", "" } )
     {
         for ( const char * tFile : { "box.msh", "box.bfm" } )
@@ -1120,7 +1115,7 @@ TEST( BufferRim, CurveInsideTheMeshIsRefused )
     EXPECT_NE( refusal( [ & ]() { TapeCase tSetup( tDir.write( "inner.conf", tText ) ); } ).find( "Curve 3 of thin shell tape runs along an edge of the tape inside the mesh" ),
                std::string::npos );
 
-    // without a buffer layer the curve is the deck's own matter
+    // Without a buffer layer, the deck may use this terminal curve.
     EXPECT_EQ( refusal( [ & ]() { TapeCase tSetup( tDir.write( "plain.conf", without_buffer( tText ) ) ); } ), "" );
 
     // one element long: both ends of the long edge lie on the caps, the edge itself does not

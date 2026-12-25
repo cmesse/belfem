@@ -446,7 +446,7 @@ TEST( SideCoating, TransferVoltageAgainstWidth )
     const real tCurrent = 1.0 ;   // A
     const real tLength  = 1e-3 ;  // m
 
-    // the leads give nearly the same voltage in all cases, so the first case is the origin
+    // Subtracting the first case cancels the nearly constant voltage across the leads.
     real tOrigin = 0.0 ;
     for ( const Case & tCase : tCases )
     {

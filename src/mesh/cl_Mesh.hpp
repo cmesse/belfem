@@ -93,7 +93,7 @@ namespace belfem
 
         // The boundary of the tapes as the rim search read it, pairs of an id and a value.
         // Planes: sideset that holds a boundary edge of a tape with a buffer, and its mesh::RimEdge.
-        // Curves: terminal curve of a tape, and 1 if that tape has a buffer and an open long edge
+        // Curves: declared curve, and 1 if a tape it runs along has a buffer and an open long edge
         Cell< std::pair< id_t, id_t > > mRimPlanes ;
         Cell< std::pair< id_t, id_t > > mRimCurves ;
         bool mHasRimRecord = false ;

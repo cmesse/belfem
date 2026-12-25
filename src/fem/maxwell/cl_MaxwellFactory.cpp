@@ -386,7 +386,7 @@ namespace belfem
                 "Rebuild the file from the .msh.",
                 filename( tMeshPath ).c_str() );
 
-            // the ties at the rims of a buffer fit the configuration of the build only
+            // Buffer rim ties are valid only for the configuration used to build the mesh.
             if ( mesh::has_buffer_layers( aMesh.get() ) && tFileTag != maxwell::mesh_config_tag( *mInputFile ) )
             {
                 this->report_config_difference( aMesh->config_text(), maxwell::mesh_config_text( *mInputFile ) );
@@ -1303,8 +1303,8 @@ namespace belfem
                         uint b = 0;
                         for ( mesh::Block * tBlock : tShell->blocks() )
                         {
-                            // The layers were meshed as conductor or as buffer by what the material was
-                            // then. A block that the input file retypes is left to check_buffer_edges
+                            // At build time the material decided whether a layer is a conductor or a buffer.
+                            // check_buffer_edges and the tie fingerprint cover blocks that the input file retypes.
                             const string tMaterial = mMaterialBlockAssignment.key_exists( tBlock->id() ) ?
                                 mMaterialBlockAssignment( tBlock->id() ) : tMaterials( b );
                             const string tName = string_to_lower( tMaterial );
@@ -1557,21 +1557,21 @@ namespace belfem
                 return ;
             }
 
-            // the record counts, not the block types of this run: the ties follow the build
+            // The rim ties depend on the block types at build time.
             BELFEM_ERROR( mComputeCohomologies || tHasBuffer == ( mMesh->buffer_rim_tag() != 0 ),
                 "The tapes in the mesh file were built %s buffer layers, and this input file gives them %s.%s",
                 tHasBuffer ? "without" : "with",
                 tHasBuffer ? "some" : "none",
                 tRebuild.c_str() );
 
-            // a sideset keeps the type of the mesh file unless the input file names it, and of two
-            // declarations the last one counts. So the types are compared, not the declarations
+            // A sideset keeps its type from the mesh file unless the input file overrides it.
+            // The last declaration wins, so compare the resulting types.
             Cell< id_t > tOpen ;
             for ( const auto & tPlane : mMesh->rim_planes() )
             {
                 const mesh::RimEdge tThen = static_cast< mesh::RimEdge >( tPlane.second );
 
-                // a plane of terminal curves may take any kind but that of a symmetry plane
+                // A plane with terminal curves may have any type except symmetry.
                 const mesh::RimEdge tNow = mMesh->sideset_exists( tPlane.first ) ?
                     mesh::rim_edge( mMesh->sideset( tPlane.first )->domain_type() ) : mesh::RimEdge::Ignored ;
 
@@ -1588,9 +1588,9 @@ namespace belfem
                 if ( tThen == mesh::RimEdge::Open ) tOpen.push( tPlane.first );
             }
 
-            // The net current in a buffer is the difference of its potential steps at the two long
-            // edges, so a driven tape needs both tied. The conditions of this run count, also for
-            // a mesh that was built with others
+            // The net current in a buffer is the difference between the potential steps at its
+            // two long edges. A driven tape needs both edges tied. The boundary conditions of
+            // this run determine which tapes are driven, even on a loaded mesh.
             bool tHaveBulk = false ;
             for ( PhysicalBoundaryCondition * tBC : mBoundaryConditionFactory->boundary_conditions() )
             {
@@ -1633,8 +1633,8 @@ namespace belfem
 
             if ( tOpen.size() == 0 ) return ;
 
-            // the k-th current of the run goes to the k-th conductor of the build, so on a loaded
-            // mesh the curves above say which tape is driven only if the terminals are the same
+            // The k-th current goes to the k-th conductor of the build. On a loaded mesh,
+            // the curves identify the driven tape only if the terminals match in order.
             if ( ! mComputeCohomologies )
             {
                 this->create_terminal_list();
@@ -1647,7 +1647,7 @@ namespace belfem
                     tRebuild.c_str() );
             }
 
-            // which tapes a current of the bulk terminals reaches is not known here
+            // We cannot tell which tapes the bulk terminal currents reach.
             if ( ! tHaveBulk ) return ;
 
             string tSideSets ;

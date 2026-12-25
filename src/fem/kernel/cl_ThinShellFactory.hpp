@@ -336,7 +336,7 @@ namespace belfem
             Cell< std::pair< id_t, id_t > > mRimPlanes ;
             Cell< std::pair< id_t, id_t > > mRimCurves ;
 
-            //! the curves of the input file; one of them may run over tapes of several shells
+            //! A curve in the input file may run over tapes of several shells.
             Cell< Curve * > mDeclaredCurves ;
 
             Map< key_t , index_t > mEdgeMap ;
@@ -373,8 +373,8 @@ namespace belfem
             ThinShell *
             create( Protoshell * aProtoShell );
 
-            //! rim pairs of all shells created so far; each upper node is paired with the lowest
-            //! node of its group of consecutive buffers
+            //! Rim pairs for all shells created so far. Each pair lists the lowest node of a
+            //! group of consecutive buffers first and an upper node second.
             const Cell< std::pair< Node *, Node * > > &
             buffer_rims() const
             {

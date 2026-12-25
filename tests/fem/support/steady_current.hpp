@@ -35,7 +35,7 @@ namespace test
     struct Steady
     {
         real mVoltage = BELFEM_QUIET_NAN ;
-        real mDrift   = BELFEM_QUIET_NAN ;   // difference of the last two values of U_1
+        real mDrift   = BELFEM_QUIET_NAN ;   // last U_1 minus the previous U_1
     };
 
     // needs a current with the voltage U_1, and two steps for a finite drift

@@ -220,9 +220,9 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            //! Compares the mesh's record of the tape boundaries with the types and conditions of this
-            //! run. Refuses buffer layers or planes of another kind, a driven tape with an open long edge
-            //! and, beside one, other terminals than the build had. Rank 0, after create_thinshells()
+            //! Rejects incompatible buffer layers or plane types and driven tapes with an open long edge.
+            //! If any such edge is open, a loaded mesh must have the same terminals in the same order.
+            //! Call on rank 0 after create_thinshells().
             void
             check_buffer_edges();
 
