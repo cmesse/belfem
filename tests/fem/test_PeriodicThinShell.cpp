@@ -501,6 +501,104 @@ TEST( PeriodicThinShell, FilesWithFreeLayersAreRefused )
     EXPECT_EQ( refusal( [ & ]() { fem::MaxwellFactory tOther( tBarePlain ); tOther.create_magnetic_kernel(); } ), "" );
 }
 
+// the counts of the entities agree in every case, so only the tag can tell the meshes apart
+TEST( PeriodicThinShell, DumpsOfAnotherNumberingAreRefused )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    tDir.write( "box.msh", box_mesh( 0.8, false ) );
+    const std::string tDeck = tDir.write( "input.conf", gDeck );
+    const std::string tNumbering = "another numbering" ;
+
+    {
+        fem::MaxwellFactory tFactory( tDeck );
+        auto tKernel  = tFactory.create_magnetic_kernel();
+        auto tControl = tFactory.create_controller();
+        tControl->initialize_timestep();
+        tControl->finalize( false );
+        tControl->save_memdump( "new.hdf5" );
+
+        auto tLoad = [ & ]() { return refusal( [ & ]() { tControl->load_memdump( "new.hdf5" ); } ); };
+        auto tSwapNodes = []( auto * aEntity )
+        {
+            mesh::Node * tNode = aEntity->node( 0 );
+            aEntity->insert_node( aEntity->node( 1 ), 0 );
+            aEntity->insert_node( tNode, 1 );
+        };
+        EXPECT_EQ( tLoad(), "" );
+
+        mesh::Edge * tEdge = tFactory.mesh()->edges()( 0 );
+        tSwapNodes( tEdge );
+        EXPECT_NE( tLoad().find( tNumbering ), std::string::npos ) << "edge" ;
+        tSwapNodes( tEdge );
+
+        mesh::Element * tElement = tFactory.mesh()->elements()( 0 );
+        tSwapNodes( tElement );
+        EXPECT_NE( tLoad().find( tNumbering ), std::string::npos ) << "element" ;
+        tSwapNodes( tElement );
+
+        Cell< mesh::Node * > & tNodes = tFactory.mesh()->nodes();
+        std::swap( tNodes( 0 ), tNodes( 1 ) );
+        EXPECT_NE( tLoad().find( tNumbering ), std::string::npos ) << "order of the nodes" ;
+        std::swap( tNodes( 0 ), tNodes( 1 ) );
+
+        Cell< mesh::Node * > & tSlaves = tFactory.mesh()->periodicity()->slave_nodes();
+        std::swap( tSlaves( 0 ), tSlaves( 1 ) );
+        EXPECT_NE( tLoad().find( tNumbering ), std::string::npos ) << "period pairs" ;
+        std::swap( tSlaves( 0 ), tSlaves( 1 ) );
+
+        Cell< mesh::Node * > & tCurrents = tFactory.mesh()->abstract_nodes();
+        ASSERT_GE( tCurrents.size(), 2u );
+        std::swap( tCurrents( 0 ), tCurrents( 1 ) );
+        EXPECT_NE( tLoad().find( tNumbering ), std::string::npos ) << "order of the currents" ;
+        std::swap( tCurrents( 0 ), tCurrents( 1 ) );
+
+        mesh::Facet * tFacet = tFactory.mesh()->facets()( 0 );
+        const uint tIndex = tFacet->index_on_master();
+        tFacet->set_master( tFacet->master(), ( tIndex + 1 ) % 4, false );
+        EXPECT_NE( tLoad().find( tNumbering ), std::string::npos ) << "facet" ;
+        tFacet->set_master( tFacet->master(), tIndex, false );
+        EXPECT_EQ( tLoad(), "" );
+
+        // a dump of an older build has neither entry
+        std::filesystem::copy_file( "new.hdf5", "old.hdf5" );
+        auto tLoadWithout = [ & ]( const char * aEntry )
+        {
+            hid_t tFile = H5Fopen( "old.hdf5", H5F_ACC_RDWR, H5P_DEFAULT );
+            EXPECT_GE( H5Ldelete( tFile, aEntry, H5P_DEFAULT ), 0 );
+            H5Fclose( tFile );
+            return refusal( [ & ]() { tControl->load_memdump( "old.hdf5" ); } );
+        };
+        EXPECT_NE( tLoadWithout( "meta/layer_thicknesses" ).find( "incomplete" ), std::string::npos );
+        EXPECT_EQ( tLoadWithout( "meta/discretization" ), "" );
+
+        // a file written after the setup would lack node sources
+        EXPECT_NE( refusal( [ & ]() { tFactory.mesh()->save( "late.bfm" ); } ).find( "removed the ties" ),
+                   std::string::npos );
+        EXPECT_FALSE( std::filesystem::exists( "late.bfm" ) );
+    }
+
+    // the dump of the fresh mesh in a setup from another deck, or from the saved mesh
+    auto tRestart = [ & ]( const std::string & aDeck )
+    {
+        return refusal( [ & ]()
+        {
+            fem::MaxwellFactory tFactory( aDeck );
+            auto tKernel = tFactory.create_magnetic_kernel();
+            tFactory.create_controller()->load_memdump( "new.hdf5" );
+        } );
+    };
+    const auto tWritten = std::filesystem::last_write_time( "box.bfm" );
+    EXPECT_EQ( tRestart( tDeck ), "" );
+    EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
+
+    std::string tThick = gDeck ;
+    const std::string tLayer = "copper : 20 mum ;" ;
+    tThick.replace( tThick.find( tLayer ), tLayer.size(), "copper : 30 mum ;" );
+    EXPECT_NE( tRestart( tDir.write( "thick.conf", tThick ) ).find( "other layer thicknesses" ), std::string::npos );
+}
+
 // half a turn over the period: each tape continues in the other one
 TEST( PeriodicThinShell, TapesThatSwapPlacesAreTied )
 {

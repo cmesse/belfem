@@ -905,6 +905,14 @@ sections:
               its meta group is absent or differs from the tag of the current
               mesh. Other nodes were tied at the edges of the buffer.
 
+              A dump is refused if discretization in its meta group differs
+              from the tag of the current mesh ( another period, other
+              terminals, another cut algorithm or tape side ), or if
+              layer_thicknesses ( layers and coating widths ) differs by more
+              than 1e-9 relative. A dump with neither entry is accepted with a
+              line in the log; one with discretization but, on a deck with
+              thin shells, without layer_thicknesses is refused.
+
               On a periodic deck with a thermal solver, a dump without
               periodic_temperature in its meta group is refused. It may have
               been written before temperature was tied over the period. The

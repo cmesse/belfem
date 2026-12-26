@@ -1034,6 +1034,14 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+        //! Hash of the numbering and connectivity that give the field vectors their meaning. Unlike
+        //! checksum(), it sees cuts, layers and period pairs and is computed at each call. Node sources
+        //! and coordinates are not in it. Call on rank 0.
+        uint64_t
+        discretization_tag() ;
+
+//------------------------------------------------------------------------------
+
         // the settings fingerprint that travels into the mesh file, see mConfigTag
         void
         set_config_tag( const uint64_t aTag, const string & aText ) ;
@@ -1252,6 +1260,12 @@ namespace belfem
 
          void
          compute_checksum();
+
+//------------------------------------------------------------------------------
+
+         //! per thin shell: the thicknesses of its layers, then the widths of its coated walls
+         void
+         collect_layer_thicknesses( Vector< real > & aThicknesses );
 
 //------------------------------------------------------------------------------
 

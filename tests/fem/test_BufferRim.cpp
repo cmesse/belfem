@@ -1167,5 +1167,40 @@ TEST( BufferRim, CurveNumbersAreUnique )
                std::string::npos );
 }
 
+// a restart reads the saved mesh, the dump was written on the fresh one
+TEST( BufferRim, SavedMeshKeepsTheDiscretizationTag )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    TbulkGuard tBulk ;
+    struct Case { const char * mMesh ; std::string mDeck ; };
+    for ( const Case & tCase : { Case{ "tape_tri3", flat( gDeck ) },
+                                 Case{ "half_tape_tet4", half_3d( "air symmetry" ) },
+                                 Case{ "periodic_tape_tet4", coated( without_buffer( gDeck ) ) } } )
+    {
+        SCOPED_TRACE( tCase.mMesh );
+        ScratchDir tDir ;
+        copy_mesh( tCase.mMesh );
+        const std::string tDeck = tDir.write( "input.conf", tCase.mDeck );
+        uint64_t tTags[ 2 ];
+        std::filesystem::file_time_type tWritten ;
+        for ( uint64_t & tTag : tTags )
+        {
+            {
+                TapeCase tSetup( tDeck );
+                tTag = tSetup.mesh()->discretization_tag();
+            }
+            if ( & tTag != tTags ) continue ;
+
+            // backdated, so that a rebuild within the same second is visible
+            std::filesystem::last_write_time( "box.bfm",
+                std::filesystem::last_write_time( "box.bfm" ) - std::chrono::hours( 1 ) );
+            tWritten = std::filesystem::last_write_time( "box.bfm" );
+        }
+        EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
+        EXPECT_EQ( tTags[ 0 ], tTags[ 1 ] );
+    }
+}
+
 #endif
 

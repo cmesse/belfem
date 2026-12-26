@@ -520,6 +520,39 @@ TEST( SideCoating, FilesWithAnotherTieAreRefused )
     }
 }
 
+TEST( SideCoating, DumpsWithAnotherWidthAreRefused )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    TbulkGuard tBulk ;
+    ScratchDir tDir ;
+    std::filesystem::copy_file( std::string( BELFEM_TEST_MESHES ) + "/tape_between_leads_tet4.msh", "box.msh" );
+    const std::string tDeck = tDir.write( "input.conf", lead_deck( "20" ) );
+    {
+        fem::MaxwellFactory tFactory( tDeck );
+        auto tKernel  = tFactory.create_magnetic_kernel();
+        auto tControl = tFactory.create_controller();
+        tControl->initialize_timestep();
+        tControl->finalize( false );
+        tControl->save_memdump( "new.hdf5" );
+    }
+    auto tRestart = [ & ]( const std::string & aDeck )
+    {
+        return refusal( [ & ]()
+        {
+            fem::MaxwellFactory tFactory( aDeck );
+            auto tKernel = tFactory.create_magnetic_kernel();
+            tFactory.create_controller()->load_memdump( "new.hdf5" );
+        } );
+    };
+    std::filesystem::last_write_time( "box.bfm",
+        std::filesystem::last_write_time( "box.bfm" ) - std::chrono::hours( 1 ) );
+    const auto tWritten = std::filesystem::last_write_time( "box.bfm" );
+    EXPECT_EQ( tRestart( tDeck ), "" );
+    EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
+    EXPECT_NE( tRestart( tDir.write( "wide.conf", lead_deck( "40" ) ) ).find( "coating widths" ), std::string::npos );
+}
+
 TEST( SideCoating, TheTagNeedsACoatedTape )
 {
     ScratchDir tDir ;

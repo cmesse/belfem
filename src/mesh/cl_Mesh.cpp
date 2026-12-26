@@ -2326,6 +2326,86 @@ namespace belfem
         }
     }
 
+    uint64_t
+    Mesh::discretization_tag()
+    {
+        // FNV-1a: unlike std::hash, the same on every platform
+        uint64_t aTag = 0xcbf29ce484222325ULL ;
+        auto tHash = [ & ]( const uint64_t aValue )
+        {
+            for ( uint b=0; b<64; b+=8 )
+            {
+                aTag ^= ( aValue >> b ) & 0xffULL ;
+                aTag *= 0x100000001b3ULL ;
+            }
+        };
+
+        // field vectors are stored by index, so the order of the containers counts
+        auto tHashNodes = [ & ]( const Cell< mesh::Node * > & aNodes )
+        {
+            tHash( aNodes.size() );
+            for ( const mesh::Node * tNode : aNodes ) tHash( tNode->id() );
+        };
+        auto tHashEntities = [ & ]( auto & aEntities )
+        {
+            tHash( aEntities.size() );
+            for ( auto * tEntity : aEntities )
+            {
+                tHash( tEntity->id() );
+                tHash( tEntity->number_of_nodes() );
+                for ( uint k=0; k<tEntity->number_of_nodes(); ++k ) tHash( tEntity->node( k )->id() );
+            }
+        };
+
+        tHashNodes( mNodes );
+        tHashEntities( mEdges );
+        tHashEntities( mFaces );
+        tHashEntities( mElements );
+
+        // by the elements, since the nodes of a facet on a cut can be those of either side
+        tHash( mFacets.size() );
+        for ( mesh::Facet * tFacet : mFacets )
+        {
+            tHash( tFacet->id() );
+            tHash( tFacet->has_master() ? tFacet->master()->id() : gNoID );
+            tHash( tFacet->has_master() ? tFacet->index_on_master() : BELFEM_UINT_MAX );
+            tHash( tFacet->has_slave() ? tFacet->slave()->id() : gNoID );
+            tHash( tFacet->has_slave() ? tFacet->index_on_slave() : BELFEM_UINT_MAX );
+        }
+
+        // the k-th abstract node receives the k-th current
+        tHashNodes( this->abstract_nodes() );
+
+        if ( this->has_periodicity() )
+        {
+            tHashNodes( this->periodicity()->master_nodes() );
+            tHashNodes( this->periodicity()->slave_nodes() );
+        }
+        return aTag ;
+    }
+
+//------------------------------------------------------------------------------
+
+    void
+    Mesh::collect_layer_thicknesses( Vector< real > & aThicknesses )
+    {
+        index_t tCount = 0 ;
+        for ( mesh::ThinShell * tShell : this->thin_shells() )
+        {
+            tCount += tShell->blocks().size() + tShell->side_connector_blocks().size() ;
+        }
+
+        aThicknesses.set_size( tCount );
+        tCount = 0 ;
+        for ( mesh::ThinShell * tShell : this->thin_shells() )
+        {
+            for ( mesh::Block * tBlock : tShell->blocks() ) aThicknesses( tCount++ ) = tBlock->thickness() ;
+            for ( mesh::Block * tBlock : tShell->side_connector_blocks() ) aThicknesses( tCount++ ) = tBlock->thickness() ;
+        }
+    }
+
+//------------------------------------------------------------------------------
+
     void
     Mesh::update_element_map()
     {
@@ -2875,6 +2955,14 @@ namespace belfem
         // same. The entity counts do see it
         hdf5::save_scalar_to_file( aFile, "num_edges", ( size_t ) this->number_of_edges(), tStatus );
         hdf5::save_scalar_to_file( aFile, "num_faces", ( size_t ) this->number_of_faces(), tStatus );
+        hdf5::save_scalar_to_file( aFile, "discretization", this->discretization_tag(), tStatus );
+
+        if ( this->thin_shells().size() > 0 )
+        {
+            Vector< real > tThicknesses ;
+            this->collect_layer_thicknesses( tThicknesses );
+            hdf5::save_vector_to_file( aFile, "layer_thicknesses", tThicknesses, tStatus );
+        }
     }
 
     uint
@@ -2892,7 +2980,7 @@ namespace belfem
 
         BELFEM_ERROR( tChecksum == this->checksum(), "Memdump checksum mismatch" );
 
-        // dumps without counts are accepted on the checksum alone
+        // older dumps have no counts
         if (    hdf5::dataset_exists( aFile, "num_edges" )
              && hdf5::dataset_exists( aFile, "num_faces" ) )
         {
@@ -2910,6 +2998,48 @@ namespace belfem
                 ( long unsigned int ) tNumEdges, ( long unsigned int ) tNumFaces,
                 ( long unsigned int ) this->number_of_edges(),
                 ( long unsigned int ) this->number_of_faces() );
+        }
+
+        const bool tHasTag = hdf5::dataset_exists( aFile, "discretization" );
+        const bool tHasThicknesses = hdf5::dataset_exists( aFile, "layer_thicknesses" );
+
+        if ( tHasTag )
+        {
+            uint64_t tTag = 0 ;
+            hdf5::load_scalar_from_file( aFile, "discretization", tTag, tStatus );
+
+            BELFEM_ERROR( tTag == this->discretization_tag(),
+                "Memdump was written for another numbering of the same mesh, so its fields do not fit.\n"
+                "       Likely causes: the period, the terminals, the cut algorithm or the side of a tape\n"
+                "       differ between the dump and this deck.\n"
+                "       Start fresh ( timestep { restart : false ; } ) or match the deck to the dump." );
+        }
+        else
+        {
+            message( InfoLevel::Default,
+                "    The memdump has no discretization tag; its numbering is not compared with that of the mesh." );
+        }
+
+        if ( this->thin_shells().size() > 0 && ( tHasTag || tHasThicknesses ) )
+        {
+            BELFEM_ERROR( tHasThicknesses,
+                "Memdump is incomplete: it has a discretization tag but no layer thicknesses." );
+
+            Vector< real > tSaved ;
+            Vector< real > tThicknesses ;
+            hdf5::load_vector_from_file( aFile, "layer_thicknesses", tSaved, tStatus );
+            this->collect_layer_thicknesses( tThicknesses );
+
+            bool tMatch = tSaved.length() == tThicknesses.length() ;
+            for ( index_t k=0; tMatch && k<tSaved.length(); ++k )
+            {
+                // the unit of the deck may round the last digits
+                tMatch = std::abs( tSaved( k ) - tThicknesses( k ) ) <= 1e-9 * std::abs( tThicknesses( k ) );
+            }
+
+            BELFEM_ERROR( tMatch,
+                "Memdump was written with other layer thicknesses or coating widths of the thin shells.\n"
+                "       Start fresh ( timestep { restart : false ; } ) or match the deck to the dump." );
         }
 
         return aRunningTimestep ;

@@ -10,7 +10,7 @@ correct tie has to satisfy, how it is made, and the gate.
 the cause from the source, 2026-12-13 )
 **Status:** THE TIE OF THE LAYERS ( R1 to R9 ) AND THE TIE OF THE TEMPERATURE ( R10b, R10c, R10f ) ARE COMMITTED
 ( 2026-12-21 ). R10 is not finished: its effect gate, assembly check and restart comparison did not run, and two
-refusals have no test ( R10d, R10e ). DR-214 stays open for R10 to R13: Christian ruled on 2026-12-21 that a
+refusals have no test ( R10d, R10e ). R11 AND R12 ARE DONE ( 2026-12-26 ). DR-214 stays open for R10 and R13: Christian ruled on 2026-12-21 that a
 register row closes only when it is resolved, so the leftovers stay here and get no rows of their own. The
 contract is one free pair per connected buffer cap, which is one per end of a tape on the period plane
 ( Christian, 2026-12-21 ). Seven jury rounds are reconciled. Gates on a copy of the tree in `/tmp/dr214_landing`;
@@ -221,10 +221,10 @@ balanced flow through the metal layers instead.
   mesh node sources stay the magnetic field's. Declined: adiabatic planes by ruling; node sources rewritten for
   the thermal kernel. Plan in section 6a; steps R10a to R10f.
 
-- [ ] **R11** A dump does not record the mesh configuration ( was O5 ). Exchanging `source` and `target` of the
+- [x] **R11** ( done 2026-12-26, section 6b ) A dump does not record the mesh configuration ( was O5 ). Exchanging `source` and `target` of the
   period, or any other change that turns edges, between a run and its restart is not seen; bulk conductors
   included. Remedy to be planned: the configuration tag in the dump, checked at the load.
-- [ ] **R12** A mesh saved again after `create_magnetic_kernel` keeps the line `periodic.thinshell = tied` and
+- [x] **R12** ( done 2026-12-26: saving is refused ) A mesh saved again after `create_magnetic_kernel` keeps the line `periodic.thinshell = tied` and
   loses the buffer's node sources, which `create_postprocessors` filtered ( jury rounds 3 and 4, Codex; not run ).
   No caller in `src/` saves a `.bfm` after setup. To be shown on a test first.
 - [ ] **R13** A shell with a corner on the axis of a rotational period is refused by `append_thin_shell_facets`
@@ -367,6 +367,77 @@ already performs for phi and for the edge unknowns.
 
 Older than this plan, found on the way, reported and not touched: the dead branch of R10a;
 `ThermalFactory` selects blocks but no sidesets before it would call `impose_dirichlet` ( Codex, not verified ).
+
+## 6b. Plan for R11 and R12: the dump knows its discretization
+
+**Status:** DONE 2026-12-26 ( R11, R12 ). Plan jury and code jury with Fable, Codex gpt-6.3-astra/high and Grok
+grok-4.7/high; O10 and O11 ruled by Christian. What the plan jury changed is marked ( J ).
+
+**Measured ( sandbox on c75453f, release/Blaze, one rank; a dump of deck A is loaded into the setup of deck B ).**
+
+| Change from A to B | nodes | edges | edge ids with the same nodes in the same order | load today |
+|---|---|---|---|---|
+| none, wire / tape | 296 / 296, 386 / 386 | 263 / 263, 1344 / 1344 | all, all | accepted |
+| `source` and `target` exchanged, wire | 296 / 322 | 263 / 263 | 0 of 263 | refused, length of `phi` |
+| the same, tape: straight or twisted, with or without buffer ( 4 decks ) | 386 / 376 | 1344 / 1300 | 21 | refused, edge count |
+| the same, two tapes | 890 / 839 | 3176 / 3087 | 86 | refused |
+| terminals exchanged, wire | 296 / 301 | 263 / 263 | 0 | refused, length of `phi` |
+| terminals and period exchanged, wire | 296 / 318 | 263 / 263 | 0 | refused, length of `phi` |
+| input and output curves exchanged, tape | 386 / 391 | 1344 / 1352 | 36 | refused |
+| tape side reversed ( `-32` ) | 386 / 383 | 1344 / 1334 | 41 | refused |
+| cut algorithm `pellikka`, wire | 296 / 304 | 263 / 263 | 0 | refused, length of `phi` |
+| layer thickness 20 to 30 um | 386 / 386 | 1344 / 1344 | all | **accepted** |
+
+So the statement of R11, "is not seen", is too strong for these decks: each exchange is refused, but by a count
+that happens to differ. `Mesh::checksum()` never sees it, because the factory computes it on the base mesh before
+cuts, layers and ties and it is kept from then on. On the wire the edge count agrees while every edge id names
+another edge. A deck with equal counts would be resumed with a wrong edge history; none was found.
+
+( J, Codex; then run ) The accepted thickness restart also restores the hidden element field `_Volumes`: the sum over
+the shell is 4.267e-10 m3 before the load and 3.462e-10 m3 after it, the value of the old thickness. It is read by
+`cl_FEM_Postprocessor.cpp` only, as the weight of the recovery, so the output fields are affected and not the solve.
+
+**Mechanism.** `Mesh::save_meta` writes one more scalar, `discretization`; `Mesh::load_meta` compares it after the
+counts and refuses with a message that names the likely causes. FNV-1a, not `std::hash`, so that the value does not
+depend on the standard library. Hashed in the order of the containers, each list after its length ( J ), because the
+fields of a dump are vectors by index:
+1. the id of each node; the id and the ordered node ids of each edge and each face;
+2. ( J, all three ) the same for each element; for each facet its id and its master and slave with the face index on
+   them. Not the nodes of a facet: on the `GeometryOnly` sheet of a tape a fresh mesh lists nodes of the other side
+   than the saved one ( 17 of 491 on the periodic tape ), and a valid restart was refused in the first version;
+3. ( J, Codex ) the ids of the abstract nodes, which decide which current goes where, and of the master and slave
+   nodes of the period, which carry the temperature tie.
+( J ) Computed at every call and never kept, on rank 0, without communication. Node sources stay out: the setup
+strips them before the load, and the marks of the dump cover them. Node coordinates stay out: layer coordinates are
+computed and not equal to the last bit between builds.
+
+- [x] **R11a** `src/mesh/cl_Mesh.hpp/.cpp`: the function, the write, the comparison.
+- [x] **R11b** Tests in `tests/fem/test_PeriodicThinShell.cpp`, each refusal pinned by the new message ( J ):
+  ( 1 ) a dump written on the fresh mesh loads on the cached one; ( 2 ) counts fit, one thing differs: an edge turned
+  by `insert_node`, two nodes exchanged in the container, two nodes exchanged in an element; each is accepted today;
+  ( 3 ) a dump without the scalar, as ruled in O10; ( 4 ) another thickness, as ruled in O11. The exchanged wire is no
+  test of this change, it is refused today ( J ).
+- [x] **R11c** `doc/input_file_reference.md` at `restart`: which changes of a deck refuse a dump.
+- [x] **R12a** A test only: after `create_magnetic_kernel` on the periodic tape with a buffer, `Mesh::save( "x.bfm" )`
+  is refused ( `Mesh::mark_node_ties_removed`, in the source since dbe32e2 ). The gate in the register row, that
+  such a file passes `check_ties`, is replaced by the refusal. ( J ) It asserts that no file was written, and which
+  nodes lost sources: Grok reads that a periodic conductor slave raises the flag, not a buffer node.
+- [x] **R11d** Gates: both builds, all suites; deliberate breaks: comparison removed, edges, node order and
+  elements left out one at a time, the mark in `create_postprocessors` removed; a restart on 1 rank of a dump written on
+  2 ranks and the reverse; a dump of debug/Armadillo read by release/Blaze ( J ). Faces exist for second-order
+  elements only and no such fixture exists: not tested, stated here ( J ).
+
+**Open**
+- **O10** **RESOLVED 2026-12-26 ( Christian ): accept, with a line in the log.** A dump without the scalar. Codex and Grok: refuse, as for the other marks. Fable and my first proposal:
+  accept, because no deck was found that resumes wrongly, and a refusal voids every dump of every deck.
+- **O11** **RESOLVED 2026-12-26 ( Christian ): refuse.** The thicknesses are a list of their own in the dump, compared to
+  1e-9 relative; the widths of coated walls are in it ( code jury: 20 to 40 um was accepted ). Layer thickness. The hash above does not see it. Hashing the node coordinates would, but then a mesh
+  rebuilt by another compiler could be refused for the last bit. Is a restart with another thickness an error?
+  Codex and Grok: refuse. Fable: allow, the sheet current is kept and the change is of the kind of another Jc. If
+  refused: compare the thickness as text with twelve digits, not the coordinates. If allowed: `_Volumes` must be left
+  out of the restored fields.
+- **O12** ( Codex, by source, not run ) The histories of the circuit are stored by the order of its components;
+  exchanging two components of one kind is not seen. Not part of this plan.
 
 ## 7. Open questions
 
