@@ -9,8 +9,8 @@ correct tie has to satisfy, how it is made, and the gate.
 **AIs involved:** Claude ( reading, probes read ), Codex and Grok ( two blind re-derivations of
 the cause from the source, 2026-12-13 )
 **Status:** THE TIE OF THE LAYERS ( R1 to R9 ) AND THE TIE OF THE TEMPERATURE ( R10b, R10c, R10f ) ARE COMMITTED
-( 2026-12-21 ). R10 is not finished: its effect gate, assembly check and restart comparison did not run, and two
-refusals have no test ( R10d, R10e ). R11 AND R12 ARE DONE ( 2026-12-26 ). DR-214 stays open for R10 and R13: Christian ruled on 2026-12-21 that a
+( 2026-12-21 ). R10 to R12 ARE DONE ( 2026-12-26 ). R13: a tape on the rotation axis is refused by
+name, with a fixture and a line in the guide; Christian ruled on 2026-12-26 that this closes DR-214. CLOSED. He ruled on 2026-12-21 that a
 register row closes only when it is resolved, so the leftovers stay here and get no rows of their own. The
 contract is one free pair per connected buffer cap, which is one per end of a tape on the period plane
 ( Christian, 2026-12-21 ). Seven jury rounds are reconciled. Gates on a copy of the tree in `/tmp/dr214_landing`;
@@ -175,7 +175,7 @@ balanced flow through the metal layers instead.
   The jump is what Ampere's law asks next to an outer tape: 12 tape currents of 2.2 A less the 0.005 A of the
   core. It is found by the solve in both runs. The same deck on two ranks with the tie: the same counts, mismatch
   0, the same jump, U_1 to U_6 equal to the one-rank run to 3e-8.
-- [ ] **R10** The temperature is not tied over the period ( was O4 ). `MaxwellFactory::create_postprocessors`
+- [x] **R10** The temperature is not tied over the period ( was O4 ). `MaxwellFactory::create_postprocessors`
   keeps a node's sources only where they lie in air, buffer or ferro blocks, and it runs before the thermal
   kernel exists. Read in the source; in jury round 1 a probe counted 0 condensed temperature dofs in three
   coupled runs ( workspace gone, not repeated ). The stripping is also what keeps the buffer's free jump out of
@@ -227,7 +227,7 @@ balanced flow through the metal layers instead.
 - [x] **R12** ( done 2026-12-26: saving is refused ) A mesh saved again after `create_magnetic_kernel` keeps the line `periodic.thinshell = tied` and
   loses the buffer's node sources, which `create_postprocessors` filtered ( jury rounds 3 and 4, Codex; not run ).
   No caller in `src/` saves a `.bfm` after setup. To be shown on a test first.
-- [ ] **R13** A shell with a corner on the axis of a rotational period is refused by `append_thin_shell_facets`
+- [x] **R13** ( done by 6c.B as a named limit ) A shell with a corner on the axis of a rotational period is refused by `append_thin_shell_facets`
   ( was O6; by source, no fixture ). Show it on a fixture, then lift it or name it in the guide.
 
 ## 6a. Plan for R10: the thermal field ties its unknowns over the period
@@ -317,7 +317,7 @@ already performs for phi and for the edge unknowns.
   call, the check of step 3. `src/fem/kernel/cl_FEM_Controller.cpp`: the dump mark of step 5, if O9 is decided so.
   Done 2026-12-21. After the code jury the check of the master moved behind the loop, so that a chain ( A, B ),
   ( C, A ) is stopped in either order; both auditors re-read it.
-- [ ] **R10d** Tests.
+- [x] **R10d** Tests ( the rest: 6c, A4 ).
   1. `tests/fem/test_PeriodicThinShell.cpp`, a case that builds the thermal kernel on the one-tape fixture
      ( bulk temperature set by a guard as in `tests/fem/test_ThinShellSelection.cpp:64-69` ), straight and twisted,
      fresh and saved mesh. Looked up in the thermal manager by dof id, for every pair of the lists: both or
@@ -335,7 +335,7 @@ already performs for phi and for the edge unknowns.
   written and dropped ( Christian, 2026-12-21 ): in release/Blaze `test_fem` ended with SIGSEGV in 4 of 13 runs.
   The refusal throws in the middle of the thermal dof-manager setup; where the invalid access sits is not
   found. A refusal thrown there is not safe to unwind in a test build.
-- [ ] **R10e** Gates, sandbox in `/tmp`, release/Blaze and debug/Armadillo. Run on 2026-12-21: 1 and 2 ( 1540 on
+- [x] **R10e** ( 3, 4, 7: 6c, A1 to A3; 5: 6c, A5; 6: a magnetic deck does not call the temperature tie ) Gates, sandbox in `/tmp`, release/Blaze and debug/Armadillo. Run on 2026-12-21: 1 and 2 ( 1540 on
   `tapestack3d` and 492 on `helix` with a thermal section, each on 1, 2, 3, 4, 8 ranks, no worker stop ), and a
   debug run of three coupled steps of `tapestack3d` without an assertion. NOT run: 3, 4, 7 ( the off-centre
   defect deck stalls at 0.175 s with a step of 0.09 ms, with and without the tie, and never heats; at a uniform
@@ -438,6 +438,84 @@ computed and not equal to the last bit between builds.
   out of the restored fields.
 - **O12** ( Codex, by source, not run ) The histories of the circuit are stored by the order of its components;
   exchanging two components of one kind is not seen. Not part of this plan.
+
+## 6c. Plan for the rest of R10 ( R10d, R10e ) and for R13
+
+**Status:** DONE 2026-12-26; Christian ruled that the named limit of part B closes the row. Plan jury ( Fable, Codex
+`gpt-6.3-astra`/high, Grok `grok-4.7`/high ): three times approve with changes. Code jury, same seats: three times approve
+with changes; fixes checked by Codex. Rule since 2026-12-26: a parallel test that has not passed on four ranks has not passed.
+
+**What the plan jury changed.** The energy balance is dropped: it holds without the tie as well. The shift of the heater is
+done on a mesh of eight identical layers, so the shifted field must be equal and no tolerance for the mesh is needed. The
+closed core drops self-paired nodes ( Codex ), which led to the stop rule of part B.
+
+**Measured ( sandbox on dd457c8, release/Blaze ).**
+- Heated wire. `periodic_wire_tet4.msh`, period 4 mm, copper, start 77 K, a heat load of 1e9 W/m3 for |z - 1 mm| < 0.6 mm
+  set by `Material::set_user_defined_heating`, 1 A, five coupled steps to 10 ms, 4 s of run time. Largest
+  |T( slave ) - T( master )|: 1.86 K without the tie ( `tie_node_dofs_over_period` returns at once ), 0 with it. Highest
+  temperature 79.64 K without, 79.19 K with it.
+- Wedge of 90 degrees about z, r < 4 mm, |z| < 2 mm; planes theta = 0 and 90 degrees; 64 nodes. Tape: the sector r < 2 mm
+  of z = 0, so its corner is on the axis. Refused with and without a buffer: "node 104 of periodic thin shell facet 1592
+  has no partner or is on the other plane".
+- The same wedge with a bulk conductor r < 2 mm, |z| < 1 mm instead of the tape: refused by `InterfaceProcessor`,
+  "periodic partner 96 of interface node 97 was not duplicated in any interface set".
+
+### Part A: R10
+
+- [x] **A1** ( done: the test compares the whole field: heater at the plane against heater one layer further, 1e-13 K apart ) `tests/fem/test_PeriodicThinShell.cpp`: the heated wire. Asserts: ( 1 ) mismatch exactly 0 at every step;
+  ( 2 ) the mean rise equals the heat put in: the integral of rho cp ( T - 77 K ) over the wire against load times volume
+  times time, by the quadrature of the test; ( 3 ) a period has no origin: the heater at 1 mm and at 2 mm gives the same
+  highest temperature up to the difference of the meshes, which is measured first; without the tie the two differ by
+  more. The effect gate of R10e.3 and the assembly gate of R10e.4 are met by this deck instead of the defect deck.
+- [x] **A2** ( done: 1e-13 K apart, voltage equal to 1e-13 relative ) Restart of the heated wire: interrupted after three steps and resumed, against the uninterrupted run;
+  temperatures and voltage equal to 1e-9 relative.
+- [x] **A3** ( done: `femmpi` on 2 and 4 ranks; dumps 1 to 4, 4 to 1, 4 to 4 in the sandbox ) MPI: A1 and A2 in the suite `femmpi`, which is registered on 2 and 4 ranks; T gathered on rank 0 equal to the
+  serial reference to 1e-9 relative. Also a dump of 1 rank resumed on 4 and the reverse.
+- [x] **A4** ( done: in one test, on the real setup. The SIGSEGV of 2026-12-21 did not come back: address sanitizer, 15 runs with scribbled memory, 13 whole runs of `test_fem`. Its cause is not known ) The two refusals without a test ( a chain of pairs; a mesh without its pair table ). A first test of the chain
+  ended with SIGSEGV in 4 of 13 release runs after the throw. First find the invalid access ( debug build and address
+  sanitizer in the sandbox ). If it is in the destructors after a throw in the setup, test the checks through a function
+  of their own that takes the two lists and the dof map, called on a finished kernel.
+- [x] **A5** ( done: `tapestack3d` to 60 ms, voltage 1.7e-7 relative and temperature less than 1e-6 K apart; `corc_twolayer` dropped, a magnetic deck does not call the tie ) R10e.5 and .6: `tapestack3d` to its first saves and `corc_twolayer` to 0.1 s, with the tie against without it.
+
+### Part B: R13, a tape corner on the axis
+
+A node on the axis lies on both planes and is its own partner. By source:
+1. `append_thin_shell_facets` takes the side of a facet from `node( 0 )`. An axis node is in the list of the master plane, so
+   a slave facet is taken for a master facet or its axis nodes are refused.
+2. `Periodicity::set_entity_dependencies` has no test for A == B: it gives the node itself as its source. The thermal tie
+   skips such pairs, this function does not.
+3. A buffer cap that contains an axis node: phi( B ) - phi( A ) is one value on the cap and 0 on the axis, so it is 0 on
+   the whole cap. The code may choose any pair of the cap as the free one.
+4. `crosslink()` skips A == B, so after a load from the `.bfm` such a node has no partner pointer; a fresh mesh has one.
+
+- [ ] ~~**B1**~~ `append_thin_shell_facets`: the side from the nodes that are on one plane only; axis nodes enter the key with
+  their own id; a facet with all nodes on the axis is an error.
+- [ ] ~~**B2**~~ `set_entity_dependencies`: skip A == B for nodes and for edges with both ends on the axis; a cap with an axis node
+  gets no free pair, every other slave has its master as the one source.
+- [ ] ~~**B3**~~ Read and, where needed, correct the other readers of the pairs: `match_edges`, `collect_buffer_caps`,
+  `check_rims_over_period`, `close_buffer_rims`, `crosslink`, `DofData`, `Distributor`.
+- [ ] ~~**B4**~~ Fixtures: `tests/meshes/periodic_wedge_tape_tet4.geo/.msh` and the full disk of the same mesh size. Tests: every
+  level is tied, no node is its own source, fresh and saved mesh; and a loss. A copper disk of radius R and thickness t
+  in a slowly rising axial field: E = - r B'/2, P = pi t B'^2 R^4 / ( 8 rho ). The wedge must give a quarter of the full disk
+  and the formula, both within the error of the mesh, which is measured by refinement.
+- [ ] ~~**B5**~~ The same on 4 ranks.
+- [x] **B6** ( only the measured case is known; not in the guide ) A bulk conductor on the axis stays refused: the check sits in `InterfaceProcessor`, cut code, which this session
+  reports and does not change. The guide and `doc/input_file_reference.md` name the limit.
+
+**Result of part B: the stop rule applies.** Prototype of B1 to B3 in the sandbox, quarter of a round tape:
+- driven with 1 A: runs, loss 1e-35 W. The complex has no axis, the cut stage finds one cut, and the current on it does
+  nothing.
+- no terminals, field ramp of 1 T/s: loss 2.71e-8 W against 2.99e-8 W of the formula on 64 nodes; no node is its own source.
+- the same from the saved mesh: "Key 73 not found in map".
+A treatment of the axis in the complex is a change of the closed core. So: fixture `periodic_wedge_tape_tet4`, a refusal that
+names the cause and looks at every node of every tape, the guide, the schema. ~~B1 to B5~~ are not done. B6: only the measured
+case of a bulk conductor is known to be refused; it is not in the guide.
+
+**Stop rule.** If B2 or B3 needs a change in the cut code or the closed core, part B ends with the fixture, the named limit
+in the guide and a report; the row then closes on the ruling of Christian.
+
+**Gates.** Both builds: all suites, `femmpi` on 2 and 4 ranks; deliberate breaks: tie off, side test of B1, skip of B2, the cap
+rule of B2; the shipped periodic decks set up fresh and from the cache with unchanged tie counts.
 
 ## 7. Open questions
 

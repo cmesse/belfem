@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -634,6 +635,95 @@ TEST( PeriodicThinShell, TapesThatSwapPlacesAreTied )
     EXPECT_NE( tSetup( "    thinshell : tape\n    {\n        sidesets : 37, 69 ;\n    }\n"
                        "    thinshell : tape2\n    {\n        sidesets : -111, -153 ;\n    }\n" )
                .find( "in one thinshell section" ), std::string::npos );
+}
+
+//------------------------------------------------------------------------------
+
+TEST( PeriodicThinShell, ATapeOnTheRotationAxisIsRefused )
+{
+    if ( ! can_run() ) GTEST_SKIP();
+
+    ScratchDir tDir ;
+    std::filesystem::copy_file( std::string( BELFEM_TEST_MESHES ) + "/periodic_wedge_tape_tet4.msh", "box.msh" );
+
+    std::string tText = gDeck ;
+    auto tReplace = [ & ]( const std::string & aOld, const std::string & aNew )
+    {
+        ASSERT_NE( tText.find( aOld ), std::string::npos ) << aOld ;
+        tText.replace( tText.find( aOld ), aOld.size(), aNew );
+    };
+    tReplace( "sidesets : 32 ;", "sidesets : 28 ;" );
+    tReplace( "1 : 1 @ 32 ;", "1 : 1 @ 28 ;" );
+    tReplace( "2 : 41 @ 32 ;", "2 : 30 @ 28 ;" );
+    tReplace( "source : 1, 2, 4 ;", "source : 1, 3, 5 ;" );
+    tReplace( "target : 9, 10, 28 ;", "target : 1, 3, 9 ;" );
+
+    for ( const std::string & tDeckText : { tText, without_buffer( tText ) } )
+    {
+        const std::string tDeck = tDir.write( "input.conf", tDeckText );
+        const std::string tMessage = refusal( [ & ]()
+        {
+            fem::MaxwellFactory tFactory( tDeck );
+            tFactory.create_magnetic_kernel();
+        } );
+        EXPECT_NE( tMessage.find( "on the rotation axis of the period" ), std::string::npos ) << tMessage ;
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST( PeriodicThinShell, TheThermalSetupRefusesUnusablePairs )
+{
+    if ( ! can_run() ) GTEST_SKIP();
+
+    ScratchDir tDir ;
+    std::filesystem::copy_file( std::string( BELFEM_TEST_MESHES ) + "/periodic_wire_tet4.msh", "wire.msh" );
+    const std::string tDeck = tDir.write( "input.conf", gWireDeck );
+    TbulkGuard tGuard ;
+
+    auto tRefusal = [ & ]( const std::function< void( Mesh * ) > & aChange ) -> std::string
+    {
+        fem::MaxwellFactory tFactory( tDeck );
+        auto tKernel = tFactory.create_magnetic_kernel();
+        aChange( tFactory.mesh() );
+        return refusal( [ & ]()
+        {
+            fem::ThermalFactory tThermal( tDeck, tKernel.get() );
+            tThermal.create_thermal_kernel();
+        } );
+    };
+
+    EXPECT_EQ( tRefusal( []( Mesh * ) {} ), "" );
+
+    EXPECT_NE( tRefusal( []( Mesh * aMesh )
+    {
+        aMesh->periodicity()->master_nodes().clear();
+    } ).find( "has no table of node pairs" ), std::string::npos );
+
+    // the slave of one pair becomes the master of another one
+    EXPECT_NE( tRefusal( []( Mesh * aMesh )
+    {
+        std::set< mesh::Node * > tWire ;
+        for ( mesh::Element * tElement : aMesh->block( 1 )->elements() )
+        {
+            for ( uint k=0; k<tElement->number_of_nodes(); ++k ) tWire.insert( tElement->node( k ) );
+        }
+
+        Cell< mesh::Node * > & tMasters = aMesh->periodicity()->master_nodes();
+        Cell< mesh::Node * > & tSlaves  = aMesh->periodicity()->slave_nodes();
+        mesh::Node ** tFirst = nullptr ;
+        for ( index_t k=0; k<tMasters.size(); ++k )
+        {
+            if ( tWire.count( tMasters( k ) ) == 0 ) continue ;
+            if ( tFirst != nullptr )
+            {
+                *tFirst = tSlaves( k );
+                return ;
+            }
+            tFirst = &tMasters( k );
+        }
+        FAIL() << "the wire has fewer than two pairs" ;
+    } ).find( "depends on other dofs itself" ), std::string::npos );
 }
 
 #endif // BELFEM_HDF5

@@ -1521,7 +1521,10 @@ sections:
           faces must be their own sidesets, not part of a larger boundary
           group. In a coupled run the temperature of every node on the target
           plane is tied to its partner on the source plane. Setup stops if
-          only one node in a pair carries a temperature.
+          only one node in a pair carries a temperature. Setup also stops if
+          a thin shell has a node on the axis of a rotational period (anchor:
+          'is on the rotation axis of the period',
+          cl_Mesh_PeriodicityFactory.cpp).
 
   # -------------------------------------------------------------------------
   boundary conditions:

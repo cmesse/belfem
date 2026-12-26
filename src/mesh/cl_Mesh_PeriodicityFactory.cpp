@@ -610,6 +610,26 @@ namespace belfem
                 tIsSource.set( tNode->index() );
             }
 
+            // only a node on the rotation axis is its own partner
+            for ( Block * tBlock : mMesh->blocks() )
+            {
+                for ( Element * tElement : tBlock->elements() )
+                {
+                    if ( ! tElement->is_thinshell() ) continue ;
+
+                    for ( uint k=0; k<tElement->number_of_nodes(); ++k )
+                    {
+                        const Node * tNode = tElement->node( k )->original() ;
+
+                        BELFEM_ERROR( tNode->periodic() != tNode,
+                            "node %lu of a tape is on the rotation axis of the period. A tape that reaches the axis "
+                            "is not supported, because the computation of the cuts leaves out the axis. Leave a hole "
+                            "around the axis or model the full turn.",
+                            ( long unsigned int ) tNode->id() );
+                    }
+                }
+            }
+
             // sorted corner IDs on the master plane; a slave facet uses the IDs of the partners
             std::map< std::array< id_t, 4 >, Facet * > tSources ;
             std::map< std::array< id_t, 4 >, Facet * > tTargets ;

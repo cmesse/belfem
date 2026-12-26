@@ -1973,7 +1973,7 @@ namespace belfem
                     // note that they are not yet linked to the other dofs
                     // ( so hanging candidates are identified through their mesh bases )
 
-                    DynamicBitset * tBefore = new DynamicBitset( mDOFs.size() );
+                    std::unique_ptr< DynamicBitset > tBefore( new DynamicBitset( mDOFs.size() ) );
 
                     mNumberOfHangingDofs = 0 ;
                     mNumberOfFixedDofs = 0 ;
@@ -2055,7 +2055,7 @@ namespace belfem
                         mHangingDOFs.shrink_to_fit();
                     }
 
-                    delete tBefore ;
+                    tBefore.reset() ;
 
                     // removing the hanging dofs from the dof container
                     if( comm_size() < 2 )

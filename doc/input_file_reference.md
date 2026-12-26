@@ -987,12 +987,13 @@ tape must continue over the period in a tape of the same `thinshell` section,
 with the layers facing the same way. If the period is shorter than the pitch
 of a cable, each tape continues in its neighbour. In that case, name the
 sidesets of all those tapes in one `thinshell` section. Setup stops with one of two
-messages otherwise:
+messages otherwise, and with a third if a tape reaches the axis of a rotational period:
 
 | Message | Remedy |
 |---|---|
 | "The layers of a thin shell are upside down on one period plane" | change the sign of all sideset IDs of the tape at one of the two nodes that the message names (see signed sidesets under `thinshell`) |
 | "continues over the period in another thin shell" | name the sidesets of both tapes in one `thinshell` section |
+| "is on the rotation axis of the period" | leave a hole around the axis, or model the full turn. The computation of the cuts leaves out the axis, so such a tape is not supported |
 
 **Temperature on a periodic model.** In a coupled run, temperature is also tied over
 the period. Every node of a conductor, ferro, buffer or thin-shell block on the target

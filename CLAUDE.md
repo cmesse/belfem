@@ -207,6 +207,10 @@ that passes says only that the suite passed: of 539 cataloged incidents (the loc
 suite is not yet what finds our defects. `USE_TEST` defaults ON, so a fresh tree builds it.
 Do not describe a change as validated on the strength of the build alone.
 
+**MPI needs four ranks.** A parallel test that has not passed on at least four processes counts as not
+passed yet; one or two ranks prove nothing about MPI. If the machine is busy, the four-rank run goes
+first and the other sessions wait for it.
+
 **Explicit Over Implicit**
 - Manual memory management (`malloc`/`free`) on critical paths
 - No hidden allocations, no reference counting, no automatic conversions

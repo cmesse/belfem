@@ -175,6 +175,8 @@ Nodes that lie on both periodic planes (e.g., on the rotation axis of a cylindri
 
 On a mesh read from the `.bfm` cache, the pointer of a self-paired node is not set. `PeriodicityFactory::crosslink()` skips `A == B`. To recognize a self-paired node, code compares the aligned entries of `master_nodes()` and `slave_nodes()`. `DofData::tie_node_dofs_over_period()` uses this comparison and skips the node. This function ties the temperature over the period.
 
+**A tape must not reach the axis.** `append_thin_shell_facets()` stops setup if any tape node lies on the axis. The check runs when the mesh is processed. A `.bfm` file is written only after the mesh passes this check, so the check is not run again when a mesh is read from the cache. `SimplicialComplex::create_complex()` removes slave nodes, edges, and faces from the complex. A self-paired entity is also a slave, so the axis is missing from the complex. The effect was measured on a quarter of a round tape with its corner on the axis (`tests/meshes/periodic_wedge_tape_tet4.geo`) after removing the check: the cut stage found one cut, but imposing a current of 1 A on it produced no loss in the tape.
+
 ---
 
 ## MPI Distribution

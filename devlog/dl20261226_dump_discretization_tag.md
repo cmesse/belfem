@@ -43,6 +43,12 @@ pairs in the order of the containers, and `layer_thicknesses`. `load_meta` refus
   40 um. They are in the list now.
 - **A dump with the tag and without the thicknesses skipped the comparison** ( Codex ). Refused now.
 
+## Afterwards, on 4 ranks
+
+The commit reported restarts on 1 and 2 ranks only. Christian's rule of the same day: a parallel test counts from four ranks
+on. Run after the commit, release build, wire and periodic tape with a buffer: 1 to 4, 4 to 1, 4 to 4 and 1 to 1, all resumed,
+none refused; currents after 4 ms equal to 13 digits.
+
 ## Open
 
 - Second-order meshes: a second-order wire stops in the setup with an index error in the debug build, before any code of
