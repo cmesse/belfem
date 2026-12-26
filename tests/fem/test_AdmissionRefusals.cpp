@@ -84,7 +84,7 @@ namespace
     // the Maxwell factory's refusal message, empty if accepted; only
     // std::runtime_error is caught
     std::string
-    maxwell_refusal( const std::string & aName, const std::string & aBody )
+    maxwell_refusal( const std::string & aName, const std::string & aBody, const uint aNumDimensions = 3 )
     {
         Deck tDeck( aName, aBody );
         InputFile tFile( tDeck.path() );
@@ -92,7 +92,7 @@ namespace
         try
         {
             fem::MaxwellBoundaryConditionFactory tFactory(
-                    tFile.section( "boundary conditions" ), 3 );
+                    tFile.section( "boundary conditions" ), aNumDimensions );
             EXPECT_EQ( tFactory.boundary_conditions().size(), 1u );
             delete_conditions( tFactory.boundary_conditions() );
             return "" ;
@@ -206,6 +206,29 @@ TEST( AdmissionRefusals, ARefusedSecondMaxwellBcFreesTheFirst )
     const std::string tMessage = maxwell_refusal( "expk_mx_second.conf",
         background( gMaxwellConstant, false ) + "\n" + background( gMaxwellSigmoid, true ) );
     EXPECT_TRUE( contains( tMessage, gExpkRefusal ) ) << tMessage ;
+}
+
+//------------------------------------------------------------------------------
+
+TEST( AdmissionRefusals, ABackgroundFieldOutOfThePlaneIsRefusedIn2D )
+{
+    const std::string tShape = "        type : constant ;\n        amplitude : 1 A/m ;\n" ;
+    const std::string tOut   = bc_section( "background", "        direction : 1, 0, 1 ;\n" + tShape, false );
+    const std::string tTilt  = bc_section( "background", "        direction : 1, 0, 0.5 ;\n" + tShape, false );
+    const std::string tWord  = bc_section( "background", "        direction : 1, x, 0 ;\n" + tShape, false );
+    const std::string tIn    = bc_section( "background", "        direction : 1, 1, 0 ;\n" + tShape, false );
+    const std::string tShort = bc_section( "background", "        direction : 1, 1 ;\n" + tShape, false );
+
+    std::string tMessage = maxwell_refusal( "bg_out_2d.conf", tOut, 2 );
+    EXPECT_TRUE( contains( tMessage, "must lie in the plane" ) ) << tMessage ;
+    tMessage = maxwell_refusal( "bg_tilt_2d.conf", tTilt, 2 );
+    EXPECT_TRUE( contains( tMessage, "must lie in the plane" ) ) << tMessage ;
+    tMessage = maxwell_refusal( "bg_word_2d.conf", tWord, 2 );
+    EXPECT_TRUE( contains( tMessage, "is not a finite number" ) ) << tMessage ;
+    EXPECT_EQ( maxwell_refusal( "bg_out_3d.conf", tOut, 3 ), "" );
+    EXPECT_EQ( maxwell_refusal( "bg_in_2d.conf", tIn, 2 ), "" );
+    tMessage = maxwell_refusal( "bg_short_2d.conf", tShort, 2 );
+    EXPECT_TRUE( contains( tMessage, "needs three components" ) ) << tMessage ;
 }
 
 //------------------------------------------------------------------------------

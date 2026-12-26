@@ -154,6 +154,10 @@ namespace belfem
                 //! absolute-tolerance escape needs the raw value )
                 real mAbsoluteResidual = BELFEM_REAL_MAX ;
 
+                //! of the last compute_residual() call, master only
+                real mResidualWork = BELFEM_QUIET_NAN ;
+                real mResidualWorkScale = BELFEM_QUIET_NAN ;
+
                 //! fixed-point residual ||G(x)-x|| / ||x|| of the last
                 //! anderson_update() call ( REAL_MAX while Anderson is off;
                 //! rank-uniform after the broadcast in residual() )
@@ -446,6 +450,23 @@ namespace belfem
                 pre_update_residual() const
                 {
                     return mPreUpdateResidual ;
+                }
+
+//------------------------------------------------------------------------------
+
+                //! |x.r| of the node dofs plus |x.r| of the other free dofs. For a magnetic BDF
+            //! system in J ( J/m in 2D ). Master only.
+                real
+                residual_work() const
+                {
+                    return mResidualWork ;
+                }
+
+                //! round-off scale of residual_work(), sum |x_i b_i|. Master only.
+                real
+                residual_work_scale() const
+                {
+                    return mResidualWorkScale ;
                 }
 
 //------------------------------------------------------------------------------

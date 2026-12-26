@@ -982,6 +982,22 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
         real
+        DofManager::residual_work() const
+        {
+            return mSolverData->residual_work();
+        }
+
+//-----------------------------------------------------------------------------
+
+        real
+        DofManager::residual_work_scale() const
+        {
+            return mSolverData->residual_work_scale();
+        }
+
+//-----------------------------------------------------------------------------
+
+        real
         DofManager::pre_update_residual() const
         {
             return mSolverData->pre_update_residual();

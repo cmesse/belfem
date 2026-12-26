@@ -275,6 +275,12 @@ namespace belfem
                         BELFEM_ERROR( tSection->key_exists( "direction" ), "Undefined direction for the background field" ) ;
                         Vector < real > tDirection ;
                         tSection->get_reals( "Direction", tDirection ) ;
+                        BELFEM_ERROR( tDirection.length() == 3,
+                            "The direction of the background field needs three components, got %lu",
+                            ( long unsigned int ) tDirection.length() );
+                        BELFEM_ERROR( mNumDimensions == 3 || tDirection( 2 ) == 0.0,
+                            "The background field of a 2D problem must lie in the plane, but its z-component is %g",
+                            ( double ) tDirection( 2 ) );
                         mPhysicalBoundaryConditions( tCount-i )->set_direction( tDirection( 0 ),tDirection( 1 ),tDirection( 2 ) ) ;
                     }
 

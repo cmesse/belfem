@@ -2098,6 +2098,12 @@ namespace belfem
                                   ( long unsigned int ) mRhsVector.length(),
                                   ( long unsigned int ) mNumberOfFreeDofs );
 
+                    mResidualWorkScale = 0.0 ;
+                    for ( index_t k=0; k<mNumberOfFreeDofs; ++k )
+                    {
+                        mResidualWorkScale += std::abs( mFieldValues( k ) * mRhsVector( k ) );
+                    }
+
                     switch( tIWG->algorithm() )
                     {
                         case( SolverAlgorithm::NewtonRaphson ) :
@@ -2140,6 +2146,20 @@ namespace belfem
                             BELFEM_ERROR( false, "Unsupported Solve Algorithm");
                         }
                     }
+
+                    // nodal and other work often have opposite signs and would cancel
+                    real tNodeWork  = 0.0 ;
+                    real tOtherWork = 0.0 ;
+                    for ( const Dof * tDof : mDOFs )
+                    {
+                        if ( ! tDof->is_fixed() )
+                        {
+                            const index_t k = tDof->index() ;
+                            ( tDof->is_node() ? tNodeWork : tOtherWork )
+                                += mFieldValues( k ) * mRhsVector( k );
+                        }
+                    }
+                    mResidualWork = std::abs( tNodeWork ) + std::abs( tOtherWork );
                 }
 
                 // rank-uniform: every rank flips the handshake, so the

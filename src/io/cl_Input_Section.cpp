@@ -723,8 +723,10 @@ namespace belfem
 
             for( string & tWord : tWords )
             {
-                string tWordA = tWord.substr( 0, string::npos );
-                tGroupReals.push( std::stoi( tWordA ) );
+                const real tValue = to_real( tWord );
+                BELFEM_ERROR( std::isfinite( tValue ), "%s : '%s' is not a finite number",
+                              aKey.c_str(), tWord.c_str() );
+                tGroupReals.push( tValue );
             }
 
             aReals.set_size( tGroupReals.size() );

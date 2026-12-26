@@ -164,7 +164,8 @@ remove it. Diagnose it, then either fix the cause or accept it — see below.
 The sanctioned way to *accept* a run whose residual sits at a known noise floor above the
 relative tolerance is the **absolute tolerance** escape: `absolute tolerance` in the
 `nonlinear` (magnetic) and `nonlinear thermal` sections terminates the loop on the absolute
-residual ‖Ax−b‖. It is dimensional and disabled (0.0) by default.
+residual ‖Ax−b‖. It is dimensional and disabled (0.0) by default. The magnetic `energy tolerance`
+applies to this exit too. If a state on the floor cannot meet it, the test is waived with a warning.
 
 To *measure* whether a floor is κ(A)·ε_mach, enable
 `solver { compute conditioning : true ; }`. The timestep footer then shows each field's

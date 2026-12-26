@@ -286,8 +286,9 @@ exist (`"nonlinear magnetic"` in `cl_FEM_Controller.cpp`).
 
 | Key | Type | Default | Site |
 |---|---|---|---|
-| `tolerance` (alias `relative tolerance`, consulted only when `tolerance` absent) | real | `1e-6`. For a power-law superconductor, this default may be too loose. In the `disk_ramp` example, `1e-7` dissipates about 11 times the most energy the applied field can supply; `1e-11` stays below that limit and agrees with `1e-12`. Ten example decks use `1e-11`. | `"tolerance"` in `cl_FEM_Controller.cpp` |
+| `tolerance` (alias `relative tolerance`, consulted only when `tolerance` absent) | real | `1e-6`. The residual is compared with the right-hand side of all unknowns. The air can dominate that comparison, so the value alone may be too loose for a superconductor in a background field. `energy tolerance` protects the loss. It does not protect voltages in decks without losses: `costheta` is off by 1.6 % at `1e-8`. Use a tight value for those decks. Ten example decks use `1e-11`. | `"tolerance"` in `cl_FEM_Controller.cpp` |
 | `absolute tolerance` | real | `0.0` (disabled) — consumed since 2026-08-09: the magnetic loop also terminates once the absolute residual ‖Ax−b‖ drops below this value, matching the thermal loop. Use it per deck when the relative residual sits at a solver noise floor above `tolerance`; otherwise the floor policy in §4.4 cuts, escalates, and can stop at `floor retries`. Dimensional; no universal default. Negative values are rejected at setup. | `"absolute tolerance"` in `cl_FEM_Controller.cpp` |
+| `energy tolerance` | real ≥ 0, `0` disables | `1e-3`. A magnetic state that meets `tolerance` or `absolute tolerance` is accepted only when the work of the remaining residual is no more than this fraction of the energy dissipated in the timestep. This fraction is close to the relative error of the loss. The test does not apply when nothing dissipates or when the work is at round-off. If the work stops falling, the state is accepted. If the extra solves fail, the controller returns to the first state that met `tolerance` but missed this limit, then continues without the test. Missing the limit does not cause a cut. A warning gives the fraction for each step accepted above the limit, and the end of the run gives their number. The controller takes at most `max iterations` extra solves in one attempt. They do not count against `max iterations`, but they do count when the controller decides whether the timestep may grow. Negative values are rejected at setup. | `"energy tolerance"` in `cl_FEM_Controller.cpp` |
 | `tolerance switch` | real (Picard→Newton promotion) | `1e-4` | `"tolerance switch"` in `cl_FEM_Controller.cpp` |
 | `algorithm` | `Newton`, `Newton-Raphson`, `Picard` — **case-sensitive**; guidance §4.5 | `Picard` | `"algorithm"` in `cl_FEM_Controller.cpp` |
 | `max iterations` / `min iterations` | int | `100` / `2`. Since 2026-08-29 (DR-127 certified exit) `min iterations` counts BODY solves: every timestep first measures the committed state's residual from a fresh assembly (the head), takes a solve only while uncertified or under the minimum, and exits on a head-certified state. `min iterations : 0` therefore permits a zero-solve exit when the predictor already meets tolerance — an explicit deck choice. The exit residual printed is always the committed state's. **`max iterations` also controls timestep growth.** Δt can grow only when an accepted step uses fewer than half of `max iterations`. If `min iterations` is at least half of `max iterations`, Δt never grows. At the timestep floor, §4.4 can temporarily raise `max iterations` up to 4× the deck value. Since 2026-08-28 both keys are validated at setup: `max` must be positive, `min` must not be negative, and `max` must be at least `min` (checked against the other key's default when only one is set). Negative values used to wrap silently into a huge budget. | `"max iterations"` in `cl_FEM_Controller.cpp` |
@@ -1098,7 +1099,7 @@ Domain keys (`cl_MaxwellBoundaryConditionFactory.cpp:46-179`):
 | ″ | `output terminal(s)` / `output curve(s)` | optional; absent = 2-D (input list reused); group counts must match |
 | `voltage` (2-D) | `length` | value, m; required, scales by 1/length |
 | `background`, `neumann`, `dirichlet` | `sideset` xor `sidesets` | required |
-| `background` | `direction` | 3 comma-separated reals. **Pitfall:** components are read through `std::stoi` (`cl_Input_Section.cpp:731`), so fractional components are truncated — `0, 0.5, 0` becomes `0,0,0`. Use integer component ratios until fixed |
+| `background` | `direction` | 3 comma-separated reals; their length scales the field. In 2D, the third component must be 0 so that the field lies in the plane. Setup rejects any other value |
 
 A `bearing` fixes the magnetic potential at its nodes; in practice it removes
 the null space, the free additive constant in the potential, from the linear
@@ -1387,8 +1388,6 @@ is *atto*, never Ampere.
   constant-valued Dirichlet sideset and wrong here — it would write the
   target's value onto the source and so impose a wrong constraint on the
   opposite face.
-- `direction` components pass through `std::stoi` — fractional values
-  truncate to integers (`cl_Input_Section.cpp:731`).
 - A key written without `:` (`order 1 ;`) becomes a flag named `"order 1"`
   — a silent no-op, not an error. (In-tree instances removed 2026-08-07;
   they sat in `terminal pair` sections, where `order` is not consumed

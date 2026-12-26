@@ -63,8 +63,7 @@
 #                  generator, so a missing bracket is reported far downstream
 #                  by Cohomology::updatekGeneratorsFromHomology, never by the
 #                  parser.
-#   real_list    — comma-separated reals. WARNING: parsed through std::stoi, so
-#                  fractional components truncate (see background.direction).
+#   real_list    — comma-separated finite reals; anything else is refused at setup.
 #   signed_id_list — id_list whose SINGLE ids may carry a gmsh-style negative
 #                  sign with per-consumer meaning (thinshell sidesets: flip
 #                  that sideset's facet orientation). `a:b` ranges expand as
@@ -601,6 +600,19 @@ sections:
             meaning_of_default: disabled
             anchor: '"absolute tolerance"'
             note: rejected at setup if negative
+          energy tolerance:
+            type: real
+            default: 1.0e-3
+            constraint: ">= 0; rejected at setup if negative"
+            anchor: '"energy tolerance"'
+            default_member: mEnergyTolerance
+            note: >
+              Largest work of the magnetic residual relative to the energy
+              dissipated in the timestep; 0 disables the test. If more solves
+              do not lower the work, the test is waived with a warning. If
+              they fail, the controller returns to the first state that met
+              the tolerance and missed this limit, and continues without the
+              test.
           tolerance switch:
             type: real
             default: 1.0e-4
@@ -1636,14 +1648,7 @@ sections:
         count: 3
         applies_to_bc_type: [background]
         anchor: '"direction"'
-        pitfall:
-          severity: HIGH
-          description: >
-            Components are read through std::stoi, so fractional components
-            TRUNCATE — `0, 0.5, 0` becomes `0,0,0`. Use integer component
-            ratios. A GUI must refuse fractional entry outright.
-          anchor: 'get_reals'
-          consumer: cl_Input_Section.cpp
+        constraint: "in 2D the third component must be 0; rejected at setup otherwise"
     terminal_group_rules:
       - "`curve` forms mark thin-shell terminals"
       - "bracket groups produce separate BCs; input and output group counts must match"

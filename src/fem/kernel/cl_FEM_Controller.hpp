@@ -146,6 +146,9 @@ namespace belfem
             //! "absolute tolerance" in the nonlinear ( thermal ) sections.
             real mAbsoluteEpsilonTarget = 0.0 ;
 
+            //! target ratio of magnetic residual work to step dissipation; 0 disables the test
+            real mEnergyTolerance = 1e-3 ;
+
             real mEpsilonSwitch2 = 1e-3 ; // thermal residual at which Picard hands off to Newton
             real mRelativeEpsilonTarget2 = 1e-6 ; // relative thermal error criterion
             real mAbsoluteEpsilonTarget2 = 0.0 ;  // absolute thermal error criterion ( see above: opt-in )
@@ -251,6 +254,60 @@ namespace belfem
             //! Later magnetic excursions leave the thermal budget cut armed.
             //! Reset per attempt in initialize_timestep() and reset_timestep().
             bool mMagneticHitTarget = false ;
+
+            //! energy test, master only; the number of missed steps spans the run
+            real mEnergyShare = 0.0 ;
+            bool mEnergyMissed = false ;
+            real mBestEnergyWork = BELFEM_REAL_MAX ;
+            uint mEnergyFlatCount = 0 ;
+            SolverAlgorithm mEnergyAlgorithm = SolverAlgorithm::Picard ;
+            index_t mNumEnergyMissedSteps = 0 ;
+
+            //! solves made only for the energy test; they do not count against the iteration budget
+            uint mNumEnergySolves = 0 ;
+
+            //! the residual alone decides until the next attempt
+            bool mEnergyWaived = false ;
+
+            //! solves undone by reset_attempt(); they still count for the timestep growth
+            uint mNumDiscardedSolves = 0 ;
+
+            //! first state of the attempt that met the residual target and missed the energy tolerance
+            struct CertifiedState
+            {
+                uint iteration = 0 ;
+                uint iteration2 = 0 ;
+                real epsilon = BELFEM_REAL_MAX ;
+                real epsilon2 = BELFEM_REAL_MAX ;
+                real omegaPicard = 1.0 ;
+                real omegaNewton = 1.0 ;
+                real omegaPicard2 = 1.0 ;
+                real omegaNewton2 = 1.0 ;
+                SolverAlgorithm algorithm = SolverAlgorithm::Picard ;
+                SolverAlgorithm algorithm2 = SolverAlgorithm::Picard ;
+                bool justPicard = false ;
+                bool justPicard2 = false ;
+                bool forceNewton = false ;
+                bool forceNewton2 = false ;
+                bool newtonEscalated = false ;
+                bool newtonEscalated2 = false ;
+                bool thermalStalled = false ;
+                bool thermalFrozen = false ;
+                bool firstFlip = true ;
+                bool firstFlip2 = true ;
+                uint thermalFlipCount = 0 ;
+                uint thermalFlatCount = 0 ;
+                uint numIterationsDiv = 0 ;
+                uint divergenceStrikes = 0 ;
+                real epsilonAbs = BELFEM_REAL_MAX ;
+                real epsilonAbs2 = BELFEM_REAL_MAX ;
+            };
+            CertifiedState mCertified ;
+            Cell< Vector< real > > mCertifiedFields ;
+            Cell< Vector< real > > mCertifiedFields2 ;
+            Vector< real > mCertifiedDofValues ;
+            Vector< real > mCertifiedDofValues2 ;
+            bool mHaveCertifiedState = false ;
 
             //! trip flags: whether the previous trip of the
             //! certified-exit loop ran a magnetic body ( gates the
@@ -490,6 +547,13 @@ namespace belfem
             EulerMethod
             euler_method() const ;
 
+            //! accepted steps of this run that missed the energy tolerance, master only
+            index_t
+            num_energy_missed_steps() const
+            {
+                return mNumEnergyMissedSteps ;
+            }
+
 
         private:
 
@@ -532,6 +596,25 @@ namespace belfem
             int mDumpCountMagnetic = 0 ;
             int mDumpCountThermal  = 0 ;
 
+
+            //! Collective. Call once per head after collect_dotQ() and compute_residual(), not after
+            //! a NaN residual. Returns whether the magnetic state may be accepted.
+            bool
+            energy_test( const bool aResidualMet );
+
+            void
+            keep_certified_state();
+
+            //! Goes back to the saved state and waives the energy test, or resets the timestep if
+            //! no state is saved. The caller must leave the iteration.
+            void
+            reset_attempt( const ResetReason aReason );
+
+            void
+            print_energy_warning() const ;
+
+            void
+            reset_energy_test();
 
             // magnetic stagnation guard: if the residual window is flat ( deviation below
             // mStallBand ), Newton falls back to Picard internally; returns true only when

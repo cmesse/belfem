@@ -25,6 +25,22 @@ optional absolute tolerance, with at least `min iterations` body solves taken: t
 timestep commits is always the state whose residual was measured (the certified
 exit). A thermal field accepted at a latched flat-stall is the one deliberate exception, and
 the exit line labels it as uncertified.
+
+The magnetic field has a second condition. The residual norm compares all unknowns with one
+right-hand side, which the air can dominate. A superconductor may therefore still be far from solved
+when ε is small. So the controller also compares the work of the residual on the state,
+W = |Σ x·r| over the nodal unknowns plus the same over all others, with the energy dissipated in the
+timestep. The state is accepted if W is no more than `energy tolerance` times that energy. The idea is
+that of the energy criterion of Bathe 2016, §8.4.4, Eq. 8.121, with the state in place of the last
+increment and the dissipation in place of the first energy. The test does not apply if nothing
+dissipates or if W is at round-off (1e-14 of Σ|x·b|).
+
+Missing the limit does not cause a cut. The state is accepted with a warning if five measurements in
+a row fail to lower W by 10 %, or after `max iterations` extra solves. If an attempt fails during the
+extra solves, the controller returns to the first state that met the magnetic residual target and
+missed the energy tolerance. It restores the temperature, counters and relaxation of that state and
+continues without the test. The Anderson history and the watchdog start afresh there.
+
 Since 2026-08-27, a spent thermal iteration budget can cut the attempt (Sections 4 and 6).
 
 The residual is the relative linear residual ε = ‖A x − b‖ / ‖b‖ of each kernel's system
@@ -299,6 +315,7 @@ Two configuration warnings are worth calling out:
 |---|---|---|
 | `tolerance` (alias `relative tolerance`) | 1e-6 | relative convergence target |
 | `absolute tolerance` | 0.0 (disabled) | opt-in absolute escape on the raw ‖Ax−b‖, which is dimensional — no universal default is possible. Live in BOTH sections since 2026-08-09: the loop terminates once the absolute residual is at or below the target. This is the sanctioned way to accept a run whose relative residual sits at a solver noise floor above `tolerance` (see `src/fem/doc/timestepping_strategy.md` §4) |
+| `energy tolerance` (magnetic section only) | 1e-3 | largest work of the residual relative to the energy dissipated in the timestep; 0 disables the test (Section 1) |
 | `tolerance switch` | 1e-4 (magnetic), 1e-3 (thermal) | Picard → Newton promotion threshold |
 | `algorithm` | Picard | terminal scheme: `Picard` or `Newton` |
 | `min/max iterations` | 2 / 100 | iteration bounds for each attempt. In coupled mode, the thermal maximum counts completed thermal solves. These solves run in lockstep with the magnetic iterates while the update gate permits. A spent thermal budget cuts the attempt only when the magnetic field has reached its target at least once in the attempt, using a per-attempt latch since 2026-08-28, and the thermal field has not reached either of its own targets. Both keys are validated at setup since 2026-08-28 (positive maximum, nonnegative minimum, maximum at least minimum). See the divergence-rules row in Section 4 |

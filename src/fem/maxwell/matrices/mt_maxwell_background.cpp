@@ -38,7 +38,11 @@ namespace belfem
                 Vector< real > & H = aCalc->vector("h");
                 const Vector< real > & r = aCalc->group()->parent()->parent()->boundary_condition(aCalc->group()->id())->direction();
 
-                H = h*r ;
+                // in 2D, H takes only the first two components of the direction
+                for ( uint i=0; i<H.length(); ++i )
+                {
+                    H( i ) = h * r( i );
+                }
 
                 const Vector< real > & w =  aCalc->integration()->weights();
 

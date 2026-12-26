@@ -307,6 +307,7 @@ namespace belfem
             // an accepted step's magnetic-hit-target latch must not leak
             // into the next attempt
             mMagneticHitTarget = false ;
+            this->reset_energy_test() ;
         }
 
         void
@@ -328,6 +329,7 @@ namespace belfem
             // start the stagnation window fresh for this timestep
             mResidualHistory.clear() ;
             mDivergenceStrikes = 0 ;
+            this->reset_energy_test() ;
 
             // fresh watchdog tracker for this attempt
             mBestEpsilon = BELFEM_REAL_MAX ;
@@ -836,6 +838,251 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         bool
+        Controller::energy_test( const bool aResidualMet )
+        {
+            // checks in a row without a drop of more than 10 % from the best work
+            constexpr uint tFlatLimit = 5 ;
+
+            // margin above the measured round-off of 3e-16 of the scale
+            constexpr real tRoundOff = 1e-14 ;
+
+            enum : uint { Pass = 0, Solve = 1, Waive = 2 };
+            uint tVerdict = Pass ;
+
+            if ( mCommRank == 0 )
+            {
+                // after Bathe 2016, §8.4.4, Eq. 8.121, with the state in place of the last increment
+                // and the dissipation in place of the first energy
+                const real tWork  = mKernel->dofmgr()->residual_work() ;
+                const real tLoss  = mDeltaTime * mMesh->global_variable( "dotQ" )->value() ;
+                const real tFloor = tRoundOff * mKernel->dofmgr()->residual_work_scale() ;
+
+                const bool tFinite = std::isfinite( tWork ) && std::isfinite( tLoss )
+                                  && std::isfinite( tFloor ) ;
+
+                // an unconverged state can have an arbitrarily small nonzero loss
+                const bool tMissed = ! tFinite
+                    || ( tLoss != 0.0 && tWork > std::max( mEnergyTolerance * tLoss, tFloor ) ) ;
+
+                mEnergyShare  = tFinite && ( tLoss == 0.0 || tWork <= tFloor ) ? 0.0 : tWork / tLoss ;
+                mEnergyMissed = tMissed && aResidualMet && mEnergyTolerance > 0.0 ;
+
+                if ( ! aResidualMet || mEquation->algorithm() != mEnergyAlgorithm )
+                {
+                    mBestEnergyWork  = BELFEM_REAL_MAX ;
+                    mEnergyFlatCount = 0 ;
+                    mEnergyAlgorithm = mEquation->algorithm() ;
+                }
+
+                if ( mEnergyMissed && ! mEnergyWaived )
+                {
+                    if ( tWork < 0.9 * mBestEnergyWork )
+                    {
+                        mBestEnergyWork  = tWork ;
+                        mEnergyFlatCount = 0 ;
+                    }
+                    else
+                    {
+                        ++mEnergyFlatCount ;
+                    }
+                    tVerdict = mEnergyFlatCount >= tFlatLimit
+                            || mNumEnergySolves >= mMaxNumIterations ? Waive : Solve ;
+                }
+            }
+            broadcast( tVerdict );
+
+            if ( tVerdict == Waive )
+            {
+                mEnergyWaived = true ;
+            }
+            else if ( tVerdict == Solve )
+            {
+                if ( ! mHaveCertifiedState )
+                {
+                    this->keep_certified_state() ;
+                }
+                if ( mIteration >= mMinNumIterations )
+                {
+                    ++mNumEnergySolves ;
+                }
+            }
+            return aResidualMet && tVerdict != Solve ;
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        Controller::keep_certified_state()
+        {
+            const auto tKeep = []( DofManager * aField, Cell< Vector< real > > & aFields, Vector< real > & aValues )
+            {
+                const Cell< string > & tLabels = aField->iwg()->dof_fields() ;
+                const Cell< Dof * >  & tDofs   = aField->dofs() ;
+                if ( aFields.size() == 0 )
+                {
+                    aFields.set_size( tLabels.size(), {} );
+                    aValues.set_size( tDofs.size() );
+                }
+                for ( uint k=0; k<tLabels.size(); ++k )
+                {
+                    aFields( k ) = aField->mesh()->field_data( tLabels( k ) ) ;
+                }
+                for ( index_t k=0; k<tDofs.size(); ++k )
+                {
+                    aValues( k ) = tDofs( k )->value() ;
+                }
+            };
+
+            tKeep( mKernel->dofmgr(), mCertifiedFields, mCertifiedDofValues );
+            mCertified.algorithm = mEquation->algorithm() ;
+            if ( mKernel2 != nullptr )
+            {
+                tKeep( mKernel2->dofmgr(), mCertifiedFields2, mCertifiedDofValues2 );
+                mCertified.algorithm2 = mEquation2->algorithm() ;
+            }
+            mCertified.iteration        = mIteration ;
+            mCertified.iteration2       = mIteration2 ;
+            mCertified.epsilon          = mEpsilon ;
+            mCertified.epsilon2         = mEpsilon2 ;
+            mCertified.omegaPicard      = mOmegaPicard ;
+            mCertified.omegaNewton      = mOmegaNewton ;
+            mCertified.omegaPicard2     = mOmegaPicard2 ;
+            mCertified.omegaNewton2     = mOmegaNewton2 ;
+            mCertified.justPicard       = mJustPicard ;
+            mCertified.justPicard2      = mJustPicard2 ;
+            mCertified.forceNewton      = mForceNewton ;
+            mCertified.forceNewton2     = mForceNewton2 ;
+            mCertified.newtonEscalated  = mNewtonEscalated ;
+            mCertified.newtonEscalated2 = mNewtonEscalated2 ;
+            mCertified.thermalStalled   = mThermalStalled ;
+            mCertified.thermalFrozen    = mThermalFrozen ;
+            mCertified.firstFlip        = mFirstFlip ;
+            mCertified.firstFlip2       = mFirstFlip2 ;
+            mCertified.thermalFlipCount = mThermalFlipCount ;
+            mCertified.thermalFlatCount = mThermalFlatCount ;
+            mCertified.numIterationsDiv = mNumIterationsDiv ;
+            mCertified.divergenceStrikes = mDivergenceStrikes ;
+            mCertified.epsilonAbs       = mEpsilonAbs ;
+            mCertified.epsilonAbs2      = mEpsilonAbs2 ;
+            mHaveCertifiedState = true ;
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        Controller::reset_attempt( const ResetReason aReason )
+        {
+            if ( ! mHaveCertifiedState )
+            {
+                this->reset_timestep( aReason ) ;
+                return ;
+            }
+
+            if ( mCommRank == 0 && gLog.info_level() > 0 )
+            {
+                std::cout << sprint( "   │%-71s│",
+                    " Extra solves failed, back to the state that met the tolerance" ) << std::endl ;
+            }
+
+            const auto tRestore = []( DofManager * aField, const Cell< Vector< real > > & aFields, const Vector< real > & aValues )
+            {
+                const Cell< string > & tLabels = aField->iwg()->dof_fields() ;
+                Cell< Dof * >        & tDofs   = aField->dofs() ;
+                for ( uint k=0; k<tLabels.size(); ++k )
+                {
+                    aField->mesh()->field_data( tLabels( k ) ) = aFields( k ) ;
+                }
+                for ( index_t k=0; k<tDofs.size(); ++k )
+                {
+                    tDofs( k )->value() = aValues( k ) ;
+                }
+            };
+
+            tRestore( mKernel->dofmgr(), mCertifiedFields, mCertifiedDofValues );
+            mEquation->set_algorithm( mCertified.algorithm );
+            this->anderson_clear_magnetic() ;
+            if ( mKernel2 != nullptr )
+            {
+                tRestore( mKernel2->dofmgr(), mCertifiedFields2, mCertifiedDofValues2 );
+                mEquation2->set_algorithm( mCertified.algorithm2 );
+                this->anderson_clear_thermal() ;
+            }
+
+            // the failed trip may not be counted yet; one solve too many only delays growth
+            mNumDiscardedSolves = mIteration - mCertified.iteration + 1 ;
+            mIteration        = mCertified.iteration ;
+            mIteration2       = mCertified.iteration2 ;
+            mEpsilon          = mCertified.epsilon ;
+            mEpsilon2         = mCertified.epsilon2 ;
+            mOmegaPicard      = mCertified.omegaPicard ;
+            mOmegaNewton      = mCertified.omegaNewton ;
+            mOmegaPicard2     = mCertified.omegaPicard2 ;
+            mOmegaNewton2     = mCertified.omegaNewton2 ;
+            mJustPicard       = mCertified.justPicard ;
+            mJustPicard2      = mCertified.justPicard2 ;
+            mForceNewton      = mCertified.forceNewton ;
+            mForceNewton2     = mCertified.forceNewton2 ;
+            mNewtonEscalated  = mCertified.newtonEscalated ;
+            mNewtonEscalated2 = mCertified.newtonEscalated2 ;
+            mThermalStalled   = mCertified.thermalStalled ;
+            mThermalFrozen    = mCertified.thermalFrozen ;
+            mFirstFlip        = mCertified.firstFlip ;
+            mFirstFlip2       = mCertified.firstFlip2 ;
+            mThermalFlipCount = mCertified.thermalFlipCount ;
+            mThermalFlatCount = mCertified.thermalFlatCount ;
+            mNumIterationsDiv = mCertified.numIterationsDiv ;
+            mDivergenceStrikes = mCertified.divergenceStrikes ;
+            mEpsilonAbs       = mCertified.epsilonAbs ;
+            mEpsilonAbs2      = mCertified.epsilonAbs2 ;
+
+            mNewtonTrustStreak     = 0 ;
+            mBestEpsilon           = BELFEM_REAL_MAX ;
+            mBestEpsilon2          = BELFEM_REAL_MAX ;
+            mBestEpsilonIteration  = mIteration ;
+            mBestEpsilonIteration2 = mIteration2 ;
+            mWatchdogOmegaPrev     = BELFEM_QUIET_NAN ;
+            mWatchdogOmegaPrev2    = BELFEM_QUIET_NAN ;
+            mMagBodyRanLastTrip    = false ;
+            mResidualHistory.clear() ;
+
+            // Allow only one fallback per attempt.
+            mHaveCertifiedState = false ;
+            mNumEnergySolves    = 0 ;
+            mEnergyWaived       = true ;
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        Controller::print_energy_warning() const
+        {
+            if ( mCommRank == 0 && gLog.info_level() > 0 && mEnergyMissed )
+            {
+                const string tLine = sprint(
+                    " WARNING: energy tolerance missed, residual supplies %9.2e of the loss",
+                    ( double ) mEnergyShare );
+                std::cout << sprint( "   │%-71s│", tLine.c_str() ) << std::endl ;
+            }
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        Controller::reset_energy_test()
+        {
+            mEnergyShare        = 0.0 ;
+            mBestEnergyWork     = BELFEM_REAL_MAX ;
+            mEnergyFlatCount    = 0 ;
+            mNumEnergySolves    = 0 ;
+            mNumDiscardedSolves = 0 ;
+            mEnergyWaived       = false ;
+            mEnergyMissed       = false ;
+            mHaveCertifiedState = false ;
+        }
+
+//------------------------------------------------------------------------------
+
+        bool
         Controller::magnetic_stagnation_forces_reset()
         {
             // Once the window is full and we are still above tolerance, a flat residual
@@ -1038,7 +1285,7 @@ namespace belfem
             // decision uses the BROADCAST scalar only, never mRhsNorm )
             if ( std::isnan( tEpsilonHead ) )
             {
-                this->reset_timestep( ResetReason::NaN ) ;
+                this->reset_attempt( ResetReason::NaN ) ;
                 return ;
             }
 
@@ -1047,13 +1294,14 @@ namespace belfem
                 this->print_line_magnetic( tEpsilonHead, tOmega );
             }
 
-            const bool tConvergedM = tEpsilonHead    <= mRelativeEpsilonTarget
-                                  || tEpsilonHeadAbs <= mAbsoluteEpsilonTarget ;
+            const bool tResidualMet = tEpsilonHead    <= mRelativeEpsilonTarget
+                                   || tEpsilonHeadAbs <= mAbsoluteEpsilonTarget ;
+            const bool tConvergedM = this->energy_test( tResidualMet );
 
             // per-attempt latch for the thermal budget cut: the
             // head measurement is an honest feed — sticky, so the post-body
             // latch below stays as belt and braces
-            if ( tConvergedM )
+            if ( tResidualMet )
             {
                 mMagneticHitTarget = true ;
             }
@@ -1142,10 +1390,10 @@ namespace belfem
                 // persistently singular system must not cut forever
                 if ( mKernel->dofmgr()->solve_failed() )
                 {
-                    BELFEM_ERROR( ++mSolverFailCount < 8,
+                    BELFEM_ERROR( mHaveCertifiedState || ++mSolverFailCount < 8,
                         "linear solver failed on %u consecutive timestep attempts - the cause is in the solver messages above ( e.g. a singular system, non-convergence, or repeated workspace exhaustion )",
                         ( unsigned int ) mSolverFailCount );
-                    this->reset_timestep( ResetReason::SolverFailure ) ;
+                    this->reset_attempt( ResetReason::SolverFailure ) ;
                     return ;
                 }
 
@@ -1282,7 +1530,7 @@ namespace belfem
                     else if ( mIteration > mMinNumIterations
                          && ( ( tLogEpsilon > 0.9 && ! mForceNewton ) || tBacktracks >= 8 ) )
                     {
-                        this->reset_timestep( ResetReason::LineSearch ) ;
+                        this->reset_attempt( ResetReason::LineSearch ) ;
                         return ;
                     }
 
@@ -1309,7 +1557,7 @@ namespace belfem
             // through rho(T). Use the pending magnetic iteration count to keep an iterate
             // about to be discarded from reaching thermal and charging the shared failure counter.
             const bool tMagneticDoomed = tSolveM
-                && ( mIteration + 1 > mMaxNumIterations
+                && ( mIteration + 1 > mMaxNumIterations + mNumEnergySolves
                      || ( ! mForceNewton
                           && ( mEpsilon > 1E1 ? mDivergenceStrikes + 1 : 0 ) >= 3
                           && mIteration + 1 > mMinNumIterations ) ) ;
@@ -1421,7 +1669,7 @@ namespace belfem
 
                 if ( std::isnan( tEpsilonTHead ) )
                 {
-                    this->reset_timestep( ResetReason::NaN ) ;
+                    this->reset_attempt( ResetReason::NaN ) ;
                     return ;
                 }
 
@@ -1455,10 +1703,10 @@ namespace belfem
                 // ( cf. the magnetic line search above )
                 if ( mKernel2->dofmgr()->solve_failed() )
                 {
-                    BELFEM_ERROR( ++mSolverFailCount < 8,
+                    BELFEM_ERROR( mHaveCertifiedState || ++mSolverFailCount < 8,
                         "thermal solver failed on %u consecutive timestep attempts - the cause is in the solver messages above ( e.g. a singular system, non-convergence, or repeated workspace exhaustion )",
                         ( unsigned int ) mSolverFailCount );
-                    this->reset_timestep( ResetReason::SolverFailure ) ;
+                    this->reset_attempt( ResetReason::SolverFailure ) ;
                     return ;
                 }
 
@@ -1517,7 +1765,7 @@ namespace belfem
                 // trips the eps2 > 1E1 divergence rule
                 if ( this->watchdog_thermal( tOmega2 ) )
                 {
-                    this->reset_timestep( ResetReason::Watchdog ) ;
+                    this->reset_attempt( ResetReason::Watchdog ) ;
                     return ;
                 }
 
@@ -1550,6 +1798,7 @@ namespace belfem
 
             if ( ( ! tSolveM ) && tThermalDone )
             {
+                this->print_energy_warning() ;
                 if ( mCommRank == 0 && gLog.info_level() > 0 )
                 {
                     // same 20/25/24 column geometry as print_header
@@ -1566,8 +1815,8 @@ namespace belfem
                     }
                     else
                     {
-                        std::cout << sprint( "   │ timestep succeeded │  magnetic : %10.3e  │                        │",
-                            mEpsilon ) << std::endl ;
+                        std::cout << sprint( "   │ timestep succeeded │  magnetic : %10.3e  │  energy  : %10.3e  │",
+                            mEpsilon, mEnergyShare ) << std::endl ;
                     }
 
                     // the section is NOT closed here: print_footer() adds the
@@ -1614,7 +1863,7 @@ namespace belfem
             // rendered on body trips ( the magnetic budget must
             // not burn on idle certification trips )
             const bool tMagneticReset = tSolveM
-                && ( mIteration > mMaxNumIterations
+                && ( mIteration > mMaxNumIterations + mNumEnergySolves
                      || tMagneticDiverged
                      || std::isnan( mEpsilon ) ) ;
             // The thermal budget must allow magnetic convergence even when both counters
@@ -1642,7 +1891,7 @@ namespace belfem
                 // A NaN, an exhausted iteration budget, or a thermal-driven reset cannot be
                 // rescued this way, so those fall straight through to reset_timestep().
                 if ( tMagneticReset && ! tThermalReset
-                     && mIteration <= mMaxNumIterations
+                     && mIteration <= mMaxNumIterations + mNumEnergySolves
                      && ! std::isnan( mEpsilon )
                      && this->try_escalate_to_newton() )
                 {
@@ -1650,7 +1899,7 @@ namespace belfem
                 }
                 else
                 {
-                    this->reset_timestep( ResetReason::Budget ) ;
+                    this->reset_attempt( ResetReason::Budget ) ;
                     return;
                 }
             }
@@ -1661,7 +1910,7 @@ namespace belfem
             // trips must neither feed nor trigger them
             if ( tSolveM && this->magnetic_stagnation_forces_reset() )
             {
-                this->reset_timestep( ResetReason::Stall ) ;
+                this->reset_attempt( ResetReason::Stall ) ;
                 return;
             }
 
@@ -1670,7 +1919,7 @@ namespace belfem
             // cycles the flat-band guard cannot see, cf. ts15 )
             if ( tSolveM && this->watchdog_magnetic( tOmega ) )
             {
-                this->reset_timestep( ResetReason::Watchdog ) ;
+                this->reset_attempt( ResetReason::Watchdog ) ;
                 return;
             }
 
@@ -1875,7 +2124,7 @@ namespace belfem
 
             if ( std::isnan( tEpsilonHead ) )
             {
-                this->reset_timestep( ResetReason::NaN ) ;
+                this->reset_attempt( ResetReason::NaN ) ;
                 return ;
             }
 
@@ -1884,8 +2133,9 @@ namespace belfem
                 this->print_line_magnetic( tEpsilonHead, tOmega );
             }
 
-            const bool tConvergedM = tEpsilonHead    <= mRelativeEpsilonTarget
-                                  || tEpsilonHeadAbs <= mAbsoluteEpsilonTarget ;
+            const bool tResidualMet = tEpsilonHead    <= mRelativeEpsilonTarget
+                                   || tEpsilonHeadAbs <= mAbsoluteEpsilonTarget ;
+            const bool tConvergedM = this->energy_test( tResidualMet );
 
             if ( tConvergedM && mIteration >= mMinNumIterations )
             {
@@ -1893,16 +2143,17 @@ namespace belfem
                 mEpsilon    = tEpsilonHead ;
                 mEpsilonAbs = tEpsilonHeadAbs ;
 
+                this->print_energy_warning() ;
                 if ( mCommRank == 0 && gLog.info_level() > 0 )
                 {
                     // same 20/25/24 column geometry as print_header
                     std::cout << "   ├────────────────────┬─────────────────────────┬────────────────────────┤" << std::endl ;
                     // a magnetic-only deck really is done here; with a
                     // thermal kernel the sub-steps still follow
-                    std::cout << sprint( "   │ %-18s │  magnetic : %10.3e  │                        │",
+                    std::cout << sprint( "   │ %-18s │  magnetic : %10.3e  │  energy  : %10.3e  │",
                         mKernel2 == nullptr ? "timestep succeeded"
                                             : "magnetic converged",
-                        mEpsilon ) << std::endl ;
+                        mEpsilon, mEnergyShare ) << std::endl ;
 
                     // magnetic-only: the footer follows immediately, so the
                     // section stays open for its physics row. With a thermal
@@ -1928,10 +2179,10 @@ namespace belfem
             // soft solver failure: cut the timestep ( cf. iterate_coupled )
             if ( mKernel->dofmgr()->solve_failed() )
             {
-                BELFEM_ERROR( ++mSolverFailCount < 8,
+                BELFEM_ERROR( mHaveCertifiedState || ++mSolverFailCount < 8,
                     "linear solver failed on %u consecutive timestep attempts - the cause is in the solver messages above ( e.g. a singular system, non-convergence, or repeated workspace exhaustion )",
                     ( unsigned int ) mSolverFailCount );
-                this->reset_timestep( ResetReason::SolverFailure ) ;
+                this->reset_attempt( ResetReason::SolverFailure ) ;
                 return ;
             }
 
@@ -1959,11 +2210,11 @@ namespace belfem
             // must disable the +10 dB exit or the escalated tangent never
             // gets its damped recovery ( cf. try_escalate_to_newton )
             mDivergenceStrikes = mEpsilon > 1E1 ? mDivergenceStrikes + 1 : 0 ;
-            if( mIteration > mMaxNumIterations || ( ( ! mForceNewton && mDivergenceStrikes >= 3 && mIteration > mMinNumIterations ) || std::isnan( mEpsilon ) ) )
+            if( mIteration > mMaxNumIterations + mNumEnergySolves || ( ( ! mForceNewton && mDivergenceStrikes >= 3 && mIteration > mMinNumIterations ) || std::isnan( mEpsilon ) ) )
             {
                 // Magnetic Picard breakdown: try the Newton tangent once before cutting Δt
                 // ( see try_escalate_to_newton ). NaN / exhausted-budget cases fall through.
-                if ( mIteration <= mMaxNumIterations
+                if ( mIteration <= mMaxNumIterations + mNumEnergySolves
                      && ! std::isnan( mEpsilon )
                      && this->try_escalate_to_newton() )
                 {
@@ -1971,7 +2222,7 @@ namespace belfem
                 }
                 else
                 {
-                    this->reset_timestep( ResetReason::Budget ) ;
+                    this->reset_attempt( ResetReason::Budget ) ;
                     return;
                 }
             }
@@ -1980,7 +2231,7 @@ namespace belfem
             // to Picard internally; see magnetic_stagnation_forces_reset ).
             if ( this->magnetic_stagnation_forces_reset() )
             {
-                this->reset_timestep( ResetReason::Stall ) ;
+                this->reset_attempt( ResetReason::Stall ) ;
                 return;
             }
 
@@ -1989,7 +2240,7 @@ namespace belfem
             // cycles the flat-band guard cannot see, cf. ts15 )
             if ( this->watchdog_magnetic( tOmega ) )
             {
-                this->reset_timestep( ResetReason::Watchdog ) ;
+                this->reset_attempt( ResetReason::Watchdog ) ;
                 return;
             }
 
@@ -2377,6 +2628,7 @@ namespace belfem
             // the rejected attempt's magnetic-hit-target evidence does not
             // carry to the retry ( it solves a different problem )
             mMagneticHitTarget = false ;
+            this->reset_energy_test() ;
 
             // the abandoned residuals must not leak into the next attempt
             mResidualHistory.clear() ;
@@ -2583,7 +2835,7 @@ namespace belfem
             }
 
             // a step accepted on a stalled thermal residual is no evidence that a longer one converges
-            mDeltaTimeWish = grow_timestep( mDeltaTimeWish, mDeltaTime, mIteration, mMaxNumIterations,
+            mDeltaTimeWish = grow_timestep( mDeltaTimeWish, mDeltaTime, mIteration + mNumDiscardedSolves, mMaxNumIterations,
                                             tOrder, mGrowthHold > 0 || mThermalStalled, mDeltaTimeMax );
             if ( mGrowthHold > 0 )
             {
@@ -2686,6 +2938,11 @@ namespace belfem
             {
                 mSolverFailCount = 0 ;
 
+                if ( mEnergyMissed )
+                {
+                    ++mNumEnergyMissedSteps ;
+                }
+
                 // an accepted step ends the floor regime: the iteration
                 // budgets return to their deck values ( the escalation that
                 // raised them lives in reset_timestep )
@@ -2718,6 +2975,13 @@ namespace belfem
             if( mCommRank == 0 && gLog.info_level() > 0 )
             {
                 this->print_footer() ;
+
+                if ( ! mReset && mNumEnergyMissedSteps > 0 && mTime >= mSimulationTime )
+                {
+                    std::cout << sprint( "    WARNING: %lu accepted timesteps missed the energy tolerance of %g",
+                        ( long unsigned int ) mNumEnergyMissedSteps,
+                        ( double ) mEnergyTolerance ) << std::endl ;
+                }
             }
 
             // the per-timestep exchange boundary -- everything this
@@ -3689,6 +3953,13 @@ namespace belfem
                 // a norm and always exceeds it ) — reject the misconfiguration
                 BELFEM_ERROR( mAbsoluteEpsilonTarget >= 0.0,
                     "absolute tolerance must not be negative" );
+            }
+
+            if ( tNonLinear->key_exists( "energy tolerance" ) )
+            {
+                mEnergyTolerance = tNonLinear->get_real( "energy tolerance" );
+                BELFEM_ERROR( mEnergyTolerance >= 0.0,
+                    "energy tolerance must not be negative" );
             }
 
             if ( tNonLinear->key_exists( "tolerance switch" ) )

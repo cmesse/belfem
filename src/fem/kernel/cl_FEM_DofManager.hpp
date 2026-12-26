@@ -307,6 +307,15 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
+            //! residual work on the state and its round-off scale, both master only
+            real
+            residual_work() const ;
+
+            real
+            residual_work_scale() const ;
+
+//-----------------------------------------------------------------------------
+
             /**
              * pre-update residual of the entry state under the current
              * assembly ( Newton iterates only, QUIET_NAN otherwise ) — the
