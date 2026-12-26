@@ -616,3 +616,25 @@ TEST( FaceFactory, SidesetFacetOutsideTheSelectedBlocks )
     EXPECT_FALSE( tSurf->has_faces() );
     EXPECT_FALSE( tHexes[ 1 ]->has_faces() );
 }
+
+// a partition can hold the neighbour of a face without its owner
+TEST( Face, WithoutMasterHasTheNodesInMasterOrder )
+{
+    const uint tMaster[ 3 ][ 6 ] = { { 0, 2, 1, 5, 4, 3 }, { 1, 0, 2, 3, 5, 4 }, { 2, 1, 0, 4, 3, 5 } };
+    for ( const uint tOrder : { 1u, 2u } )
+    {
+        TetPair tPair( tOrder );
+        Cell< Node * > tNodes ;
+        tPair.mA->get_nodes_of_facet( 1, tNodes );
+        for ( uint r = 1; r < 4; ++r )
+        {
+            Face tFace( nullptr, BELFEM_UINT_MAX, tPair.mA, 1, r );
+            ASSERT_EQ( tFace.number_of_nodes(), tPair.mNodesPerFace );
+            EXPECT_EQ( tFace.orientation_on_slave(), r );
+            for ( uint k = 0; k < tPair.mNodesPerFace; ++k )
+            {
+                EXPECT_EQ( tFace.node( k ), tNodes( tMaster[ r - 1 ][ k ] ) ) << "orientation " << r ;
+            }
+        }
+    }
+}

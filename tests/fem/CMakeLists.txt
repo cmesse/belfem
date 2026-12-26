@@ -20,6 +20,7 @@ set( SOURCES
         test_FacetIntegrationPoints.cpp
         test_LagrangeInterpolation.cpp
         test_EdgeFunctions.cpp
+        test_Tet10FaceConformity.cpp
         test_Integration.cpp
         test_IntegrationExactness.cpp
         test_AndersonMixing.cpp

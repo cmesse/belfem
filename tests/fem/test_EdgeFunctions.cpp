@@ -971,8 +971,8 @@ namespace
 
     // test-side NON-transposed geometry Jacobian J( m, d ) = dx_m / dxi_d
     // at a reference point, from the TEST corners ( dim x nodes ), and its
-    // cofactor inverse — never production mInvJ ( transposed convention )
-    void
+    // cofactor inverse; returns det J — never production mInvJ ( transposed convention )
+    real
     hex_jacobian(
             const Matrix< real > & aX,
             const real           * aXi,
@@ -1007,6 +1007,7 @@ namespace
         aInvJ( 2, 0 ) = ( tJ( 1, 0 ) * tJ( 2, 1 ) - tJ( 1, 1 ) * tJ( 2, 0 ) ) / tDet ;
         aInvJ( 2, 1 ) = ( tJ( 0, 1 ) * tJ( 2, 0 ) - tJ( 0, 0 ) * tJ( 2, 1 ) ) / tDet ;
         aInvJ( 2, 2 ) = ( tJ( 0, 0 ) * tJ( 1, 1 ) - tJ( 0, 1 ) * tJ( 1, 0 ) ) / tDet ;
+        return tDet ;
     }
 
     /**
@@ -1448,6 +1449,127 @@ TEST( EdgeFunctions, Hex8CirculationBox )
 TEST( EdgeFunctions, Hex8CirculationDistorted )
 {
     hex8_circulation_battery( hex_corners( 2 ) );
+}
+
+// thin and flat bricks, det J down to 5e-17
+TEST( EdgeFunctions, Hex8ThinBricks )
+{
+    const real tSize[ 4 ][ 2 ] = { { 1e-3, 1e-6 }, { 1e-4, 1e-6 }, { 2e-5, 1e-6 }, { 2.0, 0.01 } };
+    for ( const auto & s : tSize )
+    {
+        for ( uint tFlavor = 0; tFlavor < 4; ++tFlavor )   // brick, rotated, sheared, warped
+        {
+            SCOPED_TRACE( testing::Message() << s[ 0 ] << " x " << s[ 1 ] << ", flavor " << tFlavor );
+            Matrix< real > tX( 3, 8 );
+            for ( uint n = 0; n < 8; ++n )
+            {
+                real x = 0.5 * s[ 0 ] * gHexXi[ n ][ 0 ];
+                real y = 0.5 * s[ 0 ] * gHexXi[ n ][ 1 ];
+                real z = 0.5 * s[ 1 ] * gHexXi[ n ][ 2 ];
+                if ( tFlavor == 1 )
+                {
+                    const real u = 0.8 * x - 0.6 * z ;
+                    z = 0.6 * x + 0.8 * z ;
+                    x = 0.6 * u - 0.8 * y ;
+                    y = 0.8 * u + 0.6 * y ;
+                }
+                else if ( tFlavor == 2 )
+                {
+                    x += z ;
+                }
+                else if ( tFlavor == 3 && n == 6 )
+                {
+                    z *= 1.5 ;
+                }
+                tX( 0, n ) = x ;
+                tX( 1, n ) = y ;
+                tX( 2, n ) = z ;
+            }
+            hex8_circulation_battery( tX );
+
+            fem::test::EF_TestVolume tFixture( ElementType::HEX8, tX );
+            Matrix< real > tXi( 3, 2 );
+            tXi( 0, 0 ) = -0.3 ; tXi( 1, 0 ) = 0.4 ; tXi( 2, 0 ) = 0.2 ;
+            tXi( 0, 1 ) =  0.6 ; tXi( 1, 1 ) = 0.7 ; tXi( 2, 1 ) = -0.5 ;
+            fem::EdgeFunctionFactory tFactory ;
+            fem::EdgeFunction * tEF = tFactory.create_edge_function( ElementType::HEX8 );
+            tEF->precompute( tXi );
+            tEF->link( tFixture.element() );
+            for ( uint k = 0; k < 2; ++k )
+            {
+                const real tPoint[ 3 ] = { tXi( 0, k ), tXi( 1, k ), tXi( 2, k ) };
+                Matrix< real > tInvJ ;
+                const real tDet = hex_jacobian( tX, tPoint, tInvJ );
+                tEF->update_nabla( k );
+                // cancellation in the rotated flat brick
+                EXPECT_NEAR( tEF->det_J() / tDet, 1.0, 1e-11 ) << "point " << k ;
+                EXPECT_EQ( tEF->abs_det_J(), std::abs( tEF->det_J() ) ) << "point " << k ;
+            }
+            delete tEF ;
+        }
+    }
+}
+
+TEST( EdgeFunctions, Hex8DeterminantKeepsItsSign )
+{
+    const real L = 1e-3 ;
+    const real h = 1e-6 ;
+    Matrix< real > tX( 3, 8 );
+    for ( uint n = 0; n < 8; ++n )
+    {
+        tX( 0, n ) = 0.5 * L * gHexXi[ n ][ 0 ];
+        tX( 1, n ) = 0.5 * L * gHexXi[ n ][ 1 ];
+        tX( 2, n ) = 0.5 * h * gHexXi[ n ][ 2 ];
+    }
+    fem::test::EF_TestVolume tFixture( ElementType::HEX8, tX );
+    mesh::Element * tBrick = tFixture.element()->element();
+    // after the fixture, whose mesh checker turns inverted elements
+    auto tMove = [ & ]( const real aShift, const real aScaleZ )
+    {
+        for ( uint n = 0; n < 8; ++n )
+        {
+            tBrick->node( n )->set_coords( tX( 0, n ) + aShift, tX( 1, n ) + aShift, tX( 2, n ) * aScaleZ + aShift );
+        }
+    };
+
+    fem::EdgeFunctionFactory tFactory ;
+    fem::EdgeFunction * tEF = tFactory.create_edge_function( ElementType::HEX8 );
+    Matrix< real > tXi( 3, 2, 0.2 );
+    tXi( 0, 1 ) = 0.6 ; tXi( 1, 1 ) = 0.7 ; tXi( 2, 1 ) = -0.5 ;
+    tEF->precompute( tXi );
+    tEF->link( tFixture.element() );
+    const Matrix< real > tE( tEF->E( 0 ) );
+
+    // rounding of the node coordinates: eps / h = 2e-10
+    tMove( 1.0, 1.0 );
+    tEF->link( tFixture.element() );
+    tEF->update_nabla( 0 );
+    EXPECT_NEAR( tEF->det_J() / ( 0.125 * L * L * h ), 1.0, 1e-8 );
+
+    tMove( 0.0, -1.0 );
+    tEF->link( tFixture.element() );
+    const Matrix< real > & tMirrored = tEF->E( 0 );
+    EXPECT_NEAR( tEF->det_J() / ( 0.125 * L * L * h ), -1.0, 1e-11 );
+    EXPECT_NEAR( tEF->abs_det_J() / ( 0.125 * L * L * h ), 1.0, 1e-11 );
+    for ( uint k = 0; k < 12; ++k )
+    {
+        for ( uint i = 0; i < 3; ++i )
+        {
+            EXPECT_NEAR( tMirrored( i, k ), ( i == 2 ? -1.0 : 1.0 ) * tE( i, k ), 1e-11 / h ) << "function " << k ;
+        }
+    }
+
+    for ( const real tShift : { 0.0, 1.0 } )
+    {
+        tMove( tShift, 0.0 );
+        tEF->link( tFixture.element() );
+        for ( uint k = 0; k < 2; ++k )
+        {
+            EXPECT_THROW( tEF->update_nabla( k ), std::runtime_error );
+            EXPECT_THROW( tEF->update_nabla( k ), std::runtime_error ) << "second call" ;
+        }
+    }
+    delete tEF ;
 }
 
 TEST( EdgeFunctions, Hex8StokesConsistency )

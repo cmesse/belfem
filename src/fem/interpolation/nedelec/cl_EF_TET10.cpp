@@ -163,7 +163,9 @@ namespace belfem
             // check face orientation
             for( uint f=0; f<4; ++f )
             {
-                if( tElement->face( f )->master()->id() == tElement->id() )
+                // the master can be missing at the edge of a partition
+                const mesh::Element * tMaster = tElement->face( f )->master() ;
+                if( tMaster != nullptr && tMaster->id() == tElement->id() )
                 {
                     mT[ f ] = 0 ;
                 }
@@ -703,7 +705,7 @@ namespace belfem
             mF( 1, 1 ) = mU(  1, aIndex ) * mNablaXi[ 1 ] + mV(  1, aIndex ) * mNablaZeta[ 1 ] + mW( 1, aIndex ) * mNablaTau[ 1 ];
             mF( 2, 1 ) = mU(  1, aIndex ) * mNablaXi[ 2 ] + mV(  1, aIndex ) * mNablaZeta[ 2 ] + mW( 1, aIndex ) * mNablaTau[ 2 ];
 
-            // tau = -xi-zeta
+            // F_tau = -F_xi - F_zeta
             mF( 0, 2 ) = -mF( 0, 0 ) - mF( 0, 1 );
             mF( 1, 2 ) = -mF( 1, 0 ) - mF( 1, 1 );
             mF( 2, 2 ) = -mF( 2, 0 ) - mF( 2, 1 );
@@ -712,17 +714,17 @@ namespace belfem
             // FACE 1 zeta->eta->tau
             // - - - - - - - - - - - - - - - - - - -
 
-            // eta
+            // zeta
             mF( 0, 3 ) = mU( 3, aIndex ) * mNablaZeta[ 0 ] + mV( 3, aIndex ) * mNablaEta[ 0 ] + mW( 3, aIndex ) * mNablaTau[ 0 ];
             mF( 1, 3 ) = mU( 3, aIndex ) * mNablaZeta[ 1 ] + mV( 3, aIndex ) * mNablaEta[ 1 ] + mW( 3, aIndex ) * mNablaTau[ 1 ];
             mF( 2, 3 ) = mU( 3, aIndex ) * mNablaZeta[ 2 ] + mV( 3, aIndex ) * mNablaEta[ 2 ] + mW( 3, aIndex ) * mNablaTau[ 2 ];
 
-            // zeta
+            // eta
             mF( 0, 4 ) = mU( 4, aIndex ) * mNablaZeta[ 0 ] + mV( 4, aIndex ) * mNablaEta[ 0 ] + mW( 4, aIndex ) * mNablaTau[ 0 ];
             mF( 1, 4 ) = mU( 4, aIndex ) * mNablaZeta[ 1 ] + mV( 4, aIndex ) * mNablaEta[ 1 ] + mW( 4, aIndex ) * mNablaTau[ 1 ];
             mF( 2, 4 ) = mU( 4, aIndex ) * mNablaZeta[ 2 ] + mV( 4, aIndex ) * mNablaEta[ 2 ] + mW( 4, aIndex ) * mNablaTau[ 2 ];
 
-            // tau = -eta-zeta
+            // F_tau = -F_eta - F_zeta
             mF( 0, 5 ) = -mF( 0, 3 ) - mF( 0, 4 );
             mF( 1, 5 ) = -mF( 1, 3 ) - mF( 1, 4 );
             mF( 2, 5 ) = -mF( 2, 3 ) - mF( 2, 4 );
@@ -741,7 +743,7 @@ namespace belfem
             mF( 1, 7 ) = mU( 7, aIndex ) * mNablaXi[ 1 ] + mV( 7, aIndex ) * mNablaTau[ 1 ] + mW( 7, aIndex ) * mNablaEta[ 1 ];
             mF( 2, 7 ) = mU( 7, aIndex ) * mNablaXi[ 2 ] + mV( 7, aIndex ) * mNablaTau[ 2 ] + mW( 7, aIndex ) * mNablaEta[ 2 ];
 
-            // eta = -xi-tau
+            // F_eta = -F_xi - F_tau
             mF( 0, 8 ) = -mF( 0, 6 ) - mF( 0, 7 );
             mF( 1, 8 ) = -mF( 1, 6 ) - mF( 1, 7 );
             mF( 2, 8 ) = -mF( 2, 6 ) - mF( 2, 7 );
@@ -760,7 +762,7 @@ namespace belfem
             mF( 1, 10 ) = mU( 10, aIndex ) * mNablaXi[ 1 ] + mV( 10, aIndex ) * mNablaEta[ 1 ] + mW( 10, aIndex ) * mNablaZeta[ 1 ];
             mF( 2, 10 ) = mU( 10, aIndex ) * mNablaXi[ 2 ] + mV( 10, aIndex ) * mNablaEta[ 2 ] + mW( 10, aIndex ) * mNablaZeta[ 2 ];
 
-            // zeta = -xi-eta
+            // F_zeta = -F_xi - F_eta
             mF( 0, 11 ) = -mF( 0, 9 ) - mF( 0, 10 );
             mF( 1, 11 ) = -mF( 1, 9 ) - mF( 1, 10 );
             mF( 2, 11 ) = -mF( 2, 9 ) - mF( 2, 10 );
@@ -937,7 +939,7 @@ namespace belfem
             mFxi( 1, 1 ) = mUxi(  1, aIndex ) * mNablaXi[ 1 ] + mVxi(  1, aIndex ) * mNablaZeta[ 1 ] + mWxi( 1, aIndex ) * mNablaTau[ 1 ] ;
             mFxi( 2, 1 ) = mUxi(  1, aIndex ) * mNablaXi[ 2 ] + mVxi(  1, aIndex ) * mNablaZeta[ 2 ] + mWxi( 1, aIndex ) * mNablaTau[ 2 ] ;
 
-			// tau = -xi-zeta
+			// F_tau
             mFxi( 0, 2 ) = -mFxi( 0, 0 ) - mFxi( 0, 1 );
             mFxi( 1, 2 ) = -mFxi( 1, 0 ) - mFxi( 1, 1 );
             mFxi( 2, 2 ) = -mFxi( 2, 0 ) - mFxi( 2, 1 );
@@ -946,17 +948,17 @@ namespace belfem
             // FACE 1 zeta->eta->tau
             // - - - - - - - - - - - - - - - - - - -
 
-            // eta
+            // zeta
             mFxi( 0, 3 ) = mUxi( 3, aIndex ) * mNablaZeta[ 0 ] + mVxi( 3, aIndex ) * mNablaEta[ 0 ] + mWxi( 3, aIndex ) * mNablaTau[ 0 ]  ;
             mFxi( 1, 3 ) = mUxi( 3, aIndex ) * mNablaZeta[ 1 ] + mVxi( 3, aIndex ) * mNablaEta[ 1 ] + mWxi( 3, aIndex ) * mNablaTau[ 1 ]  ;
             mFxi( 2, 3 ) = mUxi( 3, aIndex ) * mNablaZeta[ 2 ] + mVxi( 3, aIndex ) * mNablaEta[ 2 ] + mWxi( 3, aIndex ) * mNablaTau[ 2 ]  ;
 
-            // zeta
+            // eta
             mFxi( 0, 4 ) = mUxi( 4, aIndex ) * mNablaZeta[ 0 ] + mVxi( 4, aIndex ) * mNablaEta[ 0 ] + mWxi( 4, aIndex ) * mNablaTau[ 0 ]  ;
             mFxi( 1, 4 ) = mUxi( 4, aIndex ) * mNablaZeta[ 1 ] + mVxi( 4, aIndex ) * mNablaEta[ 1 ] + mWxi( 4, aIndex ) * mNablaTau[ 1 ]  ;
             mFxi( 2, 4 ) = mUxi( 4, aIndex ) * mNablaZeta[ 2 ] + mVxi( 4, aIndex ) * mNablaEta[ 2 ] + mWxi( 4, aIndex ) * mNablaTau[ 2 ]  ;
 
-            // tau = -eta-zeta
+            // F_tau
             mFxi( 0, 5 ) = -mFxi( 0, 3 ) - mFxi( 0, 4 );
             mFxi( 1, 5 ) = -mFxi( 1, 3 ) - mFxi( 1, 4 );
             mFxi( 2, 5 ) = -mFxi( 2, 3 ) - mFxi( 2, 4 );
@@ -975,7 +977,7 @@ namespace belfem
             mFxi( 1, 7 ) = mUxi( 7, aIndex ) * mNablaXi[ 1 ] + mVxi( 7, aIndex ) * mNablaTau[ 1 ] + mWxi( 7, aIndex ) * mNablaEta[ 1 ] ;
             mFxi( 2, 7 ) = mUxi( 7, aIndex ) * mNablaXi[ 2 ] + mVxi( 7, aIndex ) * mNablaTau[ 2 ] + mWxi( 7, aIndex ) * mNablaEta[ 2 ] ;
 
-            // eta = -xi-tau
+            // F_eta
             mFxi( 0, 8 ) = -mFxi( 0, 6 ) - mFxi( 0, 7 );
             mFxi( 1, 8 ) = -mFxi( 1, 6 ) - mFxi( 1, 7 );
             mFxi( 2, 8 ) = -mFxi( 2, 6 ) - mFxi( 2, 7 );
@@ -994,7 +996,7 @@ namespace belfem
             mFxi( 1, 10 ) = mUxi( 10, aIndex ) * mNablaXi[ 1 ] + mVxi( 10, aIndex ) * mNablaEta[ 1 ] + mWxi( 10, aIndex ) * mNablaZeta[ 1 ] ;
             mFxi( 2, 10 ) = mUxi( 10, aIndex ) * mNablaXi[ 2 ] + mVxi( 10, aIndex ) * mNablaEta[ 2 ] + mWxi( 10, aIndex ) * mNablaZeta[ 2 ] ;
 
-            // zeta= = -xi-eta
+            // F_zeta
             mFxi( 0, 11 ) = -mFxi( 0, 9 ) - mFxi( 0, 10 );
             mFxi( 1, 11 ) = -mFxi( 1, 9 ) - mFxi( 1, 10 );
             mFxi( 2, 11 ) = -mFxi( 2, 9 ) - mFxi( 2, 10 );
@@ -1013,7 +1015,7 @@ namespace belfem
             mFeta( 1, 1 ) = mUeta(  1, aIndex ) * mNablaXi[ 1 ] + mVeta(  1, aIndex ) * mNablaZeta[ 1 ] + mWeta( 1, aIndex ) * mNablaTau[ 1 ] ;
             mFeta( 2, 1 ) = mUeta(  1, aIndex ) * mNablaXi[ 2 ] + mVeta(  1, aIndex ) * mNablaZeta[ 2 ] + mWeta( 1, aIndex ) * mNablaTau[ 2 ] ;
 
-			// tau = -xi-zeta
+			// F_tau
             mFeta( 0, 2 ) = -mFeta( 0, 0 ) - mFeta( 0, 1 );
             mFeta( 1, 2 ) = -mFeta( 1, 0 ) - mFeta( 1, 1 );
             mFeta( 2, 2 ) = -mFeta( 2, 0 ) - mFeta( 2, 1 );
@@ -1022,17 +1024,17 @@ namespace belfem
             // FACE 1 zeta->eta->tau
             // - - - - - - - - - - - - - - - - - - -
 
-            // eta
+            // zeta
             mFeta( 0, 3 ) = mUeta( 3, aIndex ) * mNablaZeta[ 0 ] + mVeta( 3, aIndex ) * mNablaEta[ 0 ] + mWeta( 3, aIndex ) * mNablaTau[ 0 ] ;
             mFeta( 1, 3 ) = mUeta( 3, aIndex ) * mNablaZeta[ 1 ] + mVeta( 3, aIndex ) * mNablaEta[ 1 ] + mWeta( 3, aIndex ) * mNablaTau[ 1 ] ;
             mFeta( 2, 3 ) = mUeta( 3, aIndex ) * mNablaZeta[ 2 ] + mVeta( 3, aIndex ) * mNablaEta[ 2 ] + mWeta( 3, aIndex ) * mNablaTau[ 2 ] ;
 
-            // zeta
+            // eta
             mFeta( 0, 4 ) = mUeta( 4, aIndex ) * mNablaZeta[ 0 ] + mVeta( 4, aIndex ) * mNablaEta[ 0 ] + mWeta( 4, aIndex ) * mNablaTau[ 0 ] ;
             mFeta( 1, 4 ) = mUeta( 4, aIndex ) * mNablaZeta[ 1 ] + mVeta( 4, aIndex ) * mNablaEta[ 1 ] + mWeta( 4, aIndex ) * mNablaTau[ 1 ] ;
             mFeta( 2, 4 ) = mUeta( 4, aIndex ) * mNablaZeta[ 2 ] + mVeta( 4, aIndex ) * mNablaEta[ 2 ] + mWeta( 4, aIndex ) * mNablaTau[ 2 ] ;
 
-            // tau = -eta-zeta
+            // F_tau
             mFeta( 0, 5 ) = -mFeta( 0, 3 ) - mFeta( 0, 4 );
             mFeta( 1, 5 ) = -mFeta( 1, 3 ) - mFeta( 1, 4 );
             mFeta( 2, 5 ) = -mFeta( 2, 3 ) - mFeta( 2, 4 );
@@ -1051,7 +1053,7 @@ namespace belfem
             mFeta( 1, 7 ) = mUeta( 7, aIndex ) * mNablaXi[ 1 ] + mVeta( 7, aIndex ) * mNablaTau[ 1 ] + mWeta( 7, aIndex ) * mNablaEta[ 1 ] ;
             mFeta( 2, 7 ) = mUeta( 7, aIndex ) * mNablaXi[ 2 ] + mVeta( 7, aIndex ) * mNablaTau[ 2 ] + mWeta( 7, aIndex ) * mNablaEta[ 2 ] ;
 
-            // eta = -xi-tau
+            // F_eta
             mFeta( 0, 8 ) = -mFeta( 0, 6 ) - mFeta( 0, 7 );
             mFeta( 1, 8 ) = -mFeta( 1, 6 ) - mFeta( 1, 7 );
             mFeta( 2, 8 ) = -mFeta( 2, 6 ) - mFeta( 2, 7 );
@@ -1070,7 +1072,7 @@ namespace belfem
             mFeta( 1, 10 ) = mUeta( 10, aIndex ) * mNablaXi[ 1 ] + mVeta( 10, aIndex ) * mNablaEta[ 1 ] + mWeta( 10, aIndex ) * mNablaZeta[ 1 ] ;
             mFeta( 2, 10 ) = mUeta( 10, aIndex ) * mNablaXi[ 2 ] + mVeta( 10, aIndex ) * mNablaEta[ 2 ] + mWeta( 10, aIndex ) * mNablaZeta[ 2 ] ;
 
-            // zeta= = -xi-eta
+            // F_zeta
             mFeta( 0, 11 ) = -mFeta( 0, 9 ) - mFeta( 0, 10 );
             mFeta( 1, 11 ) = -mFeta( 1, 9 ) - mFeta( 1, 10 );
             mFeta( 2, 11 ) = -mFeta( 2, 9 ) - mFeta( 2, 10 );
@@ -1089,7 +1091,7 @@ namespace belfem
             mFzeta( 1, 1 ) = mUzeta(  1, aIndex ) * mNablaXi[ 1 ] + mVzeta(  1, aIndex ) * mNablaZeta[ 1 ] + mWzeta( 1, aIndex ) * mNablaTau[ 1 ] ;
             mFzeta( 2, 1 ) = mUzeta(  1, aIndex ) * mNablaXi[ 2 ] + mVzeta(  1, aIndex ) * mNablaZeta[ 2 ] + mWzeta( 1, aIndex ) * mNablaTau[ 2 ] ;
 
-			// tau = -xi-zeta
+			// F_tau
             mFzeta( 0, 2 ) = -mFzeta( 0, 0 ) - mFzeta( 0, 1 );
             mFzeta( 1, 2 ) = -mFzeta( 1, 0 ) - mFzeta( 1, 1 );
             mFzeta( 2, 2 ) = -mFzeta( 2, 0 ) - mFzeta( 2, 1 );
@@ -1098,17 +1100,17 @@ namespace belfem
             // FACE 1 zeta->eta->tau
             // - - - - - - - - - - - - - - - - - - -
 
-            // eta
+            // zeta
             mFzeta( 0, 3 ) = mUzeta( 3, aIndex ) * mNablaZeta[ 0 ] + mVzeta( 3, aIndex ) * mNablaEta[ 0 ] + mWzeta( 3, aIndex ) * mNablaTau[ 0 ] ;
             mFzeta( 1, 3 ) = mUzeta( 3, aIndex ) * mNablaZeta[ 1 ] + mVzeta( 3, aIndex ) * mNablaEta[ 1 ] + mWzeta( 3, aIndex ) * mNablaTau[ 1 ] ;
             mFzeta( 2, 3 ) = mUzeta( 3, aIndex ) * mNablaZeta[ 2 ] + mVzeta( 3, aIndex ) * mNablaEta[ 2 ] + mWzeta( 3, aIndex ) * mNablaTau[ 2 ] ;
 
-            // zeta
+            // eta
             mFzeta( 0, 4 ) = mUzeta( 4, aIndex ) * mNablaZeta[ 0 ] + mVzeta( 4, aIndex ) * mNablaEta[ 0 ] + mWzeta( 4, aIndex ) * mNablaTau[ 0 ] ;
             mFzeta( 1, 4 ) = mUzeta( 4, aIndex ) * mNablaZeta[ 1 ] + mVzeta( 4, aIndex ) * mNablaEta[ 1 ] + mWzeta( 4, aIndex ) * mNablaTau[ 1 ] ;
             mFzeta( 2, 4 ) = mUzeta( 4, aIndex ) * mNablaZeta[ 2 ] + mVzeta( 4, aIndex ) * mNablaEta[ 2 ] + mWzeta( 4, aIndex ) * mNablaTau[ 2 ];
 
-            // tau = -eta-zeta
+            // F_tau
             mFzeta( 0, 5 ) = -mFzeta( 0, 3 ) - mFzeta( 0, 4 );
             mFzeta( 1, 5 ) = -mFzeta( 1, 3 ) - mFzeta( 1, 4 );
             mFzeta( 2, 5 ) = -mFzeta( 2, 3 ) - mFzeta( 2, 4 );
@@ -1127,7 +1129,7 @@ namespace belfem
             mFzeta( 1, 7 ) = mUzeta( 7, aIndex ) * mNablaXi[ 1 ] + mVzeta( 7, aIndex ) * mNablaTau[ 1 ] + mWzeta( 7, aIndex ) * mNablaEta[ 1 ] ;
             mFzeta( 2, 7 ) = mUzeta( 7, aIndex ) * mNablaXi[ 2 ] + mVzeta( 7, aIndex ) * mNablaTau[ 2 ] + mWzeta( 7, aIndex ) * mNablaEta[ 2 ] ;
 
-            // eta = -xi-tau
+            // F_eta
             mFzeta( 0, 8 ) = -mFzeta( 0, 6 ) - mFzeta( 0, 7 );
             mFzeta( 1, 8 ) = -mFzeta( 1, 6 ) - mFzeta( 1, 7 );
             mFzeta( 2, 8 ) = -mFzeta( 2, 6 ) - mFzeta( 2, 7 );
@@ -1146,7 +1148,7 @@ namespace belfem
             mFzeta( 1, 10 ) = mUzeta( 10, aIndex ) * mNablaXi[ 1 ] + mVzeta( 10, aIndex ) * mNablaEta[ 1 ] + mWzeta( 10, aIndex ) * mNablaZeta[ 1 ] ;
             mFzeta( 2, 10 ) = mUzeta( 10, aIndex ) * mNablaXi[ 2 ] + mVzeta( 10, aIndex ) * mNablaEta[ 2 ] + mWzeta( 10, aIndex ) * mNablaZeta[ 2 ] ;
 
-            // zeta= = -xi-eta
+            // F_zeta
             mFzeta( 0, 11 ) = -mFzeta( 0, 9 ) - mFzeta( 0, 10 );
             mFzeta( 1, 11 ) = -mFzeta( 1, 9 ) - mFzeta( 1, 10 );
             mFzeta( 2, 11 ) = -mFzeta( 2, 9 ) - mFzeta( 2, 10 );
@@ -1225,7 +1227,8 @@ namespace belfem
         void
         EF_TET10::combine_functions( Matrix< real > & aE, const Matrix< real > & aF )
         {
-            // write data into edge function
+            // The two functions belong to the owner's first two corners. They need no sign, because
+            // 8 ( 2bc grad a - ac grad b - ab grad c ) does not change if b and c are exchanged.
             uint tCount = 12 ;
             uint tOff = 0 ;
 
@@ -1249,44 +1252,44 @@ namespace belfem
 
                         break ;
                     }
-                    case( 1 ) : // node 0 of face is identical M0->S0, M1->S2
+                    case( 1 ) : // M0, M1 are S0, S2
                     {
-                        aE( 0, tCount ) = -aF( 0, tOff );
-                        aE( 1, tCount ) = -aF( 1, tOff );
-                        aE( 2, tCount ) = -aF( 2, tOff );
+                        aE( 0, tCount ) = aF( 0, tOff );
+                        aE( 1, tCount ) = aF( 1, tOff );
+                        aE( 2, tCount ) = aF( 2, tOff );
                         ++tCount ;
 
-                        aE( 0, tCount ) = -aF( 0, tOff+2 );
-                        aE( 1, tCount ) = -aF( 1, tOff+2 );
-                        aE( 2, tCount ) = -aF( 2, tOff+2 );
+                        aE( 0, tCount ) = aF( 0, tOff+2 );
+                        aE( 1, tCount ) = aF( 1, tOff+2 );
+                        aE( 2, tCount ) = aF( 2, tOff+2 );
                         ++tCount ;
 
                         break ;
                     }
-                    case( 2 ) : // node 1 of face is identical, M0->S1, M1->S0
+                    case( 2 ) : // M0, M1 are S1, S0
                     {
-                        aE( 0, tCount ) = -aF( 0, tOff+1 );
-                        aE( 1, tCount ) = -aF( 1, tOff+1 );
-                        aE( 2, tCount ) = -aF( 2, tOff+1 );
+                        aE( 0, tCount ) = aF( 0, tOff+1 );
+                        aE( 1, tCount ) = aF( 1, tOff+1 );
+                        aE( 2, tCount ) = aF( 2, tOff+1 );
                         ++tCount ;
 
-                        aE( 0, tCount ) = -aF( 0, tOff );
-                        aE( 1, tCount ) = -aF( 1, tOff );
-                        aE( 2, tCount ) = -aF( 2, tOff );
+                        aE( 0, tCount ) = aF( 0, tOff );
+                        aE( 1, tCount ) = aF( 1, tOff );
+                        aE( 2, tCount ) = aF( 2, tOff );
                         ++tCount ;
 
                         break ;
                     }
-                    case( 3 ) : // node 2 of face is identical, M0->S2, M1->S1
+                    case( 3 ) : // M0, M1 are S2, S1
                     {
-                        aE( 0, tCount ) = -aF( 0, tOff+2 );
-                        aE( 1, tCount ) = -aF( 1, tOff+2 );
-                        aE( 2, tCount ) = -aF( 2, tOff+2 );
+                        aE( 0, tCount ) = aF( 0, tOff+2 );
+                        aE( 1, tCount ) = aF( 1, tOff+2 );
+                        aE( 2, tCount ) = aF( 2, tOff+2 );
                         ++tCount ;
 
-                        aE( 0, tCount ) = -aF( 0, tOff+1 );
-                        aE( 1, tCount ) = -aF( 1, tOff+1 );
-                        aE( 2, tCount ) = -aF( 2, tOff+1 );
+                        aE( 0, tCount ) = aF( 0, tOff+1 );
+                        aE( 1, tCount ) = aF( 1, tOff+1 );
+                        aE( 2, tCount ) = aF( 2, tOff+1 );
                         ++tCount ;
 
                         break ;

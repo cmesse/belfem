@@ -81,18 +81,16 @@ namespace belfem
             mNablaXi[ 0 ]  = mPseudoInvJ( 0, 0 ) ;
             mNablaXi[ 1 ]  = mPseudoInvJ( 1, 0 ) ;
 
-            // vector from the bottom curve center to the top curve center;
-            // defines the through-thickness direction (the stacking side is
-            // not guaranteed to be +mN)
+            // vector from the bottom curve center to the top curve center
             real tDx = 0.5 * ( aElement->element()->node( 2 )->x() + aElement->element()->node( 3 )->x()
                              - aElement->element()->node( 0 )->x() - aElement->element()->node( 1 )->x() );
             real tDy = 0.5 * ( aElement->element()->node( 2 )->y() + aElement->element()->node( 3 )->y()
                              - aElement->element()->node( 0 )->y() - aElement->element()->node( 1 )->y() );
 
-            // geometric layer thickness
-            real tD = std::sqrt( tDx*tDx + tDy*tDy );
+            // distance along the normal, negative if the layers are stacked on the side of -mN
+            const real tD = tDx * mN[ 0 ] + tDy * mN[ 1 ];
 
-            BELFEM_ASSERT( tD > 0.0, "Degenerate thin shell element %lu",
+            BELFEM_ERROR( std::abs( tD ) > 0.0, "Degenerate thin shell element %lu",
                            ( long unsigned int ) aElement->element()->id() );
 
             // try to get the exact thickness from the mesh
@@ -102,13 +100,13 @@ namespace belfem
             {
                 // if the exact thickness is not set, maybe because this is not
                 // a maxwell problem, we use the geometric thickness
-                mThickness = tD ;
+                mThickness = std::abs( tD ) ;
             }
 
-            // mNablaEta = gradient of the thickness parameter eta in [-1,+1]
-            real tThicknessScale = 2.0 / ( mThickness * tD );
-            mNablaEta[ 0 ] = tDx * tThicknessScale ;
-            mNablaEta[ 1 ] = tDy * tThicknessScale ;
+            // the gradient of eta in [-1,+1] follows the facet normal, also where the bend changes
+            const real tThicknessScale = ( tD < 0.0 ? -2.0 : 2.0 ) / mThickness ;
+            mNablaEta[ 0 ] = mN[ 0 ] * tThicknessScale ;
+            mNablaEta[ 1 ] = mN[ 1 ] * tThicknessScale ;
 
             // coefficient for the curl: ( nabla eta x nabla xi )_z
             mCoeffs( 0, 0 ) = mNablaEta[ 0 ] * mNablaXi[ 1 ]

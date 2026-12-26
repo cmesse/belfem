@@ -1368,20 +1368,39 @@ namespace
 
     /**
      * E is linear in eta, so the endpoint difference gives the exact derivative.
-     * The fixture angle supplies nabla eta = (2/t)(-sin a, cos a) independently of link().
+     * Expected: nabla eta = aSide (2/t)(-sin a, cos a), t from the block or the distance aGap.
      */
     void
     quad4ts_gradient_battery(
             const real aAngle,
-            const int  aFlipRow )
+            const int  aFlipRow,
+            const real aSide     = 1.0,
+            const real aShift0   = 0.0,
+            const real aShift1   = 0.0,
+            const real aGap      = 0.1,
+            const bool aGiven    = true )
     {
-        const real tT = 0.1 ;
-        fem::test::TS_TestStack2D tStack( 1, 2.0, tT, aAngle, aFlipRow );
+        const real tT = aGiven ? 0.1 : aGap ;
+        fem::test::TS_TestStack2D tStack( 1, 2.0, 0.1, aAngle, aFlipRow );
+        if ( ! aGiven ) tStack.mesh()->block( 1 )->set_thickness( BELFEM_QUIET_NAN );
+
+        // top nodes at the distance aGap on side aSide, shifted along the tape as at a change of the bend
+        {
+            mesh::Element * tQuad = tStack.element( 0 )->element();
+            const real tShift[ 2 ] = { aShift0, aShift1 };
+            for ( uint k = 0; k < 2; ++k )
+            {
+                tQuad->node( 3 - k )->set_coords(
+                    tQuad->node( k )->x() - aSide * aGap * std::sin( aAngle ) + tShift[ k ] * std::cos( aAngle ),
+                    tQuad->node( k )->y() + aSide * aGap * std::cos( aAngle ) + tShift[ k ] * std::sin( aAngle ) );
+            }
+        }
 
         fem::EF_QUAD4TS tEF ;
         Matrix< real > tXi = quad4ts_eval_points();
         tEF.precompute( tXi );
         tEF.link( tStack.element( 0 ) );
+        EXPECT_NEAR( tEF.det_J(), 0.25 * tStack.length() * tT, tEpsilon ) << "weight" ;
 
         // 1. shape
         Matrix< real > tG( tEF.G( 0 ) );
@@ -1401,8 +1420,8 @@ namespace
 
         // 3. eta-FD vs E: copy the bottom side first ( E aliases mE )
         const real tNablaEtaFix[ 2 ] =
-                { -2.0 / tT * std::sin( aAngle ),
-                   2.0 / tT * std::cos( aAngle ) };
+                { -2.0 * aSide / tT * std::sin( aAngle ),
+                   2.0 * aSide / tT * std::cos( aAngle ) };
         for ( uint p = 0; p < 2; ++p )   // the two xi Gauss stations
         {
             Matrix< real > tBot( tEF.E( p ) );
@@ -1425,7 +1444,6 @@ namespace
             }
         }
 
-        // 4. trace ( orthogonal stacking )
         for ( uint k = 0; k < 2; ++k )
         {
             EXPECT_NEAR( tG( 0, k ) + tG( 3, k ), 0.0, tEpsilon )
@@ -1701,6 +1719,33 @@ TEST( InterfaceOrientation, Quad4TsGradientFlipped )
 {
     // flip row 1 = the top edge of the single layer
     quad4ts_gradient_battery( 0.0, 1 );
+}
+
+TEST( InterfaceOrientation, Quad4TsWithoutThicknessIsRefused )
+{
+    fem::test::TS_TestStack2D tStack( 1 );
+    mesh::Element * tQuad = tStack.element( 0 )->element();
+    for ( uint k = 0; k < 2; ++k )
+    {
+        tQuad->node( 3 - k )->set_coords( tQuad->node( k )->x() + 0.1, tQuad->node( k )->y() );
+    }
+    fem::EF_QUAD4TS tEF ;
+    tEF.precompute( quad4ts_eval_points() );
+    EXPECT_THROW( tEF.link( tStack.element( 0 ) ), std::runtime_error );
+}
+
+TEST( InterfaceOrientation, Quad4TsGradientIsNormalToTheFacet )
+{
+    for ( const real tSide : { 1.0, -1.0 } )
+    {
+        for ( const real tAngle : { 0.7, 0.5 * constant::pi, 2.5 } )
+        {
+            quad4ts_gradient_battery( tAngle, -1, tSide );
+            quad4ts_gradient_battery( tAngle, -1, tSide, 0.0, 0.02 );
+            quad4ts_gradient_battery( tAngle, -1, tSide, -0.01, 0.03, 0.11 );
+            quad4ts_gradient_battery( tAngle, -1, tSide, -0.01, 0.03, 0.11, false );
+        }
+    }
 }
 
 TEST( InterfaceOrientation, Penta6TsGradient )

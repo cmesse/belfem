@@ -44,26 +44,10 @@ namespace belfem
 
             Matrix< real > mNx ;
 
-            // help vectors for volume estimation
-            Vector< real > mU ;
-            Vector< real > mV ;
-
             // edge directions
             real mS[ 12 ];
 
             uint mLastIndex = BELFEM_UINT_MAX ;
-
-            real mApproxVolume = BELFEM_QUIET_NAN ;
-            bool mSmallVolume = false ;
-
-            const Vector< uint > mXLengthA = { 0, 3, 4, 7 };
-            const Vector< uint > mXLengthB = { 1, 2, 5, 6 };
-
-            const Vector< uint > mYLengthA = { 0, 1, 4, 5 };
-            const Vector< uint > mYLengthB = { 2, 3, 6, 7 };
-
-            const Vector< uint > mZLengthA = { 0, 1, 2, 3 };
-            const Vector< uint > mZLengthB = { 4, 5, 6, 7 };
 
 //------------------------------------------------------------------------------
         public:
@@ -116,12 +100,6 @@ namespace belfem
 
             void
             update_nabla( const uint aIndex ) override ;
-
-//------------------------------------------------------------------------------
-        private:
-
-            void
-            estimate_volume();
 
         };
     }

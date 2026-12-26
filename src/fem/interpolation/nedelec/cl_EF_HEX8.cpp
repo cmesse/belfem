@@ -16,7 +16,6 @@
 // only in the factory — so this TU emits the vtable with the specialized
 // N()/dNdXi(), not the generic throwing ones.
 #include "lagrange/cl_IF_HEX8.hpp"
-#include "fn_cross.hpp"
 namespace belfem
 {
     namespace fem
@@ -53,9 +52,6 @@ namespace belfem
             {
                 mS[ k ] = 0.0 ;
             }
-
-            mU.set_size( 3 );
-            mV.set_size( 3 );
         }
 
         EF_HEX8::~EF_HEX8()
@@ -171,120 +167,22 @@ namespace belfem
 
         void EF_HEX8::link( Element * aElement )
         {
-            // populate node coordinates
+            // relative to node 0, so that a thin brick far from the origin keeps its digits
+            const mesh::Node * tOrigin = aElement->element()->node( 0 );
             for ( uint k=0; k<8; ++k )
             {
-                mesh::Node * tNode = aElement->element()->node( k );
-                mX( k, 0 ) = tNode->x( 0 );
-                mX( k, 1 ) = tNode->x( 1 );
-                mX( k, 2 ) = tNode->x( 2 );
+                const mesh::Node * tNode = aElement->element()->node( k );
+                mX( k, 0 ) = tNode->x( 0 ) - tOrigin->x( 0 );
+                mX( k, 1 ) = tNode->x( 1 ) - tOrigin->x( 1 );
+                mX( k, 2 ) = tNode->x( 2 ) - tOrigin->x( 2 );
             }
 
             // grab directions from edge
             aElement->edge_directions( mS );
 
-            this->estimate_volume();
-
             // reset nabla cache
             mLastIndex = BELFEM_UINT_MAX ;
 
-        }
-
-        void EF_HEX8::estimate_volume()
-        {
-            // test thickness in X-direction
-            mU.fill( 0 );
-            for ( uint k : mXLengthA )
-            {
-                mU( 0 ) += mX( k,0 );
-                mU( 1 ) += mX( k,1 );
-                mU( 2 ) += mX( k,2 );
-            }
-            mV.fill( 0 );
-            for ( uint k : mXLengthB )
-            {
-                mV( 0 ) += mX( k,0 );
-                mV( 1 ) += mX( k,1 );
-                mV( 2 ) += mX( k,2 );
-            }
-            real h_xi = 0.25 * norm( mU - mV );
-
-            // test thickness in Y-direction
-            mU.fill( 0 );
-            for ( uint k : mYLengthA )
-            {
-                mU( 0 ) += mX( k,0 );
-                mU( 1 ) += mX( k,1 );
-                mU( 2 ) += mX( k,2 );
-            }
-            mV.fill( 0 );
-            for ( uint k : mYLengthB )
-            {
-                mV( 0 ) += mX( k,0 );
-                mV( 1 ) += mX( k,1 );
-                mV( 2 ) += mX( k,2 );
-            }
-            real h_eta = 0.25 * norm( mU - mV );
-
-            // test thickness in Z-direction
-            mU.fill( 0 );
-            for ( uint k : mZLengthA )
-            {
-                mU( 0 ) += mX( k,0 );
-                mU( 1 ) += mX( k,1 );
-                mU( 2 ) += mX( k,2 );
-            }
-            mV.fill( 0 );
-            for ( uint k : mZLengthB )
-            {
-                mV( 0 ) += mX( k,0 );
-                mV( 1 ) += mX( k,1 );
-                mV( 2 ) += mX( k,2 );
-            }
-            real h_zeta = 0.25 * norm( mU - mV );
-
-            real h_min = std::min( h_xi, std::min( h_eta, h_zeta ) );
-            real h_max = std::max( h_xi, std::max( h_eta, h_zeta ) );
-
-            if ( h_min == h_xi )
-            {
-
-                mU( 0 ) = mX( 4,0 )-mX( 0,0 );
-                mU( 1 ) = mX( 4,1 )-mX( 0,1 );
-                mU( 2 ) = mX( 4,2 )-mX( 0,2 );
-
-                mV( 0 ) = mX( 3,0 )-mX( 0,0 );
-                mV( 1 ) = mX( 3,1 )-mX( 0,1 );
-                mV( 2 ) = mX( 3,2 )-mX( 0,2 );
-            }
-            else if ( h_min == h_eta )
-            {
-                mU( 0 ) = mX( 1,0 )-mX( 0,0 );
-                mU( 1 ) = mX( 1,1 )-mX( 0,1 );
-                mU( 2 ) = mX( 1,2 )-mX( 0,2 );
-
-                mV( 0 ) = mX( 4,0 )-mX( 0,0 );
-                mV( 1 ) = mX( 4,1 )-mX( 0,1 );
-                mV( 2 ) = mX( 4,2 )-mX( 0,2 );
-            }
-            else
-            {
-                mU( 0 ) = mX( 1,0 )-mX( 0,0 );
-                mU( 1 ) = mX( 1,1 )-mX( 0,1 );
-                mU( 2 ) = mX( 1,2 )-mX( 0,2 );
-
-                mV( 0 ) = mX( 3,0 )-mX( 0,0 );
-                mV( 1 ) = mX( 3,1 )-mX( 0,1 );
-                mV( 2 ) = mX( 3,2 )-mX( 0,2 );
-            }
-
-            real tSurface = norm( cross( mU, mV ) );
-
-            mApproxVolume = h_min * tSurface;
-
-            // a thickness of less than 10 micrometers indicates that this element is very distorted
-            // if so, we must use the approximate volume to get a reasonable jacobian
-            mSmallVolume = h_min < 1e-5 || h_max / h_min > 100 ;
         }
 
         const Matrix <real> &
@@ -518,7 +416,7 @@ namespace belfem
         {
             if ( aIndex == mLastIndex ) return ;
 
-            mLastIndex = aIndex;
+            mLastIndex = BELFEM_UINT_MAX ;
 
             mJ = mHex8Nxi( aIndex ) * mX;
 
@@ -534,22 +432,14 @@ namespace belfem
             mInvJ( 1, 2 ) = mJ( 0, 2 ) * mJ( 1, 0 ) - mJ( 0, 0 ) * mJ( 1, 2 ) ;
             mInvJ( 2, 2 ) = mJ( 0, 0 ) * mJ( 1, 1 ) - mJ( 0, 1 ) * mJ( 1, 0 ) ;
 
-            // fix for very small elements
-            real tDet = det( mJ ) ;
-            real tAbsDetJ = std::abs( tDet ) ;
+            mDetJ = det( mJ ) ;
+            mAbsDetJ = std::abs( mDetJ ) ;
 
-            if ( mSmallVolume )
-            {
-                mDetJ = 0.125 * mApproxVolume ;
-                mAbsDetJ = mDetJ ;
-            }
-            else
-            {
-                mDetJ = tDet;
-                mAbsDetJ = tAbsDetJ;
-            }
+            BELFEM_ERROR( mAbsDetJ > 0.0, "HEX8 element without volume" );
 
-            mInvJ /= tAbsDetJ < BELFEM_EPSILON ? mDetJ : tDet ;
+            mInvJ /= mDetJ ;
+
+            mLastIndex = aIndex ;
         }
 //------------------------------------------------------------------------------
 

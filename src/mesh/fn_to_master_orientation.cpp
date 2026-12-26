@@ -318,7 +318,9 @@ namespace belfem
             BELFEM_ASSERT( aFace->slave() != nullptr , "Face %lu does not have a slave element",
                 ( long unsigned int ) aFace->id() );
 
-            BELFEM_ASSERT( aSlaveOrientation.size() == aFace->number_of_nodes(), "Container not populated" );
+            // the constructor of the face calls this before it has nodes
+            BELFEM_ASSERT( aFace->number_of_nodes() == 0 || aSlaveOrientation.size() == aFace->number_of_nodes(),
+                "Container not populated" );
 
             aMasterOrientation.set_size( aSlaveOrientation.size(), nullptr );
 

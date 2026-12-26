@@ -435,6 +435,11 @@ element with the lower ID owns the face, and dofs 1 and 2 of each face are activ
 to the owner. The borrowing element must then find out how it is oriented with respect to the
 owner and activate the corresponding face functions in its `E` and `C` operators.
 
+The selected face functions need no sign, unlike the edge functions. Each belongs to one corner of
+the face and stays the same when the other two corners are exchanged. Although the elements walk the
+face in opposite directions, they see the same tangential trace
+(`tests/fem/test_Tet10FaceConformity.cpp`).
+
 > **Historical note (2026-08-14):** the scalar tables in
 > [cl_EF_TET10.cpp](../nedelec/cl_EF_TET10.cpp) `precompute()` used to be transcribed in the
 > notes' generic coordinate labels while the gradient assignments followed the implemented
