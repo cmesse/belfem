@@ -7,7 +7,7 @@
 ## What was done
 
 The Lean proofs of the cut pipeline ( review campaign, own repository, not part of BELFEM ) were audited in
-full: 81 Lean files in 12 groups, each read blind by Fable 5.2, Codex `gpt-6.3-astra` ( high ) and Grok
+full: 80 Lean files in 12 groups, each read blind by Fable 5.2, Codex `gpt-6.3-astra` ( high ) and Grok
 `grok-4.7` ( high ), then every cited line opened again by a fourth read per group. No false or empty
 theorem. The audit's Part B compared the model with the C++ and with this register. Register only; no
 source file was changed.
