@@ -438,6 +438,12 @@ takes the 3-D path. A 2-D terminal pair omits the output key and must give `leng
   current from the FEM abstract DOF and writes both current and voltage back into the
   corresponding `FEMTwoTerminals` via `Circuit::set_current_and_voltage()`. The next
   step's circuit solve uses that current.
+- The circuit therefore uses the terminal currents of the previous step. The step footer reports
+  their change during the step, relative to the currents at the end of the step. The value for the run
+  is the time-weighted root mean square of the changes, divided by that of the currents. The controller
+  warns at the end of the simulation time if it exceeds `time error tolerance`. A shorter timestep
+  usually reduces the change; a switching event can prevent this. The value does not measure the
+  current balance at a node: the changes of several terminal pairs can cancel or add up.
 - `save_timestep()` (circuit output, called in `finalize()` right after
   `compute_circuit_current()`, see §3) and `shift_back()` (on reset) are also called from
   the controller.

@@ -722,7 +722,7 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
         void
-        DofManager::compute_full_matrices()
+        DofManager::compute_full_matrices( const bool aReport )
         {
             mSolverData->reset_matrices( true );
 
@@ -739,7 +739,7 @@ namespace belfem
             }
 
             Timer tTimer;
-            if ( mCommRank == 0 )
+            if ( aReport && mCommRank == 0 )
             {
                 message( InfoLevel::Default, "    computing full matrices...\n" );
             }
@@ -786,7 +786,7 @@ namespace belfem
 
             mSolverData->collect_matrices( true );
 
-            if ( mCommRank == 0 )
+            if ( aReport && mCommRank == 0 )
             {
                 message( InfoLevel::Default, "    ... time for computing full matrices        : %u ms\n",
                          ( unsigned int ) tTimer.stop());
@@ -1167,6 +1167,7 @@ namespace belfem
         void
         DofManager::init_dof_values()
         {
+            BELFEM_ERROR( mInitializedFlag, "init_dof_values() called before initialize()" );
             mDofData->init_dof_values() ;
         }
 
@@ -1465,16 +1466,34 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
         void
-        DofManager::full_lhs_from_fields( Vector< real > & aLHS )
+        DofManager::publish_fixed_dofs()
+        {
+            mSolverData->write_fixed_dofs();
+            mFieldData->distribute( mIWG->all_fields() );
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        DofManager::full_lhs_from_fields( Vector< real > & aLHS, const uint aLevel )
         {
             Cell< Dof * > & tDofs = mDofData->dofs();
 
             aLHS.set_size( tDofs.size() );
 
+            Cell< const Vector< real > * > tFields( mMesh->number_of_fields(), nullptr );
+
             index_t tCount = 0 ;
             for ( Dof * tDof : tDofs )
             {
-                aLHS( tCount++ ) = mMesh->field( tDof->field_index() )->data()( tDof->dof_index_on_field() );
+                const Vector< real > * & tField = tFields( tDof->field_index() );
+                if ( tField == nullptr )
+                {
+                    mesh::Field * tCurrent = mMesh->field( tDof->field_index() );
+                    tField = aLevel == 0 ? & tCurrent->data() :
+                        & mMesh->field_data( tCurrent->label() + std::to_string( aLevel - 1 ) );
+                }
+                aLHS( tCount++ ) = ( *tField )( tDof->dof_index_on_field() );
             }
         }
 

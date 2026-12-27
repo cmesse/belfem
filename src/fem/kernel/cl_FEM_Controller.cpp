@@ -226,7 +226,8 @@ namespace belfem
             }
 
             mEquation->shift_fields() ;
-            this->init_full_lhs() ;
+            this->init_history() ;
+            mFullMatricesValid = false ;
 
             mTime0 = mTime ;
 
@@ -355,7 +356,8 @@ namespace belfem
             }
 
             mEquation->shift_fields() ;
-            this->init_full_lhs() ;
+            this->init_history() ;
+            mFullMatricesValid = false ;
 
             mTime0 = mTime ;
 
@@ -1149,6 +1151,15 @@ namespace belfem
             // The driver retries the timestep when mReset is set.
             mTripExit = false ;
             mMagBodyRanLastTrip = true ;
+
+            // a failed circuit solve has already rolled back the attempt
+            if ( mReset )
+            {
+                return ;
+            }
+
+            this->publish_fixed_dofs( mKernel, mMinNumIterations );
+            this->publish_fixed_dofs( mKernel2, mMinNumIterations2 );
 
             while ( true )
             {
@@ -2017,6 +2028,13 @@ namespace belfem
             // trip exits certified, resets, or takes exactly one body
             mTripExit = false ;
 
+            if ( mReset )
+            {
+                return ;
+            }
+
+            this->publish_fixed_dofs( mKernel, mMinNumIterations );
+
             while ( true )
             {
                 this->iterate_magnetic() ;
@@ -2031,11 +2049,24 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         void
+        Controller::publish_fixed_dofs( Kernel * aKernel, const uint aMinNumIterations )
+        {
+            // a step with zero required iterations can skip the solve that writes the fixed values
+            if ( aKernel != nullptr && aMinNumIterations == 0 )
+            {
+                aKernel->dofmgr()->publish_fixed_dofs() ;
+            }
+        }
+
+//------------------------------------------------------------------------------
+
+        void
         Controller::solve_thermal()
         {
             // After reset_thermal(), return to the driver's thermal loop. Its next call to
             // initialize_thermal() computes the retry substep and clears mResetThermal.
             mTripExit = false ;
+            this->publish_fixed_dofs( mKernel2, mMinNumIterations2 );
 
             while ( true )
             {
@@ -2869,6 +2900,9 @@ namespace belfem
 
             Cell< Dof * > & tAbstractDofs = mKernel->dofmgr()->abstract_dofs();
             uint tCount = 0 ;
+            real tLag   = 0.0 ;
+            real tTotal = 0.0 ;
+            const bool tEstimate = mTimeErrorTolerance > 0.0 ;
             for (PhysicalBoundaryCondition * tBC : mKernel->boundary_conditions())
             {
                 if(tBC->type() == BoundaryConditionType::CircuitVoltage)
@@ -2877,8 +2911,22 @@ namespace belfem
                     real tV = mCircuit->voltage( tCount );
 
                     real tI = mKernel->dofmgr()->dof(tAbstractDofs(tCountCircuit++)->id())->value() ;
+
+                    if ( tEstimate )
+                    {
+                        // read the current the circuit was solved with before it is replaced
+                        const real tChange = tI - mCircuit->current( tCount );
+                        tLag   += tChange * tChange ;
+                        tTotal += tI * tI ;
+                    }
+
                     mCircuit->set_current_and_voltage(tCount++, tI, tV ) ;
                 }
+            }
+            mShowCircuitLag = tEstimate && tCount > 0 ;
+            if ( mShowCircuitLag )
+            {
+                mCircuitLagStep = mTimeErrorSums.add_current( tLag, tTotal, mDeltaTime );
             }
         }
 
@@ -2917,18 +2965,14 @@ namespace belfem
                 mCircuit->save_timestep() ;
             }
 
-            // Get the full LHS for voltage computation
-            if ( mCommRank == 0 )
             {
-                //Get previous LHS
-                mLHS0 = mLHS ;
-
-                // Get the full LHS of current time step
-                mKernel->dofmgr()->full_lhs( mLHS );
-
-                BELFEM_ASSERT( mLHS0.length() == mLHS.length(),
-                    "init_full_lhs() must run before the first finalize()" );
+                Vector< real > & tState = mHistory.push( mDeltaTime );
+                if ( mCommRank == 0 )
+                {
+                    mKernel->dofmgr()->full_lhs( tState );
+                }
             }
+            this->estimate_time_error() ;
 
             // a completed timestep clears the consecutive-solver-failure
             // count -- unconditionally, not only when the timestep adapts
@@ -2981,6 +3025,26 @@ namespace belfem
                     std::cout << sprint( "    WARNING: %lu accepted timesteps missed the energy tolerance of %g",
                         ( long unsigned int ) mNumEnergyMissedSteps,
                         ( double ) mEnergyTolerance ) << std::endl ;
+                }
+
+                if ( ! mReset && mTimeErrorTolerance > 0.0 && mTime >= mSimulationTime )
+                {
+                    if ( this->time_error() > mTimeErrorTolerance )
+                    {
+                        std::cout << sprint( "    WARNING: the estimated error of the time derivative is %.1f %%. Reduce maximum timestep or use a higher order scheme.\n"
+                                             "             The estimate does not see the errors of the circuit, the heating and the solver.",
+                            100.0 * this->time_error() ) << std::endl ;
+                    }
+                    if ( mTimeErrorSums.mNumSkipped > 0.0 )
+                    {
+                        std::cout << sprint( "    WARNING: %.0f invalid values are left out of the estimated errors over the run.",
+                            mTimeErrorSums.mNumSkipped ) << std::endl ;
+                    }
+                    if ( this->circuit_lag() > mTimeErrorTolerance )
+                    {
+                        std::cout << sprint( "    WARNING: the circuit was solved with terminal currents that are off by %.1f %%. Reduce maximum timestep.",
+                            100.0 * this->circuit_lag() ) << std::endl ;
+                    }
                 }
             }
 
@@ -3672,6 +3736,23 @@ namespace belfem
                 }
             }
 
+            if ( mTimeErrorTolerance > 0.0 )
+            {
+                const auto tRow = []( const char * aLabel, const real aStep, const real aRun )
+                {
+                    std::cout << sprint( "   │                    %-32s: %5s / %5s %%  │", aLabel,
+                        TimeErrorSums::percent( aStep ).c_str(), TimeErrorSums::percent( aRun ).c_str() ) << std::endl ;
+                };
+                if ( mShowTimeError || ! std::isnan( this->time_error() ) )
+                {
+                    tRow( "Time error of rate, step / run", mTimeErrorStep, this->time_error() );
+                }
+                if ( mShowCircuitLag )
+                {
+                    tRow( "Circuit current lag, step / run", mCircuitLagStep, this->circuit_lag() );
+                }
+            }
+
             tFormat  = "   │                    Time for timestep iteration     : %6u min %02u s  │" ;
             tMessage = sprint( tFormat.c_str(), minutes, seconds );
             std::cout << tMessage << std::endl ;
@@ -3809,12 +3890,102 @@ namespace belfem
         }
 
         void
-        Controller::init_full_lhs()
+        Controller::init_history()
         {
-            if ( mCommRank == 0 && mLHS.length() == 0 )
+            if ( mHistory.size() == 0 )
             {
-                mKernel->dofmgr()->full_lhs_from_fields( mLHS );
+                Vector< real > & tState = mHistory.push( 0.0 );
+                if ( mCommRank == 0 )
+                {
+                    mKernel->dofmgr()->full_lhs_from_fields( tState );
+                }
             }
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        Controller::restore_history( const uint aNumLevels, const Vector< real > & aH, const real aLastDeltaTime )
+        {
+            mHistory = StepHistory() ;
+            for ( uint k = aNumLevels + 1; k-- > 0; )
+            {
+                Vector< real > & tState = mHistory.push( k == aNumLevels ? 0.0 : k == 0 ? aLastDeltaTime : aH( k - 1 ) );
+                if ( mCommRank == 0 )
+                {
+                    mKernel->dofmgr()->full_lhs_from_fields( tState, k );
+                }
+            }
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        Controller::update_full_matrices( const bool aReport )
+        {
+            if ( ! mFullMatricesValid )
+            {
+                // the element kernels accumulate into dotQ
+                real & tLoss = mMesh->global_variable( "dotQ" )->value() ;
+                const real tPrevious = tLoss ;
+                this->reset_dotQ();
+                mKernel->dofmgr()->compute_full_matrices( aReport );
+                this->collect_dotQ();
+                mFullMatricesLoss = tLoss ;
+                tLoss = tPrevious ;
+                mFullMatricesValid = true ;
+            }
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        Controller::estimate_time_error()
+        {
+            mTimeErrorStep = BELFEM_QUIET_NAN ;
+
+            // a rank without elements can still hold the active order of an earlier step
+            const uint tOrder = mEquation->order_pending() ;
+            mShowTimeError = mTimeErrorTolerance > 0.0 && mHistory.has_defect( tOrder );
+            if ( ! mShowTimeError )
+            {
+                return ;
+            }
+
+            this->update_full_matrices( false );
+
+            if ( mCommRank == 0 )
+            {
+                SpMatrix & tM = *mKernel->dofmgr()->full_mass() ;
+
+                mHistory.defect( tOrder, mDefect );
+                mIncrement = mHistory.state( 0 ) - mHistory.state( 1 );
+
+                mMassTimesVector.set_size( mDefect.length() );
+                tM.multiply( mDefect, mMassTimesVector );
+                const real tError = squared_norm( mDefect, mMassTimesVector );
+                tM.multiply( mIncrement, mMassTimesVector );
+                const real tRate = squared_norm( mIncrement, mMassTimesVector );
+
+                mTimeErrorStep = mTimeErrorSums.add_rate( tError, tRate, mDeltaTime );
+            }
+        }
+
+//------------------------------------------------------------------------------
+
+        real
+        Controller::time_error() const
+        {
+            return TimeErrorSums::ratio( mTimeErrorSums.mError, mTimeErrorSums.mRate );
+        }
+
+//------------------------------------------------------------------------------
+
+        real
+        Controller::circuit_lag() const
+        {
+            return mCircuit == nullptr ? BELFEM_QUIET_NAN
+                : TimeErrorSums::ratio( mTimeErrorSums.mLag, mTimeErrorSums.mCurrent );
         }
 
 //------------------------------------------------------------------------------
@@ -3822,23 +3993,25 @@ namespace belfem
         void
         Controller::save_IV( const string & aFilename )
         {
-            this->reset_dotQ();
-            mKernel->dofmgr()->compute_full_matrices();
-            this->collect_dotQ();
+            this->update_full_matrices( true );
+            mMesh->global_variable( "dotQ" )->value() = mFullMatricesLoss ;
+
+            Vector< real > tWeights ;
+            mEquation->rate_weights( tWeights );
 
             if ( mCommRank == 0 )
             {
-                // Compute deltaLHS
-                Vector< real > tDeltaLHS( mLHS.length() )  ;
-                tDeltaLHS = ( mLHS - mLHS0 ) / mDeltaTime0 ;
+                Vector< real > tRate ;
+                mHistory.combine( tWeights, tRate );
+                tRate /= mDeltaTime0 ;
 
                 // Get the full matrices
                 SpMatrix & tM = *mKernel->dofmgr()->full_mass() ;
                 SpMatrix & tK = *mKernel->dofmgr()->full_stiffness() ;
 
                 // Compute RHS
-                Vector< real > tRHS( mLHS.length() ) ;
-                tRHS = tM * tDeltaLHS + tK * mLHS ;
+                Vector< real > tRHS( tRate.length() ) ;
+                tRHS = tM * tRate + tK * mHistory.state( 0 ) ;
 
                 // Get abstract DoFs
                 Cell< fem::Dof * > & tAbstractDofs = mKernel->dofmgr()->abstract_dofs() ;
@@ -4296,6 +4469,14 @@ namespace belfem
                     mDeltaTimeMax = tTime.first ;
                 }
 
+                if ( tTimestep->key_exists( "time error tolerance" ) )
+                {
+                    mTimeErrorTolerance = tTimestep->get_real( "time error tolerance" );
+                    BELFEM_ERROR( mTimeErrorTolerance >= 0.0,
+                        "timestep: time error tolerance must not be negative ( is %g )",
+                        ( double ) mTimeErrorTolerance );
+                }
+
                 if ( tTimestep->key_exists( "minimum timestep" ) )
                 {
                     value tTime = tTimestep->get_value( "minimum timestep", "s");
@@ -4727,6 +4908,57 @@ namespace belfem
             }
         }
 
+        namespace
+        {
+            //! Master only, after the fields named in aLabels were loaded. Counts the consecutive history levels
+            //! that every dof field has with its own length. Returns false if a dof field was not loaded.
+            bool
+            count_history_levels( const IWG_Timestep * aEquation, DofManager * aDofMgr,
+                                  const Cell< string > & aLabels, uint & aNumLevels )
+            {
+                const auto tLoaded = [ & ]( const string & aLabel )
+                {
+                    return std::find( aLabels.begin(), aLabels.end(), aLabel ) != aLabels.end() ;
+                };
+
+                Cell< string > tParents ;
+                Cell< string > tHistory ;
+                aEquation->history_field_labels( tParents, tHistory, 1 );
+
+                aNumLevels = aDofMgr->iwg()->timestepping_order() ;
+                for ( const string & tParent : tParents )
+                {
+                    if ( ! tLoaded( tParent ) ) return false ;
+
+                    const index_t tLength = aDofMgr->mesh()->field( tParent )->data().length() ;
+                    for ( uint k = 0; k < aNumLevels; ++k )
+                    {
+                        const string tLabel = tParent + std::to_string( k );
+                        if ( ! tLoaded( tLabel ) || aDofMgr->mesh()->field( tLabel )->data().length() != tLength )
+                        {
+                            aNumLevels = k ;
+                        }
+                    }
+                }
+                return true ;
+            }
+
+            //! Limits both numbers to the available earlier states. BDF1 can resume without any, but
+            //! restore_history_state() requires a positive count.
+            void
+            limit_step_count( uint & aStepCount, uint & aNumLevels, const uint aOrder,
+                              const string & aPath, const char * aEquationName )
+            {
+                aNumLevels = std::min( aNumLevels, aStepCount );
+                BELFEM_ERROR( aNumLevels > 0 || aStepCount == 0 || aOrder < 2,
+                    "memdump %s holds no earlier state for the %s equation, but the scheme has order %u",
+                    aPath.c_str(), aEquationName, ( unsigned int ) aOrder );
+                aStepCount = std::min( aStepCount, std::max( aNumLevels, 1u ) );
+            }
+        }
+
+//------------------------------------------------------------------------------
+
         void
         Controller::synchronize_history_fields(
                 IWG_Timestep * aEquation,
@@ -4825,6 +5057,12 @@ namespace belfem
                     hdf5::save_scalar_to_file( tGroup, "coating_tied", ( uint ) 1, tStatus );
                 }
 
+                {
+                    const Vector< real > tSums = { mTimeErrorSums.mError, mTimeErrorSums.mRate, mTimeErrorSums.mLag,
+                                                   mTimeErrorSums.mCurrent, mTimeErrorSums.mNumSkipped };
+                    hdf5::save_vector_to_file( tGroup, "time_error_sums", tSums, tStatus );
+                }
+
                 // BDF state lets a warm start resume at full order. bdf_last_dt is the last completed
                 // step h_n of each equation.
                 {
@@ -4896,6 +5134,9 @@ namespace belfem
             Vector< real > tBdfH, tBdfH2 ;
             uint tBdfStepCount = 0, tBdfStepCount2 = 0 ;
             real tBdfLastDt = 0.0, tBdfLastDt2 = 0.0 ;
+            uint tNumLevels = 0, tNumLevels2 = 0 ;
+            uint tValidSums = 1, tHaveFields = 1 ;
+            mFullMatricesValid = false ;
 
             bool tExists = false ;
 
@@ -4991,6 +5232,35 @@ namespace belfem
                             "corrupt %s in memdump %s", tLabel.c_str(), aPath.c_str() );
                     }
 
+                    mTimeErrorSums = TimeErrorSums() ;
+                    if ( hdf5::dataset_exists( tGroup, "time_error_sums" ) )
+                    {
+                        herr_t tStatus = 0 ;
+                        Vector< real > tSums ;
+                        try
+                        {
+                            hdf5::load_vector_from_file( tGroup, "time_error_sums", tSums, tStatus );
+                        }
+                        catch ( const std::exception & )
+                        {
+                            // the other ranks wait for the common refusal below
+                            tSums.set_size( 0 );
+                        }
+                        tValidSums = tSums.length() == 5 ;
+                        for ( uint k = 0; k < tSums.length(); ++k )
+                        {
+                            if ( ! std::isfinite( tSums( k ) ) || tSums( k ) < 0.0 ) tValidSums = 0 ;
+                        }
+                        if ( tValidSums > 0 )
+                        {
+                            mTimeErrorSums.mError      = tSums( 0 );
+                            mTimeErrorSums.mRate       = tSums( 1 );
+                            mTimeErrorSums.mLag        = tSums( 2 );
+                            mTimeErrorSums.mCurrent    = tSums( 3 );
+                            mTimeErrorSums.mNumSkipped = tSums( 4 );
+                        }
+                    }
+
                     // BDF integrator state ( read here while /meta is open;
                     // broadcast + restore happen after the field synch below )
                     // presence = ALL THREE keys; a partial triple is a
@@ -5039,6 +5309,12 @@ namespace belfem
 
                     tFile.close_active_group();
                     tFile.select_group( "fields" );
+                    Cell< string > tLabels, tLabels2 ;
+                    {
+                        hid_t  tFields = tFile.active_group() ;
+                        herr_t tStatus = 0 ;
+                        hdf5::load_strings_from_file( tFields, "labels", tLabels, tStatus );
+                    }
                     mMesh->load_fields( tFile.active_group() );
                     tFile.close_active_group();
 
@@ -5052,6 +5328,9 @@ namespace belfem
                     if ( mMesh2 != nullptr && hdf5::group_exists( tFile.active_group(), "fields2"))
                     {
                         tFile.select_group( "fields2" );
+                        hid_t  tFields = tFile.active_group() ;
+                        herr_t tStatus = 0 ;
+                        hdf5::load_strings_from_file( tFields, "labels", tLabels2, tStatus );
                         mMesh2->load_fields( tFile.active_group() );
                         tFile.close_active_group();
                         if ( hdf5::group_exists( tFile.active_group(), "globals2"))
@@ -5060,6 +5339,20 @@ namespace belfem
                             mMesh2->load_globals( tFile.active_group() );
                             tFile.close_active_group();
                         }
+                    }
+
+                    // on a shared mesh, each group holds the fields of both equations
+                    if ( mMesh2 == mMesh )
+                    {
+                        for ( const string & tLabel : tLabels2 ) tLabels.push( tLabel );
+                        tLabels2 = tLabels ;
+                    }
+
+                    if ( ! count_history_levels( mEquation, mKernel->dofmgr(), tLabels, tNumLevels )
+                         || ( mKernel2 != nullptr
+                              && ! count_history_levels( mEquation2, mKernel2->dofmgr(), tLabels2, tNumLevels2 ) ) )
+                    {
+                        tHaveFields = 0 ;
                     }
 
                     if ( mCircuit != nullptr && hdf5::group_exists( tFile.active_group(), "circuit"))
@@ -5079,6 +5372,14 @@ namespace belfem
 
             if ( tExists )
             {
+                // no rank may throw before all know both results
+                broadcast( tValidSums );
+                broadcast( tHaveFields );
+                BELFEM_ERROR( tValidSums > 0, "corrupt time_error_sums in memdump %s", aPath.c_str() );
+                BELFEM_ERROR( tHaveFields > 0,
+                    "memdump %s lacks a field of the solution and cannot be resumed. "
+                    "Start fresh with timestep { restart : false ; }.", aPath.c_str() );
+
                 broadcast( mKernel->mesh()->time_step() );
                 broadcast( mKernel->mesh()->time_stamp() );
 
@@ -5167,6 +5468,8 @@ namespace belfem
                 {
                     broadcast( tBdfH );
                     broadcast( tBdfStepCount );
+                    broadcast( tNumLevels );
+                    limit_step_count( tBdfStepCount, tNumLevels, mKernel->dofmgr()->iwg()->timestepping_order(), aPath, "magnetic" );
                     broadcast( tBdfLastDt );
 
                     // The numbered levels are outside all_fields(), so the earlier distribution
@@ -5182,6 +5485,8 @@ namespace belfem
                         "invalid BDF history in memdump %s ( magnetic )",
                         aPath.c_str() );
 
+                    this->restore_history( tNumLevels, tBdfH, tBdfLastDt );
+
                     mDeltaTime0 = tBdfLastDt ;
                     if ( mAdaptTimestep )
                     {
@@ -5194,6 +5499,8 @@ namespace belfem
                 {
                     broadcast( tBdfH2 );
                     broadcast( tBdfStepCount2 );
+                    broadcast( tNumLevels2 );
+                    limit_step_count( tBdfStepCount2, tNumLevels2, mKernel2->dofmgr()->iwg()->timestepping_order(), aPath, "thermal" );
                     broadcast( tBdfLastDt2 );
 
                     this->synchronize_history_fields( mEquation2,

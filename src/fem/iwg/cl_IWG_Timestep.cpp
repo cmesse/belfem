@@ -640,7 +640,7 @@
             real           & aLastDeltaTime ) const
         {
             aH = mH ;
-            aStepCount = mStepCount ;
+            aStepCount = std::min( mStepCount, static_cast< uint >( mOrder ) );
             aLastDeltaTime = mDeltaTime ;
         }
 
@@ -769,6 +769,36 @@
                 }
             }
             return aSwap ;
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        IWG_Timestep::rate_weights( Vector< real > & aWeights )
+        {
+            // a rank without elements may still need the coefficients
+            if ( mCoeffsDirty )
+            {
+                this->compute_bdf_coefficients();
+                mCoeffsDirty = false ;
+            }
+
+            aWeights.set_size( mOrderActive + 1 );
+            aWeights( 0 ) = mAlpha ;
+
+            // order 1 leaves mBeta unset
+            if ( mOrderActive == 1 )
+            {
+                aWeights( 1 ) = -1.0 ;
+                return ;
+            }
+
+            real tSign = -1.0 ;
+            for ( uint k = 0; k < mOrderActive; ++k )
+            {
+                aWeights( k + 1 ) = tSign * mBeta( k );
+                tSign = -tSign ;
+            }
         }
 
 //------------------------------------------------------------------------------

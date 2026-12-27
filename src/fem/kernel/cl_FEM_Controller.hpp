@@ -18,6 +18,7 @@
 #include "cl_FEM_PhysicalBoundaryCondition.hpp"
 #include "cl_FEM_Kernel.hpp"
 #include "cl_ShiftRegister.hpp"
+#include "cl_FEM_StepHistory.hpp"
 
 namespace belfem
 {
@@ -410,8 +411,33 @@ namespace belfem
             Cell < PhysicalBoundaryCondition * > mCircuitCurrentBCs ;
             Cell < PhysicalBoundaryCondition * > mCircuitVoltageBCs ;
 
-            Vector< real > mLHS ;
-            Vector< real > mLHS0 ;
+            //! only the master stores the states, but all ranks have the same count
+            StepHistory mHistory ;
+
+            //! true if both full matrices match the last accepted state
+            bool mFullMatricesValid = false ;
+
+            //! loss from the full-matrix assembly: the sum on the master, the local part on workers
+            real mFullMatricesLoss = 0.0 ;
+
+            //! warning limit for the rate error and the circuit lag; 0 disables both estimates
+            real mTimeErrorTolerance = 0.05 ;
+
+            //! relative values of the last step, NaN if undefined
+            real mTimeErrorStep   = BELFEM_QUIET_NAN ;
+            real mCircuitLagStep  = BELFEM_QUIET_NAN ;
+
+            //! true if the footer shows the value, even an undefined one
+            bool mShowTimeError   = false ;
+            bool mShowCircuitLag  = false ;
+
+            //! master only
+            TimeErrorSums mTimeErrorSums ;
+
+            Vector< real > mDefect ;
+            Vector< real > mIncrement ;
+            Vector< real > mMassTimesVector ;
+
             bool mFirstIVSave = true ;
 
             //! set by load_memdump; the first save_IV cuts the old trace at mRestartTime
@@ -476,6 +502,7 @@ namespace belfem
             bool
             solve_circuit();
 
+            //! Collective. Call exactly once per accepted step.
             void
             finalize( const bool aPostProcess = true );
 
@@ -501,6 +528,7 @@ namespace belfem
             void
             save( const std::string & aFilename );
 
+            //! Collective. Call after finalize().
             void
             save_IV( const std::string & aFilename );
 
@@ -554,13 +582,46 @@ namespace belfem
                 return mNumEnergyMissedSteps ;
             }
 
+            //! Master only. Relative rate error over the run in the mass norm, NaN if undefined.
+            real
+            time_error() const ;
+
+            //! Master only. Relative change over the run from the terminal currents the circuit was solved with,
+            //! NaN if undefined or without a circuit.
+            real
+            circuit_lag() const ;
+
+            //! master only
+            const TimeErrorSums &
+            time_error_sums() const
+            {
+                return mTimeErrorSums ;
+            }
+
 
         private:
 
-            //! Seeds the previous solution for the first save_IV.
-            //! Call after shift_fields() and before the boundary conditions of the step.
+            //! Cold start only: stores the initial state.
+            //! Call after shift_fields() and before the boundary conditions are applied.
             void
-            init_full_lhs();
+            init_history();
+
+            //! Restores the current state and aNumLevels earlier ones from the mesh fields.
+            //! Call before shift_fields().
+            void
+            restore_history( const uint aNumLevels, const Vector< real > & aH, const real aLastDeltaTime );
+
+            //! Collective. Call before the first assembly; does nothing if aMinNumIterations is positive.
+            void
+            publish_fixed_dofs( Kernel * aKernel, const uint aMinNumIterations );
+
+            //! Collective. Leaves the mesh global dotQ unchanged.
+            void
+            update_full_matrices( const bool aReport );
+
+            //! Collective. Call after the accepted state is in the history.
+            void
+            estimate_time_error();
 
             // imposes the voltage/current boundary conditions on the RHS ( rank 0 only,
             // after assembly and before the solve ); shared by the magnetic iterate paths

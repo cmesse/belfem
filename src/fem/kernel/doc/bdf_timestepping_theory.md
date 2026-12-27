@@ -26,7 +26,7 @@ with an implicit (backward) scheme. The first-order baseline is the implicit Eul
 Both `M` and `K` may depend on the solution (nonlinear materials), so each step is iterated
 by the nonlinear controller (see `nonlinear_controller_theory.md`). The scheme family is
 selected per equation via `IWG_Timestep::set_timestepping_method()`
-(`cl_IWG_Timestep.hpp:98`); the θ-schemes (forward, Crank–Nicolson, Galerkin, backward) and
+(`cl_IWG_Timestep.hpp`); the θ-schemes (forward, Crank–Nicolson, Galerkin, backward) and
 the higher-order BDF members share one dispatch (`src/sparse/en_SolverEnums.hpp:46-61`).
 
 ## 2. Variable-step BDF-p
@@ -35,7 +35,7 @@ A BDF scheme of order p replaces the time derivative at `t_{n+1}` by the derivat
 Lagrange polynomial interpolating the p+1 states `q_{n+1}, q_n, …, q_{n+1-p}`. Because the
 adaptive controller changes the step size, BELFEM uses the **variable-step** coefficients:
 with the upcoming step `h = Δt` and the previous steps `h_1, h_2, …` (stored newest-first in
-`mH`, `cl_IWG_Timestep.cpp:305-308`), define the cumulative sums
+`mH`, `cl_IWG_Timestep.cpp`), define the cumulative sums
 
 ```
 S_2 = h + h_1 ,   S_3 = S_2 + h_2 ,   S_4 = S_3 + h_3 ,   S_5 = S_4 + h_4 .
@@ -47,12 +47,12 @@ The discrete system solved each step is
 ( α M + h K ) q_{n+1} = h f + M ( β_0 q_n − β_1 q_{n-1} + β_2 q_{n-2} − β_3 q_{n-3} + β_4 q_{n-4} )
 ```
 
-truncated to the active order. The alternating sign pattern is centralized in
-`IWG_Timestep::collect_qhist()` (`cl_IWG_Timestep.cpp:582-629`); `bdf2()` is the
-corresponding assembly wrapper for the canonical shape (`cl_IWG_Timestep.cpp:766-784`).
+truncated to the active order. `IWG_Timestep::collect_qhist()` combines
+the history for the assembly. `rate_weights()` supplies the signed weights of q̇ for the reported voltage. `bdf2()` is the
+corresponding assembly wrapper for the canonical shape (`cl_IWG_Timestep.cpp`).
 
 The coefficients follow from differentiating the interpolating polynomial at `t_{n+1}`
-(`compute_bdf_coeffs_2()` … `compute_bdf_coeffs_5()`, `cl_IWG_Timestep.cpp:1008-1140`).
+(`compute_bdf_coeffs_2()` … `compute_bdf_coeffs_5()`, `cl_IWG_Timestep.cpp`).
 For BDF2:
 
 ```
@@ -74,7 +74,7 @@ For BDF3 the same construction gives
 β_2 = h² S_2 / ( S_3 ( h_1 + h_2 ) h_2 )
 ```
 
-and orders 4 and 5 extend the pattern with S_4, S_5 (`cl_IWG_Timestep.cpp:1045-1140`).
+and orders 4 and 5 extend the pattern with S_4, S_5 (`cl_IWG_Timestep.cpp`).
 
 ## 3. Startup ramp
 
@@ -82,12 +82,13 @@ A BDF-p step needs p history states, which do not exist at the beginning of a ru
 seeding with a lower-accuracy bootstrap of the full history, BELFEM ramps the order: step k
 runs BDF-min(k, p). A warm restart is different since 2026-08-15: the memdump carries the
 field history AND the integrator state (`bdf_h`, `bdf_step_count`, `bdf_last_dt`), so a
-resumed run continues at its earned order with the uninterrupted variable-step coefficients.
+resumed run continues at its earned order if the dump holds the states for it. The coefficients then match the uninterrupted run
+if the scheme and the next step size are unchanged.
 Since 2026-08-30 the integrator state is mandatory: a dump written by an older binary lacks the
-keys and is refused by name rather than re-entering the ramp, so the ramp
-(`compute_bdf_coefficients()`) is now reached only on a genuinely cold start. The active order `mOrderActive` also selects the matching
+keys and is refused by name. The ramp (`compute_bdf_coefficients()`) is therefore reached on a cold start and on a restart
+whose dump lacks the history it needs (§6). The active order `mOrderActive` also selects the matching
 history truncation in `collect_qhist()`, so an unpopulated `mH` slot is never read (debug
-builds assert this, `cl_IWG_Timestep.cpp:358-365`).
+builds assert this, `IWG_Timestep::compute_bdf_coefficients()`).
 
 ## 4. Step-size history, rejection, and savepoints
 
@@ -95,13 +96,13 @@ Three mechanisms keep the variable-step history consistent with the adaptive con
 
 | Mechanism | What it does | Where |
 |---|---|---|
-| `shift_fields()` | pushes the accepted state into the history ring and the completed step onto `mH(0)` | `cl_IWG_Timestep.cpp:282-310` |
-| `reset_fields()` | reverses one shift for a rejected timestep attempt: un-shifts the fields and the step-size history, including the deepest slot `mH(3)` (read by BDF5), which the shift would otherwise discard — `shift_fields` keeps a one-deep backup (`mHDropped`) for exactly this reversal, and the savepoint transports it | `cl_IWG_Timestep.cpp:461-495` |
-| savepoint (`make_savepoint` / `restore_savepoint`) | deep copy of fields, `mH`, `Δt` and the step counter; restores across **any number** of shifts — required because the thermal equation may sub-step several times inside one magnetic step | `cl_IWG_Timestep.hpp:42-49` |
+| `shift_fields()` | pushes the accepted state into the history ring and the completed step onto `mH(0)` | `cl_IWG_Timestep.cpp` |
+| `reset_fields()` | reverses one shift for a rejected timestep attempt: un-shifts the fields and the step-size history, including the deepest slot `mH(3)` (read by BDF5), which the shift would otherwise discard — `shift_fields` keeps a one-deep backup (`mHDropped`) for exactly this reversal, and the savepoint transports it | `cl_IWG_Timestep.cpp` |
+| savepoint (`make_savepoint` / `restore_savepoint`) | deep copy of fields, `mH`, `Δt` and the step counter; restores across **any number** of shifts — required because the thermal equation may sub-step several times inside one magnetic step | `cl_IWG_Timestep.hpp` |
 
 Coefficients are recomputed **lazily**: shifting or resetting marks them dirty
 (`mCoeffsDirty`), and `compute_jacobian_and_rhs()` recomputes them on first use, after the
-upcoming `Δt` is known (`cl_IWG_Timestep.hpp:120-124`). This ordering matters: the
+upcoming `Δt` is known (`cl_IWG_Timestep.hpp`). This ordering matters: the
 coefficients depend on the *upcoming* step and the *already shifted* history.
 
 ## 5. Stability and accuracy notes
@@ -133,18 +134,50 @@ coefficients depend on the *upcoming* step and the *already shifted* history.
   defect; it is the reason the temporal resolution of quench simulations must be verified by
   a step-size sensitivity study.
 
-## 6. Quick reference
+## 6. Terminal voltage and error estimate
+
+The terminal voltage in `iv_results.csv` is the terminal component of M·q̇ + K·q. `rate_weights()` supplies the coefficients of
+q̇ for the order used in the step. At every BDF order, this voltage equals an imposed one if the terminal row has converged,
+the temperature has not changed since the magnetic solve, and only volume elements contribute to that row. The solver tolerance limits the residual of the whole system. It gives
+no relative error bound for an individual voltage.
+
+The controller estimates the leading error of q̇ from the difference between the derivatives of order p+1 and p
+(Hairer et al. 1993, §III.5). Multiplied by h, this difference is
+
+    e = h / ( tₙ − tₙ₋ₚ₋₁ ) · ( qₙ − qₙ* ),
+
+where qₙ* is the value at tₙ of the polynomial of degree p through the p+1 previous states. The step's relative error is
+√( eᵀMe / dᵀMd ) with d = qₙ − qₙ₋₁. The value for the run is √( Σ eᵀMe/h / Σ dᵀMd/h ). M contains the volume elements, not the
+thin-shell sidesets. A step is left out and counted if a product is negative beyond round-off or a sum would become non-finite.
+
+- The estimate describes the derivative. The error of the state is usually smaller.
+- It gives no error bound for an individual terminal voltage. On one 2-D tape with a sinusoidal current, it was close to the
+  relative voltage error with BDF1 and several times larger with BDF2, BDF3 and BDF5. A kink in the excitation can make it large.
+- It needs p+2 states. A cold run reaches this number at step p+1, a restart can reach it earlier.
+- The value of a step is undefined if the state does not change; the footer then shows `n/a`. The value for the run can still be
+  defined.
+- `StepHistory` holds the accepted states. A warm restart rebuilds them from the history fields and restores the sums of the run.
+
+A restart can use another scheme. The step count is limited to the number of earlier states in the restart file, except that BDF1
+can resume without any. If the scheme needs more history, the order climbs as at the start of a run. An earlier state counts only
+if its field was read from the file and has the length of the current field. Order 2 or higher requires at least one.
+One case cannot be recognized: an older version could continue a run at a lower order and leave deeper levels of the first run in
+its restart file. The loader takes these for valid states.
+
+## 7. Quick reference
 
 | Item | Value / location |
 |---|---|
-| Scheme selection | `set_timestepping_method( EulerMethod, aHaveStiffness )`, `cl_IWG_Timestep.hpp:98` |
+| Scheme selection | `set_timestepping_method( EulerMethod, aHaveStiffness )`, `cl_IWG_Timestep.hpp` |
 | Supported schemes | Static, θ-family (θ = 0, ½, ⅔, 1), BDF2…BDF5, derivative/mass/stiffness-only (`src/sparse/en_SolverEnums.hpp:46-61`) |
-| Coefficients | `compute_bdf_coefficients()` + `compute_bdf_coeffs_p()`, `cl_IWG_Timestep.cpp:319-456, 1008-1140` |
-| History combination | `collect_qhist()` — single source of truth for the sign pattern |
+| Coefficients | `compute_bdf_coefficients()` + `compute_bdf_coeffs_p()`, `cl_IWG_Timestep.cpp` |
+| History combination | `collect_qhist()` |
 | Startup ramp | step k runs BDF-min(k, p) |
+| Weights of the derivative | `rate_weights()`, `cl_IWG_Timestep.cpp` |
+| Error estimate | `estimate_time_error()`, `cl_FEM_Controller.cpp`; `StepHistory::defect()` |
 | Rejection handling | `reset_fields()` (one step) / savepoints (multi-step, coupled) |
 
-## 7. Literature
+## 8. Literature
 
 - Messe et al. 2023, Section 4 — implicit Euler baseline (Eq. 9), residual and
   iteration framework the BDF steps are embedded in.

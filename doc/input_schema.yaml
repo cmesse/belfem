@@ -846,6 +846,19 @@ sections:
               inside the minimum/maximum window. See
               src/fem/doc/timestepping_strategy.md sec. 5.
           maximum timestep: {type: value, dimension: time, default: BELFEM_REAL_MAX, default_member: mDeltaTimeMax, anchor: '"maximum timestep"'}
+          time error tolerance:
+            type: real
+            default: 0.05
+            constraint: ">= 0; rejected at setup if negative"
+            anchor: '"time error tolerance"'
+            default_member: mTimeErrorTolerance
+            note: >
+              Warning limit for two relative values over the run: the estimated
+              error of the magnetic time derivative, relative to the change
+              during the step divided by the timestep, and the change of the
+              circuit's terminal currents during a step. The controller warns
+              at the end of the simulation time if a value exceeds the limit.
+              Timesteps and solution do not change. 0 disables both.
           minimum timestep: {type: value, dimension: time, default: 1.0e-10, default_member: mDeltaTimeMin, anchor: '"minimum timestep"'}
           simulation time:
             type: value
@@ -898,6 +911,8 @@ sections:
               restored timestep cannot exceed the initial-timestep cap (DR-92).
               With adapt timestep it is also limited to twice the last step;
               without it, the cap is permanent because no growth path exists.
+              If scheme needs more history than the dump holds, the run starts
+              at the highest order the stored states allow and climbs.
 
               Since 2026-08-30 the BDF triple is MANDATORY: a dump lacking
               bdf_h / bdf_step_count / bdf_last_dt is refused by name rather

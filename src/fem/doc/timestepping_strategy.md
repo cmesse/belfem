@@ -39,7 +39,8 @@ The default and validated baseline is **BDF1** (implicit Euler; Messe et al. 202
 Eq. 9). BDF2–BDF5 are available with variable-step coefficients and a startup ramp
 (`cl_IWG_Timestep.cpp`, `compute_bdf_coefficients`): during the first steps of a BDF-p run,
 the scheme uses the highest order supported by the populated history. A warm restart from a
-memdump that carries the BDF state (written since 2026-08-15) resumes at the earned order.
+memdump that carries the BDF state (written since 2026-08-15) resumes at the earned order. If the
+`scheme` needs more history than the dump holds, the run starts at the highest order the stored states allow and climbs.
 Since 2026-08-30 that state is mandatory: an older dump without it is refused by name rather
 than re-anchoring the ramp from BDF1, because every dump the current writer produces carries it.
 
@@ -87,7 +88,9 @@ Three consequences for a deck:
 
 - If `min iterations` is at least half of `max iterations`, Δt never increases.
   A reduction after a rejection is then permanent.
-- The controller does not estimate the time integration error. `maximum timestep` is the only key that keeps it small.
+- The controller warns if the estimated error of the time derivative exceeds `time error tolerance`, but does not reduce Δt
+  because of it. A smaller `maximum timestep` or a higher order `scheme` usually reduces this error. It
+  also depends on the solution and the excitation.
   Choose its value according to the time scale of the problem. Check the result by repeating the run with a smaller value.
 - If convergence fails above a particular Δt, the controller may repeatedly increase Δt until a step fails.
   The next accepted steps use half the failed step size. These retries cost extra iterations.
@@ -216,13 +219,15 @@ With both keys on for a MUMPS field, the footer's closing block reads:
    │                    MUMPS ADD COND1, Magnetic       :        2.10e4   │
    │                    |λ|max/|λ|min, Thermal          :        1.21e6   │
    │                    MUMPS ADD COND1, Thermal        :        3.40e3   │
+   │                    Time error of rate, step / run  :   1.2 /   0.9 % │
    │                    Time for timestep iteration     :      0 min 23 s │
    ├───────────────────────────────────────────────────────────────────────┤
    │                    2026-08-30  21:41:07                               │
    └───────────────────────────────────────────────────────────────────────┘
 ```
 
-Rows appear only for the diagnostics a field asked for; a `MUMPS ADD COND2` row joins its
+Rows appear only for the diagnostics a field asked for. The time error is on by default (`time error tolerance`);
+its row appears with the first estimate, and an undefined value is `n/a`. A `MUMPS ADD COND2` row joins its
 COND1 when its term can contribute; it is omitted, not printed as `n/a`, when it cannot —
 usually because no matrix row fell into its category, and also in the rare case where rows
 did but omega2 is exactly zero.
@@ -279,8 +284,8 @@ what actually prevents the order cliff, and the two are separable. `bdf_last_dt`
 The last completed step may be too large for the first step of a new solver process. The BDF history *spacing* is persisted with it (`bdf_h`, `bdf_step_count`,
 `bdf_last_dt` — the last being the just-completed step the first post-restart shift pushes
 into the history). A resumed run
-therefore continues at its earned order with the exact variable-step coefficients of the
-uninterrupted trajectory. Dumps without these keys are refused (since 2026-08-30): they can
+therefore continues at its earned order if the dump holds the states for it. Its coefficients then match the
+uninterrupted trajectory if the scheme and the next step size are unchanged. Dumps without these keys are refused (since 2026-08-30): they can
 only have been written by a binary predating 2026-08-15, and silently rebuilding the order from
 BDF1 was the restart cliff this feature exists to remove. Use `restart : false` to ignore such
 a dump and start fresh.

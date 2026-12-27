@@ -7,7 +7,7 @@
 `grok-4.7`/high; all six verdicts approve with changes. Check of the repairs and comment sweep: `gpt-6.3-astra`/high. Language: `gpt-6-luna`/medium.
 **Status:** Done, DR-224 struck.
 **Verification:** Sandbox `/tmp/belfem_coating`, release/Blaze and debug/Armadillo: `ctest` 19 of 19 in both on the final code, the parallel suites on 2 and
-4 ranks. The new tests fail on the old source. Sixteen different deliberate breaks, each noticed ( minus per case, wrong picks, missing owner, stale orientation,
+4 ranks. The new tests fail on the old source. Eighteen different deliberate breaks, each noticed ( minus per case, wrong picks, missing owner, stale orientation,
 line of centres, stacking side, thickness, determinant, volume checks, cache, absolute coordinates ).
 **Literature References:** Monk 2003, Ch. 5 ( tangential trace ); Alves et al. 2022b, §3.1 ( thickness problem along the local normal )
 **Exchange:** `tmp/ai_exchange/review_tet10_face*.md`. Plan: `todo/closed/tet10_face_function_orientation.md`.

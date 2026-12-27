@@ -31,7 +31,6 @@ namespace belfem
          */
         class IWG_Timestep: public IWG
         {
-            // BdfCoefficientProbe is defined and used only in tests/fem/test_BdfTimestepMethod.cpp.
             friend class BdfCoefficientProbe ;
 
             EulerMethod mMethod = EulerMethod::BackwardDifference1 ;
@@ -165,6 +164,14 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+            /**
+             * Signed weights for dq/dt = ( w0*q + w1*q0 + w2*q1 + ... ) / delta_time, newest state first
+             */
+            void
+            rate_weights( Vector< real > & aWeights );
+
+//------------------------------------------------------------------------------
+
             void
             reset_fields() override;
 
@@ -189,7 +196,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * Export mH, mStepCount, and the last completed step size for a warm restart.
+             * Export mH, the step count capped at the order, and the last completed step size.
              * The first post-restore shift pushes that step size into mH( 0 ).
              * The controller stores the proposed next step separately as delta_time_wish.
              */

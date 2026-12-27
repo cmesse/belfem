@@ -408,6 +408,12 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+                //! On the master, writes the fixed dof values into the fields and recomputes the hanging dofs.
+                void
+                write_fixed_dofs();
+
+//------------------------------------------------------------------------------
+
                 /**
                  * invalidate the two-phase handshake; called by a fresh
                  * assembly

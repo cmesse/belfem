@@ -85,8 +85,10 @@ if( USE_MAXWELL )
     if( USE_MUMPS AND USE_HDF5 )
         list( APPEND SOURCES test_PeriodicHeat.cpp )
         list( APPEND SOURCES test_EnergyTolerance.cpp )
+        list( APPEND SOURCES test_TimeError.cpp )
     endif()
     list( APPEND SOURCES test_BufferRim.cpp )
+    list( APPEND SOURCES test_SecondOrderSeeding.cpp )
     list( APPEND LIBLIST maxwell )
 endif()
 
@@ -107,5 +109,16 @@ if( USE_MAXWELL AND USE_MPI AND USE_MUMPS AND USE_HDF5 )
     include( ${BELFEM_CONFIG_DIR}/scripts/Add_Test.cmake )
 
     target_compile_definitions( test_femmpi
+            PRIVATE BELFEM_TEST_MESHES="${CMAKE_SOURCE_DIR}/tests/meshes" )
+
+    set( TESTNAME femtimempi )
+    set( SOURCES test_TimeError.cpp )
+    set( TESTRANKS 2 4 )
+    # many complete runs, oversubscribed on small machines
+    set( TESTTIMEOUT 900 )
+
+    include( ${BELFEM_CONFIG_DIR}/scripts/Add_Test.cmake )
+
+    target_compile_definitions( test_femtimempi
             PRIVATE BELFEM_TEST_MESHES="${CMAKE_SOURCE_DIR}/tests/meshes" )
 endif()

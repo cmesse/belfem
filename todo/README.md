@@ -37,8 +37,9 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (14)
+## Active (16)
 
+- [time_error_of_reported_voltage](time_error_of_reported_voltage.md) — **PART 1 DONE 2026-12-27 ( DR-220 stays open ):** the reported voltage uses the time derivative of the scheme, each run estimates its time error and warns above 5 %, a restart with another scheme starts at the order the file allows. Open: R2b, circuit and field solved together, sandbox prototype first
 - [side_coating_buffer_rim_and_field](side_coating_buffer_rim_and_field.md) — **IMPLEMENTED AND COMMITTED 2026-12-25 ( DR-207 ( 12 ), DR-213 b, d ); the quench comparison and two rulings are owed, blocks 1.0:** in every tape with a buffer the transport current could move into a loss-free sheet at the buffer's rims; an over-critical tape lost its voltage. Rule: no potential step at the long edges and on symmetry planes, all tapes, always on ( rulings 2026-12-22 ); the wall over the buffer takes −∇φ as its in-plane field. Owed: old against new on a shipped quench deck through its transition, with the current that changes sides at a bare 3D edge ( O4 ); the default of tied walls ( O1 ); O5 to O9 recorded open.
 - [side_coating_outer_trace_tie](side_coating_outer_trace_tie.md) — **IMPLEMENTED, SWITCH OFF ( DR-213 stays open for ( b ), ( d ) and the default; the controlled transfer test passes ):** the coating wall's outer edges are free, so its resistance grows with its width; hang them on the tape's bottom rim edge, check top = bottom, mark caches and dumps. Switch stays off
 - [rutherford_terminal_cut_axial_pairing](rutherford_terminal_cut_axial_pairing.md) — **REPORT for Gregory ( DR-223 ):** `rutherford` stops in `clean_spfa` on the 4 mm air mesh because the terminal cut pairs with the axial loop to ≥ 3 on a two-edge loop; the 3 mm mesh has one too and passes ( pairing ≤ 2 ), so the class depends on the mesh. Lean: certificate, bound, and the shift by the free cut that keeps terminal pairings and zeroes the axial one; Maxima cross-check. Proposed core change, not made.

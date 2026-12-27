@@ -2529,6 +2529,25 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             void
+            SolverData::write_fixed_dofs()
+            {
+                if ( mParent->is_master() )
+                {
+                    this->collect_fields( mCollectedFields );
+                    for ( Dof * tDof : mDofData->dofs() )
+                    {
+                        if ( tDof->is_fixed() )
+                        {
+                            mCollectedFields( tDof->type_id() )->value( tDof->dof_index_on_field() ) = tDof->value() ;
+                        }
+                    }
+                    this->compute_hanging_dofs( mCollectedFields );
+                }
+            }
+
+//------------------------------------------------------------------------------
+
+            void
             SolverData::compute_hanging_dofs( Cell< mesh::Field * > & aFields )
             {
                 if( mParent->is_master() )

@@ -38,6 +38,7 @@
 #include "en_SolverEnums.hpp"
 #include "en_IWGs.hpp"
 #include "cl_IWG_Timestep.hpp"
+#include "cl_FEM_StepHistory.hpp"
 #include <memory>
 #include <string>
 #include "commtools.hpp"
@@ -79,76 +80,7 @@ namespace
 // the coefficient seam
 // -----------------------------------------------------------------------------
 
-namespace belfem
-{
-    namespace fem
-    {
-        /**
-         * Poses a step-size history on an IWG_Timestep and reads back the
-         * coefficients it produces. Declared a friend in cl_IWG_Timestep.hpp;
-         * this is its only definition and nothing in src/ uses it.
-         */
-        class BdfCoefficientProbe
-        {
-            IWG_Timestep & mIWG ;
-
-        public:
-
-            BdfCoefficientProbe( IWG_Timestep & aIWG ) : mIWG( aIWG ) {}
-
-            /**
-             * Pose the state a BDF-p step would see well past the startup
-             * ramp: aStepCount steps already taken, and the previous step
-             * sizes h1..h4 in aH. aDeltaTime is the UPCOMING step.
-             */
-            void
-            pose(
-                const real aDeltaTime,
-                const real aH[ 4 ],
-                const uint aStepCount = 16 )
-            {
-                mIWG.delta_time() = aDeltaTime ;
-                mIWG.mStepCount   = aStepCount ;
-
-                // the coefficient formulas read mH( 0 ) .. mH( 3 ); mH( 4 )
-                // is only ever a shift target and stays at its ctor zero
-                for( uint k = 0; k < 4; ++k )
-                {
-                    mIWG.mH( k ) = aH[ k ] ;
-                }
-            }
-
-            real alpha() const                { return mIWG.mAlpha ; }
-            real beta( const uint aK ) const  { return mIWG.mBeta( aK ) ; }
-
-            real h( const uint aK ) const     { return mIWG.mH( aK ) ; }
-            uint step_count() const           { return mIWG.mStepCount ; }
-            real delta_time() const           { return mIWG.mDeltaTime ; }
-            bool coeffs_dirty() const         { return mIWG.mCoeffsDirty ; }
-
-            //! what an assembly does to the flag: the coefficients are current
-            void mark_assembled()             { mIWG.mCoeffsDirty = false ; }
-            //! what shift_fields does to the flag: the next assembly recomputes
-            void mark_dirty()                 { mIWG.mCoeffsDirty = true ; }
-
-            /**
-             * This reproduces the shift_fields history rotation without a DofManager.
-             * The warm-start round trip needs the shift to consume the restored mDeltaTime.
-             */
-            void
-            shift()
-            {
-                mIWG.mHDropped = mIWG.mH( 3 );
-                mIWG.mH( 3 ) = mIWG.mH( 2 );
-                mIWG.mH( 2 ) = mIWG.mH( 1 );
-                mIWG.mH( 1 ) = mIWG.mH( 0 );
-                mIWG.mH( 0 ) = mIWG.mDeltaTime ;
-                ++mIWG.mStepCount ;
-                mIWG.mCoeffsDirty = true ;
-            }
-        };
-    }
-}
+#include "support/bdf_probe.hpp"
 
 namespace
 {
@@ -417,6 +349,56 @@ TEST( BdfCoefficients, VariableStepIsExactOnPolynomials )
                 << ", which no scheme of that order can be" ;
         }
 
+        delete tIWG ;
+    }
+}
+
+TEST( BdfCoefficients, WeightsAndDefectAreExactOnPolynomials )
+{
+    const EulerMethod tMethods[ 5 ] = { EulerMethod::BackwardDifference1, tBdfMethods[ 0 ], tBdfMethods[ 1 ],
+                                        tBdfMethods[ 2 ], tBdfMethods[ 3 ] };
+    const real tHist[ 4 ]   = { 0.50, 0.125, 0.80, 0.20 };
+    // newest first
+    const real tSteps[ 6 ]  = { 0.30, 0.50, 0.125, 0.80, 0.20, 0.40 };
+    const real tTn = 0.7 ;
+
+    for( uint tOrder = 1; tOrder < 6; ++tOrder )
+    {
+        IWG_Timestep * tIWG = make_iwg();
+        BdfCoefficientProbe tProbe( *tIWG );
+        tIWG->set_timestepping_method( tMethods[ tOrder - 1 ] );
+
+        for( uint tCount = 1; tCount <= tOrder; ++tCount )
+        {
+            tProbe.pose( tSteps[ 0 ], tHist, tCount );
+            tProbe.mark_dirty();
+            Vector< real > tWeights ;
+            tIWG->rate_weights( tWeights );
+            ASSERT_EQ( tWeights.length(), tCount + 1 );
+
+            for( uint d = 0; d <= tCount + 1; ++d )
+            {
+                SCOPED_TRACE( ::testing::Message() << "BDF" << tOrder << " step " << tCount << " t^" << d );
+                StepHistory tHistory ;
+                for( uint k = 7; k-- > 0; )
+                {
+                    real t = tTn ;
+                    for( uint j = 0; j < k; ++j ) t -= tSteps[ j ];
+                    tHistory.push( k < 6 ? tSteps[ k ] : 0.0 ) = Vector< real >( 1, std::pow( t, ( real ) d ) );
+                }
+                const real tExact = d == 0 ? 0.0 : ( real ) d * std::pow( tTn, ( real ) d - 1.0 );
+
+                Vector< real > tRate, tDefect ;
+                tHistory.combine( tWeights, tRate );
+                ASSERT_TRUE( tHistory.has_defect( tCount ) );
+                tHistory.defect( tCount, tDefect );
+
+                const real tScale = 1e-12 * std::max( 1.0, std::abs( tExact ) );
+                EXPECT_NEAR( ( tRate( 0 ) + tDefect( 0 ) ) / tSteps[ 0 ], tExact, tScale );
+                if( d <= tCount ) EXPECT_NEAR( tDefect( 0 ), 0.0, tScale );
+                else              EXPECT_GT( std::abs( tDefect( 0 ) ), 1e-3 );
+            }
+        }
         delete tIWG ;
     }
 }

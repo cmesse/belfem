@@ -247,7 +247,7 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
             void
-            compute_full_matrices();
+            compute_full_matrices( const bool aReport = true );
 
 //------------------------------------------------------------------------------
 
@@ -423,9 +423,16 @@ namespace belfem
             void
             full_lhs( Vector< real > & aLHS );
 
-            //! Same order as full_lhs, read from the fields: after a restart, fixed dofs hold stale values.
+            //! Collective. Writes the fixed dof values into the fields and recomputes the hanging dofs.
             void
-            full_lhs_from_fields( Vector< real > & aLHS );
+            publish_fixed_dofs();
+
+//------------------------------------------------------------------------------
+
+            //! Same order as full_lhs, read from the fields: after a restart, fixed dofs hold stale values.
+            //! aLevel 0 is the current field, level k > 0 the history field k-1.
+            void
+            full_lhs_from_fields( Vector< real > & aLHS, const uint aLevel = 0 );
 
 //-----------------------------------------------------------------------------
 

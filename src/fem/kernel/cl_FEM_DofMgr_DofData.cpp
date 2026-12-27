@@ -2400,59 +2400,33 @@ namespace belfem
             void
             DofData::init_dof_values( const bool aFreeDofsOnly )
             {
-                const Cell< string > & tLabels = mParent->iwg()->dof_fields();
-
-                uint tNumFields = tLabels.size() ;
-
-                for( Dof * tDof : mDOFs )
+                for ( Dof * tDof : mDOFs )
                 {
-                    tDof->unflag() ;
-                }
+                    // several dof types can share one field
+                    mesh::Field * tField = mMesh->field( tDof->field_index() );
 
-                for( uint k=0; k<tNumFields; ++k )
-                {
-                    mesh::Field * tField = mMesh->field( tLabels( k ) );
+                    if ( tDof->entity_type() != tField->entity_type() ) continue ;
 
                     Vector< real > & tValues = tField->data();
 
-                    for ( Dof * tDof : mDOFs )
+                    BELFEM_ASSERT( tDof->dof_index_on_field() < tValues.length(),
+                                  "Field index %lu of dof %lu ( %s : %lu ) of %s field %s is out of bounds (expect < %lu )",
+                                  ( long unsigned int ) tDof->dof_index_on_field(),
+                                  ( long unsigned int ) tDof->id(),
+                                  to_string( tDof->entity_type()).c_str(),
+                                  ( long unsigned int ) tDof->mesh_basis()->id(),
+                                  to_string( tField->entity_type()).c_str(),
+                                  tField->label().c_str(),
+                                  ( long unsigned int ) tValues.length() );
+
+                    if ( ! tDof->is_fixed() )
                     {
-                        if ( !tDof->is_flagged() && tDof->entity_type() == tField->entity_type() )
-                        {
-                            BELFEM_ASSERT( tDof->dof_index_on_field() < tValues.length(),
-                                          "Field index %lu of dof %lu ( %s : %lu ) of %s field %s is out of bounds (expect < %lu )",
-                                          ( long unsigned int ) tDof->dof_index_on_field(),
-                                          ( long unsigned int ) tDof->id(),
-                                          to_string( tDof->entity_type()).c_str(),
-                                          ( long unsigned int ) tDof->mesh_basis()->id(),
-                                          to_string( tField->entity_type()).c_str(),
-                                          tLabels( k ).c_str(),
-                                          ( long unsigned int ) tValues.length() );
-
-                            if ( tDof->type_id() == k )
-                            {
-                                if ( tDof->is_fixed() )
-                                {
-                                    // dof -> field: skipped in seeding mode,
-                                    // where the field is the truth
-                                    if ( ! aFreeDofsOnly )
-                                    {
-                                        tValues( tDof->dof_index_on_field() ) = tDof->value();
-                                    }
-                                }
-                                else
-                                {
-                                    tDof->value() = tValues( tDof->dof_index_on_field() );
-                                }
-                                tDof->flag();
-                            }
-                        }
+                        tDof->value() = tValues( tDof->dof_index_on_field() );
                     }
-                } // end loop over all fields
-
-                for( Dof * tDof : mDOFs )
-                {
-                    tDof->unflag() ;
+                    else if ( ! aFreeDofsOnly )
+                    {
+                        tValues( tDof->dof_index_on_field() ) = tDof->value();
+                    }
                 }
             }
 
