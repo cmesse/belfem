@@ -60,7 +60,7 @@ If guidance conflicts across collaboration docs, apply this order:
 Before substantial work, confirm all of the following:
 
 - Read `AGENTS.md` and `doc/ai_collaboration_protocol.md`
-- Read **Layer 1** of `doc/lessons_learned.md` (the tripwire layer, ~220 lines): match its
+- Read **Layer 1** of `doc/lessons_learned.md` (the tripwire layer, ~240 lines): match its
   trigger index against what you are about to do, and its failure-signature table against any
   symptom you are chasing. Layer 2 holds the evidence — read a card only when Layer 1 sends you
   to it
@@ -203,7 +203,7 @@ which is a correctness run and not a timing one. Three limits still hold. The pi
 `.gitlab-ci.yml` at the repository root, runs only on a scheduled or manually started pipeline and on
 a runner tagged `belfem-local`, so a clone carries the definition but cannot reproduce the run. There is still no sanitizer
 configuration (`-fsanitize` appears in no CMake file), and Valgrind is run by hand. And a nightly
-that passes says only that the suite passed: of 539 cataloged incidents (the locked catalog; addenda run to INC-564), 38 were closed by adding a test, so the
+that passes says only that the suite passed: of 539 cataloged incidents (the locked catalog; addenda run to INC-599), 38 were closed by adding a test, so the
 suite is not yet what finds our defects. `USE_TEST` defaults ON, so a fresh tree builds it.
 Do not describe a change as validated on the strength of the build alone.
 
