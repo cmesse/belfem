@@ -90,6 +90,7 @@ Details: dl20260814_doc_sweep_fixes_and_release_packaging. Owed gates: real
 - **2026-12-26** — DR-214, leftover 1: the temperature tie is shown to act in the equations, restart and four ranks included; leftover 4: a tape on the rotation axis stays refused, by name and with a fixture; DR-214 struck ( Christian ) — live 11, archive 208. `dl20261226_period_heat_and_axis`.
 - **2026-12-26** — DR-222: the magnetic step test compares the work of the residual with the loss; `disk_ramp` at 1e-7 agrees with 1e-11 to 0.07 %; DR-222 struck — live 10, archive 209. `dl20261226_energy_convergence_measure`.
 - **2026-12-26** — DR-224: TET10 face functions agree from both sides; 2D shell gradient normal to the facet; HEX8 true determinant; DR-224 struck — live 10, archive 210. `dl20261226_tet10_face_functions`.
+- **2026-12-27** — DR-228 ( filed 2026-12-26 ): fixed values on sidesets work for the temperature and on several ranks for φ; contradicting prescribed values stop the setup; DR-228 struck — live 10, archive 211. `dl20261227_dirichlet_on_sidesets`.
 
 todo/debt_register.md (the row-level lens) · dl20260615_architecture_structure_review ·
 dl20260805_cross_review_tooling · dl20260809_todo_currentness_sweep ·

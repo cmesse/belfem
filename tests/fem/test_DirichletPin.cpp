@@ -31,6 +31,8 @@
 #include "cl_FEM_DofManager.hpp"
 #include "cl_FEM_SideSet.hpp"
 #include "cl_FEM_Dof.hpp"
+#include "cl_FEM_PhysicalBoundaryCondition.hpp"
+#include "cl_SourceFunction.hpp"
 #include "en_IWGs.hpp"
 #include "en_SolverEnums.hpp"
 
@@ -189,6 +191,21 @@ namespace
                     tFacet->set_master( tElements( 1 ), 2 );
 
                     mesh::SideSet * tSideSet = new mesh::SideSet( 11, 1 );
+                    tSideSet->insert_facet( tFacet );
+                    mMesh->sidesets().push( tSideSet );
+                }
+
+                // Sideset 12 is the top edge of the left square.
+                {
+                    mesh::Element * tLine =
+                            tFactory.create_element( ElementType::LINE2, 103 );
+                    tLine->insert_node( tNodes( 2 ), 0 );
+                    tLine->insert_node( tNodes( 3 ), 1 );
+
+                    mesh::Facet * tFacet = new mesh::Facet( tLine );
+                    tFacet->set_master( tElements( 1 ), 1 );
+
+                    mesh::SideSet * tSideSet = new mesh::SideSet( 12, 1 );
                     tSideSet->insert_facet( tFacet );
                     mMesh->sidesets().push( tSideSet );
                 }
@@ -502,3 +519,164 @@ TEST( DirichletPin, BearingValueUpdateAfterInitializationIsAccepted )
 }
 
 //------------------------------------------------------------------------------
+
+namespace
+{
+    std::unique_ptr< fem::PhysicalBoundaryCondition >
+    condition( fem::DofManager * aField, const Cell< id_t > & aTargets, const real aValue, const real aScale = 1.0,
+               const fem::BoundaryConditionType aType = fem::BoundaryConditionType::Dirichlet )
+    {
+        auto aCondition = std::make_unique< fem::PhysicalBoundaryCondition >( 0 );
+        auto tFunction = new SourceFunction ;
+        tFunction->set_constant( aValue );
+        Vector< id_t > tDomains( aTargets.size() );
+        for ( index_t k = 0; k < aTargets.size(); ++k ) tDomains( k ) = aTargets( k );
+        aCondition->set_type( aType );
+        aCondition->set_function( tFunction );
+        aCondition->set_scale( aScale );
+        aCondition->set_domains( tDomains );
+        aCondition->set_field( aField );
+        return aCondition ;
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST( DirichletPin, ConditionPinsTheSourceAndAppliesTheUnit )
+{
+    if ( comm_size() != 1 ) GTEST_SKIP() << "serial-only fixture" ;
+
+    GluedStrip tStrip ;
+    auto tCondition = condition( tStrip.mField, { 10 }, 7500.0, 1e-3 );
+    fem::link_dirichlet_conditions( { tCondition.get() }, tStrip.mField );
+    tStrip.mField->initialize();
+    tCondition->impose_bc( 0.0 );
+
+    EXPECT_EQ( tCondition->dirichlet_dofs().size(), 2u );
+    for ( const id_t tID : { 3, 8 } )
+    {
+        EXPECT_TRUE( tStrip.node_dof( tID )->is_fixed() );
+        EXPECT_NEAR( tStrip.node_dof( tID )->value(), tDirichletValue, 1e-12 );
+    }
+    EXPECT_FALSE( tStrip.node_dof( 2 )->is_fixed() );
+}
+
+//------------------------------------------------------------------------------
+
+// node 6 is half of node 3, which sideset 12 contains, and half of node 2, which stays free
+TEST( DirichletPin, AnInterpolatedDuplicateIsRefused )
+{
+    if ( comm_size() != 1 ) GTEST_SKIP() << "serial-only fixture" ;
+
+    for ( const Cell< id_t > & tSideSets : { Cell< id_t >{ 10 }, Cell< id_t >{ 10, 12 } } )
+    {
+        GluedStrip tStrip( 1.0, true, true );
+        auto tCondition = condition( tStrip.mField, tSideSets, 1.0 );
+        expect_refusal( [ & ]() { tCondition->link_dirichlet_dofs(); }, "node 6 on sideset 10 does not follow" );
+    }
+}
+
+//------------------------------------------------------------------------------
+
+// Sidesets 11 and 12 share node 4. The tie from node 6 to node 3 connects sidesets 10 and 12.
+TEST( DirichletPin, ContradictingValuesAreRefused )
+{
+    if ( comm_size() != 1 ) GTEST_SKIP() << "serial-only fixture" ;
+
+    typedef fem::BoundaryConditionType Type ;
+    GluedStrip tStrip ;
+    fem::DofManager * tField = tStrip.mField ;
+    auto tOne    = condition( tField, { 12 }, 1.0 );
+    auto tAlso   = condition( tField, { 11 }, 1000.0, 1e-3 );
+    auto tCorner = condition( tField, { 11 }, 2.0 );
+    auto tClose  = condition( tField, { 11 }, 1.0 + 1e-9 );
+    auto tInfinite = condition( tField, { 11 }, BELFEM_INFINITY );
+    auto tTied   = condition( tField, { 10 }, 2.0 );
+    auto tZero   = condition( tField, { 11 }, 0.0 );
+    auto tBearing = condition( tField, { 20 }, 0.0, 1.0, Type::Bearing );
+    auto tGauge   = condition( tField, { 20 }, 5.0, 1.0, Type::Gauge );
+    auto tRest    = condition( tField, { 20 }, 0.0, 1.0, Type::Gauge );
+
+    EXPECT_NO_THROW( fem::link_dirichlet_conditions( { tOne.get(), tAlso.get() }, tField ) );
+    EXPECT_NO_THROW( fem::link_dirichlet_conditions( { tZero.get() }, tField, { 11 } ) );
+    EXPECT_NO_THROW( fem::link_dirichlet_conditions( { tBearing.get(), tRest.get() }, tField ) );
+
+    expect_refusal( [ & ]() { fem::link_dirichlet_conditions( { tOne.get(), tCorner.get() }, tField ); },
+        "the Dirichlet condition on sideset 12 and the Dirichlet condition on sideset 11 both prescribe the value at node 4" );
+    expect_refusal( [ & ]() { fem::link_dirichlet_conditions( { tOne.get(), tClose.get() }, tField ); }, "the value at node 4" );
+    expect_refusal( [ & ]() { fem::link_dirichlet_conditions( { tOne.get(), tInfinite.get() }, tField ); }, "the value at node 4" );
+    expect_refusal( [ & ]() { fem::link_dirichlet_conditions( { tOne.get(), tTied.get() }, tField ); }, "the value at node 3" );
+    expect_refusal( [ & ]() { fem::link_dirichlet_conditions( { tOne.get() }, tField, { 11 } ); },
+        "the symmetry plane on sideset 11 and the Dirichlet condition on sideset 12" );
+    expect_refusal( [ & ]() { fem::link_dirichlet_conditions( { tBearing.get(), tGauge.get() }, tField ); },
+        "the bearing at point 20 and the gauge at point 20" );
+
+    auto tRamp = condition( tField, { 11 }, 1.0 );
+    tRamp->function()->set_ramp( 1.0, 1.0 );
+    expect_refusal( [ & ]() { fem::link_dirichlet_conditions( { tOne.get(), tRamp.get() }, tField ); }, "the value at node 4" );
+}
+
+//------------------------------------------------------------------------------
+
+TEST( DirichletPin, ConditionRefusals )
+{
+    if ( comm_size() != 1 ) GTEST_SKIP() << "serial-only fixture" ;
+
+    GluedStrip tStrip ;
+    auto tUnknown = condition( tStrip.mField, { 99 }, 1.0 );
+    expect_refusal( [ & ]() { tUnknown->link_dirichlet_dofs(); }, "sideset 99 does not exist" );
+    auto tEmpty = condition( tStrip.mField, {}, 1.0 );
+    expect_refusal( [ & ]() { tEmpty->link_dirichlet_dofs(); }, "names no sideset" );
+
+    tStrip.mField->initialize();
+    auto tLate = condition( tStrip.mField, { 10 }, 1.0 );
+    expect_refusal( [ & ]() { tLate->link_dirichlet_dofs(); }, "before the dofs are split" );
+}
+
+//------------------------------------------------------------------------------
+
+TEST( DirichletPin, ConditionFixesMidNodes )
+{
+    if ( comm_size() != 1 ) GTEST_SKIP() << "serial-only fixture" ;
+
+    Mesh tMesh( 2, 0, false );
+    mesh::ElementFactory tFactory ;
+    const real tX[ 6 ] = { 0.0, 1.0, 0.0, 0.5, 0.5, 0.0 };
+    const real tY[ 6 ] = { 0.0, 0.0, 1.0, 0.0, 0.5, 0.5 };
+    mesh::Element * tTri = tFactory.create_element( ElementType::TRI6, 1 );
+    for ( uint k = 0; k < 6; ++k )
+    {
+        tMesh.nodes().push( new mesh::Node( k + 1, tX[ k ], tY[ k ] ) );
+        tTri->insert_node( tMesh.nodes()( k ), k );
+    }
+    tTri->set_block_id( 1 );
+    tMesh.elements().push( tTri );
+    mesh::Block * tBlock = new mesh::Block( 1, 1 );
+    tBlock->insert_element( tTri );
+    tMesh.blocks().push( tBlock );
+
+    mesh::Element * tLine = tFactory.create_element( ElementType::LINE3, 101 );
+    tLine->insert_node( tMesh.nodes()( 0 ), 0 );
+    tLine->insert_node( tMesh.nodes()( 1 ), 1 );
+    tLine->insert_node( tMesh.nodes()( 3 ), 2 );
+    mesh::Facet * tFacet = new mesh::Facet( tLine );
+    tFacet->set_master( tTri, 0 );
+    mesh::SideSet * tSideSet = new mesh::SideSet( 10, 1 );
+    tSideSet->insert_facet( tFacet );
+    tMesh.sidesets().push( tSideSet );
+    tMesh.finalize();
+
+    fem::KernelParameters tParams( & tMesh );
+    fem::Kernel tKernel( & tParams );
+    fem::DofManager * tField = tKernel.create_field(
+        tKernel.create_equation( IwgType::Poisson, ModelDimensionality::TwoD, { 1 }, { 10 } ) );
+    tField->set_solver( gDefaultSolver );
+
+    auto tCondition = condition( tField, { 10 }, 1.0 );
+    fem::link_dirichlet_conditions( { tCondition.get() }, tField );
+    EXPECT_EQ( tCondition->dirichlet_dofs().size(), 3u );
+    for ( const id_t tID : { 1, 2, 4 } )
+    {
+        EXPECT_TRUE( tField->dof( tField->calculate_dof_id( tMesh.node( tID ), 0 ) )->is_fixed() ) << "node " << tID ;
+    }
+}

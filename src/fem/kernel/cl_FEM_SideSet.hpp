@@ -32,7 +32,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         /**
-         * Call only for non-duplicate nodes. If the degree of freedom is condensed
+         * Do not call for cut duplicates. If the degree of freedom is condensed
          * onto a single source with unit weight, fix the source to aValue / weight
          * and return true. Increment aNumFirstFlips if the source was still free.
          * For a non-hanging degree of freedom, return false and leave fixing to
@@ -102,6 +102,9 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+            //! This rank processes only the facets it owns.
+            //! For time-dependent conditions on several ranks, call
+            //! DofManager::fix_nodes_on_sidesets() before initialization.
             void
             impose_dirichlet( const real aValue, const uint aDofType=0 );
 

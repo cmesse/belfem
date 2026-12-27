@@ -1618,6 +1618,15 @@ sections:
     bc_types:
       case_sensitive: false
       values: [neumann, dirichlet, bearing, gauge, current, voltage, background]
+      dirichlet_rules:
+        nodes_outside_the_field_domain: skipped, with a warning if at least one facet has all its nodes in the domain
+        no_facet_with_all_nodes_in_the_domain: hard_error
+        unknown_sideset: hard_error
+        two_prescribed_values_at_one_node: hard_error unless both are constants that agree within a relative tolerance of 1e-12; includes bearings, gauges and symmetry planes that set phi to zero
+        no_sideset_named: hard_error
+        sideset_entry_with_at_sign: hard_error
+        node_whose_counterpart_at_a_cut_or_interface_is_not_fixed_by_the_same_condition: hard_error
+        anchor: fix_nodes_on_sidesets
       background_dirichlet:
         runtime_status: rejected
         since: 2026-08-11
@@ -1858,7 +1867,7 @@ sections:
         # component `file` key mirrors this entry (see component_keys below)
         file:      {type: path,   resolution: material_data_path, applies_to_function: [userdefined], required: true, anchor: '"file"'}
         label:     {type: string, applies_to_function: [userdefined], required: true, anchor: '"label"'}
-        units:     {type: string, applies_to_function: [userdefined], required: true, anchor: '"units"', note: dimension must match}
+        units:     {type: string, applies_to_function: [userdefined], required: true, anchor: '"units"', note: "dimension must match; the function returns SI values, temperatures in K, so give the SI unit, or - for a dirichlet or gauge on phi"}
       # Refused legacy keys: present in a deck -> fatal, never silently ignored.
       refused_keys:
         expk:
@@ -1872,6 +1881,7 @@ sections:
       supported: [bearing, gauge, dirichlet]
       neumann: "recognized but hard-errors — not implemented"
       keys_note: "same source-function keys; dirichlet amplitude in K"
+      dirichlet_rules: same as bc_types.dirichlet_rules
 
   # -------------------------------------------------------------------------
   initial conditions:

@@ -423,6 +423,17 @@ namespace belfem
             void
             full_lhs( Vector< real > & aLHS );
 
+            //! Fixes the nodal dofs of type 0 on the mesh sidesets, or their independent sources, to zero.
+            //! Returns each fixed dof once, with the first sideset that led to it.
+            //! Call on all ranks before initialize(). Only the master acts.
+            void
+            fix_nodes_on_sidesets(
+                    const Vector< id_t > & aSideSetIDs,
+                          Cell< Dof * >  & aDofs,
+                          Cell< id_t >   & aDofSideSets );
+
+//------------------------------------------------------------------------------
+
             //! Collective. Writes the fixed dof values into the fields and recomputes the hanging dofs.
             void
             publish_fixed_dofs();

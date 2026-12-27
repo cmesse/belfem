@@ -210,6 +210,9 @@ namespace belfem
                     case BoundaryConditionType::Dirichlet:
                     {
                         BELFEM_ERROR( tSection->key_exists( "sideset" ) xor tSection->key_exists( "sidesets" ), "Sidesets undefined for boundary condition" ) ;
+                        BELFEM_ERROR( tType != BoundaryConditionType::Dirichlet
+                                || tSection->get_string( tSection->key_exists( "sideset" ) ? "sideset" : "sidesets" ).find( "@" ) == string::npos,
+                            "A Dirichlet condition does not support sidesets with @" ) ;
                         tSection->get_ids( tSection->key_exists( "sideset" ) ? "sideset" : "sidesets",tDomains ) ;
                         mPhysicalBoundaryConditions.push(new PhysicalBoundaryCondition( tCount ));
                         mPhysicalBoundaryConditions( tCount )->set_type(tType) ;

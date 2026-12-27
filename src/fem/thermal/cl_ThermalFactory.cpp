@@ -215,8 +215,6 @@ namespace belfem
                 tGroup->set_domain_type( tType );
             }
 
-            // no thermal boundary conditions on sidesets
-
             //Send the dofmngr to the boundary conditions
             mBoundaryConditionFactory->set_fields( mThermalField );
 
@@ -245,14 +243,9 @@ namespace belfem
                         mThermalKernel->dofmgr()->bearing( tID )->impose_dirichlet( 0.0 );
                     }
                 }
-                else if ( tBC->type() == BoundaryConditionType::Dirichlet )
-                {
-                    for (id_t tID: tBC->domains())
-                    {
-                        mThermalKernel->dofmgr()->sideset( tID )->impose_dirichlet( 0.0 ) ;
-                    }
-                }
             }
+
+            link_dirichlet_conditions( mBoundaryConditionFactory->boundary_conditions(), mThermalKernel->dofmgr() );
 
             mThermalField->initialize() ;
 

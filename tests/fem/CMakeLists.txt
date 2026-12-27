@@ -86,6 +86,7 @@ if( USE_MAXWELL )
         list( APPEND SOURCES test_PeriodicHeat.cpp )
         list( APPEND SOURCES test_EnergyTolerance.cpp )
         list( APPEND SOURCES test_TimeError.cpp )
+        list( APPEND SOURCES test_DirichletSideSets.cpp )
     endif()
     list( APPEND SOURCES test_BufferRim.cpp )
     list( APPEND SOURCES test_SecondOrderSeeding.cpp )
@@ -97,7 +98,9 @@ list( APPEND LIBLIST materials )
 include( ${BELFEM_CONFIG_DIR}/scripts/Add_Test.cmake )
 
 target_compile_definitions( test_fem
-        PRIVATE BELFEM_TEST_MESHES="${CMAKE_SOURCE_DIR}/tests/meshes" )
+        PRIVATE BELFEM_TEST_MESHES="${CMAKE_SOURCE_DIR}/tests/meshes"
+                BELFEM_TEST_SOURCE_PLUGIN="$<TARGET_FILE:test_source_plugin>" )
+add_dependencies( test_fem test_source_plugin )
 
 if( USE_MAXWELL AND USE_MPI AND USE_MUMPS AND USE_HDF5 )
 
@@ -112,7 +115,7 @@ if( USE_MAXWELL AND USE_MPI AND USE_MUMPS AND USE_HDF5 )
             PRIVATE BELFEM_TEST_MESHES="${CMAKE_SOURCE_DIR}/tests/meshes" )
 
     set( TESTNAME femtimempi )
-    set( SOURCES test_TimeError.cpp )
+    set( SOURCES test_TimeError.cpp test_DirichletSideSets.cpp )
     set( TESTRANKS 2 4 )
     # many complete runs, oversubscribed on small machines
     set( TESTTIMEOUT 900 )
@@ -120,5 +123,7 @@ if( USE_MAXWELL AND USE_MPI AND USE_MUMPS AND USE_HDF5 )
     include( ${BELFEM_CONFIG_DIR}/scripts/Add_Test.cmake )
 
     target_compile_definitions( test_femtimempi
-            PRIVATE BELFEM_TEST_MESHES="${CMAKE_SOURCE_DIR}/tests/meshes" )
+            PRIVATE BELFEM_TEST_MESHES="${CMAKE_SOURCE_DIR}/tests/meshes"
+                    BELFEM_TEST_SOURCE_PLUGIN="$<TARGET_FILE:test_source_plugin>" )
+    add_dependencies( test_femtimempi test_source_plugin )
 endif()

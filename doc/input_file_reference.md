@@ -1108,6 +1108,30 @@ Domain keys (`cl_MaxwellBoundaryConditionFactory.cpp:46-179`):
 | `background`, `neumann`, `dirichlet` | `sideset` xor `sidesets` | required |
 | `background` | `direction` | 3 comma-separated reals; their length scales the field. In 2D, the third component must be 0 so that the field lies in the plane. Setup rejects any other value |
 
+A `dirichlet` condition prescribes the magnetic scalar potential φ in the Maxwell
+section and the temperature in the thermal section. The source function determines
+the value at each timestep. For φ, enter the amplitude as a plain number in
+amperes. For the temperature, enter it with a temperature unit. These rules apply
+to both sections:
+
+- `sidesets` takes plain ids. An entry with `@` is an error.
+- BELFEM skips nodes outside the domain of the field, such as thermal sideset
+  nodes that lie entirely in air. If no facet has all its nodes in the domain,
+  setup stops with an error. Otherwise, a warning reports how many facets have no
+  nodes in the domain and how many have only some.
+- At an interface, the condition applies to the side that carries the field. At a
+  cut, φ on the far side differs from the prescribed value by the currents through
+  the cut. If the same condition does not also fix the counterpart of such a node,
+  setup stops with an error.
+- Periodically tied nodes take the same value.
+- If two conditions prescribe a value at the same node, setup stops with an error
+  that names both, unless both are constants that agree within a relative
+  tolerance of 1e-12. This rule covers `dirichlet` sidesets, bearings and gauge
+  points. For φ, it also covers `air symmetry`, `buffer symmetry` and
+  `ferro symmetry` planes, which set φ = 0.
+- An antisymmetry plane prescribes no value. Where it meets a `dirichlet` sideset,
+  the `dirichlet` value applies.
+
 A `bearing` fixes the magnetic potential at its nodes; in practice it removes
 the null space, the free additive constant in the potential, from the linear
 system. **As of 2026-08-28 the bearing is OPTIONAL:** when no bearing section
@@ -1214,7 +1238,7 @@ A/m dimension. Four things to know:
 | `phase` | periodic family | rad (write `deg`, it converts); default 0. **A positive phase advances the waveform**, following SPICE: the shape is evaluated at `t + phase/omega`, so a quarter-period phase gives the zero-phase wave sampled a quarter period later. This holds for all four periodic types. Do not confuse it with `offset`, which is a start *delay* and belongs to `ramp`/`sigmoid` only |
 | `fuzzyness` | sigmoid | default `0.01`. The only knob on the logistic rate, which `function_sigmoid` builds from `fuzzyness` and `period` |
 | ~~`expk`~~ | — | **REMOVED 2026-08-29 and now refused.** It was parsed and stored for years without ever reaching the waveform. **Delete the key to keep the results you get today.** Do not translate it: a deck carrying `expk` has always run at whatever `fuzzyness` said ( `0.01` when absent ), so writing `fuzzyness = 1/(1+expk)` would CHANGE the waveform rather than preserve it. That formula is the equivalence `expk` was *meant* to express — `expk = 99` is `fuzzyness = 0.01` — and is given only for someone who intended the slope it names |
-| `file` / `label` / `units` | userdefined | `.so` path, symbol, and a **unit token** whose dimension must match; all required. The path is resolved exactly like a material plugin's — run directory, then `$BELFEM_DATA/material`, then the name alone there, then handed to `dlopen` unchanged (§5). Before 2026-08-31 it went to `dlopen` unresolved |
+| `file` / `label` / `units` | userdefined | `.so` path, symbol, and a **unit token** whose dimension must match; all required. **The function must return SI values**, temperatures in K. `units` declares the dimension, so give the SI unit there (`A`, `T`, `K`), or `-` for a `dirichlet` or `gauge` on φ, whose amplitude is a plain number. The path is resolved exactly like a material plugin's — run directory, then `$BELFEM_DATA/material`, then the name alone there, then handed to `dlopen` unchanged (§5). Before 2026-08-31 it went to `dlopen` unresolved |
 
 `boundary conditions → thermal`: `bearing`/`gauge` (`nodes`) and
 `dirichlet` (`sideset(s)`) with the same source-function keys; `neumann` is

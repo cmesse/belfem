@@ -71,6 +71,10 @@ namespace belfem
 
             Dof * mAbstractDof = nullptr;
 
+            //! Only the master stores these Dirichlet dofs. The dof manager owns them.
+            Cell< Dof * > mDirichletDofs ;
+            Cell< id_t >  mDirichletSideSets ;
+
 //-----------------------------------------------------------------------------
 
         public :
@@ -182,6 +186,30 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
+            //! Call only for Dirichlet conditions, before the dof manager is initialized.
+            //! The initial prescribed value is zero.
+            void
+            link_dirichlet_dofs() ;
+
+//-----------------------------------------------------------------------------
+
+            const Cell< Dof * > &
+            dirichlet_dofs() const ;
+
+//-----------------------------------------------------------------------------
+
+            //! aValue is set only if the function returns true
+            bool
+            is_constant( real & aValue ) const ;
+
+//-----------------------------------------------------------------------------
+
+            //! the first sideset that led to the dof with the same index in dirichlet_dofs()
+            const Cell< id_t > &
+            dirichlet_sidesets() const ;
+
+//-----------------------------------------------------------------------------
+
             //! set the global-variable name ( factories only; empty = no
             //! global is published for this condition )
             void
@@ -203,6 +231,17 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
         };
+
+//-----------------------------------------------------------------------------
+
+        //! Call before the dof manager is initialized. Stops if two conditions prescribe
+        //! a value at the same node, unless both are equal constants.
+        //! aZeroSideSets: mesh sidesets on which the caller fixes the field to zero
+        void
+        link_dirichlet_conditions(
+                const Cell< PhysicalBoundaryCondition * > & aConditions,
+                DofManager                                * aField,
+                const Cell< id_t >                        & aZeroSideSets = Cell< id_t >() );
     }
 }
 

@@ -125,6 +125,18 @@ Modern C++ emphasizes "safety by default" (smart pointers, exceptions, bounds-ch
 
 ---
 
+### 5. SI Units in the Core
+
+**Philosophy:** Physical quantities in the code are in SI units. Nobody should have to ask which unit a variable has.
+
+**In practice:**
+- Temperatures are in K, pressures in Pa, lengths in m. No quantity is stored or computed in bar, inches or degrees Fahrenheit.
+- User-facing input and output may use other units. Convert them at the file boundary (`unit_to_si`, `Section::get_value`).
+- User functions loaded from a library follow the same convention: they take the time in s and return SI values, so a temperature is in K. A missing conversion of their result is not a defect.
+- There are few exceptions, and each should state its unit in a comment. One is the `units` key of user functions in magnetic boundary conditions and circuits: its factor scales the result, so a function there may also return, for example, mT or mA.
+
+---
+
 ## Naming Conventions
 
 ### Prefix-Based Nomenclature

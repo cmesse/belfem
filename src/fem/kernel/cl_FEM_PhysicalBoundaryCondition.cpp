@@ -11,6 +11,8 @@
 #include "cl_FEM_PhysicalBoundaryCondition.hpp"
 #include "cl_FEM_DofManager.hpp"
 #include "cl_Node.hpp"
+#include "cl_Logger.hpp"
+#include "fn_sprint.hpp"
 
 namespace belfem
 {
@@ -262,9 +264,9 @@ namespace belfem
                 }
                 case ( BoundaryConditionType::Dirichlet ) :
                 {
-                    for(id_t tID : mDomains)
+                    for ( Dof * tDof : mDirichletDofs )
                     {
-                        mDofMngr->sideset( tID )->impose_dirichlet( mFunction->compute(aTime) ) ;
+                        tDof->fix( mValue ) ;
                     }
                     return ;
                 }
@@ -301,5 +303,142 @@ namespace belfem
         }
 
 //-----------------------------------------------------------------------------
+
+        void
+        PhysicalBoundaryCondition::link_dirichlet_dofs()
+        {
+            mDofMngr->fix_nodes_on_sidesets( mDomains, mDirichletDofs, mDirichletSideSets );
+        }
+
+//-----------------------------------------------------------------------------
+
+        const Cell< Dof * > &
+        PhysicalBoundaryCondition::dirichlet_dofs() const
+        {
+            return mDirichletDofs ;
+        }
+
+//-----------------------------------------------------------------------------
+
+        const Cell< id_t > &
+        PhysicalBoundaryCondition::dirichlet_sidesets() const
+        {
+            return mDirichletSideSets ;
+        }
+
+//-----------------------------------------------------------------------------
+
+        bool
+        PhysicalBoundaryCondition::is_constant( real & aValue ) const
+        {
+            if ( mType == BoundaryConditionType::Bearing )
+            {
+                aValue = 0.0 ;
+                return true ;
+            }
+            if ( mFunction == nullptr || mFunction->type() != SourceFunctionType::Constant ) return false ;
+            aValue = mFunction->compute( 0.0 ) * mScale ;
+            return true ;
+        }
+
+//-----------------------------------------------------------------------------
+
+        void
+        link_dirichlet_conditions(
+                const Cell< PhysicalBoundaryCondition * > & aConditions,
+                DofManager                                * aField,
+                const Cell< id_t >                        & aZeroSideSets )
+        {
+            for ( PhysicalBoundaryCondition * tCondition : aConditions )
+            {
+                if ( tCondition->type() == BoundaryConditionType::Dirichlet ) tCondition->link_dirichlet_dofs();
+            }
+            if ( comm_rank() != 0 ) return ;
+
+            // a null condition stands for a plane that fixes the field to zero
+            struct Prescription
+            {
+                PhysicalBoundaryCondition * mCondition = nullptr ;
+                const char *                mKind      = "" ;
+                id_t                        mID        = gNoID ;
+            };
+
+            auto tName = []( const Prescription & aPrescription ) -> string
+            {
+                string aName = sprint( "%s %lu", aPrescription.mKind, ( long unsigned int ) aPrescription.mID );
+                if ( aPrescription.mCondition != nullptr && aPrescription.mCondition->label().size() > 0 )
+                {
+                    aName += " ( " + aPrescription.mCondition->label() + " )" ;
+                }
+                return aName ;
+            };
+
+            Map< id_t, Prescription > tPrescribed ;
+
+            auto tAdd = [ & ]( Dof * aDof, const Prescription & aNew )
+            {
+                if ( ! tPrescribed.key_exists( aDof->id() ) )
+                {
+                    tPrescribed[ aDof->id() ] = aNew ;
+                    return ;
+                }
+                const Prescription & tOld = tPrescribed( aDof->id() );
+                if ( tOld.mCondition == aNew.mCondition ) return ;
+
+                real tOldValue = 0.0, tNewValue = 0.0 ;
+                const bool tConstant = ( tOld.mCondition == nullptr || tOld.mCondition->is_constant( tOldValue ) )
+                                    && ( aNew.mCondition == nullptr || aNew.mCondition->is_constant( tNewValue ) );
+
+                // Allow for rounding when converting temperatures from Celsius.
+                const bool tEqual = std::isfinite( tOldValue - tNewValue ) && std::abs( tOldValue - tNewValue )
+                    <= 1e-12 * std::max( std::abs( tOldValue ), std::abs( tNewValue ) );
+
+                BELFEM_ERROR( tConstant && tEqual,
+                    "Contradicting boundary conditions: %s and %s both prescribe the value at node %lu, but they are not equal constants",
+                    tName( tOld ).c_str(),
+                    tName( aNew ).c_str(),
+                    ( long unsigned int ) aDof->mesh_basis()->id() );
+            };
+
+            auto tFind = [ aField ]( const mesh::Node * aNode ) -> Dof *
+            {
+                const id_t tID = aField->calculate_dof_id( aNode, 0 );
+                if ( ! aField->dof_exists( tID ) ) return nullptr ;
+                Dof * tDof = aField->dof( tID );
+                if ( ! tDof->is_hanging() ) return tDof ;
+                return tDof->number_of_sources() == 1 ? tDof->source( 0 ) : nullptr ;
+            };
+
+            for ( const id_t tID : aZeroSideSets )
+            {
+                for ( mesh::Facet * tFacet : aField->mesh()->sideset( tID )->facets() )
+                {
+                    for ( uint k = 0; k < tFacet->number_of_nodes(); ++k )
+                    {
+                        if ( Dof * tDof = tFind( tFacet->node( k ) ) ) tAdd( tDof, { nullptr, "the symmetry plane on sideset", tID } );
+                    }
+                }
+            }
+
+            for ( PhysicalBoundaryCondition * tCondition : aConditions )
+            {
+                if ( tCondition->type() == BoundaryConditionType::Dirichlet )
+                {
+                    for ( index_t k = 0; k < tCondition->dirichlet_dofs().size(); ++k )
+                    {
+                        tAdd( tCondition->dirichlet_dofs()( k ),
+                              { tCondition, "the Dirichlet condition on sideset", tCondition->dirichlet_sidesets()( k ) } );
+                    }
+                }
+                else if ( tCondition->type() == BoundaryConditionType::Bearing || tCondition->type() == BoundaryConditionType::Gauge )
+                {
+                    const char * tKind = tCondition->type() == BoundaryConditionType::Bearing ? "the bearing at point" : "the gauge at point" ;
+                    for ( const id_t tID : tCondition->domains() )
+                    {
+                        if ( Dof * tDof = tFind( aField->bearing( tID )->node() ) ) tAdd( tDof, { tCondition, tKind, tID } );
+                    }
+                }
+            }
+        }
     }
 }

@@ -1466,6 +1466,157 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
         void
+        DofManager::fix_nodes_on_sidesets(
+                const Vector< id_t > & aSideSetIDs,
+                      Cell< Dof * >  & aDofs,
+                      Cell< id_t >   & aDofSideSets )
+        {
+            if ( ! this->is_master() ) return ;
+
+            BELFEM_ERROR( ! mInitializedFlag,
+                "Link the Dirichlet condition before the dofs are split into free and fixed groups" );
+            BELFEM_ERROR( aSideSetIDs.length() > 0, "Invalid Dirichlet condition: it names no sideset" );
+
+            aDofs.clear();
+            aDofSideSets.clear();
+            for ( Dof * tDof : mDofData->dofs() ) tDof->unflag();
+
+            auto tFind = [ this ]( const mesh::Node * aNode ) -> Dof *
+            {
+                const id_t tID = this->calculate_dof_id( aNode, 0 );
+                return this->dof_exists( tID ) ? this->dof( tID ) : nullptr ;
+            };
+
+            // An interface can have separate nodes on each side. Only one side may carry the field.
+            Cell< mesh::Node * > tSides[ 2 ];
+            auto tCollect = [ & ]( mesh::Facet * aFacet )
+            {
+                tSides[ 0 ].set_size( aFacet->number_of_nodes(), nullptr );
+                for ( uint k = 0; k < tSides[ 0 ].size(); ++k ) tSides[ 0 ]( k ) = aFacet->node( k );
+                tSides[ 1 ].clear();
+                if ( aFacet->has_slave() ) aFacet->slave()->get_nodes_of_facet( aFacet->index_on_slave(), tSides[ 1 ] );
+            };
+
+            index_t tNumFirstFlips = 0 ;
+            for ( const id_t tSideSetID : aSideSetIDs )
+            {
+                BELFEM_ERROR( mMesh->sideset_exists( tSideSetID ),
+                    "Invalid Dirichlet condition: sideset %lu does not exist on the mesh",
+                    ( long unsigned int ) tSideSetID );
+
+                const Cell< mesh::Facet * > & tFacets = mMesh->sideset( tSideSetID )->facets();
+                index_t tNumPartly = 0, tNumWithout = 0 ;
+
+                for ( mesh::Facet * tFacet : tFacets )
+                {
+                    tCollect( tFacet );
+                    uint tNumFound[ 2 ] = { 0, 0 };
+                    for ( uint s = 0; s < 2; ++s )
+                    {
+                        for ( const mesh::Node * tNode : tSides[ s ] ) tNumFound[ s ] += tFind( tNode ) != nullptr ;
+                    }
+                    const uint tSide = tNumFound[ 1 ] > tNumFound[ 0 ] ? 1 : 0 ;
+
+                    if ( tNumFound[ tSide ] == 0 )                      ++tNumWithout ;
+                    else if ( tNumFound[ tSide ] < tSides[ tSide ].size() ) ++tNumPartly ;
+
+                    for ( mesh::Node * tNode : tSides[ tSide ] )
+                    {
+                        Dof * tDof = tFind( tNode );
+
+                        // a cut duplicate keeps its jump in the potential
+                        if ( tDof == nullptr || ( tNode->is_duplicate() && tDof->number_of_sources() > 1 ) ) continue ;
+
+                        if ( pin_dirichlet_dof( this, tDof, 0.0, tSideSetID, tNode->id(), tNumFirstFlips ) )
+                        {
+                            tDof = tDof->source( 0 );
+                        }
+                        else
+                        {
+                            tDof->fix( 0.0 );
+                        }
+
+                        if ( ! tDof->is_flagged() )
+                        {
+                            tDof->flag();
+                            aDofs.push( tDof );
+                            aDofSideSets.push( tSideSetID );
+                        }
+                    }
+                }
+
+                BELFEM_ERROR( tNumPartly + tNumWithout < tFacets.size(),
+                    "Invalid Dirichlet condition: no facet of sideset %lu has all its nodes in the domain of the field",
+                    ( long unsigned int ) tSideSetID );
+
+                if ( tNumPartly + tNumWithout > 0 )
+                {
+                    message( InfoLevel::Default,
+                        "    Warning: Dirichlet condition on sideset %lu: %lu of %lu facets have no nodes in the domain of the field. Another %lu have only some.",
+                        ( long unsigned int ) tSideSetID,
+                        ( long unsigned int ) tNumWithout,
+                        ( long unsigned int ) tFacets.size(),
+                        ( long unsigned int ) tNumPartly );
+                }
+            }
+
+            auto tIsUnit = []( const real aWeight )
+            {
+                return std::abs( aWeight - 1.0 ) <= BELFEM_EPSILON ;
+            };
+
+            // The dof that determines the value of a node up to the cut currents, else null.
+            // A cut duplicate is its original plus abstract current dofs, all with weight 1.
+            const Cell< mesh::Node * > & tAbstractNodes = mIWG->abstract_nodes();
+            auto tResolve = [ & ]( mesh::Node * aNode ) -> Dof *
+            {
+                Dof * tDof = tFind( aNode );
+                if ( tDof == nullptr || ! tDof->is_hanging() ) return tDof ;
+
+                Dof * aSource = nullptr ;
+                for ( uint k = 0; k < tDof->number_of_sources(); ++k )
+                {
+                    Dof * tSource = tDof->source( k );
+                    if ( ! tIsUnit( tDof->weight( k ) ) ) return nullptr ;
+
+                    bool tIsCurrent = false ;
+                    for ( const mesh::Node * tNode : tAbstractNodes ) tIsCurrent = tIsCurrent || tNode == tSource->mesh_basis();
+                    if ( tIsCurrent ) continue ;
+
+                    if ( aSource != nullptr ) return nullptr ;
+                    aSource = tSource ;
+                }
+                return aSource ;
+            };
+
+            // The condition must determine the field value on both sides of each facet.
+            for ( const id_t tSideSetID : aSideSetIDs )
+            {
+                for ( mesh::Facet * tFacet : mMesh->sideset( tSideSetID )->facets() )
+                {
+                    tCollect( tFacet );
+                    for ( const Cell< mesh::Node * > & tNodes : tSides )
+                    {
+                        for ( mesh::Node * tNode : tNodes )
+                        {
+                            if ( tFind( tNode ) == nullptr ) continue ;
+                            const Dof * tDof = tResolve( tNode );
+
+                            BELFEM_ERROR( tDof != nullptr && tDof->is_flagged(),
+                                "Invalid Dirichlet condition: the value of node %lu on sideset %lu does not follow from a node that this condition fixes",
+                                ( long unsigned int ) tNode->id(),
+                                ( long unsigned int ) tSideSetID );
+                        }
+                    }
+                }
+            }
+
+            for ( Dof * tDof : aDofs ) tDof->unflag();
+        }
+
+//------------------------------------------------------------------------------
+
+        void
         DofManager::publish_fixed_dofs()
         {
             mSolverData->write_fixed_dofs();

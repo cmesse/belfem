@@ -967,31 +967,30 @@ namespace belfem
                     mMagneticKernel->dofmgr()->bearing( tID )->impose_dirichlet( 0.0 );
                 }
             }
-            else if ( tBC->type() == BoundaryConditionType::BackgroundDirichlet ||
-                      tBC->type() == BoundaryConditionType::Dirichlet)
-            {
-                for (id_t tID: tBC->domains()) {
-                    mMagneticKernel->dofmgr()->sideset( tID )->set_domain_type( DomainType::BackgroundField );
-                    for (mesh::Node * tNode: mMagneticKernel->dofmgr()->sideset( tID )->nodes())
-                    {
-                        if (!tNode->is_duplicate())
-                        {
-                            Dof * tDof = mMagneticKernel->dofmgr()->dof(
-                                    mMagneticKernel->dofmgr()->calculate_dof_id( tNode, 0 ) );
+        }
 
-                            // A single-source unit-weight condensation must pin its source before
-                            // initialize() freezes the split. SideSet::impose_dirichlet uses the
-                            // same helper to reroute the per-timestep imposition.
-                            index_t tNumFirstFlips = 0 ;
-                            if ( ! pin_dirichlet_dof(
-                                    mMagneticKernel->dofmgr(), tDof, 0.0,
-                                    tID, tNode->id(), tNumFirstFlips ) )
-                            {
-                                tDof->fix( 0.0 );
-                            }
-                        }
-                    }
-                }
+        Cell< id_t > tZeroSideSets ;
+        for ( const mesh::SideSet * tSideSet : tMesh->sidesets() )
+        {
+            if (   tSideSet->domain_type() == DomainType::AirSymmetry
+                || tSideSet->domain_type() == DomainType::BufferSymmetry
+                || tSideSet->domain_type() == DomainType::FerroSymmetry )
+            {
+                tZeroSideSets.push( tSideSet->id() );
+            }
+        }
+        link_dirichlet_conditions( mBoundaryConditionFactory->boundary_conditions(), mMagneticKernel->dofmgr(), tZeroSideSets );
+
+        // Preserve the mesh sideset type because it determines selection and dof tables.
+        for ( PhysicalBoundaryCondition * tBC : mBoundaryConditionFactory->boundary_conditions() )
+        {
+            if ( tBC->type() != BoundaryConditionType::Dirichlet ) continue ;
+            for ( const id_t tID : tBC->domains() )
+            {
+                if ( ! mMagneticKernel->dofmgr()->sideset_exists( tID ) ) continue ;
+                SideSet * tGroup = mMagneticKernel->dofmgr()->sideset( tID );
+                tGroup->set_domain_type( DomainType::Dirichlet );
+                tGroup->set_activation_mode( GroupActivationMode::GeometryOnly );
             }
         }
 
@@ -4286,10 +4285,12 @@ namespace belfem
             }
 
             // contacts that fix phi before the pins: symmetry planes ( master mesh ),
-            // dirichlet sidesets ( non-duplicate nodes ) and gauge points
+            // Dirichlet sidesets and gauge points
             Cell< mesh::SideSet * > tContacts ;
             Cell< mesh::Node * >    tGaugeNodes ;
             Cell< id_t >            tGaugePoints ;
+            Cell< mesh::Node * >    tDirichletNodes ;
+            Cell< id_t >            tDirichletSideSets ;
 
             for ( mesh::SideSet * tSideSet : mMesh->sidesets() )
             {
@@ -4313,13 +4314,13 @@ namespace belfem
             {
                 if ( tBC->type() == BoundaryConditionType::Dirichlet )
                 {
-                    for ( id_t tID : tBC->domains() )
+                    // the fixed dof can belong to the original node or to its periodic master
+                    for ( index_t k = 0; k < tBC->dirichlet_dofs().size(); ++k )
                     {
-                        BELFEM_ERROR( mMesh->sideset_exists( tID ),
-                            "dirichlet target invalid: sideset %lu does not exist on the mesh",
-                            ( long unsigned int ) tID );
-
-                        tContacts.push( mMesh->sideset( tID ) );
+                        mesh::Node * tNode = static_cast< mesh::Node * >( tBC->dirichlet_dofs()( k )->mesh_basis() )->original();
+                        tNode->flag( 1 );
+                        tDirichletNodes.push( tNode );
+                        tDirichletSideSets.push( tBC->dirichlet_sidesets()( k ) );
                     }
                 }
                 else if ( tBC->type() == BoundaryConditionType::Gauge )
@@ -4380,6 +4381,10 @@ namespace belfem
                         {
                             break ;
                         }
+                    }
+                    for ( index_t k = 0; k < tDirichletNodes.size() && tSideSetID == gNoID; ++k )
+                    {
+                        if ( tDirichletNodes( k ) == tContact ) tSideSetID = tDirichletSideSets( k );
                     }
 
                     if ( tSideSetID != gNoID )
