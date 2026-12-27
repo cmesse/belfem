@@ -44,6 +44,16 @@ Pick the slug `review_<topic>`, pre-register your own complete findings on the p
 `.claude/commands/cross-review.md` from its step 2 — pre-registration before dispatch is the
 protocol, not a formality.
 
+**Settle your own doubts first** (`L-24`; plan round and code round alike). Search your entry for "not
+traced", "I assume", "I know no other", "should agree", "not tried". For each one open the callee, the
+writer of the variable or the old file, or run it, and write down what you found. Only a doubt that needs
+Christian or a long run may be dispatched open. Two of the P0 of December 2026 stood in the
+pre-registration as remarks.
+
+For a plan, also answer in the plan itself: does the failing case reach the line to be changed (one verbose
+run)? What else does a stop that is being lifted catch? Which files written before the change (`.bfm`,
+dump) will meet the new code?
+
 ### 3 — ⛔ STOP: plan approved, edits approved
 
 Report the reconciled plan findings and the P0/P1 list. Ask for approval of the plan **and** for
@@ -60,6 +70,17 @@ and never call it verified on that basis.
 
 **Before the diff goes to the jury**, where they apply:
 
+- **Plan against diff.** Go through the plan step by step; a step left out or changed is named in the
+  entry. Check that the diff does not use something the plan ruled out.
+- **Guards, both directions** (`L-16`). List the legal states the guard must accept and the bad states it
+  must stop, each with its route: fresh build, cache, named `.bfm`, dump, other deck, rank without
+  elements. "Nothing seen" is not "condition met". NaN is tested by name, never used as "not set".
+- **The state after a failure** (`L-18`). Follow the failing return into its caller and to the end: what is
+  kept, what is deleted, what does the user read? A rollback is compared member by member with
+  everything an attempt changes.
+- **Take each fix out once.** A test must go red, for the latest repair as well as for the original
+  change. Look at the fixture too: is the conductor coupled, does the event occur, is the input there?
+- **All tests that call the changed function**, found by a search, not by the names in the diff.
 - **A tolerance or guard is numerics too.** Write down the formula it is meant to test, its reference
   scale, and where it rounds or divides; then check that the code computes that formula (a quadrature
   weight stands outside the square, a scaling factor inside). Ask what the scale hides: a scale over
@@ -80,11 +101,18 @@ and never call it verified on that basis.
 
 **Shared checkout:** `git diff HEAD -- <your files> > tmp/ai_exchange/<slug>.diff` and dispatch
 on that path. The default `git diff HEAD` would hand the auditors every peer's half-finished
-edit as your own. Pre-register that the diff is own-files-only.
+edit as your own. Pre-register that the diff is own-files-only. `git diff HEAD` leaves out untracked
+files: append each new source, test, `.geo` and `.msh`, or name it with its path in the brief. When a diff
+gets long, split the brief by invariant, not by file.
 
 Same slug as the plan round, so the plan and code entries sit in one thread. Then the mandatory
 verification pass: re-check **every** auditor `file:line` against source, label
 CONFIRMED / REFUTED / UNVERIFIABLE with the evidence quoted, and append the reconciliation table.
+
+Your own table is evidence for the next round, so it gets the same care: numbers come from the log, not
+from the thread, with unit and what one line counts. Every finding has a line with a disposition; "info" is
+not one. A remedy the auditors agree on is still a hypothesis: name the case that would break it and test it
+(`INC-596`). An "approve" covers what the auditor says it looked at and nothing more.
 
 `git status` after any Grok round — Grok has edited source during a read-only audit before.
 
@@ -92,6 +120,12 @@ CONFIRMED / REFUTED / UNVERIFIABLE with the evidence quoted, and append the reco
 
 Report the reconciliation. Never apply a finding inside the round that raised it. Then hand
 Christian the gate to run — **he runs builds and binaries**, not you.
+
+**Repair the class, not the case** (`L-25`). Before editing write: the finding is an instance of …, its
+members are …. Repair the list, with a test per repair. One in six errors of December 2026 came from an
+earlier fix. When a second round finds a gap in the same guard, record or rollback, stop patching: say
+which design choice produces the cases and take that to Christian. A repair that no auditor has re-read is
+reported as "not re-read", in the summary to Christian and in the devlog.
 
 ### 7 — Close out (same session)
 

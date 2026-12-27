@@ -7,8 +7,8 @@
 Distilled from 292 devlog entries and the debt register spanning 2026-03-18 to 2026-08-19,
 which yielded **521** clustered incidents in 20 clusters. The catalog itself is 523 rows: the
 clustering and the cards were locked as a pre-registration before INC-538/539 were added and are
-deliberately not retrofitted (`lessons_learned_evidence.md:855-859`). Addenda through 2026-08-31
-(INC-540 … INC-566) are appended in the evidence file and likewise not folded into the counts. Every rule cites the incidents
+deliberately not retrofitted (`lessons_learned_evidence.md:855-859`). Addenda through 2026-12-27
+(INC-540 … INC-599) are appended in the evidence file and likewise not folded into the counts. Every rule cites the incidents
 that paid for it. The `INC-NNN` identifiers index
 [the incident evidence](lessons_learned_evidence.md), where every row cites the dated `devlog/`
 entry it was mined from.
@@ -106,21 +106,19 @@ consistency, **AI reviewer agreement — weakest**.
 - The reason is **novelty, not difficulty**: a *modified* Pellikka reduction, unpublished, so the
   nearest prior is textbook Pellikka and every deliberate modification reads as a defect. Read,
   report to Gregory, do not repair. `L-22`
-- The attested case: `coreduceOmit` (`cl_SimplicialComplex.cpp:1236-1257`) removes ONE 0-cochain
-  per stall and re-runs the whole `pCoreduce` cascade each time. Batching it — it removes them
-  all anyway — was proposed and struck as unsafe: it strands 1-cells whose boundary is empty, and
-  `pCoreduce` only ever pairs a cell whose boundary holds **exactly one** entry
-  (`cl_SimplicialComplex.hpp:364`), so they survive into cocombine as spurious generators.
-  **The loop looks trivially hoistable and is not.** `L-22`
+- The attested case: `coreduceOmit` removes ONE 0-cochain per stall and re-runs the whole cascade.
+  **The loop looks trivially hoistable and is not** (INC-560). `L-22`
 - Generalize the test, not the file list: an algorithm the models have never seen inverts the
   usual prior. **Do not treat concurrence as coverage** — the errors are correlated, so a
   majority verdict is worth no more than one voice (2026-08-30: 2 of 3 read a deliberate
   invariant as a defect; the third refuted them). A hard but widely published algorithm is safer
   ground than a simple unpublished one. `L-22`, `L-03`
 
-**Before adding an assert or a `BELFEM_ERROR`**
+**Before adding an assert, a refusal, a stamp or a `BELFEM_ERROR`**
 - List the legal states it must accept: empty containers, worker ranks, NaN, degenerate
   geometry, `n == 4`. A new guard is a new failure mode. `L-16`
+- Then list what must NOT pass, and by which route it arrives: fresh build, cache, named `.bfm`,
+  dump, another deck. Nothing seen is "unknown", never "met"; NaN passes most comparisons. `L-16`
 - Retryable state → return status to the controller. Wrong-answer state → hard-fail in
   release. Never silent, never abort what the controller could have rescued. `L-18`
 - A DIAGNOSTIC (conditioning estimate, eigen probe) may never abort the run it measures —
@@ -128,12 +126,15 @@ consistency, **AI reviewer agreement — weakest**.
 
 **Before deleting something as redundant or dead**
 - Name what would break if it were load-bearing, then check that specific thing. `L-17`
+- Lifting an abort or a refusal: what else did it stop by accident? (INC-583, INC-591) `L-17`
 
 **Before touching restart, serialization, or any save/load path**
 - The first step after a restore is a **different program**. Seeding, first Δt, integrator
   history and solver birth state are each restored or explicitly re-derived. `L-12`
 - A cache is validated against everything that determines its contents, not against its
   input file. `L-02`
+- Changed how the mesh, its ties or its history are built? Try a `.bfm` and a dump written BEFORE
+  the change, and test the loaded object, not the deck text (INC-585, INC-598). `L-02`, `L-12`
 
 **Before claiming a path works**
 - Prove it executes: a work count, a probe, or a deliberate break that must fail. `L-09`
@@ -182,6 +183,18 @@ consistency, **AI reviewer agreement — weakest**.
   and poisons the next design that consults it; one was caught only because its author
   volunteered the retraction (INC-551). `L-08`
 
+**Before dispatching a plan or a diff to the jury**
+- Every "not traced", "I assume", "both must agree" in your own pre-registration is work: open the
+  caller, the writer of the variable or the file, or run it. Dispatch what is left. `L-24`
+- Walk the plan step by step against the diff; name each step left out. Take each fix out once:
+  a test must go red. `L-05`, `L-01`
+- Run every test that calls the changed function, not the suites the diff names (INC-578). `L-01`
+
+**Before repairing a finding**
+- Name the class, list all its members, repair the list. A second gap in the same guard → stop
+  patching and ask which design choice produces them. `L-25`
+- The repair is new code: it needs its own test and its own reader. `L-25`
+
 **Before writing a jury brief**
 - The "established facts — do not re-litigate" section may contain **only firsthand,
   re-read facts.** One secondhand number there wasted a whole round. `L-03`, `L-08`
@@ -220,6 +233,7 @@ consistency, **AI reviewer agreement — weakest**.
 | **A step reads as an off-by-one, a redundant re-run, or a trivially hoistable loop** — in code implementing a published or unpublished algorithm | Your prior, not the code. For a *modified* algorithm the nearest famous one is the wrong reference, and the mismatch presents as a defect. | Find the primary source's side conditions before touching it. No paper, or the paper defers the step to a reference you cannot read → it is not yours to change. `L-22` |
 | **An assert fires on a healthy case** | The guard, not the data. | Read the guard against the legal state set: empty, worker rank, NaN, degenerate. `L-16` |
 | **Same error message, second time** | Two unrelated causes, one message. | Diff the two failing inputs; do not assume recurrence. `L-10` |
+| **A repair is planned at the line an error text points to** | Two calls may print the same text. | One verbose run: which call does the failing case reach (INC-582). `L-09` |
 | **A quantity is zero where physics says it should not be** | Something upstream never ran or never wrote. | Trace back to the producer; confirm it has a consumer *and* a producer. `L-09` |
 | **Results changed after only a doc/comment edit** | A stale build artifact or an orphaned duplicate file. | Confirm the edited file is the one the target compiles. `L-02` |
 | **Editing an input changed nothing** | A cache keyed on the wrong thing. | Check what the cache checksum covers versus what the file actually contains. `L-02` |
@@ -252,7 +266,7 @@ More analysis is the wrong move when:
 
 # LAYER 2 — LESSON CARDS
 
-*Evidence and reasoning. 22 cards. Read one when Layer 1 sends you here.*
+*Evidence and reasoning. 25 cards. Read one when Layer 1 sends you here.*
 
 ## L-01 State the falsifier before you run the check
 **Domain:** PROC
@@ -260,7 +274,7 @@ More analysis is the wrong move when:
 **Rule:** Before running a check, write down which outcome would falsify the hypothesis. If no outcome would, it is not a discriminator — redesign it or drop it. When a check comes back clean, confirm it *could* have failed before believing it.
 **Failure signature:** A check passes and the defect persists → the check was structurally unable to report it (wrong tree, wrong deck, path not enabled, assert unreachable, test not in the dependency list) → break the code deliberately and confirm the check goes red.
 **Missed signal:** In nearly every case the entry already contained the refutation — a probe counter reading zero, a deck without the key, a suite that never built the binary. The information was present and unread.
-**Evidence:** 83 incidents, 73 entries, 28 threads, 10 pre-distilled. INC-020 (a "successful periodic run" whose deck was a non-periodic variant — zero diagnostic calls), INC-344 (two probes vacuous: resumed time past the horizon, zero steps assembled), INC-290 (a history-consistency probe trivially zero by construction, comparing a field against itself right after the shift defined it), INC-336 (a polynomial-exactness test at h=3e-4 where a wrong-order scheme is indistinguishable from roundoff), INC-154 (a whole test block behind an off-by-default `#ifdef`), INC-141 (`tests/core` registered with ctest but absent from the `check` dependency list), INC-384 (an alarming result that was a `sed` in the fixture never matching), INC-176 (a review round where the auditor was handed the charter instead of the artifact). Positive instances, kept because the rule is easier to trust when it has paid out: INC-549 (a probe asserting the new path's EFFECT caught a fix shipping 100 % inert behind its own guard), INC-557 (a temporary forced-reset probe drove a branch no healthy deck reaches, confirming a jury-flagged hang fix by execution).
+**Evidence:** 83 incidents, 73 entries, 28 threads, 10 pre-distilled. INC-020 (a "successful periodic run" whose deck was a non-periodic variant — zero diagnostic calls), INC-344 (two probes vacuous: resumed time past the horizon, zero steps assembled), INC-290 (a history-consistency probe trivially zero by construction, comparing a field against itself right after the shift defined it), INC-336 (a polynomial-exactness test at h=3e-4 where a wrong-order scheme is indistinguishable from roundoff), INC-154 (a whole test block behind an off-by-default `#ifdef`), INC-141 (`tests/core` registered with ctest but absent from the `check` dependency list), INC-384 (an alarming result that was a `sed` in the fixture never matching), INC-176 (a review round where the auditor was handed the charter instead of the artifact). Positive instances, kept because the rule is easier to trust when it has paid out: INC-549 (a probe asserting the new path's EFFECT caught a fix shipping 100 % inert behind its own guard), INC-557 (a temporary forced-reset probe drove a branch no healthy deck reaches, confirming a jury-flagged hang fix by execution). 2026-12: 72 of 541 jury-caught errors have this card as the nearest. INC-573 (a weak test replaced by another weak test), INC-579 (a gate script with two ways to a false verdict), INC-586 (5 of 5 pass with the fix removed), INC-593 (NaN as "not set" marker and as result), INC-578 (a test filter taken from the diff). A deliberate break covers the version it breaks: break the latest fix, not only the original change.
 **Enforcement:** `doc/ai_collaboration_protocol.md` — add a required "falsifier" line to any probe or experiment proposal, and an auditor duty to check experiment design, not only conclusions. `Status: proposed`
 **Applicability:** Universal.
 **Exceptions:** None. A check with no failure mode is not cheaper than no check; it is more expensive, because it produces false confidence.
@@ -271,7 +285,7 @@ More analysis is the wrong move when:
 **Rule:** Validate cached or persisted state against everything that determines its contents, not against its nominal input. When validation fails, say so loudly — never fall back silently.
 **Failure signature:** Editing an input changes nothing, or a doc-only edit changes results → a cache keyed on the wrong thing, or an orphaned duplicate file the target does not compile → compare what the checksum covers against what actually feeds the artifact.
 **Missed signal:** The `.bfm` case is the clearest: the file caches the *enriched* mesh — cuts, thin-shell layers, coating walls, periodicity, renumbering — and was reused on a checksum of the *raw* geometry alone. Everything that made the file worth caching was outside its validity check.
-**Evidence:** 66 incidents, 57 entries, 22 threads, 8 pre-distilled. INC-083 (a regression that was two default-initialiser flips; an exhaustive call-path audit of ~1500 lines across 57 files missed it, and diffing default member values found it immediately), INC-118 (a `!= BELFEM_QUIET_NAN` guard always true because NaN compares unequal to everything), INC-254 (`BELFEM_ERROR`'s check compiled into every build but its *reaction* did not), INC-257 (a test pinning a default tolerance the source had moved past), INC-137 (a Doxygen layout path silently unresolved because the target ran in a different working directory), INC-193 (Doxygen merging two backend headers into one entity and picking one brief).
+**Evidence:** 66 incidents, 57 entries, 22 threads, 8 pre-distilled. INC-083 (a regression that was two default-initialiser flips; an exhaustive call-path audit of ~1500 lines across 57 files missed it, and diffing default member values found it immediately), INC-118 (a `!= BELFEM_QUIET_NAN` guard always true because NaN compares unequal to everything), INC-254 (`BELFEM_ERROR`'s check compiled into every build but its *reaction* did not), INC-257 (a test pinning a default tolerance the source had moved past), INC-137 (a Doxygen layout path silently unresolved because the target ran in a different working directory), INC-193 (Doxygen merging two backend headers into one entity and picking one brief). INC-585 (an old `.bfm` and an old dump both bypassed a new tie; the check that closed them read the deck text instead of the loaded mesh).
 **Enforcement:** ENG — extend the `.bfm` config-tag check to every cached artifact; add a startup assert that a loaded cache's tag covers the enrichment inputs. PROC — add "diff default initializers and class-level constants" as an explicit numbered step in the regression-hunting checklist. `Status: proposed`
 **Applicability:** Universal; sharpest for `.bfm`, build trees, and vendor defaults.
 **Exceptions:** None.
@@ -282,7 +296,7 @@ More analysis is the wrong move when:
 **Rule:** State which rung of the evidence ladder supports the claim. "Verified" requires a named executable gate that ran. Concurring audits never lift a claim past a static source trace. A jury brief's "established facts" section may contain only firsthand, re-read facts.
 **Failure signature:** A reviewed-clean change fails on first run → the claim rested on agreement or on a build → stop reviewing and run the gate; the stop condition is already in the protocol.
 **Missed signal:** The word itself. In INC-090 three-AI agreement on a sign structure was recorded as verification while five errors were caught in that same round; in INC-262 three read-only passes signed off on code sitting below an early `return`, and a smoke run caught it immediately.
-**Evidence:** 62 incidents, 62 entries, 27 threads, 12 pre-distilled — the widest thread spread in the catalog, so this fails everywhere rather than in one corner. INC-218 (a jury round wasted because its brief's do-not-re-litigate section carried a secondhand number that was two kernels' counts added together; retracted the same day when Christian did the arithmetic), INC-002 ("`make hphirun` passed" used as the verification line while eight semantic defects sat in the merge), INC-198 (an incompatibility flagged in devlog, plan and commit message, with flagging treated as handling — the code did not compile on that backend), INC-360 (a mechanism "verified by execution", retracted, then re-confirmed — the retraction rested on a stale viewer frame), INC-255 (a pre-registered default refuted by an auditor citing 52 dependent sites).
+**Evidence:** 62 incidents, 62 entries, 27 threads, 12 pre-distilled — the widest thread spread in the catalog, so this fails everywhere rather than in one corner. INC-218 (a jury round wasted because its brief's do-not-re-litigate section carried a secondhand number that was two kernels' counts added together; retracted the same day when Christian did the arithmetic), INC-002 ("`make hphirun` passed" used as the verification line while eight semantic defects sat in the merge), INC-198 (an incompatibility flagged in devlog, plan and commit message, with flagging treated as handling — the code did not compile on that backend), INC-360 (a mechanism "verified by execution", retracted, then re-confirmed — the retraction rested on a stale viewer frame), INC-255 (a pre-registered default refuted by an auditor citing 52 dependent sites). INC-596 (all three auditors proposed the same change; a test refuted it), INC-598 (an approving verdict on lines that crash), INC-576 (the verification table itself reversed a number, and the next plan argued from it): the auditor's proposal and your own reconciliation are claims too.
 **Enforcement:** `doc/ai_collaboration_protocol.md` §11 — add the firsthand-only rule for brief "established facts", and require every "verified" to name its gate inline. `Status: proposed`
 **Applicability:** Universal.
 **Exceptions:** None. The vocabulary rule is cheap and it did more work than any other single practice in this corpus.
@@ -290,10 +304,10 @@ More analysis is the wrong move when:
 ## L-04 Audit the yardstick before the physics
 **Domain:** ENG
 **Trigger:** Any numerical regression, stall, unexpected convergence, or "the number looks wrong".
-**Rule:** Before touching a formulation, establish exactly what the printed number measures — which residual, against which norm, with whose default, through which display path.
+**Rule:** Before touching a formulation, establish exactly what the printed number measures — which residual, against which norm, with whose default, through which display path, in which unit (the log's dB is 10·log10), and what one line of it counts.
 **Failure signature:** Convergence stalls at a round floor, or converges implausibly fast → an exit test, a display clamp, or a library default, not the solver → recompute the quantity independently from a fresh assembly and compare.
 **Missed signal:** This is the corpus's single most transferable lesson, stated in the source feedback document: *every* regression chased turned out to be a measurement or contract artifact, not wrong physics.
-**Evidence:** 51 incidents, 55 entries, 16 threads, 6 pre-distilled. INC-231 (the printed nonlinear residual **is** the linear solve's exit residual; at rtol 1e-8 GMRES stopped on a ~4e-9 plateau, Picard "stalled", the controller promoted to Newton on exit-test noise — Christian's A/B refuted Claude's pre-registered floor model on all three predictions), INC-230 (the floor attributed to factorization accuracy when occasional 1e-16 finals proved the factor was better than the floor), INC-275 (`9.000000` was a display clamp while the dB column carried ~5.8e4), INC-226 (a relative refinement criterion against a numerically zero RHS, grinding hardest on the *best* iterates), INC-321 (a 5× speedup whose obvious causal reading was wrong — the thermal solve was 520-672 ms against a 24-33 s magnetic factorization and was never the bottleneck), INC-467 (a vendor workspace query returning below the reference minimum), INC-287 (defaults flipped as "safely reversible" that silently moved keyless decks to a different scheme).
+**Evidence:** 51 incidents, 55 entries, 16 threads, 6 pre-distilled. INC-231 (the printed nonlinear residual **is** the linear solve's exit residual; at rtol 1e-8 GMRES stopped on a ~4e-9 plateau, Picard "stalled", the controller promoted to Newton on exit-test noise — Christian's A/B refuted Claude's pre-registered floor model on all three predictions), INC-230 (the floor attributed to factorization accuracy when occasional 1e-16 finals proved the factor was better than the floor), INC-275 (`9.000000` was a display clamp while the dB column carried ~5.8e4), INC-226 (a relative refinement criterion against a numerically zero RHS, grinding hardest on the *best* iterates), INC-321 (a 5× speedup whose obvious causal reading was wrong — the thermal solve was 520-672 ms against a 24-33 s magnetic factorization and was never the bottleneck), INC-467 (a vendor workspace query returning below the reference minimum), INC-287 (defaults flipped as "safely reversible" that silently moved keyless decks to a different scheme). INC-577 (10·log10 read as 20·log10; Christian decided on the wrong number), INC-580 (printed lines counted as solves, twice).
 **Enforcement:** ENG — one-line provenance in the residual print path naming which residual it is. PROC — "what does this number measure" as the mandatory first question in any regression round; a run gate, not a review gate, for every default change. `Status: proposed`
 **Applicability:** Universal; strongest for solver tolerances, residual reporting, and vendor defaults.
 **Exceptions:** None.
@@ -304,7 +318,7 @@ More analysis is the wrong move when:
 **Rule:** Treat every planning artifact as a claim to check against the tree, never as a source. Closing a row requires reading the code. Striking a design does not retire its run gate.
 **Failure signature:** Work is planned around a documented state that no longer exists → the artifact outlived the behavior → grep the tree for the named symbol before believing the row.
 **Missed signal:** Staleness is **not reliably pessimistic**. The corpus recorded a four-for-four run of stale rows being conservative, then broke it twice: two rows were found *worse* than recorded.
-**Evidence:** 47 incidents from only 30 entries across 20 threads, 9 pre-distilled — the count is inflated by sweep entries, which is why the entries column exists. INC-144 (five plans finished without being closed, nine status lines actively misdescribing the tree), INC-145 and INC-506 (rows written as open that were already fixed — one of them fixed in the same devlog's own addendum), INC-496 ("struck is not verified" — the run gate survives in the status column, which is why that column is never struck), INC-500 (a diagnostic recorded as landed whose functions exist with zero consumers tree-wide), INC-133 (the devlog index missing entries on disk), INC-504 (an input key whose *behavior* changed while both contract artifacts still described the reverted behavior).
+**Evidence:** 47 incidents from only 30 entries across 20 threads, 9 pre-distilled — the count is inflated by sweep entries, which is why the entries column exists. INC-144 (five plans finished without being closed, nine status lines actively misdescribing the tree), INC-145 and INC-506 (rows written as open that were already fixed — one of them fixed in the same devlog's own addendum), INC-496 ("struck is not verified" — the run gate survives in the status column, which is why that column is never struck), INC-500 (a diagnostic recorded as landed whose functions exist with zero consumers tree-wide), INC-133 (the devlog index missing entries on disk), INC-504 (an input key whose *behavior* changed while both contract artifacts still described the reverted behavior). INC-592 (a guard built on the search its own plan had ruled out). Plan steps dropped without a word were six further findings in the threads of 2026-12-26/27.
 **Enforcement:** Register protocol — closure requires two new fields, "why prior tests missed it" and "residual risks", plus a lessons check naming the violated card. `scripts/check_doc_claims.py` extended in the code→document direction. `Status: proposed`
 **Applicability:** Universal.
 **Exceptions:** None.
@@ -342,7 +356,7 @@ More analysis is the wrong move when:
 **Failure signature:** A claim survives review rounds and then dissolves when someone follows the pointer → the pointer was confirmed by recognition → re-follow it before defending the claim.
 **Second signature (2026-08-29):** a COUNT or an enumeration stated as a fact about the tree, produced by a search whose scope was narrower than the claim. Both instances were caught by others, and one was nearly reported back as a discrepancy in a peer's correct work (INC-544, INC-545). Discriminator: if the claim is universal ("the only", "none", "N rows"), print the hits and count the printout — never report the number alone.
 **Missed signal:** The measurement that forced the existing anchoring rule: of 87 `file:line` citations in one document, 26 were stale and 24 had shifted by the same offset — and the document and the code had been edited *in the same commits*. Discipline was being followed and still failed, because a line number is already wrong by the time it is committed.
-**Evidence:** 37 incidents, 25 entries, 15 threads, 6 pre-distilled. **INC-543 to INC-547 (2026-08-29) are five violations in ONE session, by an agent that had this card available** — the rule did not fail, it failed to FIRE; that is the datum, and it is why the enforcement line below now names a mechanical check rather than a standing instruction. Earlier: INC-166 and INC-501 (an incident attributed to the wrong row, wrong on both halves — the revert is `61bbfa11` dated 2026-08-11, and the cited row is unrelated; it survived a jury round plus two independent reads), INC-216 (three references confirmed by recognition, correct at one commit and stale at the next), INC-390 (a map asserted to exist from session memory and refuted — it had been removed), INC-531 (an entire exchange conducted on reported numbers, where the decisive bit-identical value was the *previous run's file still open in the viewer*), INC-405 (text from the shell/`rg` channel mangling words, so quoted identifiers had to be Read-confirmed).
+**Evidence:** 37 incidents, 25 entries, 15 threads, 6 pre-distilled. **INC-543 to INC-547 (2026-08-29) are five violations in ONE session, by an agent that had this card available** — the rule did not fail, it failed to FIRE; that is the datum, and it is why the enforcement line below now names a mechanical check rather than a standing instruction. Earlier: INC-166 and INC-501 (an incident attributed to the wrong row, wrong on both halves — the revert is `61bbfa11` dated 2026-08-11, and the cited row is unrelated; it survived a jury round plus two independent reads), INC-216 (three references confirmed by recognition, correct at one commit and stale at the next), INC-390 (a map asserted to exist from session memory and refuted — it had been removed), INC-531 (an entire exchange conducted on reported numbers, where the decisive bit-identical value was the *previous run's file still open in the viewer*), INC-405 (text from the shell/`rg` channel mangling words, so quoted identifiers had to be Read-confirmed). INC-576, INC-594 (a true theorem, a false sentence around it).
 **Enforcement:** `CLAUDE.md` standing instruction — any specific number or ID in a final document carries a same-session re-read; without one it is UNVERIFIABLE by definition. Machine contracts anchor on greppable tokens, never line numbers. **Partially mechanized 2026-08-29:** `scripts/check_doc_claims.py` now recounts the debt register's open `[P]`/`[W]` rows and diffs them against the header sentence — the one count in this corpus that had drifted three times in a day. It caught the author of the rule getting it wrong within the hour of writing it. The general case (arbitrary counts, cross-file line anchors) remains unmechanised. `Status: partially enforced`
 **Applicability:** Universal; risk rises with session length.
 **Exceptions:** None.
@@ -353,7 +367,7 @@ More analysis is the wrong move when:
 **Rule:** Before reasoning about a path, prove it executes — a work count, a probe, or a deliberate break that must fail. A path with no consumer, no test and no run is unknown code, not working code.
 **Failure signature:** A fix changes nothing, or a quantity is zero where physics says it should not be → the path never ran → count the work it claims to do (sources set, edges tied, facets tagged) and check the count is non-zero.
 **Missed signal:** Read-only audits are structurally bad at this, and the corpus says so repeatedly: three read-only passes signed off on code below an early `return` (INC-262), and the first smoke run caught it in seconds. Reading tells you what code *would* do; only running tells you whether it *does*.
-**Evidence:** 24 incidents, 29 entries, 12 threads. This cluster **was not in the pre-validated seed list** and was proposed independently by three of six blind assigners working on disjoint slices. INC-005 (a flagging call placed before the thing it flags is created), INC-025 (loops gated on flags nothing sets until after the loop), INC-041 (weights computed and never handed to `set_sources`), INC-073 (a helper declared and defined, called by nothing), INC-064 (a call behind an always-aborting `default:`), INC-403 (a Newton path forced to Picard every timestep), INC-438 (a branch hardcoded off and broken when forced), INC-141 (`tests/core` never built by `make check`), INC-523 (a committed test calling an API that never existed), INC-458 (a `getri` wrapper whose final call re-factorized instead of inverting), INC-150 (a parallel database path that silently produced nothing).
+**Evidence:** 24 incidents, 29 entries, 12 threads. This cluster **was not in the pre-validated seed list** and was proposed independently by three of six blind assigners working on disjoint slices. INC-005 (a flagging call placed before the thing it flags is created), INC-025 (loops gated on flags nothing sets until after the loop), INC-041 (weights computed and never handed to `set_sources`), INC-073 (a helper declared and defined, called by nothing), INC-064 (a call behind an always-aborting `default:`), INC-403 (a Newton path forced to Picard every timestep), INC-438 (a branch hardcoded off and broken when forced), INC-141 (`tests/core` never built by `make check`), INC-523 (a committed test calling an API that never existed), INC-458 (a `getri` wrapper whose final call re-factorized instead of inverting), INC-150 (a parallel database path that silently produced nothing). INC-582 (a repair planned at a call the failing run never reaches), INC-574 (tests on a conductor that was not coupled).
 **Enforcement:** ENG — new wiring lands with an assert on its work count, not only on its inputs; every test target appears in the `check` dependency list and CI-less discipline is replaced by a `check` completeness assertion. PROC — "has this executed?" as a standing audit question with a named answer. `Status: proposed`
 **Applicability:** Universal; highest yield on newly wired paths and vendor wrappers.
 **Exceptions:** None.
@@ -375,7 +389,7 @@ More analysis is the wrong move when:
 **Rule:** Before shipping, state which rank owns each entity and what a non-owner does. Run the second backend if the change touches `data()`, strides, or layout.
 **Failure signature:** Correct in serial, wrong or hanging in parallel → ownership advertised but not used, or a hidden collective → check for a rank guard around the producer and what the consumer does without it.
 **Missed signal:** "Serial works" was repeatedly read as "the file and the load path are correct". In INC-391 the serial load was *silently wrong too* — 16761 facets instead of 12285 — and the parallel crash was the first thing loud enough to notice.
-**Evidence:** 17 incidents, 16 entries, 10 threads. INC-046 (a map populated on root and dereferenced on every rank), INC-070 (a bug parallel-only: all duplicates of an owned original inserted into the owned-node bitset without an ownership check), INC-143 (Matrix MPI transfers shipping a stale `capacity()` because Blaze never shrinks it), INC-299 (a duplicate whose own-side elements live on a non-owner rank claimed by nobody, leaving its row silently 0.0), INC-534 (a fix distributing all history levels while verifying only the read ones — a near-miss caught by audit), INC-517 (an error rejecting the legitimately empty worker-rank table).
+**Evidence:** 17 incidents, 16 entries, 10 threads. INC-046 (a map populated on root and dereferenced on every rank), INC-070 (a bug parallel-only: all duplicates of an owned original inserted into the owned-node bitset without an ownership check), INC-143 (Matrix MPI transfers shipping a stale `capacity()` because Blaze never shrinks it), INC-299 (a duplicate whose own-side elements live on a non-owner rank claimed by nobody, leaving its row silently 0.0), INC-534 (a fix distributing all history levels while verifying only the read ones — a near-miss caught by audit), INC-517 (an error rejecting the legitimately empty worker-rank table). INC-570 (a branch on state that ranks without elements do not update; four ranks hang).
 **Enforcement:** ENG — a parallel smoke run on 2 and 4 ranks as a merge gate for anything touching ownership, transfers, or persistence; extend the existing battery to run under both backends. `Status: proposed`
 **Applicability:** MPI paths, persistence, postprocessing, matrix transfers.
 **Exceptions:** Genuinely serial-only utilities, stated explicitly.
@@ -386,7 +400,7 @@ More analysis is the wrong move when:
 **Rule:** Treat the first post-restore step as a different program. Seeding, first Δt, integrator history and solver birth state are each explicitly restored or explicitly re-derived — and the choice is written down.
 **Failure signature:** Healthy live run, sick resumed run at the same state → something the process earned over time was not restored → compare against a **cold** run at the same state; an artifact that fires once per process is not about the restore.
 **Missed signal:** The contract was documented in four places as "BDF spacing deliberately not persisted" while the dump carried hundreds of megabytes of field history — the expensive half was saved and the three integrator members that made it usable were not.
-**Evidence:** 11 incidents, 11 entries, 4 threads. INC-339 (a restart discarding its full history and re-anchoring at BDF1), INC-441 (`load_memdump` called before `set_circuit`, so the load was a silent no-op), INC-393 (a topology map built pre-enrichment and reused post-load), INC-012 (a restore path unusable on one construction route because Hesse forms were absent). The thread's final state caps the re-entry step at the deck's `initial timestep` and deliberately reverses the Δt half of the earlier restart-cliff policy — with the mechanism still only a leading hypothesis, which is itself worth knowing before someone "fixes" it again.
+**Evidence:** 11 incidents, 11 entries, 4 threads. INC-339 (a restart discarding its full history and re-anchoring at BDF1), INC-441 (`load_memdump` called before `set_circuit`, so the load was a silent no-op), INC-393 (a topology map built pre-enrichment and reused post-load), INC-012 (a restore path unusable on one construction route because Hesse forms were absent). The thread's final state caps the re-entry step at the deck's `initial timestep` and deliberately reverses the Δt half of the earlier restart-cliff policy — with the mechanism still only a leading hypothesis, which is itself worth knowing before someone "fixes" it again. INC-587 ("the first step overwrites them" — the reader of the history was not opened), INC-598 (a dump written under another scheme).
 **Enforcement:** ENG — a restart regression: dump at step N, restore, and require the first step's iterate count to match the live run's within a stated tolerance. `Status: proposed`
 **Applicability:** All persistence and restart paths.
 **Exceptions:** None.
@@ -408,7 +422,7 @@ More analysis is the wrong move when:
 **Rule:** A model built from one sample is a hypothesis about that sample. Widen the sample before it sets a threshold, a severity, or a decision.
 **Failure signature:** A clean first port followed by a grossly wrong second → the first sample was benign, not representative → run the widest cheap sweep available before generalizing.
 **Missed signal:** The benign-first-sample trap is the sharpest form. Copper's Bézier spans happen to be balanced, so the first audit pass came back clean; Silver and Indium then exposed a root-finder converging on an extrapolated second root, and a census found five of seventeen in-tree bases non-monotone on the wider bracket.
-**Evidence:** 7 incidents, 6 entries, 6 threads, 2 pre-distilled. INC-308 (a mesh-format claim written into the register, two index files, a plan and a README, refuted by `head -3` on a working counterexample that had been in the tree all along), INC-379 (a crossover measured as non-existent on one machine, contradicted by an independent re-measurement on different hardware), INC-132 (a flagged fit defect withdrawn once the comparison widened across metals), INC-532 (a linear drift-accumulation model that holds only without conduction or source).
+**Evidence:** 7 incidents, 6 entries, 6 threads, 2 pre-distilled. INC-308 (a mesh-format claim written into the register, two index files, a plan and a README, refuted by `head -3` on a working counterexample that had been in the tree all along), INC-379 (a crossover measured as non-existent on one machine, contradicted by an independent re-measurement on different hardware), INC-132 (a flagged fit defect withdrawn once the comparison widened across metals), INC-532 (a linear drift-accumulation model that holds only without conduction or source). INC-581 (passed two juries, refuted by the A/B run), INC-590 (a condition per rim taken for the global one).
 **Enforcement:** PROC — a threshold or severity derived from measurement states its sample size and span inline. `Status: proposed`
 **Applicability:** Fits, thresholds, performance crossovers, severity ratings.
 **Exceptions:** None.
@@ -427,10 +441,10 @@ More analysis is the wrong move when:
 ## L-16 A new guard is a new failure mode
 **Domain:** ENG
 **Trigger:** Adding or tightening a `BELFEM_ASSERT` or `BELFEM_ERROR`, especially one written from reading a single call site.
-**Rule:** Before adding a guard, enumerate the legal states it must accept — empty containers, worker ranks, NaN, degenerate geometry, boundary parameter values. Then check the comparison actually has the sense you intend.
+**Rule:** Before adding a guard, enumerate the legal states it must accept — empty containers, worker ranks, NaN, degenerate geometry, boundary parameter values. Then enumerate the illegal states it must stop, each with the route by which it arrives (fresh build, cache, named file, restart), and check that missing evidence is reported as missing. Then check the comparison actually has the sense you intend.
 **Failure signature:** An abort on a case that used to work → the guard, not the data → read the guard against the legal state set, and check NaN and empty separately since both defeat naive comparisons.
 **Missed signal:** These guards were added *as hardening*, which is why they were not scrutinized. INC-155's own verdict states the missing rule verbatim: it is "not hardening; it is a new failure mode".
-**Evidence:** 4 incidents, 5 entries, 3 threads, 1 pre-distilled. INC-096 (an inverted assert firing on every healthy interface in debug while leaving the release divide-by-zero path completely unguarded — wrong in both directions at once), INC-122 (an assert on a discriminant that legitimately vanishes at n = 4), INC-155 (an error rejecting the deliberately rank-tolerant empty worker table), INC-126 (a sharing condition checking `Py(3) == Qy(3)` where the curves share the last P and the *first* Q).
+**Evidence:** 4 incidents, 5 entries, 3 threads, 1 pre-distilled. INC-096 (an inverted assert firing on every healthy interface in debug while leaving the release divide-by-zero path completely unguarded — wrong in both directions at once), INC-122 (an assert on a discriminant that legitimately vanishes at n = 4), INC-155 (an error rejecting the deliberately rank-tolerant empty worker table), INC-126 (a sharing condition checking `Py(3) == Qy(3)` where the curves share the last P and the *first* Q). The other direction, since 2026-12 the more frequent one: guards that let through what they exist to stop. INC-584 (no evidence counted as "met", copied into the next guard a day later), INC-569 (checked on the fresh build only), INC-588 (a range guard that overflows), INC-597 (one key wrong in both directions).
 **Enforcement:** ENG — a guard added to a hot or shared path ships with a test that exercises its legal-but-extreme states. `Status: proposed`
 **Applicability:** All assertion and error sites; highest risk in shared framework code.
 **Exceptions:** None.
@@ -441,7 +455,7 @@ More analysis is the wrong move when:
 **Rule:** Before deleting, name the specific thing that would break if it were load-bearing, and check that thing. "Dead" and "inert" are different properties.
 **Failure signature:** A deletion compiles clean and results move → the construct had a side effect its name did not advertise → restore it and bisect the observable it was holding up.
 **Missed signal:** Both cases were *reasoned* deletions with plausible arguments, and the reasoning was the problem. Neither the "pure overhead" loop of INC-396 nor the dead includes of INC-444 was checked against what it actually did before it went.
-**Evidence:** 2 incidents, 2 entries, 2 threads, 1 pre-distilled. INC-396 (a loop deleted as "pure overhead" that was resetting a key count from the raw facet count to the post-`unique()` count, leaving connectivity ~2× oversized), INC-444 (includes that were dead but not inert, transitively supplying a `using namespace` and a constant).
+**Evidence:** 2 incidents, 2 entries, 2 threads, 1 pre-distilled. INC-396 (a loop deleted as "pure overhead" that was resetting a key count from the raw facet count to the post-`unique()` count, leaving connectivity ~2× oversized), INC-444 (includes that were dead but not inert, transitively supplying a `using namespace` and a constant). INC-583 (two lifted aborts had been the only stop for a wrong current), INC-591 (a check removed as covered).
 **Enforcement:** ENG — a deletion-only change is a run gate, not a review gate, when it touches a numerical path. `Status: proposed`
 **Applicability:** Universal; highest risk for loops and includes whose side effects their names do not advertise.
 **Exceptions:** Deletions covered by a test that would fail if the construct mattered.
@@ -452,7 +466,7 @@ More analysis is the wrong move when:
 **Rule:** A retryable state returns a status to the controller above it. A wrong-answer state hard-fails in release. Neither is ever silent, and neither aborts a run the controller could have rescued.
 **Failure signature:** A run dies on a condition the controller handles, or continues on one it cannot → the tier is wrong → ask what policy exists above this call and whether it can act on the signal.
 **Missed signal:** Vendor return codes rarely map one-to-one onto tiers. MUMPS returns warnings as a *sum* of flags, so a `> 0` test conflates an expected `+8` on ill-conditioned HTS systems with a genuine fault — both auditors raised the scope guard independently.
-**Evidence:** 2 incidents, 2 entries, 1 thread — the thinnest card here, promoted deliberately because **the rule already exists in `CLAUDE.md`** ("Third category — expected algorithmic failure, never an abort") and these are that rule being violated anyway. A documented rule that is still violated needs enforcement, not restatement. INC-215 (the MUMPS warning-sum scope guard), plus the PETSc soft-fail work that turned a `DIVERGED_ITS` abort into a controller timestep cut.
+**Evidence:** 2 incidents, 2 entries, 1 thread — the thinnest card here, promoted deliberately because **the rule already exists in `CLAUDE.md`** ("Third category — expected algorithmic failure, never an abort") and these are that rule being violated anyway. A documented rule that is still violated needs enforcement, not restatement. INC-215 (the MUMPS warning-sum scope guard), plus the PETSc soft-fail work that turned a `DIVERGED_ITS` abort into a controller timestep cut. INC-571 and INC-572: the failure was reported correctly and the state after it still lost data. Follow the caller of the failing return to the end.
 **Enforcement:** ENG — audit every vendor return-code check for flag-sum semantics; `doc/coding_philosophy.md` already states the tier rule, so the gap is a check, not text. `Status: proposed`
 **Applicability:** Solver wrappers, vendor interfaces, controller-adjacent code.
 **Exceptions:** None.
@@ -477,7 +491,8 @@ in-run failures against restart successes instead.
 **Evidence:** INC-540 (dl20260828_quenchfront_night §1: the seed hole — three runs consumed,
 a manual restart ladder, 15-reject cascades at 2 µs; one-line fix, validated in production the
 same hour). The jury's differential audit also refuted the dispatching session's own prime
-suspect — the BDF un-shift slot — because the retry's re-shift heals it before assembly.
+suspect — the BDF un-shift slot — because the retry's re-shift heals it before assembly. INC-595 (a new
+fallback restored only the members named by the last finding, in three successive repairs).
 
 ## L-20 A stack of half-working mitigations marks one undiagnosed defect
 
@@ -585,10 +600,32 @@ lacks the operation you need is the work item.
 **Trigger:** Writing or reviewing `abs(`, `floor(`, `sqrt(`, `pow(`, `exp(` — any C math name — on a `real` inside `namespace belfem` without `std::`; porting to a new toolchain; a golden test failing by a fraction of a percent on one platform only.
 **Rule:** Qualify every floating-point math call with `std::` (or bring the `<cmath>` overload set in explicitly). Unqualified `abs` on a `double` resolves to whatever the include chain happens to declare at global scope: with libstdc++ that is often only the C `int abs(int)`, which truncates the argument silently; libc++ and other include orders expose `::abs(double)` and the same source is correct. `-Wall -Werror` does not catch it — GCC's `-Wabsolute-value` is C-only. Since 0.9.1 the build carries `-Wfloat-conversion` (warning-only) precisely so the narrowing is reported; treat any such warning on a math call as this defect, not as noise.
 **Failure signature:** A convergence loop exits immediately (`while ( abs( f ) > 1e-12 )` with |f| < 1 is `0 > 1e-12`), a threshold test drops every entry with magnitude below 1, a golden value is off by ~1 % at one temperature and by less further away → the residual was truncated to an integer → `static_assert( std::is_same_v< decltype( abs( -0.5 ) ), double > )` in the translation unit is the discriminator; it fails on the integer path.
-**Evidence:** INC-565 (2026-09-13, `dl20260913_ybco_test_int_abs.md`): `YBCOThermalConductivity.RepresentativeTemperaturesAreFinitePositive` failed on Ubuntu 24.04 / GCC 13.3 by −0.94 % at 20 K; `Metal::set_RRR`'s secant loop never ran, so every metal on that toolchain carried its initial `rho_0`. Eleven sites in eight files had the same shape, including the `Tmatrix` sparsity test and the `belfem` thermal/electromagnetic clock sync. The goldens had been baked on a toolchain where the same source found the `double` overload, so the suite was green there and the defect invisible. Same release, same class: `cl_Logger.hpp` passing a formatted message as a `printf` format string, latent UB on every platform, surfaced only by Ubuntu's injected `-Wformat-security`.
+**Evidence:** INC-567 (2026-09-13, `dl20260913_ybco_test_int_abs.md`): `YBCOThermalConductivity.RepresentativeTemperaturesAreFinitePositive` failed on Ubuntu 24.04 / GCC 13.3 by −0.94 % at 20 K; `Metal::set_RRR`'s secant loop never ran, so every metal on that toolchain carried its initial `rho_0`. Eleven sites in eight files had the same shape, including the `Tmatrix` sparsity test and the `belfem` thermal/electromagnetic clock sync. The goldens had been baked on a toolchain where the same source found the `double` overload, so the suite was green there and the defect invisible. Same release, same class: `cl_Logger.hpp` passing a formatted message as a `printf` format string, latent UB on every platform, surfaced only by Ubuntu's injected `-Wformat-security`.
 **Enforcement:** `-Wfloat-conversion` in `config/compiler/config_gcc.cmake` (warning, not error, since 0.9.1). Unenforced beyond that: a grep for `[^:]\babs(` / `floor(` / `sqrt(` on non-integer arguments outside `std::` would make it mechanical. `Status: proposed (warning-enforced)`
 **Applicability:** Any translation unit; the hazard is strongest in `src/physics` and `src/math`, where the naming exemption encourages code that reads like the equation and the unqualified name looks natural. Integer `abs` on integer coefficients (the cohomology core) is the intended overload and is exempt.
 **Exceptions:** None found. A build that is green on one toolchain is not evidence for another; the nightly matrix runs one toolchain.
+
+## L-24 An open doubt in your own pre-registration is work, not a question for the jury
+**Domain:** AGENT
+**Trigger:** Writing a pre-registration, a plan or a report that contains "not traced", "I assume", "I know no other", "both must agree", "not tried", "harmless either way", or a low or medium confidence on a load-bearing point.
+**Rule:** Before dispatch, settle every doubt that a file or a short run can settle: open the caller, find who writes the variable, load the old file. Dispatch only what is left, and say what was tried. A doubt that stays open blocks approval; it is not a footnote.
+**Failure signature:** An auditor returns your own remark as a P0 or P1 → the doubt was recorded instead of followed → take the next open remark and settle it before anything else.
+**Missed signal:** The pre-registration looks like diligence, and writing the doubt down feels like dealing with it. The author usually needed one more file: the callee, the writer, the input reference.
+**Evidence:** 29 of 245 errors in two of the five ledgers of 2026-12 matched a doubt noted before dispatch. INC-568 (P0: "not traced through `relink_elements`", and that call was the break), INC-570 (P0: a hang on four ranks), INC-569 (the same gap written down twice and dispatched), INC-585 ("I know no other way to declare a period"; the input reference documents one).
+**Enforcement:** `.claude/skills/code-with-jury/SKILL.md`, step 2. `Status: proposed (procedure only)`
+**Applicability:** Every jury round, and every report to Christian.
+**Exceptions:** Physics and design questions, which go to Christian, and doubts only a build or a long run can settle. Name that run as the gate.
+
+## L-25 Repair the class, not the reported case
+**Domain:** PROC
+**Trigger:** Fixing a jury finding, a failed test or a user report; above all the second finding on the same guard, record, test or rollback.
+**Rule:** Before editing, write down the class the finding belongs to and all its members: every route into the guard, every member a rollback must restore, every caller of the changed return. Repair the list and give the repair its own failing test. If the same place fails again, stop patching and look for the design choice that produces the cases.
+**Failure signature:** Round after round finds a new case, always in the previous fix and never in the original idea → the class has not been named → ask what the last three findings have in common.
+**Missed signal:** Each repair was correct for the case reported, so each looked finished. The auditor names a specimen; the author treats it as the population.
+**Evidence:** 87 of 541 errors (16 %) in the threads of 2026-12 came from an earlier fix of the same thread. INC-599 (nine reports; one ruling removed the class that five rounds of patches had not), INC-595 (a rollback completed member by member), INC-571 (one failure path, three repairs), INC-575 (the repair of a slow restart was unstable), INC-588 (an overflow guard that overflows), INC-586 (a fix no test could see).
+**Enforcement:** `.claude/skills/code-with-jury/SKILL.md`, step 6. `Status: proposed (procedure only)`
+**Applicability:** Universal; strongest for guards, persistence, rollback and failure paths.
+**Exceptions:** A finding that is truly a single literal or a typo. Say so in the reconciliation.
 
 # ANNEX — candidates not promoted to cards
 
@@ -614,6 +651,9 @@ recorded so a second pass can find them, not because they are wrong.
   adversaries by default.* Pre-registration and refutation-seeking came from Christian's
   process, not from the model's defaults. Partly covered by L-01 and L-03; recorded because
   the general habit is broader than either card.
+- **Ownership across a throw** (1 incident, 1 thread) — *a refusal placed between `new` and `delete`
+  leaks where errors throw.* INC-589: three sites in one thread, named and repeated. Hold the object
+  in a `unique_ptr` during setup, or refuse before allocating.
 - **36 uncertain assignments** were flagged by the assigners themselves during clustering, each
   recorded with its rival cluster and the question that would settle it. None of them changes
   whether a card exists.
