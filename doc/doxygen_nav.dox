@@ -282,6 +282,7 @@ Module source: `src/physics/materials`
 @subpage physics_materials_index
 @subpage physics_materials_alloy_homogenization
 @subpage physics_materials_callaway_thermal_conductivity
+@subpage physics_materials_hts_jc_table_construction
 @subpage physics_materials_material_property_sources
 @subpage physics_materials_materials_contracts_and_invariants
 @subpage physics_materials_materials_usage_guide

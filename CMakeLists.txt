@@ -517,17 +517,6 @@ if(DOXYGEN_FOUND)
     # Input proper paths #> need to replace CMAKE_SOURCE_DIR in there
     configure_file(Doxyfile.in ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile @ONLY)
 
-    # The markdown page tree (anchors + doc/doxygen_nav.dox) is generated. Refresh it
-    # before every run so a newly added document shows up in the navigation.
-    find_package(Python3 COMPONENTS Interpreter QUIET)
-    if(Python3_Interpreter_FOUND)
-        set(BELFEM_DOC_INDEX_CMD
-            COMMAND ${Python3_EXECUTABLE}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/scripts/update_doc_index.py)
-    else()
-        set(BELFEM_DOC_INDEX_CMD)
-    endif()
-
     # The HTML header is generated from the INSTALLED Doxygen on every run and then
     # patched, rather than checked into the repository. Doxygen does not warn when a
     # custom header is stale, so a checked-in one would silently lose the navigation
@@ -560,8 +549,6 @@ if(DOXYGEN_FOUND)
 
     # Create a doxygen make target
     add_custom_target(doc
-            ${BELFEM_DOC_INDEX_CMD}
-
             # Normalise a COPY of the configured Doxyfile to the installed Doxygen.
             COMMAND ${CMAKE_COMMAND}
                     -DDOXYGEN=${DOXYGEN_EXECUTABLE}

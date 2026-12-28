@@ -186,14 +186,17 @@ Everything under `doc/` and `src/<module>/doc/` is rendered into the generated
 documentation by `make doc`, so these files have two audiences: people reading the
 repository on the web, and people browsing the generated site.
 
-Two pieces of Doxygen wiring are **generated, never hand-written**:
+The following Doxygen content is **generated, never hand-written**:
 
 - the `{#anchor}` on each document's top heading, which fixes its page URL
 - `doc/doxygen_nav.dox`, which holds the whole page hierarchy as `@subpage` directives
+- `doc/groups.dox`, which holds the module groups
+- the page tree in `doc/mainpage.md`, between its `BEGIN` and `END` markers
 
-Run `scripts/update_doc_index.py` after adding, renaming or removing a document. It is
-idempotent, and `make doc` runs it automatically. `--check` reports pending changes and
-exits non-zero, for a hook or CI job.
+After adding, renaming or removing a document, run `python3 scripts/update_doc_index.py` and
+commit all files it changes. `make doc` does not run the script, because the build does not
+depend on Python. `--check` reports pending changes without writing them and exits non-zero if
+there are any, for a hook or CI job.
 
 Consequences for authors:
 

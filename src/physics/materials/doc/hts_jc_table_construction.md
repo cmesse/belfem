@@ -1,4 +1,4 @@
-# Building a jc / n Table for an HTS Conductor
+# Building a jc / n Table for an HTS Conductor {#physics_materials_hts_jc_table_construction}
 
 **Date:** 2026-10-26
 **Purpose:** How to turn measured or fitted critical-current data for an HTS tape or cable into an
