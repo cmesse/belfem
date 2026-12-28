@@ -131,6 +131,8 @@ namespace belfem
                 //! meanings across the algorithms
                 Vector< real > mRhsOriginal;
 
+                bool mAcceptZeroLoad = false ;
+
                 //! retained scratch for the fixed-dof value scrape in
                 //! compute_residual() — a per-call Vector on the iterate
                 //! path violates the no-hidden-allocation rule
@@ -393,6 +395,25 @@ namespace belfem
                  */
                 void
                 compute_residual();
+
+//------------------------------------------------------------------------------
+
+                /**
+                 * Master only, after compute_residual(). Adds the load -aBlock * ( x - x0 ) of the free
+                 * dofs aDofs to the linear system, x0 being the committed state. The reported
+                 * residual stays the one at x0.
+                 */
+                void
+                add_dof_coupling( const Cell< Dof * > & aDofs, const Matrix< real > & aBlock );
+
+//------------------------------------------------------------------------------
+
+                /**
+                 * If true, residual() treats a zero residual of a zero load as converged.
+                 * Otherwise it returns NaN.
+                 */
+                void
+                accept_zero_load( const bool aFlag );
 
 //------------------------------------------------------------------------------
 
@@ -660,6 +681,12 @@ namespace belfem
                 unite_dofs(
                         const Cell< Vector<id_t > > & aConnectivities,
                                Vector< id_t > & aConnectivity );
+
+//------------------------------------------------------------------------------
+
+                //! Master only. Reserves the matrix entries between all terminal currents of a circuit.
+                void
+                link_circuit_dofs( Vector< id_t > & aGraphData );
 
 
 //-----------------------------------------------------------------------------

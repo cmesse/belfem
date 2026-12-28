@@ -12,6 +12,7 @@
 #include "typedefs.hpp"
 #include "cl_SpMatrix.hpp"
 #include "cl_SolverSUPERLU.hpp"
+#include "cl_Logger.hpp"
 
 #ifdef BELFEM_SUPERLU
 // SpMatrix index arrays ( belfem::int_t ) are handed to SuperLU without a
@@ -52,6 +53,7 @@ namespace belfem
             }
 
             this->numeric();
+            if ( this->failed() ) return ;
             this->solve( aLHS, aRHS );
         }
 
@@ -65,6 +67,7 @@ namespace belfem
             }
 
             this->numeric();
+            if ( this->failed() ) return ;
             this->solve( aLHS, aRHS );
         }
 
@@ -249,6 +252,16 @@ namespace belfem
             BELFEM_ERROR( tInfo <= ( int_t ) mMatrix->n_cols(),
                 "SuperLU dgstrf ran out of memory ( %ld bytes allocated when failure occurred )",
                 ( long int )( tInfo - ( int_t ) mMatrix->n_cols() ) );
+
+            if ( tInfo > 0 && this->report_singular() )
+            {
+                message( InfoLevel::Default,
+                         "SuperLU: matrix is singular, U( %ld, %ld ) is exactly zero ( 1-based )",
+                         ( long int ) tInfo,
+                         ( long int ) tInfo );
+                this->flag_failure() ;
+                return ;
+            }
 
             BELFEM_ERROR( tInfo == 0,
                 "SuperLU dgstrf: matrix is singular, U( %ld, %ld ) is exactly zero ( 1-based )",

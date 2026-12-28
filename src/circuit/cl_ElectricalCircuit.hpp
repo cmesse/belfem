@@ -97,8 +97,31 @@ namespace belfem
             //! Current simulation time
             real mTime = 0.0 ;
 
+            //! time before the last shift(); a subtraction would not restore it exactly
+            real mPrevTime = 0.0 ;
+
             //! Relaxation factor
             real mOmega = 1.0;
+
+            static constexpr uint mMaxPasses = 20 ;
+
+            //! relative tolerance of the node balance and of the element laws
+            static constexpr real mTolerance = 1.0e-9 ;
+
+            //! absolute floor of the same, in A or V
+            static constexpr real mFloor = 1.0e-15 ;
+
+            //! scratch per node, ground last: tolerance, tolerance with rounding, summed law errors
+            Vector< real > mNodeTolerance ;
+            Vector< real > mNodeRoundoff ;
+            Vector< real > mNodeLawError ;
+            Vector< real > mDeltaX ;
+
+            //! residual in the first column, one unit current per terminal pair in the others
+            Matrix< real > mPortRhs ;
+            Matrix< real > mPortLhs ;
+
+            string mDefectReport = "" ;
 
 //-----------------------------------------------------------------------------
         public:
@@ -275,6 +298,21 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
+            CircuitStatus
+            linearize( const Vector< real > & aI, Vector< real > & aU, Matrix< real > & aZ ) override ;
+
+//-----------------------------------------------------------------------------
+
+            index_t
+            number_of_terminal_pairs() const override ;
+
+//-----------------------------------------------------------------------------
+
+            const string &
+            defect_report() const override ;
+
+//-----------------------------------------------------------------------------
+
             void
             save_timestep() override ;
 
@@ -309,8 +347,43 @@ namespace belfem
             void
             update_components();
 
+            void
+            push_unknown_current( Component * aComponent );
+
+            Cell< ElectricNode * >
+            element_nodes( const index_t aPlus, const index_t aMinus, const string & aLabel ) const ;
+
+            //! voltage difference of a terminal pair in one column of a solution
+            real
+            port_voltage( const Matrix< real > & aSolution, const index_t aPair, const index_t aColumn ) const ;
+
+            enum class Balance { NotFinite, Missed, WithinRoundoff, Met } ;
+
+            Balance
+            check_balance();
+
+            //! false if the matrix is singular
+            bool
+            newton_step();
+
 //-----------------------------------------------------------------------------
         };
+
+        inline index_t
+        ElectricalCircuit::number_of_terminal_pairs() const
+        {
+            return mTerminalPairs.size() ;
+        }
+
+//-----------------------------------------------------------------------------
+
+        inline const string &
+        ElectricalCircuit::defect_report() const
+        {
+            return mDefectReport ;
+        }
+
+//-----------------------------------------------------------------------------
 
         inline real
         ElectricalCircuit::current( const index_t aIndex ) const

@@ -18,6 +18,7 @@
 
 #include <ctime>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <iomanip>
 
@@ -238,40 +239,7 @@ namespace belfem
             mEquation->delta_time() = mDeltaTime ;
             mKernel->mesh()->time_step() = mMeshTimeStep ;
 
-            // The circuit MNA solve runs on rank 0 only. Its success/failure must be
-            // broadcast so that every rank takes the reset/return branch together —
-            // otherwise rank 0 resets while the others march into the collective solve and
-            // the run deadlocks. mCircuit is allocated on every rank, so the guard below is
-            // rank-consistent and the broadcast is a matched collective.
-            int tCircuitOK = 1 ;
-            if ( mCircuit != nullptr && mCommRank == 0)
-            {
-                mCircuit->set_timestep(mDeltaTime) ;
-                mCircuit->shift() ;
-                mCircuit->compute_MNA_matrix() ;
-                tCircuitOK = this->solve_circuit() ? 1 : 0 ;
-                if ( tCircuitOK )
-                {
-                    index_t tCount = 0 ;
-                    for ( PhysicalBoundaryCondition * tBC : mCircuitCurrentBCs )
-                    {
-                        tBC->fix( mCircuit->current( tCount++ ) );
-                    }
-                    for ( PhysicalBoundaryCondition * tBC : mCircuitVoltageBCs )
-                    {
-                        tBC->fix( mCircuit->voltage( tCount++ ) );
-                    }
-                }
-            }
-            if ( mCircuit != nullptr )
-            {
-                broadcast( tCircuitOK ) ;
-            }
-            if ( ! tCircuitOK )
-            {
-                this->reset_timestep( ResetReason::Circuit ) ;
-                return ;
-            }
+            this->shift_circuit() ;
 
             mKernel->compute_boundary_conditions( mTime ) ;
 
@@ -368,40 +336,7 @@ namespace belfem
             mEquation->delta_time() = mDeltaTime ;
             mKernel->mesh()->time_step() = mMeshTimeStep ;
 
-            // The circuit MNA solve runs on rank 0 only. Its success/failure must be
-            // broadcast so that every rank takes the reset/return branch together —
-            // otherwise rank 0 resets while the others march into the collective solve and
-            // the run deadlocks. mCircuit is allocated on every rank, so the guard below is
-            // rank-consistent and the broadcast is a matched collective.
-            int tCircuitOK = 1 ;
-            if ( mCircuit != nullptr && mCommRank == 0)
-            {
-                mCircuit->set_timestep(mDeltaTime) ;
-                mCircuit->shift() ;
-                mCircuit->compute_MNA_matrix() ;
-                tCircuitOK = this->solve_circuit() ? 1 : 0 ;
-                if ( tCircuitOK )
-                {
-                    index_t tCount = 0 ;
-                    for ( PhysicalBoundaryCondition * tBC : mCircuitCurrentBCs )
-                    {
-                        tBC->fix( mCircuit->current( tCount++ ) );
-                    }
-                    for ( PhysicalBoundaryCondition * tBC : mCircuitVoltageBCs )
-                    {
-                        tBC->fix( mCircuit->voltage( tCount++ ) );
-                    }
-                }
-            }
-            if ( mCircuit != nullptr )
-            {
-                broadcast( tCircuitOK ) ;
-            }
-            if ( ! tCircuitOK )
-            {
-                this->reset_timestep( ResetReason::Circuit ) ;
-                return ;
-            }
+            this->shift_circuit() ;
 
             mKernel->compute_boundary_conditions( mTime ) ;
 
@@ -513,6 +448,92 @@ namespace belfem
                         tRHS( tAbstractDofs( tCount++ )->index()) += tBC->value()*mDeltaTime ;
                     }
                 }
+            }
+        }
+
+        bool
+        Controller::solve_circuit()
+        {
+            if ( mCircuit == nullptr )
+            {
+                return true ;
+            }
+
+            // only rank 0 knows the result, and every rank must take the same branch
+            int tStatus = static_cast< int >( CircuitStatus::Solved );
+            if ( mCommRank == 0 )
+            {
+                for ( index_t k = 0 ; k < mCircuitDofs.size() ; ++k )
+                {
+                    mCircuitCurrents( k ) = mCircuitDofs( k )->value() ;
+                }
+
+                const CircuitStatus tResult =
+                        mCircuit->linearize( mCircuitCurrents, mCircuitVoltages, mCircuitImpedance );
+
+                if ( tResult != CircuitStatus::Failed )
+                {
+                    for ( index_t k = 0 ; k < mCircuitVoltageBCs.size() ; ++k )
+                    {
+                        mCircuitVoltageBCs( k )->fix( mCircuitVoltages( k ) );
+                    }
+                }
+                if ( tResult != CircuitStatus::Solved && gLog.info_level() > 0 )
+                {
+                    const string tLine = sprint( " circuit %s: %s",
+                            tResult == CircuitStatus::Failed ? "failed" : "not converged",
+                            mCircuit->defect_report().c_str() );
+                    std::cout << sprint( "   │%-71.71s│", tLine.c_str() ) << std::endl ;
+                }
+                tStatus = static_cast< int >( tResult );
+            }
+            broadcast( tStatus );
+            mCircuitStatus = static_cast< CircuitStatus >( tStatus );
+
+            if ( mCircuitStatus == CircuitStatus::Failed )
+            {
+                // reset_attempt() would keep the unusable state of the circuit
+                this->reset_timestep( ResetReason::Circuit );
+                return false ;
+            }
+            return true ;
+        }
+
+        void
+        Controller::couple_circuit()
+        {
+            if ( mCircuit == nullptr || mCommRank != 0 )
+            {
+                return ;
+            }
+
+            // the row of pair i holds the load scale * dt * U_i, and dU/dI = -Z
+            for ( index_t j = 0 ; j < mCircuitDofs.size() ; ++j )
+            {
+                for ( index_t i = 0 ; i < mCircuitDofs.size() ; ++i )
+                {
+                    mCircuitBlock( i, j ) = mCircuitVoltageBCs( i )->scale() * mDeltaTime * mCircuitImpedance( i, j );
+                }
+            }
+            mKernel->dofmgr()->solver_data()->add_dof_coupling( mCircuitDofs, mCircuitBlock );
+        }
+
+        void
+        Controller::shift_circuit()
+        {
+            if ( mCircuit == nullptr || mCommRank != 0 )
+            {
+                return ;
+            }
+
+            mCircuit->set_timestep( mDeltaTime );
+            mCircuit->shift() ;
+            mCircuit->compute_MNA_matrix() ;
+
+            index_t tCount = 0 ;
+            for ( PhysicalBoundaryCondition * tBC : mCircuitCurrentBCs )
+            {
+                tBC->fix( mCircuit->current( tCount++ ) );
             }
         }
 
@@ -1152,12 +1173,6 @@ namespace belfem
             mTripExit = false ;
             mMagBodyRanLastTrip = true ;
 
-            // a failed circuit solve has already rolled back the attempt
-            if ( mReset )
-            {
-                return ;
-            }
-
             this->publish_fixed_dofs( mKernel, mMinNumIterations );
             this->publish_fixed_dofs( mKernel2, mMinNumIterations2 );
 
@@ -1283,9 +1298,14 @@ namespace belfem
             this->dump_system_if_requested( mKernel->dofmgr(), "magnetic",
                                             mDumpCountMagnetic );
 
+            if ( ! this->solve_circuit() )
+            {
+                return ;
+            }
             this->impose_voltage_bcs();
 
             mKernel->dofmgr()->compute_residual();
+            this->couple_circuit();
 
             // rank-uniform after the broadcast inside residual()
             const real tEpsilonHead    = mKernel->dofmgr()->residual( mIteration );
@@ -1305,8 +1325,9 @@ namespace belfem
                 this->print_line_magnetic( tEpsilonHead, tOmega );
             }
 
-            const bool tResidualMet = tEpsilonHead    <= mRelativeEpsilonTarget
-                                   || tEpsilonHeadAbs <= mAbsoluteEpsilonTarget ;
+            const bool tResidualMet = mCircuitStatus == CircuitStatus::Solved
+                                   && (   tEpsilonHead    <= mRelativeEpsilonTarget
+                                       || tEpsilonHeadAbs <= mAbsoluteEpsilonTarget );
             const bool tConvergedM = this->energy_test( tResidualMet );
 
             // per-attempt latch for the thermal budget cut: the
@@ -1386,9 +1407,11 @@ namespace belfem
                     this->dump_system_if_requested( mKernel->dofmgr(), "magnetic",
                                                     mDumpCountMagnetic );
 
+                    // the committed currents are those of the head, so its linearisation still holds
                     this->impose_voltage_bcs();
 
                     mKernel->dofmgr()->compute_residual();
+                    this->couple_circuit();
                 }
                 tFirstTrial = false ;
 
@@ -1733,8 +1756,9 @@ namespace belfem
                 // thermal stagnation exit: with the magnetic system converged
                 // and the thermal residual bit-flat, further iterations change
                 // nothing -- the loop would otherwise grind to the iteration
-                if ( ( mEpsilon <= mRelativeEpsilonTarget
-                       || mEpsilonAbs <= mAbsoluteEpsilonTarget )
+                if ( mCircuitStatus == CircuitStatus::Solved
+                     && ( mEpsilon <= mRelativeEpsilonTarget
+                          || mEpsilonAbs <= mAbsoluteEpsilonTarget )
                      && mEpsilon2 > mRelativeEpsilonTarget2
                      && std::abs( std::log10( mEpsilon2 )
                                 - std::log10( mEpsilon20 ) ) < 0.001 )
@@ -1880,8 +1904,9 @@ namespace belfem
             // The thermal budget must allow magnetic convergence even when both counters
             // advance together. Keep the magnetic tolerance latch for this attempt because
             // later thermal updates can perturb a magnetic field that has met its target.
-            if ( mEpsilon <= mRelativeEpsilonTarget
-                 || mEpsilonAbs <= mAbsoluteEpsilonTarget )
+            if ( mCircuitStatus == CircuitStatus::Solved
+                 && ( mEpsilon <= mRelativeEpsilonTarget
+                      || mEpsilonAbs <= mAbsoluteEpsilonTarget ) )
             {
                 mMagneticHitTarget = true ;
             }
@@ -2028,11 +2053,6 @@ namespace belfem
             // trip exits certified, resets, or takes exactly one body
             mTripExit = false ;
 
-            if ( mReset )
-            {
-                return ;
-            }
-
             this->publish_fixed_dofs( mKernel, mMinNumIterations );
 
             while ( true )
@@ -2146,9 +2166,14 @@ namespace belfem
             this->dump_system_if_requested( mKernel->dofmgr(), "magnetic",
                                             mDumpCountMagnetic );
 
+            if ( ! this->solve_circuit() )
+            {
+                return ;
+            }
             this->impose_voltage_bcs();
 
             mKernel->dofmgr()->compute_residual();
+            this->couple_circuit();
 
             const real tEpsilonHead    = mKernel->dofmgr()->residual( mIteration );
             const real tEpsilonHeadAbs = mKernel->dofmgr()->absolute_residual();
@@ -2164,8 +2189,9 @@ namespace belfem
                 this->print_line_magnetic( tEpsilonHead, tOmega );
             }
 
-            const bool tResidualMet = tEpsilonHead    <= mRelativeEpsilonTarget
-                                   || tEpsilonHeadAbs <= mAbsoluteEpsilonTarget ;
+            const bool tResidualMet = mCircuitStatus == CircuitStatus::Solved
+                                   && (   tEpsilonHead    <= mRelativeEpsilonTarget
+                                       || tEpsilonHeadAbs <= mAbsoluteEpsilonTarget );
             const bool tConvergedM = this->energy_test( tResidualMet );
 
             if ( tConvergedM && mIteration >= mMinNumIterations )
@@ -2540,66 +2566,6 @@ namespace belfem
             }
         }
 
-        bool
-        Controller::solve_circuit()
-        {
-            BELFEM_ASSERT( mCircuit != nullptr, "Circuit solver is not initialized" ) ;
-
-            uint tIt_Circuit = 0 ;
-            real tOmega_Circuit = 1.0 ;
-            real tEpsilon_Circuit = BELFEM_REAL_MAX ;
-            real tEpsilon0_Circuit = BELFEM_REAL_MAX ;
-
-            std::cout << std::endl ;
-            std::cout <<     "   ┌──────────────────────────────────────────────────────────────────┐"<< std::endl ;
-            string tFormat = "   │                          Circuit solver                          │" ;
-            string tMessage = sprint( tFormat.c_str(), mRunningTimeStep, mTime * 1000, mDeltaTime * 1000 );
-            std::cout << tMessage << std::endl ;
-            std::cout <<     "   ├──────────────────────────────────────────────────────────────────┤"<< std::endl ;
-
-            while ( tIt_Circuit < mMaxNumIterations && tEpsilon_Circuit > mRelativeEpsilonTarget  )
-            {
-                tEpsilon0_Circuit = tEpsilon_Circuit ;
-
-                tIt_Circuit++;
-
-                mCircuit->set_omega(tOmega_Circuit) ;
-                mCircuit->compute_jacobian_and_rhs();
-                mCircuit->solve() ;
-                tEpsilon_Circuit = mCircuit->residual() ;
-
-                real dB = 10. * std::log10( tEpsilon_Circuit );
-                tFormat =  "   │ Newton " ;
-                tFormat += "Step %2u, residual= %s (%7.2f dB ), relax = %6.4f │" ;
-
-                tMessage = sprint( tFormat.c_str(), tIt_Circuit,
-                    residual_string( tEpsilon_Circuit ).c_str(), dB, tOmega_Circuit );
-
-                std::cout << tMessage << std::endl ;
-
-                if(tEpsilon_Circuit < tEpsilon0_Circuit)
-                {
-                    tOmega_Circuit *= mBeta + mGamma * 2./ constant::pi * std::atan( ( tEpsilon0_Circuit - tEpsilon_Circuit ) / tEpsilon0_Circuit ) ;
-                }
-                else
-                {
-                    tOmega_Circuit*=mAlpha ;
-                }
-                tOmega_Circuit = std::min(tOmega_Circuit, 1.0) ;
-
-            }
-
-            std::cout << "   └──────────────────────────────────────────────────────────────────┘"<< std::endl ;
-
-            if (tIt_Circuit == mMaxNumIterations )
-            {
-                std::cout << "Time step not convergent, reducing the time step" << std::endl ;
-                return false ;
-            }
-
-            return true ;
-        }
-
         void Controller::reset_timestep( const ResetReason aReason )
         {
             --mRunningTimeStep ;
@@ -2695,6 +2661,17 @@ namespace belfem
             {
                 // the retry count and the budgets must be the same on every rank
                 ++mFloorRetries ;
+
+                BELFEM_ERROR( mCircuitStatus == CircuitStatus::Solved
+                              || mMaxFloorRetries == 0
+                              || mFloorRetries <= mMaxFloorRetries,
+                    "the floor retry limit ( %u ) is exhausted: the circuit %s\n"
+                    "       at the timestep %.3e s: %s\n"
+                    "       Results up to the last save point are on disk.",
+                    ( unsigned int ) mMaxFloorRetries,
+                    mCircuitStatus == CircuitStatus::Failed ? "could not be solved" : "did not converge",
+                    ( double ) tNextStep,
+                    mCommRank == 0 && mCircuit != nullptr ? mCircuit->defect_report().c_str() : "see rank 0" );
 
                 BELFEM_ERROR( mMaxFloorRetries == 0
                               || mFloorRetries <= mMaxFloorRetries,
@@ -2887,46 +2864,15 @@ namespace belfem
         void
         Controller::compute_circuit_current()
         {
-            uint tCountCircuit = 0 ;
-            for (PhysicalBoundaryCondition * tBC : mKernel->boundary_conditions())
+            for ( index_t k = 0 ; k < mCircuitDofs.size() ; ++k )
             {
-                if (tBC->type() == BoundaryConditionType::Current ||
-                    tBC->type() == BoundaryConditionType::CircuitCurrent ||
-                    tBC->type() == BoundaryConditionType::Voltage)
-                {
-                    tCountCircuit++;
-                }
-            }
+                const real tCurrent = mCircuitDofs( k )->value() ;
 
-            Cell< Dof * > & tAbstractDofs = mKernel->dofmgr()->abstract_dofs();
-            uint tCount = 0 ;
-            real tLag   = 0.0 ;
-            real tTotal = 0.0 ;
-            const bool tEstimate = mTimeErrorTolerance > 0.0 ;
-            for (PhysicalBoundaryCondition * tBC : mKernel->boundary_conditions())
-            {
-                if(tBC->type() == BoundaryConditionType::CircuitVoltage)
-                {
-                    // fix current in the circuit
-                    real tV = mCircuit->voltage( tCount );
+                BELFEM_ASSERT( tCurrent == mCircuitCurrents( k ),
+                    "terminal pair %lu: the circuit was solved for %.15e A, but the step ends at %.15e A",
+                    ( long unsigned int ) k, ( double ) mCircuitCurrents( k ), ( double ) tCurrent );
 
-                    real tI = mKernel->dofmgr()->dof(tAbstractDofs(tCountCircuit++)->id())->value() ;
-
-                    if ( tEstimate )
-                    {
-                        // read the current the circuit was solved with before it is replaced
-                        const real tChange = tI - mCircuit->current( tCount );
-                        tLag   += tChange * tChange ;
-                        tTotal += tI * tI ;
-                    }
-
-                    mCircuit->set_current_and_voltage(tCount++, tI, tV ) ;
-                }
-            }
-            mShowCircuitLag = tEstimate && tCount > 0 ;
-            if ( mShowCircuitLag )
-            {
-                mCircuitLagStep = mTimeErrorSums.add_current( tLag, tTotal, mDeltaTime );
+                mCircuit->set_current_and_voltage( k, tCurrent, mCircuit->voltage( k ) );
             }
         }
 
@@ -3039,11 +2985,6 @@ namespace belfem
                     {
                         std::cout << sprint( "    WARNING: %.0f invalid values are left out of the estimated errors over the run.",
                             mTimeErrorSums.mNumSkipped ) << std::endl ;
-                    }
-                    if ( this->circuit_lag() > mTimeErrorTolerance )
-                    {
-                        std::cout << sprint( "    WARNING: the circuit was solved with terminal currents that are off by %.1f %%. Reduce maximum timestep.",
-                            100.0 * this->circuit_lag() ) << std::endl ;
                     }
                 }
             }
@@ -3747,10 +3688,6 @@ namespace belfem
                 {
                     tRow( "Time error of rate, step / run", mTimeErrorStep, this->time_error() );
                 }
-                if ( mShowCircuitLag )
-                {
-                    tRow( "Circuit current lag, step / run", mCircuitLagStep, this->circuit_lag() );
-                }
             }
 
             tFormat  = "   │                    Time for timestep iteration     : %6u min %02u s  │" ;
@@ -3977,15 +3914,6 @@ namespace belfem
         Controller::time_error() const
         {
             return TimeErrorSums::ratio( mTimeErrorSums.mError, mTimeErrorSums.mRate );
-        }
-
-//------------------------------------------------------------------------------
-
-        real
-        Controller::circuit_lag() const
-        {
-            return mCircuit == nullptr ? BELFEM_QUIET_NAN
-                : TimeErrorSums::ratio( mTimeErrorSums.mLag, mTimeErrorSums.mCurrent );
         }
 
 //------------------------------------------------------------------------------
@@ -4906,6 +4834,51 @@ namespace belfem
                     mCircuitVoltageBCs.push( tBC );
                 }
             }
+
+            // a deck without a circuit passes nullptr, on every rank
+            if ( mCircuit == nullptr )
+            {
+                return ;
+            }
+
+            mKernel->dofmgr()->solver_data()->accept_zero_load( true );
+
+            if ( mCommRank == 0 )
+            {
+                const index_t tNumPairs = mCircuitVoltageBCs.size() ;
+                BELFEM_ERROR( tNumPairs == mCircuit->number_of_terminal_pairs(),
+                    "%lu circuit voltage conditions for %lu terminal pairs",
+                    ( long unsigned int ) tNumPairs,
+                    ( long unsigned int ) mCircuit->number_of_terminal_pairs() );
+
+                // the abstract dofs in the order of impose_voltage_bcs()
+                index_t tCount = 0 ;
+                for ( PhysicalBoundaryCondition * tBC : mKernel->boundary_conditions() )
+                {
+                    if ( tBC->type() == BoundaryConditionType::Current
+                      || tBC->type() == BoundaryConditionType::CircuitCurrent ) ++tCount ;
+                }
+                mCircuitDofs.clear() ;
+                for ( PhysicalBoundaryCondition * tBC : mKernel->boundary_conditions() )
+                {
+                    if ( tBC->type() == BoundaryConditionType::CircuitVoltage )
+                    {
+                        BELFEM_ERROR( tCount < mKernel->dofmgr()->abstract_dofs().size(),
+                            "circuit terminal pair '%s' has no current in the field problem", tBC->label().c_str() );
+                        Dof * tDof = mKernel->dofmgr()->abstract_dofs()( tCount );
+                        BELFEM_ERROR( ! tDof->is_fixed(),
+                            "the current of circuit terminal pair '%s' is prescribed", tBC->label().c_str() );
+                        mCircuitDofs.push( tDof );
+                    }
+                    if ( tBC->type() == BoundaryConditionType::Voltage
+                      || tBC->type() == BoundaryConditionType::CircuitVoltage ) ++tCount ;
+                }
+
+                mCircuitCurrents.set_size( tNumPairs, 0.0 );
+                mCircuitVoltages.set_size( tNumPairs, 0.0 );
+                mCircuitImpedance.set_size( tNumPairs, tNumPairs, 0.0 );
+                mCircuitBlock.set_size( tNumPairs, tNumPairs, 0.0 );
+            }
         }
 
         namespace
@@ -5058,8 +5031,9 @@ namespace belfem
                 }
 
                 {
-                    const Vector< real > tSums = { mTimeErrorSums.mError, mTimeErrorSums.mRate, mTimeErrorSums.mLag,
-                                                   mTimeErrorSums.mCurrent, mTimeErrorSums.mNumSkipped };
+                    // the reader expects five entries; the two zeros are ignored
+                    const Vector< real > tSums = { mTimeErrorSums.mError, mTimeErrorSums.mRate, 0.0, 0.0,
+                                                   mTimeErrorSums.mNumSkipped };
                     hdf5::save_vector_to_file( tGroup, "time_error_sums", tSums, tStatus );
                 }
 
@@ -5135,7 +5109,8 @@ namespace belfem
             uint tBdfStepCount = 0, tBdfStepCount2 = 0 ;
             real tBdfLastDt = 0.0, tBdfLastDt2 = 0.0 ;
             uint tNumLevels = 0, tNumLevels2 = 0 ;
-            uint tValidSums = 1, tHaveFields = 1 ;
+            uint tValidSums = 1, tHaveFields = 1, tValidCircuit = 1 ;
+            string tCircuitReport ;
             mFullMatricesValid = false ;
 
             bool tExists = false ;
@@ -5255,8 +5230,6 @@ namespace belfem
                         {
                             mTimeErrorSums.mError      = tSums( 0 );
                             mTimeErrorSums.mRate       = tSums( 1 );
-                            mTimeErrorSums.mLag        = tSums( 2 );
-                            mTimeErrorSums.mCurrent    = tSums( 3 );
                             mTimeErrorSums.mNumSkipped = tSums( 4 );
                         }
                     }
@@ -5355,11 +5328,27 @@ namespace belfem
                         tHaveFields = 0 ;
                     }
 
-                    if ( mCircuit != nullptr && hdf5::group_exists( tFile.active_group(), "circuit"))
+                    if ( mCircuit != nullptr )
                     {
-                        tFile.select_group( "circuit" );
-                        mCircuit->load_state( tFile.active_group() );
-                        tFile.close_active_group();
+                        if ( hdf5::group_exists( tFile.active_group(), "circuit") )
+                        {
+                            try
+                            {
+                                tFile.select_group( "circuit" );
+                                mCircuit->load_state( tFile.active_group() );
+                                tFile.close_active_group();
+                            }
+                            catch ( const std::exception & tException )
+                            {
+                                tCircuitReport = tException.what() ;
+                                tValidCircuit  = 0 ;
+                            }
+                        }
+                        else
+                        {
+                            tCircuitReport = "the file has no circuit state" ;
+                            tValidCircuit  = 0 ;
+                        }
                     }
                     tFile.close();
                 }
@@ -5372,13 +5361,18 @@ namespace belfem
 
             if ( tExists )
             {
-                // no rank may throw before all know both results
+                // no rank may throw before all know all results
                 broadcast( tValidSums );
                 broadcast( tHaveFields );
+                broadcast( tValidCircuit );
                 BELFEM_ERROR( tValidSums > 0, "corrupt time_error_sums in memdump %s", aPath.c_str() );
                 BELFEM_ERROR( tHaveFields > 0,
                     "memdump %s lacks a field of the solution and cannot be resumed. "
                     "Start fresh with timestep { restart : false ; }.", aPath.c_str() );
+                BELFEM_ERROR( tValidCircuit > 0,
+                    "the circuit cannot be resumed from memdump %s: %s\n"
+                    "       Start fresh with timestep { restart : false ; }.", aPath.c_str(),
+                    mCommRank == 0 ? tCircuitReport.c_str() : "see rank 0" );
 
                 broadcast( mKernel->mesh()->time_step() );
                 broadcast( mKernel->mesh()->time_stamp() );

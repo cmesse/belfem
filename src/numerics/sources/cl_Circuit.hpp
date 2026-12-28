@@ -13,9 +13,18 @@
 #define BELFEM_CL_CIRCUIT_HPP
 #include "typedefs.hpp"
 #include "hdf5_types.hpp"
+#include "cl_Vector.hpp"
+#include "cl_Matrix.hpp"
 
 namespace belfem
 {
+    enum class CircuitStatus : int
+    {
+        Failed  = 0, //!< singular or not finite: the caller must reject the step
+        Solved  = 1,
+        Pending = 2  //!< not converged: usable for an iterate, not for an accepted step
+    };
+
     class Circuit
     {
         public:
@@ -53,6 +62,19 @@ namespace belfem
 
         virtual real
         residual() const = 0 ;
+
+        //! Rank 0 only. Solve for the terminal currents aI, counted from node + into the field, and
+        //! linearise there: U( aI + dI ) = aU - aZ * dI, U = V+ - V-, aZ in Ohm.
+        //! Pending returns the U predicted by the last tangent; after Failed, aU and aZ are not set.
+        virtual CircuitStatus
+        linearize( const Vector< real > & aI, Vector< real > & aU, Matrix< real > & aZ ) = 0 ;
+
+        virtual index_t
+        number_of_terminal_pairs() const = 0 ;
+
+        //! where and by how much the last linearize() missed its tolerance; empty after Solved
+        virtual const string &
+        defect_report() const = 0 ;
 
         virtual real
         current( const index_t aIndex ) const = 0 ;

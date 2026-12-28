@@ -649,10 +649,10 @@ namespace belfem
                 const real tEc     = spice_number_to_si( tRequire( "ec" ) );
                 const real tLength = spice_number_to_si( tRequire( "length" ) );
 
-                // the E-J power law divides by all four
-                BELFEM_ERROR( tIc > 0.0 && tExpN > 0.0 && tEc > 0.0 && tLength > 0.0,
-                              "%s:%lu: superconductor '%s' needs Ic, n, Ec and "
-                              "length > 0",
+                // below n = 1 the slope of V( I ) is infinite at zero current
+                BELFEM_ERROR( tIc > 0.0 && tExpN >= 1.0 && tEc > 0.0 && tLength > 0.0,
+                              "%s:%lu: superconductor '%s' needs Ic, Ec and "
+                              "length > 0 and n >= 1",
                               mSource.c_str(),
                               ( long unsigned int ) aDirective.mLine,
                               tLabel.c_str() );

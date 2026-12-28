@@ -1,0 +1,20 @@
+// Four conductors, 2 x 2, in a disc of air. Physical surfaces 1 to 4: conductors, 5: air; curve 1: boundary.
+SetFactory("OpenCASCADE");
+r = 20 ;
+Rectangle(1) = { -7, -1, 0, 2, 2 };
+Rectangle(2) = { -3, -1, 0, 2, 2 };
+Rectangle(3) = { 1, -1, 0, 2, 2 };
+Rectangle(4) = { 5, -1, 0, 2, 2 };
+Disk(5) = { 0, 0, 0, r };
+v() = BooleanFragments{ Surface{5}; Delete; }{ Surface{1:4}; Delete; };
+Physical Surface(1) = { 1 };
+Physical Surface(2) = { 2 };
+Physical Surface(3) = { 3 };
+Physical Surface(4) = { 4 };
+Physical Surface(5) = { 5 };
+b() = CombinedBoundary{ Surface{:}; };
+Physical Curve(1) = { b() };
+MeshSize{ PointsOf{ Surface{1:4}; } } = 1 ;
+MeshSize{ PointsOf{ Curve{ b() }; } } = 10 ;
+Mesh.SaveAll = 1 ;
+Mesh.MshFileVersion = 2.2 ;

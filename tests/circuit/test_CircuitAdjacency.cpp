@@ -56,7 +56,7 @@
  * vertex per unknown-current component in creation order. Ground is the last
  * NODE and is not in the graph. Node degree is
  *   1 (self) + |unique allowlisted neighbors| + (unknown-current attachments)
- * and branch degree is (non-ground terminal count) + (1 if SWITCH).
+ * and branch degree is (non-ground terminal count) + (1 if the row has a diagonal entry).
  */
 
 #include <gtest/gtest.h>
@@ -88,8 +88,6 @@ namespace
 
 //-----------------------------------------------------------------------------
 
-    // Adjacency is defined for a shorted source or a source with both terminals on ground.
-    // Solving either circuit is undefined.
     void
     expect_degrees( ElectricalCircuit & aCircuit,
                     const Cell< uint > & aExpected )
@@ -184,21 +182,6 @@ TEST( CircuitAdjacency, TwoSourcesOnOneNode )
 }
 
 //-----------------------------------------------------------------------------
-// The SAME branch vertex inserted twice, because both terminals of one source
-// sit on one node. This is the case that would collapse if the unknown-current
-// attachments were ever deduplicated -- the distinct-sources case above would
-// survive such a change, so it does not pin this
-//-----------------------------------------------------------------------------
-TEST( CircuitAdjacency, SourceShortedAcrossOneNode )
-{
-    ElectricalCircuit tCircuit( 2 );                 // a(0) gnd(1)
-    tCircuit.create_voltage_source( dc_source( 1.0 ), 0, 0, "V1" );
-    tCircuit.create_resistor( 1.0, 0, 1, "R1" );
-
-    expect_degrees( tCircuit, { 3, 2 } );
-}
-
-//-----------------------------------------------------------------------------
 // Components in parallel name the same neighbor twice and must be deduped
 //-----------------------------------------------------------------------------
 TEST( CircuitAdjacency, ParallelPassivesAreDeduplicated )
@@ -241,7 +224,7 @@ TEST( CircuitAdjacency, SwitchWithOneLiveTerminal )
 //-----------------------------------------------------------------------------
 // Every allowlisted passive type produces one neighbor edge. Each type sits on
 // its OWN node pair on purpose: put them all in parallel and unique() collapses
-// them to a single neighbor, so dropping DIODE or SUPERCONDUCTOR from the
+// them to a single neighbor, so dropping DIODE from the
 // allowlist would leave the degrees unchanged and this test would not notice.
 // Chained, every type owns an edge and removing any one of them breaks it
 //-----------------------------------------------------------------------------
@@ -254,7 +237,7 @@ TEST( CircuitAdjacency, EachPassiveTypeIsIndependentlyPinned )
     tCircuit.create_superconductor( 100.0, 20.0, 1.0e-4, 1.0, 3, 4, "SC1" );
     tCircuit.create_resistor( 1.0, 4, 5, "R1" );
 
-    expect_degrees( tCircuit, { 2, 3, 3, 3, 2 } );
+    expect_degrees( tCircuit, { 2, 3, 3, 3, 2, 3 } );
 }
 
 //-----------------------------------------------------------------------------
@@ -286,28 +269,12 @@ TEST( CircuitAdjacency, CurrentSourceContributesNoEdge )
 }
 
 //-----------------------------------------------------------------------------
-// Degenerate: a source with BOTH terminals on ground owns a zero-degree branch
-// vertex. Its container is allocated with size zero, which is a null buffer
-//-----------------------------------------------------------------------------
-TEST( CircuitAdjacency, FullyGroundedSourceHasEmptyBranch )
+TEST( CircuitAdjacency, AnElementWithBothEndsOnOneNodeIsRefused )
 {
     ElectricalCircuit tCircuit( 2 );                 // a(0) gnd(1)
-    tCircuit.create_voltage_source( dc_source( 1.0 ), 1, 1, "V1" );
-    tCircuit.create_resistor( 1.0, 0, 1, "R1" );
-
-    expect_degrees( tCircuit, { 1, 0 } );
-}
-
-//-----------------------------------------------------------------------------
-// Degenerate: the same for a switch, whose diagonal survives grounding
-//-----------------------------------------------------------------------------
-TEST( CircuitAdjacency, FullyGroundedSwitchKeepsItsDiagonal )
-{
-    ElectricalCircuit tCircuit( 2 );                 // a(0) gnd(1)
-    tCircuit.create_switch( true, 0.0, 1, 1, "S1" );
-    tCircuit.create_resistor( 1.0, 0, 1, "R1" );
-
-    expect_degrees( tCircuit, { 1, 1 } );
+    EXPECT_THROW( tCircuit.create_voltage_source( dc_source( 1.0 ), 1, 1, "V1" ), std::runtime_error );
+    EXPECT_THROW( tCircuit.create_voltage_source( dc_source( 1.0 ), 0, 0, "V1" ), std::runtime_error );
+    EXPECT_THROW( tCircuit.create_switch( true, 0.0, 1, 1, "S1" ), std::runtime_error );
 }
 
 //-----------------------------------------------------------------------------

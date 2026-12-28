@@ -10,6 +10,7 @@ set( SOURCES
         test_HybridFactory.cpp
         test_ElectricalCircuit.cpp
         test_CircuitAdjacency.cpp
+        test_CircuitLinearize.cpp
         test_SourceFunction.cpp
         test_SourcePluginPath.cpp
         test_TerminalPairRestart.cpp

@@ -26,8 +26,36 @@ namespace belfem
         void
         Resistor::compute_current()
         {
-            //Computing the current of the resistor from Ohms law
-            this->set_current((mTerminals[0]->get_voltage()-mTerminals[1]->get_voltage())/mValue);
+            // a current controlled resistor gets its current from the solution vector
+            if ( ! this->is_current_controlled() )
+            {
+                this->set_current((mTerminals[0]->get_voltage()-mTerminals[1]->get_voltage())/mValue);
+            }
+        }
+
+//------------------------------------------------------------------------------
+
+        real
+        Resistor::dVdI() const
+        {
+            return mValue ;
+        }
+
+//------------------------------------------------------------------------------
+
+        real
+        Resistor::branch_residual() const
+        {
+            return mTerminals[0]->get_voltage()-mTerminals[1]->get_voltage()
+                    - mValue * this->get_current() ;
+        }
+
+//------------------------------------------------------------------------------
+
+        real
+        Resistor::law_error() const
+        {
+            return this->is_current_controlled() ? this->branch_residual() : 0.0 ;
         }
 
 //------------------------------------------------------------------------------
@@ -36,14 +64,6 @@ namespace belfem
         Resistor::get_value() const
         {
             return mValue ;
-        }
-
-//------------------------------------------------------------------------------
-
-        void
-        Resistor::set_value( const real aValue )
-        {
-            mValue = std::max(aValue, 1e-10) ;
         }
 
 //------------------------------------------------------------------------------

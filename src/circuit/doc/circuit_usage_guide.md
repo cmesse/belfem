@@ -193,13 +193,9 @@ See Section 4 for the per-component key tables.
 - A header row (`t I<label> … V<index> …`) is written by `init_output_file()`. One row per
   accepted timestep is appended by `save_timestep()`, called from the controller's
   `finalize()`; the leading column is time.
-- Terminal-pair column timing: `finalize()` calls `compute_circuit_current()`, which
-  passes the FEM terminal current for the accepted step to the terminal pair before
-  `save_timestep()` writes the row. Every column, including a terminal pair's `I<label>`
-  column, therefore belongs to the same accepted step. The circuit solve at the start of
-  that step used the terminal current from the preceding accepted step (the initial state
-  on a cold start), so the row's `I<label>` value is the current used to start the
-  following step's circuit solve.
+- Every column belongs to the same accepted step. The circuit is solved together with the
+  field, so the currents in one row balance at each node within the tolerance of the
+  nonlinear solver. The file holds six significant digits, which limits what a sum over a row can show.
 
 ---
 
@@ -230,10 +226,11 @@ it is never read, so the element silently keeps order 1.
 
 ### 4.1 Resistor
 
-`cl_Resistor.cpp` — Ohm's law `I = (V+ − V−)/R`. Enters the MNA matrix as the conductance
-stamp `1/R`. The constructor stores the **raw** value; only `set_value()` clamps to a
-`1e-10` Ω floor, and the normal `create_resistor` path does **not** call it — so a
-zero/near-zero resistor is *not* auto-protected on the input path (give a sane value).
+`cl_Resistor.cpp` — Ohm's law `I = (V+ − V−)/R`. A resistor of 0.1 Ω or more, or with a
+negative value, enters the matrix as the conductance `1/R`. The current of a smaller resistor is
+an unknown with the equation `V+ − V− − R·I = 0`, as for a voltage source. Otherwise its large
+conductance would hide small ones at the same node, such as the leakage of a blocked diode, in
+double precision. `R = 0` is allowed.
 
 ```
 resistor { label : R1 ; node + : 1 ; node - : 2 ; value : 0.0001 Ohm ; }
@@ -299,8 +296,10 @@ switch { label : S1 ; node + : 1 ; node - : 2 ; initial state : open ; switch ti
 
 ### 4.7 Diode
 
-`cl_Diode.cpp` — Shockley diode `I = Is·(exp((V+−V−)/Vt) − 1)`, contributing a nonlinear
-`dI/dV` to the Jacobian. In classic mode the defaults are `Is = 1e-4 A` and
+`cl_Diode.cpp` — Shockley diode with a small leakage in parallel,
+`I = Is·(exp((V+−V−)/Vt) − 1) + 1e-12 S·(V+−V−)`. The leakage is fixed. It gives a circuit whose
+only path is a blocked diode a solution, and adds about 5 pA at 5 V reverse voltage. ngspice uses
+the same value by default (`gmin`). In classic mode the defaults are `Is = 1e-4 A` and
 `Vt = 0.026 V` (`read_circuit()`, `cl_ElectricalCircuitFactory.cpp`). A diode imported
 from a netlist follows SPICE instead: `Is` defaults to `1e-14 A` (`is=` on the `.model`
 card) and `Vt = n · 0.026 V` (`cl_NgspiceCircuitFactory.cpp`).
@@ -312,8 +311,11 @@ diode { label : D1 ; node + : 2 ; node - : 0 ; Is : 1e-9 A ; Vt : 0.026 V ; }
 ### 4.8 Superconductor
 
 `cl_Superconductor.cpp` — a **lumped** power-law (E–J) resistor, distinct from the FEM
-HTS material. `I = sign(ΔV)·Ic·(|ΔV|/(Ec·ℓ))^(1/n)` with a clamped `dI/dV`. Use this when
-you want an HTS branch in the circuit without meshing it.
+HTS material: `V+ − V− = Ec·ℓ·[ (|I|/Ic)^n + 1e-6·|I|/Ic ]·sign(I)`. The current is an unknown of
+its own. For `n > 1` the power law has no slope at zero current; the small linear term then lets two parallel
+elements be solved. `n` must be at least 1. Use this when you want an HTS branch in the circuit
+without meshing it. Far below `Ic`, the linear term determines how parallel elements share the
+current, not the power law.
 
 ```
 superconductor
@@ -425,28 +427,51 @@ takes the 3-D path. A 2-D terminal pair omits the output key and must give `leng
 - `set_circuit()` splits the kernel's boundary conditions into `mCircuitCurrentBCs`
   (`CircuitCurrent`) and `mCircuitVoltageBCs` (`CircuitVoltage`). **Note:** the electrical
   factory only ever emits `CircuitVoltage` BCs, so `mCircuitCurrentBCs` stays empty and
-  the controller's `current()`-fix loop is inert for the standard `terminal pair` path.
-- The circuit is solved **once per timestep attempt, on rank 0 only** (it is not
-  distributed), at the start of the step in `initialize_timestep()` (and in
-  `initialize_magnetic()` on the segregated path), before the FEM nonlinear loop:
-  `set_timestep → shift → compute_MNA_matrix → solve_circuit()`. `solve_circuit()` is a
-  Newton loop calling `compute_jacobian_and_rhs / solve / residual` with adaptive
-  relaxation `omega`. The circuit is not re-solved inside the FEM nonlinear iterations.
-- The resulting circuit voltages are `fix()`-ed into the FEM BCs. The circuit success flag
-  is broadcast so that all ranks take the same reset branch if the rank-0 solve fails.
-- After the FEM solve, in `finalize()`, `compute_circuit_current()` reads the terminal
-  current from the FEM abstract DOF and writes both current and voltage back into the
-  corresponding `FEMTwoTerminals` via `Circuit::set_current_and_voltage()`. The next
-  step's circuit solve uses that current.
-- The circuit therefore uses the terminal currents of the previous step. The step footer reports
-  their change during the step, relative to the currents at the end of the step. The value for the run
-  is the time-weighted root mean square of the changes, divided by that of the currents. The controller
-  warns at the end of the simulation time if it exceeds `time error tolerance`. A shorter timestep
-  usually reduces the change; a switching event can prevent this. The value does not measure the
-  current balance at a node: the changes of several terminal pairs can cancel or add up.
-- `save_timestep()` (circuit output, called in `finalize()` right after
-  `compute_circuit_current()`, see §3) and `shift_back()` (on reset) are also called from
-  the controller.
+  the controller's `current()`-fix loop in `shift_circuit()` is inert for the standard `terminal pair` path.
+- At the start of a step, rank 0 advances the circuit: `set_timestep → shift → compute_MNA_matrix`.
+  The circuit is not distributed.
+- Field and circuit are solved together. Before each iteration of the magnetic field, rank 0 takes the
+  terminal currents `I` of the present field and calls `Circuit::linearize()`. It solves the circuit
+  for these currents and returns the terminal voltages `U` and the impedance matrix `Z`, so that
+  `U(I + dI) = U − Z·dI`. The sign follows from the current leaving the circuit at `node +`.
+- `solve_circuit()` puts `U` into the voltage conditions, and `couple_circuit()` adds `Z`, times the
+  timestep and the scale of the condition, to the rows of the terminal currents. The terminals of one
+  circuit are therefore linked in the field matrix. The residual before the update describes the present state and does not
+  contain `Z`; the residual after a Newton update contains the linearised circuit. A trial step of the Newton line search starts from the
+  same state and reuses `U` and `Z`. The approach follows Dular et al. 1999, with the circuit equations
+  condensed to the terminals instead of being part of the field system.
+- `linearize()` returns one of three results, which is broadcast to all ranks:
+  - `Solved`: the currents balance at each node and all element laws are met.
+  - `Pending`: 20 Newton passes were not enough. The field continues with the linearised circuit, but
+    the step is not accepted until the circuit is solved.
+  - `Failed`: the circuit matrix is singular or a value is not finite. All ranks reject the step.
+
+  If the retries at the minimum timestep run out while the circuit is not solved, rank 0 reports the
+  reason: a node, an element, a singular matrix, a value that is not finite, or a balance met only within rounding.
+- In `finalize()`, `compute_circuit_current()` hands current and voltage of the accepted step to the
+  terminal pairs, and `save_timestep()` writes the circuit output. A rejected step calls `shift_back()`.
+
+**Limits.**
+
+- A circuit without a path for the terminal current, for example a current source connected only to a
+  terminal pair, has no finite impedance and fails. Prescribe the current in `boundary conditions`
+  instead, or add a resistor in parallel.
+- A switch changes its state at the end of the first step after its switch time, so the step size limits
+  the accuracy of that instant.
+- `scheme` in the `timestep` section does not apply to inductors and capacitors. Their `order` is 1
+  unless the deck sets it.
+- For two superconductor elements in parallel, the division of the current becomes inaccurate if their common
+  potential to ground is many orders of magnitude above `Ec·ℓ`. Rounding then loses the small voltage across them.
+- If part of a circuit is connected to ground only through a conductance about 1e15 times smaller than the other
+  conductances at the same node, its voltage to ground can be wrong by several percent, and so can its impedance.
+  Above about 2e16 the circuit is reported as singular. A capacitor counts as `C/Δt`, an inductor as `Δt/L`. An
+  example is 8 GΩ beside a 128 F capacitor at a step of 0.12 ms. Connect such a part to ground through a resistor of ordinary size.
+- The same limit holds for currents. A current about 1e16 times smaller than the other currents at the same
+  node is lost to rounding. A voltage that depends only on that current is wrong. At a ratio of 1e13 the error is below 0.1 %.
+- Both ends of an element must be on different nodes. Only a terminal pair may be short-circuited this way.
+- A restart needs a file that was written with the same circuit. A file without the state of the circuit, or
+  with another number of elements or another sequence of element types, is refused. Changed values and connections are
+  not detected, except for a resistor whose value crosses 0.1 Ω: its current is then stored or not, and the file is refused.
 
 > **Note on the BC type.** The factory always tags terminal-pair BCs as `CircuitVoltage`
 > (`read_terminal_pair()`). A 2-D terminal pair — one that omits the output
@@ -508,20 +533,28 @@ the timestep changes, so it must be recomputed on every Δt change (both the FEM
 test helper in `tests/circuit/test_ElectricalCircuit.cpp` recompute it at the top of every attempt):
 
 - The unknown vector is `[ node voltages (N−1) ; unknown branch currents ]`. Unknown-current
-  elements are voltage sources and switches (`mComponentsUnknown`, filled by
-  `create_voltage_source()` and `create_switch()`).
+  elements are voltage sources, switches, superconductor elements and resistors with 0 ≤ R < 0.1 Ω
+  (`mComponentsUnknown`, filled by `push_unknown_current()`).
 - R, L, C stamp conductances (L/C use their *discretized* resistance) into the nodal
   block. Voltage sources stamp the ±1 incidence entries linking their branch-current
   unknown to the two nodes.
 - The ground node (last index) is never assembled.
 
 `compute_jacobian_and_rhs()` builds the Newton residual/Jacobian each iteration:
-nonlinear stamps (diode, superconductor `dI/dV`), source RHS contributions, switch
+nonlinear stamps (diode `dI/dV`, superconductor `dV/dI`), source RHS contributions, switch
 logic, and the L/C history sources; then it adds the constant MNA matrix into the Jacobian.
 
 `solve()` does one Newton update `x −= ω·J⁻¹·r` (SuperLU), pushes voltages to
 nodes and currents to components, then recomputes a true RHS norm for the residual.
 `residual()` returns `‖r‖ / ‖RHS‖`.
+
+`linearize()` is what the field solver uses. It repeats the two calls until each element satisfies its
+law and each node, including ground, is balanced to `1e-9` of the currents at the node plus `1e-15` A. A diode counts
+with the difference between its law and its tangent. If only rounding prevents this, the state is accepted
+after three more passes. The allowance for rounding covers the currents and conductances at
+each node. For ground, it covers those of the whole circuit. A diode is linearised at the voltage corresponding to the current predicted by
+the last tangent (0 if that current is not positive, and the voltage itself in reverse direction), and the current at which a superconductor element is
+linearised is limited to twice its last value or `2·Ic`, whichever is larger. Both keep the linearised exponential and power law from overflowing.
 
 ### Time integration
 
@@ -538,7 +571,7 @@ nodes and currents to components, then recomputes a true RHS norm for the residu
 
 The FEM controller only ever sees the abstract base (`numerics/sources/cl_Circuit.hpp`):
 `set_timestep, set_omega, compute_MNA_matrix, compute_jacobian_and_rhs, solve, residual,
-shift, shift_back, current, voltage, set_current_and_voltage, save_timestep, save_state,
+linearize, number_of_terminal_pairs, defect_report, shift, shift_back, current, voltage, set_current_and_voltage, save_timestep, save_state,
 load_state`. Anything
 that wants to replace the circuit engine (e.g. a SPICE-backed one) implements this
 interface.
@@ -610,10 +643,10 @@ The following per-component datasets are present only for stateful components:
 | voltage source | `value_time` |
 | current source | `current` |
 
-Resistors, diodes, and superconductors do not store restart state, and `load_state()` does
-not recompute their currents. It restores only the node voltages and the unknown branch
-currents. Until the first circuit `solve()` after the restart calls `compute_current()` on
-them, these components keep their constructed current of 0.
+Resistors, diodes, and superconductors do not store data of their own. `load_state()` restores the
+node voltages and the unknown branch currents, and computes the currents of resistors and diodes
+from them. Files of circuits with a superconductor element or a resistor below 0.1 Ω that were
+written before their currents became unknowns have a shorter solution vector and are refused.
 
 The loader enforces the following rules. If any rule is violated, loading stops
 with a hard error. The remedy is to delete the memdump and restart with a cold
@@ -643,7 +676,7 @@ latch and does not re-fire.
 | Missing units on a value | `check_unit` BELFEM_ERROR | Always give units (`Ohm`, `H`, `F`, `A`, `V`, `s`, `Hz`, `deg`) |
 | `terminal pair` curve ids not defined in FEM `topology{curves{}}` | Curve/terminal lookup fails downstream | Define logical curves on the FEM side first |
 | Mismatched input/output group counts on a 3-D terminal pair | BELFEM_ERROR in `read_terminal_pair()` | Equal number of `[...]` groups in `input` and `output` |
-| Expecting the circuit to run in parallel | Circuit solves on rank 0 only | By design. Only the success flag is broadcast (`initialize_timestep()` in `cl_FEM_Controller.cpp`); the circuit-derived BC values are `fix()`-ed on rank 0 — the *FEM* solve is what is distributed |
+| Expecting the circuit to run in parallel | Circuit solves on rank 0 only | By design. Only the result is broadcast (`solve_circuit()` in `cl_FEM_Controller.cpp`); the circuit-derived BC values are `fix()`-ed on rank 0 — the *FEM* solve is what is distributed |
 | Constructing the factory after the kernel | Circuit BCs missing from the kernel | Build `ElectricalCircuitFactory` before `create_magnetic_kernel()` |
 | Destroying the factory while the controller still runs | Dangling circuit pointer | Keep `ElectricalCircuitFactory` alive as long as the controller uses `circuit()` |
 | Writing `order 2 ;` without a colon | Element silently stays at BDF order 1 | Write `order : 2 ;` |
@@ -655,8 +688,9 @@ latch and does not re-fire.
 - **FEM-free circuit runs** — there is no standalone circuit executable. The template for
   driving an `ElectricalCircuit` without a mesh is the test helper in
   `tests/circuit/test_ElectricalCircuit.cpp`: `set_timestep()` → `shift()` →
-  `compute_MNA_matrix()` → Newton iterations until the residual tolerance is met. This is the
-  same sequence the FEM controller runs. The transient cases in that file (resistive, switched
+  `compute_MNA_matrix()` → Newton iterations until the residual tolerance is met. The controller
+  runs the same start of a step and then calls `linearize()`; `tests/circuit/test_CircuitLinearize.cpp`
+  shows that without a field. The transient cases in that file (resistive, switched
   RLC, diode bridge, and a netlist twin) are the circuit-only examples.
 - **SPICE/ngspice import** — `NetlistParser` and
   `NgspiceCircuitFactory` build an `ElectricalCircuit` from a `.cir` netlist through the same

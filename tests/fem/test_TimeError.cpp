@@ -237,63 +237,6 @@ TEST( TimeError, TheWarningNamesTheRemedy )
 
 //------------------------------------------------------------------------------
 
-TEST( TimeError, TheCircuitLagIsTheChangeOfTheTerminalCurrent )
-{
-    ScratchDir tDir ;
-    copy_bar();
-    tDir.write( "drive.cir", "* a current source with an inductor beside the bar\nIs live 0 SIN(0 100 25)\nL1 live 0 10u\n.end\n" );
-    const std::string tDeck = tDir.write( "input.conf", deck( Drive::Circuit, "bdf1", gTight ) );
-
-    real tLag = 0.0, tTotal = 0.0, tPrevious = 0.0 ;
-    for ( const uint tNumSteps : { 5, 3 } )
-    {
-        Bar tBar( tDeck, Drive::Circuit );
-        for ( uint k = 0; k < tNumSteps; ++k )
-        {
-            tBar.step();
-            if ( comm_rank() != 0 ) continue ;
-            const real tCurrent = tBar.terminal_current();
-            tLag   += tBar.delta_time() * std::pow( tCurrent - tPrevious, 2 );
-            tTotal += tBar.delta_time() * tCurrent * tCurrent ;
-            tPrevious = tCurrent ;
-        }
-        if ( comm_rank() == 0 )
-        {
-            EXPECT_GT( tLag, 0.0 );
-            EXPECT_NEAR( tBar.control().circuit_lag(), std::sqrt( tLag / tTotal ), 1e-9 );
-        }
-        tBar.control().save_memdump( "memdump.hdf5" );
-    }
-}
-
-TEST( TimeError, AFailedCircuitSolveEndsTheAttempt )
-{
-    ScratchDir tDir ;
-    copy_bar();
-    tDir.write( "drive.cir", "* a current source beside a resistor\nIs live 0 SIN(0 100 25)\nR1 live 0 1m\n.end\n" );
-
-    // this circuit cannot converge in one iteration
-    Bar tBar( tDir.write( "input.conf", deck( Drive::Circuit, "bdf1",
-        gTight + "        min iterations : 0 ;\n        max iterations : 1 ;\n" ) ), Drive::Circuit );
-    const auto tMark = -7.0 ;
-    for ( const bool tCoupled : { true, false } )
-    {
-        SCOPED_TRACE( tCoupled ? "coupled" : "magnetic" );
-        if ( tCoupled ) tBar.control().initialize_timestep();
-        else            tBar.control().initialize_magnetic();
-        EXPECT_TRUE( tBar.control().reset() );
-        EXPECT_EQ( tBar.control().time(), 0.0 );
-
-        tBar.loss() = tMark ;
-        if ( tCoupled ) tBar.control().solve_coupled();
-        else            tBar.control().solve_magnetic();
-        EXPECT_EQ( tBar.loss(), tMark );
-        EXPECT_TRUE( tBar.control().reset() );
-    }
-}
-
-//------------------------------------------------------------------------------
-
 TEST( TimeError, ASumCountsAStepWithoutChange )
 {
     const auto tRun = []( const std::vector< real > & aStates )
@@ -331,14 +274,10 @@ TEST( TimeError, AnInvalidNormIsLeftOutAndCounted )
 
     EXPECT_TRUE( std::isnan( tSums.add_rate( 1e308, 1.0, 0.1 ) ) );
     EXPECT_TRUE( std::isnan( tSums.add_rate( 1.0, 1e308, 0.1 ) ) );
-    EXPECT_TRUE( std::isnan( tSums.add_current( 1e308, 1.0, 10.0 ) ) );
-    EXPECT_TRUE( std::isnan( tSums.add_current( 1.0, BELFEM_QUIET_NAN, 1.0 ) ) );
     EXPECT_TRUE( std::isnan( fem::squared_norm( x, Vector< real >( { 1e308, -1.1e308 } ) ) ) );
-    EXPECT_EQ( tSums.mNumSkipped, 6.0 );
+    EXPECT_EQ( tSums.mNumSkipped, 4.0 );
     EXPECT_EQ( tSums.mError, 0.5 );
     EXPECT_EQ( tSums.mRate, 2.0 );
-    EXPECT_EQ( tSums.mLag, 0.0 );
-    EXPECT_EQ( tSums.mCurrent, 0.0 );
 }
 
 TEST( TimeError, APercentageHasAtMostFiveCharacters )
@@ -777,60 +716,31 @@ TEST( TimeError, AFixedTemperatureReachesAllRanksWithoutASolve )
 
 //------------------------------------------------------------------------------
 
-TEST( TimeError, TheFooterShowsMissingAndLargeValues )
+TEST( TimeError, TheFooterShowsTheErrorOfTheRate )
 {
-    ScratchDir tDir ;
-    copy_bar();
-    tDir.write( "drive.cir", "* a current source with an inductor beside the bar\nIs live 0 SIN(0 100 25)\nL1 live 0 10u\n.end\n" );
-    for ( const bool tOn : { true, false } )
+    // without a source the rate is zero, and the ratio has no reference
+    struct Case { const char * mAmplitude ; const char * mLimit ; const char * mRow ; };
+    const std::string tLabel = "Time error of rate, step / run" ;
+    for ( const Case & tCase : { Case{ "0", "", "  :   n/a /   n/a %" }, Case{ "100", "", "  : " },
+                                 Case{ "100", "        time error tolerance : 0 ;\n", nullptr } } )
     {
-        SCOPED_TRACE( tOn ? "on" : "off" );
-        std::string tText = deck( Drive::Circuit, "bdf1", gTight, true, tOn ? "" : "        time error tolerance : 0 ;\n" );
-        tText.replace( tText.find( "simulation time : 1 s" ), 21, "simulation time : 2 ms" );
-        Bar tBar( tDir.write( "input.conf", tText ), Drive::Circuit );
+        SCOPED_TRACE( ::testing::Message() << tCase.mAmplitude << " A" << tCase.mLimit );
+        ScratchDir tDir ;
+        copy_bar();
+        tDir.write( "drive.cir", std::string( "* a current source beside a resistor\nIs live 0 SIN(0 " )
+            + tCase.mAmplitude + " 25)\nR1 live 0 1m\n.end\n" );
+        Bar tBar( tDir.write( "input.conf", deck( Drive::Circuit, "bdf1", gTight, false, tCase.mLimit ) ), Drive::Circuit );
         const uint tLevel = gLog.info_level();
         gLog.set_info_level( InfoLevel::Default );
         ::testing::internal::CaptureStdout();
-        while ( tBar.control().time() < tBar.control().simulation_time() ) tBar.step();
+        for ( uint k = 0; k < 4; ++k ) tBar.step();
         const std::string tOutput = ::testing::internal::GetCapturedStdout();
         gLog.set_info_level( tLevel );
         if ( comm_rank() == 0 )
         {
-            EXPECT_EQ( tOutput.find( "Circuit current lag, step / run" ) != std::string::npos, tOn );
-            EXPECT_EQ( tOutput.find( "the circuit was solved with terminal currents" ) != std::string::npos, tOn );
-            EXPECT_EQ( std::isnan( tBar.control().circuit_lag() ), ! tOn );
-            EXPECT_EQ( tOutput.find( "Circuit current lag, step / run : 100.0 / 100.0 %" ) != std::string::npos, tOn );
-            EXPECT_NE( tBar.terminal_current(), 0.0 );
-        }
-    }
-}
-
-TEST( TimeError, AnUndefinedValueIsShown )
-{
-    ScratchDir tDir ;
-    copy_bar();
-    tDir.write( "drive.cir", "* a current source beside a resistor\nIs live 0 SIN(0 100 25)\nR1 live 0 1m\n.end\n" );
-    const std::string tDeck = tDir.write( "input.conf", deck( Drive::Circuit, "bdf1", gTight ) );
-
-    // a terminal current of zero gives the change no reference; a tiny one after a step gives a large ratio
-    struct Case { uint mNumSteps ; real mCurrent ; const char * mRow ; };
-    for ( const Case & tCase : { Case{ 0, 0.0, "Circuit current lag, step / run :   n/a /   n/a %" },
-                                 Case{ 1, 1e-9, "Circuit current lag, step / run :  >999 / " } } )
-    {
-        SCOPED_TRACE( tCase.mRow );
-        Bar tBar( tDeck, Drive::Circuit );
-        for ( uint k = 0; k < tCase.mNumSteps; ++k ) tBar.step();
-        tBar.attempt();
-        if ( comm_rank() == 0 ) tBar.dofs().abstract_dofs()( 0 )->value() = tCase.mCurrent ;
-        const uint tLevel = gLog.info_level();
-        gLog.set_info_level( InfoLevel::Default );
-        ::testing::internal::CaptureStdout();
-        tBar.control().finalize( false );
-        const std::string tOutput = ::testing::internal::GetCapturedStdout();
-        gLog.set_info_level( tLevel );
-        if ( comm_rank() == 0 )
-        {
-            EXPECT_NE( tOutput.find( tCase.mRow ), std::string::npos );
+            EXPECT_EQ( tOutput.find( tCase.mRow == nullptr ? tLabel : tLabel + tCase.mRow ) != std::string::npos,
+                       tCase.mRow != nullptr );
+            EXPECT_EQ( tOutput.find( "Circuit current lag" ), std::string::npos );
         }
     }
 }

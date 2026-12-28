@@ -9,6 +9,9 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
+#include <algorithm>
+#include <cmath>
+#include <memory>
 #include "cl_ElectricalCircuit.hpp"
 #include "cl_Component.hpp"
 #include "cl_Resistor.hpp"
@@ -32,6 +35,8 @@ namespace belfem
         ElectricalCircuit::ElectricalCircuit( const uint aNumberOfNodes ) :
                 mNumberOfNodes(aNumberOfNodes)
         {
+            BELFEM_ERROR( mNumberOfNodes > 1, "the circuit has no node besides ground" );
+
             //Initialize the nodes
             mNodes = Cell< ElectricNode *>(mNumberOfNodes, nullptr) ;
 
@@ -199,6 +204,7 @@ namespace belfem
             mPrevX = mX ;
 
             //update the time
+            mPrevTime = mTime ;
             mTime += mDeltaTime ;
 
             //shift the required components
@@ -231,9 +237,13 @@ namespace belfem
             mX = mPrevX ;
 
             //Return to the prevous time step
-            mTime -= mDeltaTime ;
+            mTime = mPrevTime ;
 
             this->update_components();
+            for ( Component * tComponent : mComponents )
+            {
+                tComponent->reset_linearisation() ;
+            }
 
             // Reset the currents to the other components
             for(Component * tComponent : mComponents)
@@ -242,7 +252,6 @@ namespace belfem
                 {
                     case(ComponentType::RESISTOR) :
                     case(ComponentType::DIODE):
-                    case(ComponentType::SUPERCONDUCTOR):
                     {
                         tComponent->compute_current() ;
                         break ;
@@ -294,11 +303,36 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
+        Cell< ElectricNode * >
+        ElectricalCircuit::element_nodes( const index_t aPlus, const index_t aMinus, const string & aLabel ) const
+        {
+            BELFEM_ERROR( aPlus != aMinus, "both ends of circuit element '%s' are on the same node", aLabel.c_str() );
+            return { mNodes( aPlus ), mNodes( aMinus ) };
+        }
+
+//-----------------------------------------------------------------------------
+
+        void
+        ElectricalCircuit::push_unknown_current( Component * aComponent )
+        {
+            aComponent->set_index(mNumberOfNodes+mNumberOfUnknownCurrents-1) ;
+            mVertices.push(aComponent) ;
+            mComponentsUnknown.push(aComponent) ;
+            ++mNumberOfUnknownCurrents ;
+        }
+
+//-----------------------------------------------------------------------------
+
         void
         ElectricalCircuit::create_resistor( const real aValue, const index_t aNIndex1, const index_t aNIndex2, string aLabel)
         {
-            Cell < ElectricNode* > tNodes = {mNodes(aNIndex1), mNodes(aNIndex2)} ;
-            mComponents.push(new Resistor(aValue,tNodes, aLabel)) ;
+            Cell < ElectricNode* > tNodes = this->element_nodes( aNIndex1, aNIndex2, aLabel );
+            Resistor * tResistor = new Resistor(aValue,tNodes, aLabel) ;
+            mComponents.push(tResistor) ;
+            if ( tResistor->is_current_controlled() )
+            {
+                this->push_unknown_current( tResistor );
+            }
             ++mNumberOfComponents ;
         }
 
@@ -307,7 +341,7 @@ namespace belfem
         void
         ElectricalCircuit::create_inductor( const real aValue, const uint aOrder, const index_t aNIndex1, const index_t aNIndex2, string aLabel)
         {
-            Cell < ElectricNode* > tNodes = {mNodes(aNIndex1), mNodes(aNIndex2)} ;
+            Cell < ElectricNode* > tNodes = this->element_nodes( aNIndex1, aNIndex2, aLabel );
             mComponents.push(new Inductor(aValue, aOrder,tNodes, aLabel)) ;
             ++mNumberOfComponents ;
         }
@@ -317,7 +351,7 @@ namespace belfem
         void
         ElectricalCircuit::create_capacitor( const real aValue, const uint aOrder, const index_t aNIndex1, const index_t aNIndex2, string aLabel)
         {
-            Cell < ElectricNode* > tNodes = {mNodes(aNIndex1), mNodes(aNIndex2)} ;
+            Cell < ElectricNode* > tNodes = this->element_nodes( aNIndex1, aNIndex2, aLabel );
             mComponents.push(new Capacitor(aValue, aOrder,tNodes, aLabel)) ;
             ++mNumberOfComponents ;
         }
@@ -327,18 +361,13 @@ namespace belfem
         void
         ElectricalCircuit::create_voltage_source( SourceFunction * aFunction, const index_t aNIndex1, const index_t aNIndex2, string aLabel )
         {
-            Cell < ElectricNode* > tNodes = {mNodes(aNIndex1), mNodes(aNIndex2)} ;
-            VoltageSource * tVSource = new VoltageSource(aFunction,tNodes, aLabel) ;
+            std::unique_ptr< SourceFunction > tFunction( aFunction );
+            Cell < ElectricNode* > tNodes = this->element_nodes( aNIndex1, aNIndex2, aLabel );
+            VoltageSource * tVSource = new VoltageSource(tFunction.release(),tNodes, aLabel) ;
             mComponents.push(tVSource) ;
 
-            //The voltage source is also an unknown current value
-            tVSource->set_index(mNumberOfNodes+mNumberOfUnknownCurrents-1) ;
-            mVertices.push(tVSource) ;
-            mComponentsUnknown.push(tVSource) ;
-
-            //Increment the number of components and unknown currents
+            this->push_unknown_current( tVSource );
             ++mNumberOfComponents ;
-            ++mNumberOfUnknownCurrents ;
         }
 
 //-----------------------------------------------------------------------------
@@ -346,8 +375,9 @@ namespace belfem
         void
         ElectricalCircuit::create_current_source( SourceFunction * aFunction, const index_t aNIndex1, const index_t aNIndex2, string aLabel )
         {
-            Cell < ElectricNode* > tNodes = {mNodes(aNIndex1), mNodes(aNIndex2)} ;
-            mComponents.push(new CurrentSource(aFunction,tNodes, aLabel)) ;
+            std::unique_ptr< SourceFunction > tFunction( aFunction );
+            Cell < ElectricNode* > tNodes = this->element_nodes( aNIndex1, aNIndex2, aLabel );
+            mComponents.push(new CurrentSource(tFunction.release(),tNodes, aLabel)) ;
             ++mNumberOfComponents ;
         }
 
@@ -356,18 +386,12 @@ namespace belfem
         void
         ElectricalCircuit::create_switch( const bool aIsClosed, const real aTimeSwitch, const index_t aNIndex1, const index_t aNIndex2, string aLabel )
         {
-            Cell < ElectricNode* > tNodes = {mNodes(aNIndex1), mNodes(aNIndex2)} ;
+            Cell < ElectricNode* > tNodes = this->element_nodes( aNIndex1, aNIndex2, aLabel );
             Switch * tSwitch = new Switch(aIsClosed, aTimeSwitch, tNodes, aLabel) ;
             mComponents.push(tSwitch) ;
 
-            //The switch is also an unknown current value
-            tSwitch->set_index(mNumberOfNodes+mNumberOfUnknownCurrents-1) ;
-            mVertices.push(tSwitch) ;
-            mComponentsUnknown.push(tSwitch) ;
-
-            //Increment the number of components and unknown currents
+            this->push_unknown_current( tSwitch );
             ++mNumberOfComponents ;
-            ++mNumberOfUnknownCurrents ;
         }
 
 //-----------------------------------------------------------------------------
@@ -375,7 +399,7 @@ namespace belfem
         void
         ElectricalCircuit::create_diode( const real aIs, const real aVt, const index_t aNIndex1, const index_t aNIndex2, string aLabel )
         {
-            Cell < ElectricNode* > tNodes = {mNodes(aNIndex1), mNodes(aNIndex2)} ;
+            Cell < ElectricNode* > tNodes = this->element_nodes( aNIndex1, aNIndex2, aLabel );
             mComponents.push(new Diode(aIs, aVt,tNodes, aLabel)) ;
             ++mNumberOfComponents ;
         }
@@ -385,8 +409,10 @@ namespace belfem
         void
         ElectricalCircuit::create_superconductor( const real aIc, const real aN, const real aEc, const real aLength, const index_t aNIndex1, const index_t aNIndex2, string aLabel )
         {
-            Cell < ElectricNode* > tNodes = {mNodes(aNIndex1), mNodes(aNIndex2)} ;
-            mComponents.push(new Superconductor(aIc, aN, aEc, aLength,tNodes, aLabel)) ;
+            Cell < ElectricNode* > tNodes = this->element_nodes( aNIndex1, aNIndex2, aLabel );
+            Superconductor * tSuperconductor = new Superconductor(aIc, aN, aEc, aLength,tNodes, aLabel) ;
+            mComponents.push(tSuperconductor) ;
+            this->push_unknown_current( tSuperconductor );
             ++mNumberOfComponents ;
         }
 
@@ -461,12 +487,12 @@ namespace belfem
                     {
                         if (mComponents(d)->node(j)->index() != mNumberOfNodes-1 &&
                             mComponents(d)->node(j)->index() != n &&
+                            ! mComponents(d)->is_current_controlled() &&
                             (mComponents(d)->component_type()==ComponentType::RESISTOR ||
                              mComponents(d)->component_type()==ComponentType::CAPACITOR||
                              mComponents(d)->component_type()==ComponentType::INDUCTOR ||
                              mComponents(d)->component_type()==ComponentType::TERMINALPAIR ||
-                             mComponents(d)->component_type()==ComponentType::DIODE ||
-                             mComponents(d)->component_type()==ComponentType::SUPERCONDUCTOR))
+                             mComponents(d)->component_type()==ComponentType::DIODE))
                         {
                             tNeighbors.push(mComponents(d)->node(j)->index()) ;
                         }
@@ -533,9 +559,8 @@ namespace belfem
                     }
                 }
 
-                // a switch also inserts itself as the diagonal term below, and
-                // the graph is built once, so that slot must always be reserved
-                if (tComponent->component_type() == ComponentType::SWITCH)
+                // the diagonal keeps its slot even while its value is zero
+                if (tComponent->component_type() == ComponentType::SWITCH || tComponent->is_current_controlled())
                 {
                     tNumNodesPerUnknown(n-(mNumberOfNodes-1)) += 1 ;
                 }
@@ -560,8 +585,7 @@ namespace belfem
                     }
                 }
 
-                // Add also the switch to its own vertices, as the diagonal term
-                if (tComponent->component_type() == ComponentType::SWITCH)
+                if (tComponent->component_type() == ComponentType::SWITCH || tComponent->is_current_controlled())
                 {
                     mVertices(n)->insert_vertex(mVertices(n)) ;
                 }
@@ -610,6 +634,12 @@ namespace belfem
                 // we already know that mMNA is nullptr, so we don't need to check again
                 mMNA = new SpMatrix(mVertices) ;
                 mRHS = Vector< real > (mNumberOfNodes+mNumberOfUnknownCurrents-1, 0.0) ;
+                mDeltaX.set_size( mRHS.length(), 0.0 );
+                mNodeTolerance.set_size( mNumberOfNodes, 0.0 );
+                mNodeRoundoff.set_size( mNumberOfNodes, 0.0 );
+                mNodeLawError.set_size( mNumberOfNodes, 0.0 );
+                mPortRhs.set_size( mRHS.length(), 1 + mTerminalPairs.size(), 0.0 );
+                mPortLhs.set_size( mRHS.length(), 1 + mTerminalPairs.size(), 0.0 );
 
                 // load_state() may already have restored mX/mPrevX from a memdump
                 // before the first stamp — only a cold start zero-initializes them
@@ -627,6 +657,12 @@ namespace belfem
             // Populate the matrix and RHS depending on the components and their connectivities
             for(Component * tComponent : mComponents)
             {
+                if ( tComponent->is_current_controlled() )
+                {
+                    ++tCount ;
+                    continue ;
+                }
+
                 switch ( tComponent->component_type() )
                 {
                     case(ComponentType::RESISTOR) :
@@ -743,59 +779,51 @@ namespace belfem
             // Populate the matrix and RHS depending on the components and their connectivities
             for(Component * tComponent : mComponents)
             {
+                if ( tComponent->is_current_controlled() )
+                {
+                    const index_t tPlus   = tComponent->get_node_plus()->index() ;
+                    const index_t tMinus  = tComponent->get_node_minus()->index() ;
+                    const index_t tBranch = tCount + mNumberOfNodes - 1 ;
+
+                    if ( tPlus != mNumberOfNodes-1 )
+                    {
+                        mJ->operator()( tPlus, tBranch ) += 1.0 ;
+                        mJ->operator()( tBranch, tPlus ) += 1.0 ;
+                        mRHS( tPlus ) += tComponent->get_current() ;
+                    }
+                    if ( tMinus != mNumberOfNodes-1 )
+                    {
+                        mJ->operator()( tMinus, tBranch ) -= 1.0 ;
+                        mJ->operator()( tBranch, tMinus ) -= 1.0 ;
+                        mRHS( tMinus ) -= tComponent->get_current() ;
+                    }
+                    mJ->operator()( tBranch, tBranch ) -= tComponent->dVdI() ;
+                    mRHS( tBranch ) += tComponent->branch_residual() ;
+                    ++tCount ;
+                    continue ;
+                }
+
                 switch ( tComponent->component_type() )
                 {
                     case(ComponentType::RESISTOR) :
-                    {
-                        if(tComponent->get_node_plus()->index() != mNumberOfNodes-1 &&
-                           tComponent->get_node_minus()->index() == mNumberOfNodes-1)
-                        {
-                            mRHS(tComponent->get_node_plus()->index()) += tComponent->get_node_plus()->get_voltage()/tComponent->get_value() ;
-                        }
-                        else if(tComponent->get_node_minus()->index() != mNumberOfNodes-1 &&
-                                tComponent->get_node_plus()->index() == mNumberOfNodes-1)
-                        {
-                            mRHS(tComponent->get_node_minus()->index()) += tComponent->get_node_minus()->get_voltage()/tComponent->get_value() ;
-                        }
-                        else
-                        {
-                            mRHS(tComponent->get_node_plus()->index()) += tComponent->get_node_plus()->get_voltage()/tComponent->get_value() ;
-                            mRHS(tComponent->get_node_minus()->index()) += tComponent->get_node_minus()->get_voltage()/tComponent->get_value() ;
-                            mRHS(tComponent->get_node_plus()->index()) -= tComponent->get_node_minus()->get_voltage()/tComponent->get_value() ;
-                            mRHS(tComponent->get_node_minus()->index()) -= tComponent->get_node_plus()->get_voltage()/tComponent->get_value() ;
-                        }
-                        break ;
-                    }
-
                     case(ComponentType::INDUCTOR) :
                     case(ComponentType::CAPACITOR) :
                     {
-                        if(tComponent->get_node_plus()->index() != mNumberOfNodes-1 &&
-                           tComponent->get_node_minus()->index() == mNumberOfNodes-1)
-                        {
-                            mRHS(tComponent->get_node_plus()->index()) += tComponent->get_node_plus()->get_voltage()/tComponent->get_discretized_resistance() ;
-                        }
-                        else if(tComponent->get_node_minus()->index() != mNumberOfNodes-1 &&
-                                tComponent->get_node_plus()->index() == mNumberOfNodes-1)
-                        {
-                            mRHS(tComponent->get_node_minus()->index()) += tComponent->get_node_minus()->get_voltage()/tComponent->get_discretized_resistance() ;
-                        }
-                        else
-                        {
-                            mRHS(tComponent->get_node_plus()->index()) += tComponent->get_node_plus()->get_voltage()/tComponent->get_discretized_resistance() ;
-                            mRHS(tComponent->get_node_minus()->index()) += tComponent->get_node_minus()->get_voltage()/tComponent->get_discretized_resistance() ;
-                            mRHS(tComponent->get_node_plus()->index()) -= tComponent->get_node_minus()->get_voltage()/tComponent->get_discretized_resistance() ;
-                            mRHS(tComponent->get_node_minus()->index()) -= tComponent->get_node_plus()->get_voltage()/tComponent->get_discretized_resistance() ;
-                        }
+                        // from the voltage difference: two nearly equal products would cancel
+                        const real tVoltage = tComponent->get_node_plus()->get_voltage()
+                                            - tComponent->get_node_minus()->get_voltage() ;
+
+                        const real tCurrent = tComponent->component_type() == ComponentType::RESISTOR ?
+                                tVoltage / tComponent->get_value() :
+                                tVoltage / tComponent->get_discretized_resistance() + tComponent->get_discretized_source() ;
 
                         if(tComponent->get_node_plus()->index() != mNumberOfNodes-1)
                         {
-                            mRHS(tComponent->get_node_plus()->index()) += tComponent->get_discretized_source();
+                            mRHS(tComponent->get_node_plus()->index()) += tCurrent ;
                         }
-
                         if(tComponent->get_node_minus()->index() != mNumberOfNodes-1)
                         {
-                            mRHS(tComponent->get_node_minus()->index()) -= tComponent->get_discretized_source();
+                            mRHS(tComponent->get_node_minus()->index()) -= tCurrent ;
                         }
                         break ;
                     }
@@ -874,8 +902,11 @@ namespace belfem
                         ++tCount ;
                         break ;
                     }
-                    case(ComponentType::DIODE) :
                     case(ComponentType::SUPERCONDUCTOR) :
+                    {
+                        break ;
+                    }
+                    case(ComponentType::DIODE) :
                     {
                         if(tComponent->get_node_plus()->index() != mNumberOfNodes-1 &&
                            tComponent->get_node_minus()->index() == mNumberOfNodes-1)
@@ -934,14 +965,33 @@ namespace belfem
         void
         ElectricalCircuit::solve()
         {
+            mSolver.wrapper()->set_report_singular( false );
+
             //Solve the matrix system and update the voltages and currents of the components
-            Vector< real > tdX = Vector< real > (mNumberOfNodes+mNumberOfUnknownCurrents-1, 0.0) ;
+            if ( ! this->newton_step() )
+            {
+                return ;
+            }
 
-            // compute the residual as r = A * x - b and write it into RHS vector
+            // the load, recovered from the residual and the state
+            Vector< real > tRHS = Vector< real > (mNumberOfNodes+mNumberOfUnknownCurrents-1, 0.0) ;
+            mJ->multiply( mX, tRHS, 1.0, -1.0 );
+            mRHSnorm = norm(tRHS) ;
+        }
 
-            mSolver.solve(*mJ,tdX,mRHS) ;
+//-----------------------------------------------------------------------------
 
-            mX-=(mOmega*tdX) ;
+        bool
+        ElectricalCircuit::newton_step()
+        {
+            // the right-hand side is the residual A * x - b
+            mSolver.solve(*mJ,mDeltaX,mRHS) ;
+            if ( mSolver.wrapper()->failed() )
+            {
+                return false ;
+            }
+
+            mX-=(mOmega*mDeltaX) ;
 
             this->update_components();
 
@@ -955,7 +1005,6 @@ namespace belfem
                     case(ComponentType::CAPACITOR) :
                     case(ComponentType::TERMINALPAIR) :
                     case(ComponentType::DIODE):
-                    case(ComponentType::SUPERCONDUCTOR):
                     {
                         tComponent->compute_current() ;
                         break ;
@@ -971,11 +1020,7 @@ namespace belfem
                 }
             }
 
-            //Compute the norm of the actual RHS (not the residual)
-            Vector< real > tRHS = Vector< real > (mNumberOfNodes+mNumberOfUnknownCurrents-1, 0.0) ;
-            mJ->multiply( mX, tRHS, 1.0, -1.0 );
-            mRHSnorm = norm(tRHS) ;
-
+            return true ;
         }
 
 //-----------------------------------------------------------------------------
@@ -984,6 +1029,298 @@ namespace belfem
         ElectricalCircuit::residual() const
         {
             return norm(mRHS)/mRHSnorm ;
+        }
+
+//-----------------------------------------------------------------------------
+
+        ElectricalCircuit::Balance
+        ElectricalCircuit::check_balance()
+        {
+            const index_t tGround = mNumberOfNodes-1 ;
+
+            mNodeTolerance.fill( mFloor );
+            mNodeRoundoff.fill( mFloor );
+            mNodeLawError.fill( 0.0 );
+            mDefectReport.clear() ;
+
+            real tRoundoffSum = 0.0 ;
+            bool tRowsMet = true ;
+
+            for ( const Component * tComponent : mComponents )
+            {
+                const index_t tPlus    = tComponent->get_node_plus()->index() ;
+                const index_t tMinus   = tComponent->get_node_minus()->index() ;
+                const real    tCurrent = std::abs( tComponent->get_current() );
+                const real    tVoltage = std::abs( tComponent->get_node_plus()->get_voltage() )
+                                       + std::abs( tComponent->get_node_minus()->get_voltage() );
+
+                real tConductance = 0.0 ;
+                if ( tComponent->is_current_controlled() )
+                {
+                    if ( ! ( std::abs( tComponent->law_error() ) <= 4.0 * BELFEM_EPS * tVoltage
+                             + tComponent->dVdI() * ( mTolerance * tCurrent + mFloor ) ) )
+                    {
+                        tRowsMet = false ;
+                        mDefectReport = sprint( "'%s' misses its law by %g V",
+                                tComponent->get_label().c_str(), ( double ) tComponent->law_error() );
+                    }
+                }
+                else
+                {
+                    switch ( tComponent->component_type() )
+                    {
+                        case( ComponentType::RESISTOR ) :
+                        {
+                            tConductance = std::abs( 1.0 / tComponent->get_value() );
+                            break ;
+                        }
+                        case( ComponentType::INDUCTOR ) :
+                        case( ComponentType::CAPACITOR ) :
+                        {
+                            tConductance = std::abs( 1.0 / tComponent->get_discretized_resistance() );
+                            break ;
+                        }
+                        case( ComponentType::DIODE ) :
+                        {
+                            tConductance = tComponent->dIdV() ;
+                            break ;
+                        }
+                        default :
+                        {
+                            break ;
+                        }
+                    }
+
+                    const real tError = std::abs( tComponent->law_error() );
+                    mNodeLawError( tPlus )  += tError ;
+                    mNodeLawError( tMinus ) += tError ;
+                }
+
+                const real tRoundoff = 4.0 * BELFEM_EPS * ( tConductance * tVoltage + tCurrent );
+                tRoundoffSum += tRoundoff ;
+                mNodeTolerance( tPlus )  += mTolerance * tCurrent ;
+                mNodeTolerance( tMinus ) += mTolerance * tCurrent ;
+                mNodeRoundoff( tPlus )   += mTolerance * tCurrent + tRoundoff ;
+                mNodeRoundoff( tMinus )  += mTolerance * tCurrent + tRoundoff ;
+            }
+
+            for ( index_t k = 0 ; k < mNumberOfUnknownCurrents ; ++k )
+            {
+                const Component * tComponent = mComponentsUnknown( k );
+                if ( tComponent->is_current_controlled() )
+                {
+                    continue ;
+                }
+
+                const real tVoltage = std::abs( tComponent->get_node_plus()->get_voltage() )
+                                    + std::abs( tComponent->get_node_minus()->get_voltage() );
+
+                real tTolerance = mFloor + mTolerance * tVoltage ;
+                if ( tComponent->component_type() == ComponentType::VOLTAGESOURCE )
+                {
+                    tTolerance += mTolerance * std::abs( tComponent->get_value() );
+                }
+                else if ( ! tComponent->is_closed() )
+                {
+                    tTolerance = std::min( mNodeTolerance( tComponent->get_node_plus()->index() ),
+                                           mNodeTolerance( tComponent->get_node_minus()->index() ) );
+                }
+
+                if ( ! ( std::abs( mRHS( tGround + k ) ) <= tTolerance ) )
+                {
+                    tRowsMet = false ;
+                    mDefectReport = sprint( "'%s' misses its equation, residual %g",
+                            tComponent->get_label().c_str(), ( double ) mRHS( tGround + k ) );
+                }
+            }
+
+            for ( index_t k = 0 ; k < mRHS.length() ; ++k )
+            {
+                if ( ! std::isfinite( mX( k ) ) || ! std::isfinite( mRHS( k ) ) )
+                {
+                    mDefectReport = "the state or its residual is not finite" ;
+                    return Balance::NotFinite ;
+                }
+            }
+            for ( index_t k = 0 ; k < mJ->number_of_nonzeros() ; ++k )
+            {
+                if ( ! std::isfinite( mJ->data( k ) ) )
+                {
+                    mDefectReport = "the matrix is not finite" ;
+                    return Balance::NotFinite ;
+                }
+            }
+
+            // the residuals of all other nodes add up to minus the balance of the ground node
+            bool tMet = true ;
+            bool tWithinRoundoff = true ;
+            real tSum = 0.0 ;
+            for ( index_t k = 0 ; k < mNumberOfNodes ; ++k )
+            {
+                const real tBalance = k == tGround ? tSum : mRHS( k );
+                const real tError   = std::abs( tBalance ) + mNodeLawError( k );
+
+                // rounding at the other nodes reaches the ground node through the sum
+                const real tRoundoff = mNodeRoundoff( k ) + ( k == tGround ? tRoundoffSum : 0.0 );
+
+                if ( ! ( tError <= mNodeTolerance( k ) ) )
+                {
+                    tMet = false ;
+                    if ( ! ( tError <= tRoundoff ) )
+                    {
+                        tWithinRoundoff = false ;
+                        mDefectReport = sprint( "node %lu misses %g A",
+                                ( long unsigned int ) k, ( double ) tError );
+                    }
+                }
+                if ( k != tGround )
+                {
+                    tSum += mRHS( k );
+                }
+            }
+
+            if ( ! tRowsMet || ! tWithinRoundoff )
+            {
+                return Balance::Missed ;
+            }
+            return tMet ? Balance::Met : Balance::WithinRoundoff ;
+        }
+
+//-----------------------------------------------------------------------------
+
+        real
+        ElectricalCircuit::port_voltage(
+                const Matrix< real > & aSolution, const index_t aPair, const index_t aColumn ) const
+        {
+            const index_t tPlus  = mTerminalPairs( aPair )->get_node_plus()->index() ;
+            const index_t tMinus = mTerminalPairs( aPair )->get_node_minus()->index() ;
+
+            return ( tPlus  != mNumberOfNodes-1 ? aSolution( tPlus,  aColumn ) : 0.0 )
+                 - ( tMinus != mNumberOfNodes-1 ? aSolution( tMinus, aColumn ) : 0.0 );
+        }
+
+//-----------------------------------------------------------------------------
+
+        CircuitStatus
+        ElectricalCircuit::linearize( const Vector< real > & aI, Vector< real > & aU, Matrix< real > & aZ )
+        {
+            const index_t tNumPairs = mTerminalPairs.size() ;
+
+            BELFEM_ASSERT( aI.length() == tNumPairs,
+                           "%lu terminal currents for %lu terminal pairs",
+                           ( long unsigned int ) aI.length(),
+                           ( long unsigned int ) tNumPairs );
+
+            for ( index_t k = 0 ; k < tNumPairs ; ++k )
+            {
+                mTerminalPairs( k )->set_IV( aI( k ), this->voltage( k ) );
+            }
+
+            mOmega = 1.0 ;
+            mSolver.wrapper()->set_report_singular( true );
+
+            CircuitStatus tStatus = CircuitStatus::Pending ;
+            uint tNumRefinements = 0 ;
+
+            for ( uint k = 0 ; k <= mMaxPasses ; ++k )
+            {
+                this->compute_jacobian_and_rhs() ;
+                const Balance tBalance = this->check_balance() ;
+
+                if ( tBalance == Balance::NotFinite )
+                {
+                    return CircuitStatus::Failed ;
+                }
+
+                // the incoming state may balance without satisfying the present currents of the
+                // diodes, so at least one pass. Rounding is accepted only after three more passes.
+                tNumRefinements = tBalance == Balance::WithinRoundoff ? tNumRefinements + 1 : 0 ;
+                if ( k > 0 && ( tBalance == Balance::Met || tNumRefinements > 3 ) )
+                {
+                    tStatus = CircuitStatus::Solved ;
+                    break ;
+                }
+
+                if ( k < mMaxPasses && ! this->newton_step() )
+                {
+                    mSolver.wrapper()->clear_failure() ;
+                    mDefectReport = "the matrix is singular" ;
+                    return CircuitStatus::Failed ;
+                }
+            }
+
+            if ( tStatus == CircuitStatus::Pending && mDefectReport.empty() )
+            {
+                mDefectReport = "the currents balance only within rounding" ;
+            }
+
+            mPortRhs.fill( 0.0 );
+            for ( index_t i = 0 ; i < mRHS.length() ; ++i )
+            {
+                mPortRhs( i, 0 ) = mRHS( i );
+            }
+            for ( index_t k = 0 ; k < tNumPairs ; ++k )
+            {
+                const index_t tPlus  = mTerminalPairs( k )->get_node_plus()->index() ;
+                const index_t tMinus = mTerminalPairs( k )->get_node_minus()->index() ;
+                if ( tPlus  != mNumberOfNodes-1 ) mPortRhs( tPlus,  k+1 ) += 1.0 ;
+                if ( tMinus != mNumberOfNodes-1 ) mPortRhs( tMinus, k+1 ) -= 1.0 ;
+            }
+
+            mSolver.solve( *mJ, mPortLhs, mPortRhs );
+            if ( mSolver.wrapper()->failed() )
+            {
+                mSolver.wrapper()->clear_failure() ;
+                mDefectReport = "the matrix is singular" ;
+                return CircuitStatus::Failed ;
+            }
+            for ( index_t j = 0 ; j < mPortLhs.n_cols() ; ++j )
+            {
+                for ( index_t i = 0 ; i < mPortLhs.n_rows() ; ++i )
+                {
+                    if ( ! std::isfinite( mPortLhs( i, j ) ) )
+                    {
+                        mDefectReport = "the circuit solution or its impedance is not finite" ;
+                        return CircuitStatus::Failed ;
+                    }
+                }
+            }
+
+            aU.set_size( tNumPairs );
+            aZ.set_size( tNumPairs, tNumPairs );
+            for ( index_t k = 0 ; k < tNumPairs ; ++k )
+            {
+                aU( k ) = this->voltage( k );
+                if ( tStatus == CircuitStatus::Pending )
+                {
+                    aU( k ) -= this->port_voltage( mPortLhs, k, 0 );
+                }
+                for ( index_t j = 0 ; j < tNumPairs ; ++j )
+                {
+                    aZ( j, k ) = this->port_voltage( mPortLhs, j, k+1 );
+                }
+            }
+
+            // the difference of two finite node voltages can overflow
+            for ( index_t k = 0 ; k < tNumPairs ; ++k )
+            {
+                bool tFinite = std::isfinite( aU( k ) );
+                for ( index_t j = 0 ; j < tNumPairs ; ++j )
+                {
+                    tFinite = tFinite && std::isfinite( aZ( j, k ) );
+                }
+                if ( ! tFinite )
+                {
+                    mDefectReport = "a terminal voltage or impedance is not finite" ;
+                    return CircuitStatus::Failed ;
+                }
+            }
+
+            if ( tStatus == CircuitStatus::Solved )
+            {
+                mDefectReport.clear() ;
+            }
+            return tStatus ;
         }
 
 //-----------------------------------------------------------------------------
@@ -1111,6 +1448,15 @@ namespace belfem
                 ( long unsigned int ) mPrevX.length() ) ;
 
             this->update_components();
+            for ( Component * tComponent : mComponents )
+            {
+                tComponent->reset_linearisation() ;
+                if ( tComponent->component_type() == ComponentType::DIODE
+                  || tComponent->component_type() == ComponentType::RESISTOR )
+                {
+                    tComponent->compute_current() ;
+                }
+            }
 
             // seed the component timesteps and BDF1 companions from the
             // restored delta_time, so that a component whose dumped history

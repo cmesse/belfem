@@ -35,6 +35,19 @@ namespace belfem
             //! Length of the superconductor
             real mLength ;
 
+            //! Current at which the law is linearised
+            real mIl = 0.0 ;
+
+            //! Resistance in series with the power law, relative to Ec*l/Ic. Keeps elements in
+            //! parallel from being singular at zero current.
+            static constexpr real mRmin = 1.0e-6 ;
+
+//------------------------------------------------------------------------------
+
+            //! V( i ) = Ec*l * ( ( |i|/Ic )^n + mRmin * |i|/Ic ) * sign( i )
+            real
+            law( const real aI ) const ;
+
 //------------------------------------------------------------------------------
         public:
 //------------------------------------------------------------------------------
@@ -49,12 +62,35 @@ namespace belfem
 //-----------------------------------------------------------------------------
 
             void
-            compute_current() override ;
+            set_current( const real aCurrent ) override ;
+
+//------------------------------------------------------------------------------
+
+            bool
+            is_current_controlled() const override
+            {
+                return true ;
+            }
 
 //------------------------------------------------------------------------------
 
             real
-            dIdV() const override ;
+            dVdI() const override ;
+
+//------------------------------------------------------------------------------
+
+            real
+            branch_residual() const override ;
+
+//------------------------------------------------------------------------------
+
+            real
+            law_error() const override ;
+
+//------------------------------------------------------------------------------
+
+            void
+            reset_linearisation() override ;
 
 //------------------------------------------------------------------------------
 

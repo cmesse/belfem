@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -97,7 +98,9 @@ namespace belfem::test
 
         uint mNumRejected = 0 ;
 
-        Bar( const std::string & aDeck, const Drive aDrive, const Heat aHeat = Heat::None, const real aT = 77.0 ) :
+        //! aWrap can put a stand-in between the controller and the circuit
+        Bar( const std::string & aDeck, const Drive aDrive, const Heat aHeat = Heat::None, const real aT = 77.0,
+             const std::function< Circuit * ( Circuit * ) > & aWrap = {} ) :
             mFactory( aDeck ), mSegregated( aHeat == Heat::Segregated )
         {
             gTbulk = aT ;
@@ -110,7 +113,9 @@ namespace belfem::test
             Vector< real > tCurrents( mFactory.current_BCs().size(), BELFEM_EPS );
             static_cast< fem::IWG_Maxwell * >( mKernel->dofmgr()->iwg() )->set_currents( tCurrents );
             mControl = mFactory.create_controller();
-            if ( aDrive == Drive::Circuit ) mControl->set_circuit( mCircuit->circuit() );
+            // like the executable, which passes nullptr for a deck without a circuit
+            Circuit * tCircuit = mCircuit ? mCircuit->circuit() : nullptr ;
+            mControl->set_circuit( aWrap ? aWrap( tCircuit ) : tCircuit );
             if ( aHeat != Heat::None )
             {
                 mThermalFactory = std::make_unique< fem::ThermalFactory >( aDeck, mKernel.get() );
@@ -184,11 +189,11 @@ namespace belfem::test
     };
 
     inline void
-    copy_bar()
+    copy_bar( const std::string & aMesh = "bar_in_air_tri3.msh" )
     {
         if ( comm_rank() == 0 )
         {
-            std::filesystem::copy_file( std::string( BELFEM_TEST_MESHES ) + "/bar_in_air_tri3.msh", "bar.msh" );
+            std::filesystem::copy_file( std::string( BELFEM_TEST_MESHES ) + "/" + aMesh, "bar.msh" );
         }
         comm_barrier();
     }

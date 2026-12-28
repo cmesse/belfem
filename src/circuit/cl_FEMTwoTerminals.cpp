@@ -45,6 +45,10 @@ namespace belfem
         void
         FEMTwoTerminals::shift_back()
         {
+            mIn = mI( 0 ) ;
+            mVn = mV( 0 ) ;
+            this->set_current( mIn ) ;
+
             mH.revert() ;
             mI.revert() ;
             mV.revert() ;

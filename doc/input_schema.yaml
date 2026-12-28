@@ -853,12 +853,11 @@ sections:
             anchor: '"time error tolerance"'
             default_member: mTimeErrorTolerance
             note: >
-              Warning limit for two relative values over the run: the estimated
-              error of the magnetic time derivative, relative to the change
-              during the step divided by the timestep, and the change of the
-              circuit's terminal currents during a step. The controller warns
-              at the end of the simulation time if a value exceeds the limit.
-              Timesteps and solution do not change. 0 disables both.
+              Warning limit for the estimated error of the magnetic time
+              derivative over the run, relative to the change during the step
+              divided by the timestep. The controller warns at the end of the
+              simulation time if the value exceeds the limit. Timesteps and
+              solution do not change. 0 disables the estimate.
           minimum timestep: {type: value, dimension: time, default: 1.0e-10, default_member: mDeltaTimeMin, anchor: '"minimum timestep"'}
           simulation time:
             type: value
@@ -945,6 +944,10 @@ sections:
               been written before temperature was tied over the period. The
               temperature history of the target-plane nodes is read back as
               it was saved.
+
+              A deck with a circuit is refused if the dump has no circuit state
+              or that of another number of elements or sequence of element
+              types, or if a resistor has crossed 0.1 Ohm since.
 
               iv_results.csv is continued: rows later than the restart time are
               removed. A file whose columns differ from the deck is moved to
@@ -1995,14 +1998,14 @@ sections:
         does NOT resolve and fails.
       enum_source: Component_Enums.cpp
     keys_by_component_type:
-      resistor:      {required: [value], units: Ohm}
+      resistor:      {required: [value], units: Ohm, note: "0 allowed in classic mode; for 0 <= R < 0.1 Ohm the current is a separate unknown"}
       capacitor:     {required: [value], optional: [order], units: F}
       inductor:      {required: [value], optional: [order], units: H}
       voltage source: {required: [source function family]}
       current source: {required: [source function family]}
       switch:        {required: ["initial state", "switch time"]}
-      diode:         {optional: [Is, Vt], defaults: {Is: 0.1e-3 A, Vt: 0.026 V}}
-      superconductor: {required: [Ic, n, Ec, length]}
+      diode:         {optional: [Is, Vt], defaults: {Is: 0.1e-3 A, Vt: 0.026 V}, note: "fixed leakage of 1e-12 S in parallel"}
+      superconductor: {required: [Ic, n, Ec, length], constraint: "n >= 1, others > 0; rejected at setup"}
       terminal pair:
         required: [terminal or curve id_groups]
         conditional: "`length` required in 2-D — see terminal_pair_2d_length"

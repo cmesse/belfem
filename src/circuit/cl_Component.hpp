@@ -78,6 +78,49 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+            //! true if the current is an unknown with the row v+ - v- - V( i ) = 0
+            virtual bool
+            is_current_controlled() const
+            {
+                return false ;
+            }
+
+//------------------------------------------------------------------------------
+
+            //! slope of V( i ) at the linearisation point, for current controlled elements
+            virtual real
+            dVdI() const
+            {
+                return 0.0 ;
+            }
+
+//------------------------------------------------------------------------------
+
+            //! v+ - v- minus the linearised V( i ), for current controlled elements
+            virtual real
+            branch_residual() const
+            {
+                return 0.0 ;
+            }
+
+//------------------------------------------------------------------------------
+
+            //! signed deviation from the element law: in V if current controlled, otherwise in A
+            virtual real
+            law_error() const
+            {
+                return 0.0 ;
+            }
+
+//------------------------------------------------------------------------------
+
+            //! set the linearisation point to the present node voltages and current
+            virtual void
+            reset_linearisation()
+            {}
+
+//------------------------------------------------------------------------------
+
             virtual real
             get_discretized_resistance() const ;
 
@@ -126,7 +169,7 @@ namespace belfem
             /**
              * write this component's time-stepping state into the restart
              * group, dataset names prefixed with aPrefix. Default: no state
-             * ( resistors, diodes and superconductors recompute from voltages )
+             * ( resistors, diodes and superconductors restore from the solution vector )
              */
             virtual void
             save_state( hid_t aGroup, const string & aPrefix ) ;

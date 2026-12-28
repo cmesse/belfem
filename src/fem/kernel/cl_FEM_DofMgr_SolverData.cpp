@@ -193,6 +193,79 @@ namespace belfem
                     this->compute_dof_dof_connectivity( tDofWiseData, tElementWiseData, aGraphData );
                 }
 
+                if ( mKernel->is_master() )
+                {
+                    this->link_circuit_dofs( aGraphData );
+                }
+            }
+
+//------------------------------------------------------------------------------
+
+            void
+            SolverData::link_circuit_dofs( Vector< id_t > & aGraphData )
+            {
+                // abstract dofs: first the currents, then the voltages
+                index_t tCount = 0 ;
+                for ( PhysicalBoundaryCondition * tBC : mKernel->boundary_conditions() )
+                {
+                    if ( tBC->type() == BoundaryConditionType::Current
+                      || tBC->type() == BoundaryConditionType::CircuitCurrent ) ++tCount ;
+                }
+
+                Map< id_t, index_t > tIsLinked ;
+                Cell< id_t > tLinks ;
+                for ( PhysicalBoundaryCondition * tBC : mKernel->boundary_conditions() )
+                {
+                    if ( tBC->type() == BoundaryConditionType::CircuitVoltage )
+                    {
+                        const id_t tID = mDofData->abstract_dofs()( tCount )->id() ;
+                        tIsLinked[ tID ] = tLinks.size() ;
+                        tLinks.push( tID );
+                    }
+                    if ( tBC->type() == BoundaryConditionType::Voltage
+                      || tBC->type() == BoundaryConditionType::CircuitVoltage ) ++tCount ;
+                }
+
+                const index_t tNumLinks = tLinks.size() ;
+                if ( tNumLinks == 0 )
+                {
+                    return ;
+                }
+
+                // populate_graph() removes the duplicates
+                Vector< id_t > tGraphData( aGraphData.length() + tNumLinks * tNumLinks );
+                const index_t tNumDofs = aGraphData( 0 );
+                tGraphData( 0 ) = tNumDofs ;
+                index_t tRead     = 1 ;
+                index_t tWrite    = 1 ;
+                index_t tNumFound = 0 ;
+                for ( index_t k = 0 ; k < tNumDofs ; ++k )
+                {
+                    const id_t    tID     = aGraphData( tRead++ );
+                    const index_t tDegree = aGraphData( tRead++ );
+                    const bool    tLink   = tIsLinked.key_exists( tID );
+
+                    tGraphData( tWrite++ ) = tID ;
+                    tGraphData( tWrite++ ) = tDegree + ( tLink ? tNumLinks : 0 );
+                    for ( index_t i = 0 ; i < tDegree ; ++i )
+                    {
+                        tGraphData( tWrite++ ) = aGraphData( tRead++ );
+                    }
+                    if ( tLink )
+                    {
+                        ++tNumFound ;
+                        for ( const id_t tOther : tLinks )
+                        {
+                            tGraphData( tWrite++ ) = tOther ;
+                        }
+                    }
+                }
+
+                BELFEM_ERROR( tNumFound == tNumLinks,
+                    "%lu of %lu circuit terminal currents are in the matrix graph",
+                    ( long unsigned int ) tNumFound, ( long unsigned int ) tNumLinks );
+
+                aGraphData = tGraphData ;
             }
 
 //------------------------------------------------------------------------------
@@ -2171,6 +2244,48 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             void
+            SolverData::add_dof_coupling( const Cell< Dof * > & aDofs, const Matrix< real > & aBlock )
+            {
+                BELFEM_ASSERT( mResidualReady, "add_dof_coupling() without a prior compute_residual()" );
+
+                const bool tIsNewton = mParent->iwg()->algorithm() == SolverAlgorithm::NewtonRaphson ;
+
+                for ( index_t j = 0 ; j < aDofs.size() ; ++j )
+                {
+                    const index_t tCol = aDofs( j )->index() ;
+                    for ( index_t i = 0 ; i < aDofs.size() ; ++i )
+                    {
+                        const index_t tRow = aDofs( i )->index() ;
+
+                        // in release, a write to a missing entry is lost without a message
+                        BELFEM_ERROR( mSystemMatrix->position( tRow, tCol ) < ( int_t ) mSystemMatrix->number_of_nonzeros()
+                                      && mJacobianMatrix->position( tRow, tCol ) < ( int_t ) mJacobianMatrix->number_of_nonzeros(),
+                            "the matrix has no entry ( %lu, %lu ) for the coupling with the circuit",
+                            ( long unsigned int ) tRow, ( long unsigned int ) tCol );
+
+                        ( *mSystemMatrix )( tRow, tCol )   += aBlock( i, j );
+                        ( *mJacobianMatrix )( tRow, tCol ) += aBlock( i, j );
+
+                        // the recompute after the Newton update multiplies the changed system matrix
+                        if ( tIsNewton )
+                        {
+                            mRhsOriginal( tRow ) += aBlock( i, j ) * aDofs( j )->value() ;
+                        }
+                    }
+                }
+            }
+
+//------------------------------------------------------------------------------
+
+            void
+            SolverData::accept_zero_load( const bool aFlag )
+            {
+                mAcceptZeroLoad = aFlag ;
+            }
+
+//------------------------------------------------------------------------------
+
+            void
             SolverData::solve_from_residual()
             {
                 IWG * tIWG = mParent->iwg() ;
@@ -2332,7 +2447,9 @@ namespace belfem
 
                     mAbsoluteResidual = tRhsNorm ;
 
-                    aResidual = tRhsNorm/ mRhsNorm ;
+                    const bool tAtRest = mAcceptZeroLoad && tRhsNorm == 0.0 && mRhsNorm == 0.0 ;
+
+                    aResidual = tAtRest ? BELFEM_EPS : tRhsNorm / mRhsNorm ;
 
                     if ( mRhsNorm < BELFEM_EPS || tRhsNorm < BELFEM_EPS )
                     {

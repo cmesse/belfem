@@ -411,6 +411,17 @@ namespace belfem
             Cell < PhysicalBoundaryCondition * > mCircuitCurrentBCs ;
             Cell < PhysicalBoundaryCondition * > mCircuitVoltageBCs ;
 
+            //! result of the last solve_circuit(), the same on all ranks; Solved without a circuit
+            CircuitStatus mCircuitStatus = CircuitStatus::Solved ;
+
+            //! master only, one entry per terminal pair: the current dofs, the currents and voltages
+            //! of the linearisation, its impedance, and the impedance in the units of the matrix rows
+            Cell< Dof * >  mCircuitDofs ;
+            Vector< real > mCircuitCurrents ;
+            Vector< real > mCircuitVoltages ;
+            Matrix< real > mCircuitImpedance ;
+            Matrix< real > mCircuitBlock ;
+
             //! only the master stores the states, but all ranks have the same count
             StepHistory mHistory ;
 
@@ -420,16 +431,14 @@ namespace belfem
             //! loss from the full-matrix assembly: the sum on the master, the local part on workers
             real mFullMatricesLoss = 0.0 ;
 
-            //! warning limit for the rate error and the circuit lag; 0 disables both estimates
+            //! warning limit for the rate error; 0 disables the estimate
             real mTimeErrorTolerance = 0.05 ;
 
-            //! relative values of the last step, NaN if undefined
+            //! relative value of the last step, NaN if undefined
             real mTimeErrorStep   = BELFEM_QUIET_NAN ;
-            real mCircuitLagStep  = BELFEM_QUIET_NAN ;
 
             //! true if the footer shows the value, even an undefined one
             bool mShowTimeError   = false ;
-            bool mShowCircuitLag  = false ;
 
             //! master only
             TimeErrorSums mTimeErrorSums ;
@@ -498,9 +507,6 @@ namespace belfem
 
             void
             solve_thermal();
-
-            bool
-            solve_circuit();
 
             //! Collective. Call exactly once per accepted step.
             void
@@ -586,11 +592,6 @@ namespace belfem
             real
             time_error() const ;
 
-            //! Master only. Relative change over the run from the terminal currents the circuit was solved with,
-            //! NaN if undefined or without a circuit.
-            real
-            circuit_lag() const ;
-
             //! master only
             const TimeErrorSums &
             time_error_sums() const
@@ -640,6 +641,18 @@ namespace belfem
 
             void
             impose_voltage_bcs();
+
+            //! Collective. Solves the circuit for the committed terminal currents and sets the voltage
+            //! conditions. Returns false if the step was rejected. No-op without a circuit.
+            bool
+            solve_circuit();
+
+            //! adds the circuit impedance, -dU/dI, to the system; call after compute_residual()
+            void
+            couple_circuit();
+
+            void
+            shift_circuit();
 
             // env-gated diagnostic dump of the assembled system, shared by both
             // iterate paths; off unless BELFEM_DUMP_SYSTEM is set.

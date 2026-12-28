@@ -160,13 +160,11 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        //! Finite time integrals for the root mean square of the rate error and the circuit lag.
+        //! Finite time integrals for the root mean square of the rate error.
         struct TimeErrorSums
         {
             real mError   = 0.0 ;
             real mRate    = 0.0 ;
-            real mLag     = 0.0 ;
-            real mCurrent = 0.0 ;
 
             //! contributions left out because a sum would become non-finite
             real mNumSkipped = 0.0 ;
@@ -177,12 +175,6 @@ namespace belfem
             add_rate( const real aError, const real aRate, const real aStep )
             {
                 return this->add( mError, mRate, aError / aStep, aRate / aStep );
-            }
-
-            real
-            add_current( const real aChange, const real aCurrent, const real aStep )
-            {
-                return this->add( mLag, mCurrent, aChange * aStep, aCurrent * aStep );
             }
 
             static real

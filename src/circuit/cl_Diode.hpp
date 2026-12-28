@@ -29,6 +29,17 @@ namespace belfem
             //! Thermal voltage n·kT/q ( Shockley exponent scale )
             real mVt ;
 
+            //! Voltage at which the law is linearised
+            real mVl = 0.0 ;
+
+            //! Leakage conductance in S, a path for the current when the junction blocks
+            static constexpr real mGmin = 1.0e-12 ;
+
+//------------------------------------------------------------------------------
+
+            real
+            law( const real aV ) const ;
+
 //------------------------------------------------------------------------------
         public:
 //------------------------------------------------------------------------------
@@ -49,6 +60,16 @@ namespace belfem
 
             real
             dIdV() const override ;
+
+//------------------------------------------------------------------------------
+
+            real
+            law_error() const override ;
+
+//------------------------------------------------------------------------------
+
+            void
+            reset_linearisation() override ;
 
 //------------------------------------------------------------------------------
 

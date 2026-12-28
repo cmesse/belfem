@@ -26,6 +26,10 @@ namespace belfem
             //! Resistance
             real mValue ;
 
+            //! Below this resistance, in Ohm, the current is an unknown. As a conductance it would
+            //! cancel the leakage of a blocked diode at the same node in double precision.
+            static constexpr real mSmall = 0.1 ;
+
 //------------------------------------------------------------------------------
         public:
 //------------------------------------------------------------------------------
@@ -44,13 +48,31 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            real
-            get_value() const override ;
+            bool
+            is_current_controlled() const override
+            {
+                return mValue >= 0.0 && mValue < mSmall ;
+            }
 
 //------------------------------------------------------------------------------
 
-            void
-            set_value( const real aValue ) ;
+            real
+            dVdI() const override ;
+
+//------------------------------------------------------------------------------
+
+            real
+            branch_residual() const override ;
+
+//------------------------------------------------------------------------------
+
+            real
+            law_error() const override ;
+
+//------------------------------------------------------------------------------
+
+            real
+            get_value() const override ;
 
 //------------------------------------------------------------------------------
 

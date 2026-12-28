@@ -5,8 +5,7 @@
 scheme, and no estimate of the error of the scheme itself.
 **Module:** `src/fem/kernel` ( `Controller` ), `src/circuit` ( `FEMTwoTerminals` ), `src/fem/iwg` ( `IWG_Timestep` )
 **AIs involved:** Claude Opus 5.6 ( measurements, plan ); plan jury Fable, Astra, Grok
-**Status:** part 1 ( R1, R2c, R3 to R16 ) is committed to `devel` ( 2026-12-27 ). Open: R2b, the coupled circuit, first as a sandbox prototype;
-its numbers and a plan go to the jury before any source edit.
+**Status:** DONE 2026-12-28, DR-220 struck. Part 1 ( R1, R2c, R3 to R16 ) 2026-12-27; R2b in `implicit_circuit_coupling.md`.
 
 > **Scope guards**
 > - No change of the default scheme, of the growth rule, of the convergence test or of the zero-stability limits.
@@ -46,9 +45,10 @@ scheme's order. Sandbox only.
   mapping of `full_lhs_from_fields`, including fixed dofs. BDF1 output unchanged, compared numerically.
 - ~~**R2** linear extrapolation of the tape current~~ Withdrawn: unstable for passive circuits. L1 parallel to a tape inductance L_t is unbounded for
   L1 > L_t / 3 ( BDF2 ), a source resistance R for R h / L_t > 2/3 ( BDF1 ). Found by all three auditors, recomputed. The present lag has limits too: L1 > L_t, R h / L_t > 2 ( BDF1 ).
-- [ ] **R2b** ( D2 ) Implicit coupling. Per step the circuit is reduced to U = V_0 − Z I at the terminal pairs ( one extra circuit solve per pair ); Z enters the rows of the terminal
+- [x] **R2b** ( D2 ) Implicit coupling. Per step the circuit is reduced to U = V_0 − Z I at the terminal pairs ( one extra circuit solve per pair ); Z enters the rows of the terminal
   currents in the field matrix. After the field has converged the circuit is solved once more with the accepted current, so its histories hold no predicted value.
   Several pairs couple through a small dense block, which changes the matrix graph. Diodes and switches need a new linearisation. Prototype in the sandbox first: the two unstable examples, the node sum, and `tapestack_circuit`.
+  Prototype done 2026-12-27; measurements and plan in `implicit_circuit_coupling.md`.
 - [x] **R2c** ( D2 ) Node sum with the tape current of the same step: printed per step, warning above the limit of O1. Needed until R2b is in.
 - [x] **R3** ( D3 ) Per accepted step, order p: e = Δt / ( t_n − t_{n−p−1} ) ( u_n − predictor ), predictor = polynomial through the last p + 1 states. e / Δt is the leading error of the
   **rate of change**, not of the state ( Fable: ratio 1.00 ± 0.08 on random step ratios, p ≤ 4; the error of the state is smaller, about e / ( 1 + α ( p + 1 ) ) · ( p + 1 ) at equal steps ).
@@ -138,5 +138,5 @@ R4b stands in `solve_coupled` and `solve_magnetic`, not in the driver, so that e
 ## 6. Done when
 
 - [x] U converges with the order of the scheme on a linear problem; on the deck of §1 it is within 0.5 % for BDF2 and BDF3 at 0.25 ms.
-- [ ] `tapestack_circuit` at its shipped `maximum timestep`: voltage within a stated tolerance of a fine reference, or a warning.
+- [x] `tapestack_circuit` at its shipped `maximum timestep`: voltage within a stated tolerance of a fine reference, or a warning. First 10 ms: 11 % off, with a warning ( 6.1 % ). With `scheme : bdf2` 6.7 % off without one: the estimate does not see the circuit.
 - [x] All suites in both builds, with four ranks.

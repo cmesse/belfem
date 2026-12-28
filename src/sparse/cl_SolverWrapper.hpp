@@ -53,6 +53,11 @@ namespace belfem
             bool mSoftFail = false ;
             bool mFailed   = false ;
 
+            //! SuperLU only: record a singular matrix as failure instead of aborting.
+            //! Separate from mSoftFail, which the controller arms for the field solvers,
+            //! where only rank 0 would see the failure of a sequential solver.
+            bool mReportSingular = false ;
+
         protected:
 
             //! subclass hooks for the soft-fail contract
@@ -60,6 +65,12 @@ namespace belfem
             soft_fail() const
             {
                 return mSoftFail ;
+            }
+
+            bool
+            report_singular() const
+            {
+                return mReportSingular ;
             }
 
             void
@@ -95,6 +106,12 @@ namespace belfem
             set_soft_fail( const bool aFlag )
             {
                 mSoftFail = aFlag ;
+            }
+
+            void
+            set_report_singular( const bool aFlag )
+            {
+                mReportSingular = aFlag ;
             }
 
             /**
