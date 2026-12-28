@@ -203,7 +203,7 @@ which is a correctness run and not a timing one. Three limits still hold. The pi
 `.gitlab-ci.yml` at the repository root, runs only on a scheduled or manually started pipeline and on
 a runner tagged `belfem-local`, so a clone carries the definition but cannot reproduce the run. There is still no sanitizer
 configuration (`-fsanitize` appears in no CMake file), and Valgrind is run by hand. And a nightly
-that passes says only that the suite passed: of 539 cataloged incidents (the locked catalog; addenda run to INC-599), 38 were closed by adding a test, so the
+that passes says only that the suite passed: of 539 cataloged incidents (the locked catalog; addenda run to INC-618), 38 were closed by adding a test, so the
 suite is not yet what finds our defects. `USE_TEST` defaults ON, so a fresh tree builds it.
 Do not describe a change as validated on the strength of the build alone.
 

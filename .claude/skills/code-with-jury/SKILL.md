@@ -42,7 +42,8 @@ goal, the files and functions touched, the mechanism of the fix, what could brea
 Pick the slug `review_<topic>`, pre-register your own complete findings on the plan to
 `tmp/ai_exchange/<slug>.md`, then dispatch on the plan file's path. Follow
 `.claude/commands/cross-review.md` from its step 2 — pre-registration before dispatch is the
-protocol, not a formality.
+protocol, not a formality. No entry of yours on disk, no dispatch, in the code round as well; to keep the seats
+blind, put it into `<slug>_claude.md` and not into the auditors' file (`INC-617`).
 
 **Settle your own doubts first** (`L-24`; plan round and code round alike). Search your entry for "not
 traced", "I assume", "I know no other", "should agree", "not tried". For each one open the callee, the
@@ -74,12 +75,15 @@ and never call it verified on that basis.
   entry. Check that the diff does not use something the plan ruled out.
 - **Guards, both directions** (`L-16`). List the legal states the guard must accept and the bad states it
   must stop, each with its route: fresh build, cache, named `.bfm`, dump, other deck, rank without
-  elements. "Nothing seen" is not "condition met". NaN is tested by name, never used as "not set".
+  elements. "Nothing seen" is not "condition met". NaN is tested by name, never used as "not set". A refusal
+  on rank 0 alone leaves the others at the next collective, in tests too (`INC-605`).
 - **The state after a failure** (`L-18`). Follow the failing return into its caller and to the end: what is
   kept, what is deleted, what does the user read? A rollback is compared member by member with
   everything an attempt changes.
 - **Take each fix out once.** A test must go red, for the latest repair as well as for the original
-  change. Look at the fixture too: is the conductor coupled, does the event occur, is the input there?
+  change. Look at the fixture too: is the conductor coupled, does the event occur, is the input there? Does
+  the helper call the function as the executable does? The reference value comes from a closed form or an
+  independent method, never from the function under test (`INC-602`, `INC-615`).
 - **All tests that call the changed function**, found by a search, not by the names in the diff.
 - **A tolerance or guard is numerics too.** Write down the formula it is meant to test, its reference
   scale, and where it rounds or divides; then check that the code computes that formula (a quadrature
@@ -102,7 +106,8 @@ and never call it verified on that basis.
 **Shared checkout:** `git diff HEAD -- <your files> > tmp/ai_exchange/<slug>.diff` and dispatch
 on that path. The default `git diff HEAD` would hand the auditors every peer's half-finished
 edit as your own. Pre-register that the diff is own-files-only. `git diff HEAD` leaves out untracked
-files: append each new source, test, `.geo` and `.msh`, or name it with its path in the brief. When a diff
+files: append each new source, test, `.geo` and `.msh`, or name it with its path in the brief. Compare the
+`??` lines of `git status --short` with the diff before dispatch; the rule alone failed twice. When a diff
 gets long, split the brief by invariant, not by file.
 
 Same slug as the plan round, so the plan and code entries sit in one thread. Then the mandatory
@@ -111,8 +116,9 @@ CONFIRMED / REFUTED / UNVERIFIABLE with the evidence quoted, and append the reco
 
 Your own table is evidence for the next round, so it gets the same care: numbers come from the log, not
 from the thread, with unit and what one line counts. Every finding has a line with a disposition; "info" is
-not one. A remedy the auditors agree on is still a hypothesis: name the case that would break it and test it
-(`INC-596`). An "approve" covers what the auditor says it looked at and nothing more.
+not one. Count the points of each report, its table of missing tests included, and count your lines; the
+numbers go under the table (`L-26`). The code round starts from the plan round's table. A remedy the
+auditors agree on is still a hypothesis: name the case that would break it and test it (`INC-596`). An "approve" covers what the auditor says it looked at and nothing more.
 
 `git status` after any Grok round — Grok has edited source during a read-only audit before.
 
@@ -124,7 +130,8 @@ Christian the gate to run — **he runs builds and binaries**, not you.
 **Repair the class, not the case** (`L-25`). Before editing write: the finding is an instance of …, its
 members are …. Repair the list, with a test per repair. One in six errors of December 2026 came from an
 earlier fix. When a second round finds a gap in the same guard, record or rollback, stop patching: say
-which design choice produces the cases and take that to Christian. A repair that no auditor has re-read is
+which design choice produces the cases and take that to Christian. Record it in the plan as "second gap in …",
+also when the answer is a new design. A repair that no auditor has re-read is
 reported as "not re-read", in the summary to Christian and in the devlog.
 
 ### 7 — Close out (same session)
