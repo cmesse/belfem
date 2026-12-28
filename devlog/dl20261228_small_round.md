@@ -5,7 +5,7 @@
 **Module:** `src/fem/maxwell` ( `MaxwellFactory` ), `src/fem/kernel` ( `SolverData`, `Postprocessor`, `Controller` ), `src/mesh`, `python/belfem_conf`, `tests/fem`
 **AIs involved:** Claude Opus 5.6 ( plan, code, runs ). Plan jury and code jury, blind: Fable ( Claude agent ), Codex `gpt-6.3-astra`/high, Grok `grok-4.7`/high.
 The fixes were read twice more by Astra. Language: five sweeps, `gpt-6.1-terra` and `gpt-6-luna`/medium.
-**Status:** DR-221 struck. DR-226 and DR-227 open with one kind of run each. Not pushed.
+**Status:** DR-221 struck. DR-226 struck after the closing runs below; DR-227 open.
 **Verification:** Sandbox `/tmp/belfem_coating`, release/Blaze and debug/Armadillo: all suites pass, the MPI programs on 2 and 4 ranks. After the last corrections the
 affected tests and the MPI programs ran again; only comments changed after that. Every break is caught but one ( below ).
 **Exchange:** `tmp/ai_exchange/small_round_*.md`. Plan: `todo/small_round_factory_controller_postprocessor.md`.
@@ -38,3 +38,9 @@ affected tests and the MPI programs ran again; only comments changed after that.
 - DR-227: the exact search for `bdf5`.
 - Left out, listed in the plan: a mesh linked to `memdump.hdf5` under another name ( asked for by Astra ), and a test for a rank without a block to evaluate; that break
   passes unnoticed.
+
+## Closing runs for DR-226
+
+- **2D `background`.** `bar_in_air_tri3`, a copper bar in air, ramp to 0.1 T within 0.1 s in direction ( 0.6, 0.8, 0 ), saved at 1 s, on 1 and 4 processes. Every node that belongs to an element holds B = ( 0.06, 0.08 ) T, largest deviation 2.4e-7 T. Four copies of nodes that no element uses hold 0.
+- **`pancake`.** Three runs alone and three beside six other solvers, load up to about 100, swap nearly full: all exit 0. The PETSc crash counts as not reproducible ( ruling Christian ); its cause is not established.
+- **Seen on the way:** in the `background` run the field is constant after the ramp, the rate is rounding noise, and the controller still warns of an error of the time derivative far above 100 %. The results are not affected. Not changed.

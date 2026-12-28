@@ -94,6 +94,7 @@ Details: dl20260814_doc_sweep_fixes_and_release_packaging. Owed gates: real
 - **2026-12-28** — DR-220, part 2: circuit and field are solved with the same terminal currents; the shipped `tapestack_circuit` warns about its step; DR-220 struck — live 9, archive 212. `dl20261228_implicit_circuit_coupling`.
 - **2026-12-28** — Small round: saved `J` beside a buffer, terminals of a finished mesh, a step at rest; DR-221 struck, DR-207 ( 12 ) settled and no longer blocking, DR-226 and DR-227 reduced to runs — live 8, archive 213. `dl20261228_small_round`.
 - **2026-12-28** — DR-229 ( filed the same day ): on one process every PETSc solve uses the matrix it is given; DR-229 struck — live 8, archive 214. `dl20261228_petsc_one_process_matrix`.
+- **2026-12-28** — DR-226: the 2D `background` run gives the imposed field, `pancake` passes six runs without a crash; DR-226 struck — live 7, archive 215. `dl20261228_small_round`.
 
 todo/debt_register.md (the row-level lens) · dl20260615_architecture_structure_review ·
 dl20260805_cross_review_tooling · dl20260809_todo_currentness_sweep ·
