@@ -574,6 +574,188 @@ TEST( PetscSolve, OneIterationCapIsAHardDivergence )
     }
     EXPECT_TRUE( tThrown );
 }
+
+namespace
+{
+    // corner entries keep the number of nonzeros equal for reaches 1 and 4
+    belfem::Matrix< belfem::real >
+    make_banded( const belfem::uint aN, const belfem::real aScale, const belfem::uint aReach )
+    {
+        belfem::Matrix< belfem::real > aK( aN, aN, 0.0 );
+        belfem::uint tCount = 0;
+        for( belfem::uint k = 0; k < aN; ++k )
+        {
+            aK( k, k ) = 4.0 + aScale * ( k % 5 );
+            if( k + aReach < aN )
+            {
+                aK( k, k + aReach ) = -1.0;
+                aK( k + aReach, k ) = -1.0;
+                ++tCount;
+            }
+        }
+        for( belfem::uint k = 0; tCount < aN - 1; ++k, ++tCount )
+        {
+            aK( k, aN - 1 - k ) = -0.5;
+            aK( aN - 1 - k, k ) = -0.5;
+        }
+        return aK;
+    }
+
+    void
+    overwrite_values( belfem::SpMatrix & aM, const belfem::Matrix< belfem::real > & aK )
+    {
+        for( belfem::uint j = 0; j < aK.n_cols(); ++j )
+        {
+            for( belfem::uint i = 0; i < aK.n_rows(); ++i )
+            {
+                if( aK( i, j ) != 0.0 ) aM( i, j ) = aK( i, j );
+            }
+        }
+    }
+
+    struct PetscParameters : public belfem::SolverParameters
+    {
+        explicit PetscParameters( const belfem::Preconditioner aPreconditioner, const int aMaxIterations = 0 ) :
+            belfem::SolverParameters( belfem::SolverType::PETSc )
+        {
+            this->set_preconditioner( aPreconditioner );
+            this->set_krylov_method( aPreconditioner == belfem::Preconditioner::LU ?
+                belfem::KrylovMethod::PREONLY : belfem::KrylovMethod::GMRES );
+            this->set_relative_tolerance( 1e-13 );
+            if( aMaxIterations > 0 ) this->set_max_iterations( aMaxIterations );
+        }
+    };
+
+    void
+    solve_and_check( belfem::Solver & aSolver, belfem::SpMatrix & aM,
+                     const belfem::Matrix< belfem::real > & aK, const char * aWhat )
+    {
+        belfem::Vector< belfem::real > tB( aK.n_rows(), 1.0 );
+        belfem::Vector< belfem::real > tX( aK.n_rows(), 0.0 );
+        aSolver.solve( aM, tX, tB );
+
+        belfem::Vector< belfem::real > tR( aK * tX );
+        for( belfem::uint k = 0; k < tR.length(); ++k )
+        {
+            EXPECT_NEAR( tR( k ), 1.0, 1e-10 ) << aWhat << ", row " << k;
+        }
+    }
+}
+
+TEST( PetscSolve, EverySolveUsesTheMatrixItIsGiven )
+{
+    const belfem::uint tN = 40;
+    const belfem::Matrix< belfem::real > tKA = make_banded( tN, 1.0, 1 );
+    const belfem::Matrix< belfem::real > tKB = make_banded( tN, 7.0, 1 );
+    const belfem::Matrix< belfem::real > tKC = make_banded( tN, 3.0, 4 );
+
+    for( belfem::Preconditioner tPreconditioner : { belfem::Preconditioner::LU, belfem::Preconditioner::ILU,
+                                                    belfem::Preconditioner::ASM, belfem::Preconditioner::JACOBI } )
+    {
+        SCOPED_TRACE( belfem::to_string( tPreconditioner ) );
+
+        belfem::SpMatrix tA( tKA, belfem::SpMatrixType::CSR );
+        belfem::SpMatrix tB( tKB, belfem::SpMatrixType::CSR );
+        belfem::SpMatrix tC( tKC, belfem::SpMatrixType::CSR );
+        ASSERT_EQ( tA.number_of_nonzeros(), tC.number_of_nonzeros() );
+
+        // the child shares the structure arrays of its parent
+        belfem::SpMatrix tChild( &tA );
+        overwrite_values( tChild, tKB );
+
+        const PetscParameters tParams( tPreconditioner );
+        belfem::Solver tSolver( tParams );
+        solve_and_check( tSolver, tA, tKA, "first matrix" );
+        solve_and_check( tSolver, tB, tKB, "same pattern" );
+        solve_and_check( tSolver, tC, tKC, "other pattern" );
+        solve_and_check( tSolver, tA, tKA, "first matrix again" );
+        solve_and_check( tSolver, tChild, tKB, "child" );
+        solve_and_check( tSolver, tA, tKA, "parent" );
+
+        // replaces the pattern in place
+        solve_and_check( tSolver, tB, tKB, "before the overwrite" );
+        std::copy( tC.pointers(), tC.pointers() + tN + 1, tB.pointers() );
+        std::copy( tC.indices(), tC.indices() + tC.number_of_nonzeros(), tB.indices() );
+        std::copy( tC.data(), tC.data() + tC.number_of_nonzeros(), tB.data() );
+        solve_and_check( tSolver, tB, tKC, "after the overwrite" );
+    }
+}
+
+// a fresh preconditioner needs one iteration here, a stale one more than two
+TEST( PetscSolve, ValuesChangedInPlaceRebuildThePreconditioner )
+{
+    const belfem::uint tN = 40;
+
+    for( belfem::Preconditioner tPreconditioner : { belfem::Preconditioner::LU, belfem::Preconditioner::ILU,
+                                                    belfem::Preconditioner::ASM, belfem::Preconditioner::JACOBI } )
+    {
+        SCOPED_TRACE( belfem::to_string( tPreconditioner ) );
+
+        belfem::Matrix< belfem::real > tK1 = make_banded( tN, 1.0, 1 );
+        belfem::Matrix< belfem::real > tK2 = make_banded( tN, 7.0, 1 );
+        if( tPreconditioner == belfem::Preconditioner::JACOBI )
+        {
+            for( belfem::uint k = 0; k + 1 < tN; ++k )
+            {
+                tK1( k, k + 1 ) = 0.0; tK1( k + 1, k ) = 0.0;
+                tK2( k, k + 1 ) = 0.0; tK2( k + 1, k ) = 0.0;
+            }
+        }
+
+        belfem::SpMatrix tM( tK1, belfem::SpMatrixType::CSR );
+        const PetscParameters tParams( tPreconditioner, 2 );
+        belfem::Solver tSolver( tParams );
+        solve_and_check( tSolver, tM, tK1, "first values" );
+        overwrite_values( tM, tK2 );
+        solve_and_check( tSolver, tM, tK2, "new values" );
+    }
+}
+
+TEST( PetscSolve, SolvesAfterASoftFailure )
+{
+    const belfem::uint tN = 40;
+    const belfem::Matrix< belfem::real > tKHard = make_banded( tN, 3.0, 4 );
+    const belfem::Matrix< belfem::real > tKEasy = make_banded( tN, 1.0, 1 );
+    belfem::SpMatrix tHard( tKHard, belfem::SpMatrixType::CSR );
+    belfem::SpMatrix tEasy( tKEasy, belfem::SpMatrixType::CSR );
+
+    const PetscParameters tParams( belfem::Preconditioner::ILU, 2 );
+    belfem::Solver tSolver( tParams );
+    tSolver.wrapper()->set_soft_fail( true );
+
+    belfem::Vector< belfem::real > tB( tN, 1.0 );
+    belfem::Vector< belfem::real > tX( tN, 0.0 );
+    tSolver.solve( tHard, tX, tB );
+    ASSERT_TRUE( tSolver.wrapper()->failed() );
+    for( belfem::uint k = 0; k < tN; ++k ) EXPECT_EQ( tX( k ), 0.0 );
+
+    tSolver.wrapper()->clear_failure();
+    solve_and_check( tSolver, tEasy, tKEasy, "after the failure" );
+    EXPECT_FALSE( tSolver.wrapper()->failed() );
+}
+
+TEST( PetscSolve, AnotherSizeIsRefused )
+{
+    belfem::SpMatrix tA( make_banded( 40, 1.0, 1 ), belfem::SpMatrixType::CSR );
+    belfem::SpMatrix tB( make_banded( 30, 1.0, 1 ), belfem::SpMatrixType::CSR );
+    belfem::SpMatrix tWide( belfem::Matrix< belfem::real >( 40, 50, 1.0 ), belfem::SpMatrixType::CSR );
+    belfem::Vector< belfem::real > tX( 40, 0.0 ), tY( 30, 0.0 );
+    belfem::Vector< belfem::real > tF( 40, 1.0 ), tG( 30, 1.0 );
+
+    const PetscParameters tParams( belfem::Preconditioner::ILU );
+    belfem::Solver tSolver( tParams );
+    tSolver.solve( tA, tX, tF );
+    EXPECT_THROW( tSolver.solve( tB, tY, tG ), std::runtime_error );
+    EXPECT_THROW( tSolver.solve( tB, tX, tF ), std::runtime_error );
+    EXPECT_THROW( tSolver.solve( tWide, tX, tF ), std::runtime_error );
+    EXPECT_THROW( tSolver.solve( tA, tX, tG ), std::runtime_error );
+    EXPECT_EQ( tX.length(), 40u );
+
+    belfem::SpMatrix tColumns( make_banded( 40, 1.0, 1 ), belfem::SpMatrixType::CSC );
+    EXPECT_THROW( tSolver.solve( tColumns, tX, tF ), std::runtime_error );
+
+    solve_and_check( tSolver, tA, make_banded( 40, 1.0, 1 ), "after the refusals" );
+}
 #endif
 
 TEST( SolverParameters, CompressionCutoffRejectsInvalid )

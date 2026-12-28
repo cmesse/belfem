@@ -910,6 +910,10 @@ solver.set_petsc(
 solver.solve(A, x, b);
 ```
 
+Each solve uses the matrix passed to it. On one process, later solves may use a different matrix or
+sparsity pattern, but the size and the format (CSR or CSC) must stay the same until `free()`. On
+several processes the sparsity pattern is fixed as well.
+
 ---
 
 ### Pattern 5: MPI Parallel Solve

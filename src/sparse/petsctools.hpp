@@ -149,18 +149,5 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-    PetscErrorCode
-    petsctools_link_matrix(
-        COMM_TYPE   aComm,
-        SpMatrix & aMatrix,
-        Mat      & aMat );
-
-//------------------------------------------------------------------------------
-
-    PetscErrorCode
-    petsctools_notify_matrix_update( Mat & aMat );
-
-//------------------------------------------------------------------------------
-
 }
 #endif //BELFEM_PETSCTOOLS_HPP

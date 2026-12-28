@@ -41,6 +41,9 @@ namespace belfem
 
             PetscData mData ;
 
+            // one process only: format of the first matrix, fixed until free()
+            SpMatrixType mMatrixType = SpMatrixType::CSR ;
+
             sparse::PETScAIJ * mDistMatrix = nullptr ;
 
 #endif
@@ -66,7 +69,9 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /** Collective. With soft-fail armed, iteration-limit, divergence, null and
-             *  breakdown reasons are flagged; all else aborts, as does the matrix overload. */
+             *  breakdown reasons are flagged; all else aborts, as does the matrix overload.
+             *  The size is fixed until free(). On several processes the sparsity pattern is
+             *  fixed as well. */
             void
             solve(
                     SpMatrix      & aMatrix,
@@ -109,13 +114,15 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            /**
-             * link the member matrix to a sparse matrix
-             * values are only linked but not comped
-             * @param aMatrix
-             */
+            // one process only: the PETSc matrix borrows the arrays of aMatrix
             void
             link_matrix( SpMatrix & aMatrix );
+
+//------------------------------------------------------------------------------
+
+            // one process only: aMatrix must have the size and format of the linked matrix
+            void
+            relink_matrix( SpMatrix & aMatrix );
 
 //------------------------------------------------------------------------------
 

@@ -87,6 +87,19 @@ namespace belfem
             // an initial guess is available when the LHS has the RHS length
             bool tHaveLHS = tLengths( 0 ) == tLengths( 1 );
 
+            if( this->comm_size() < 2 )
+            {
+                // the first solve fixes the length of the PETSc vectors until free()
+                const index_t tN = this->is_initialized() ? mData.mVectorIndices.length() : aMatrix.n_rows();
+
+                BELFEM_ERROR( aMatrix.n_rows() == tN && aMatrix.n_cols() == tN && tRhsLength == tN,
+                    "PETSc solver expects %lu rows, but the matrix is %lu x %lu and the right-hand side has length %lu",
+                    ( long unsigned int ) tN,
+                    ( long unsigned int ) aMatrix.n_rows(),
+                    ( long unsigned int ) aMatrix.n_cols(),
+                    ( long unsigned int ) tRhsLength );
+            }
+
             // no LHS of matching length: allocate it ( it then cannot serve as initial guess )
             if( ! tHaveLHS )
             {
@@ -147,6 +160,8 @@ namespace belfem
             }
             else  // sequential mode
             {
+                this->relink_matrix( aMatrix );
+
                 // use LHS as initial guess
                 if( tHaveLHS )
                 {
@@ -202,9 +217,8 @@ namespace belfem
             KSPGetIterationNumber( mData.mKSP, & tNumIterations );
 
             // The controller cuts the timestep, reassembles, and retries these divergence reasons.
-            // KSP_DIVERGED_NULL is a GMRES Hessenberg breakdown. In parallel, updating the matrix
-            // on retry triggers a preconditioner rebuild. Reuse after other divergence reasons is
-            // unverified.
+            // KSP_DIVERGED_NULL is a GMRES Hessenberg breakdown. Every solve updates the matrix, so
+            // the retry rebuilds the preconditioner.
             const bool tSoftReason =
                    ( tReason == KSP_DIVERGED_ITS )
                 || ( tReason == KSP_DIVERGED_DTOL )
@@ -397,6 +411,7 @@ namespace belfem
 
                 petsctools_allocate_vector( mData.mComm, mData.mLHS, tN );
 
+                mMatrixType = aMatrix.type();
                 this->link_matrix( aMatrix );
             }
 
@@ -493,7 +508,7 @@ namespace belfem
 
             BELFEM_ERROR( this->comm_size() < 2, "PETSC::link_matrix() must not be called in parallel mode");
 
-            MatCreateSeqAIJWithArrays(
+            PetscErrorCode tStatus = MatCreateSeqAIJWithArrays(
                     mData.mComm,
                     aMatrix.n_rows(),
                     aMatrix.n_cols(),
@@ -501,6 +516,38 @@ namespace belfem
                     aMatrix.indices(),
                     aMatrix.data(),
                     & mData.mMat );
+
+            BELFEM_ERROR( tStatus == 0,
+                    "PETSc returned error %i from MatCreateSeqAIJWithArrays(): %s",
+                    ( int ) tStatus,
+                    petsctools_error_message( tStatus ).c_str() );
+#endif
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        PETSC::relink_matrix( SpMatrix & aMatrix )
+        {
+#ifdef BELFEM_PETSC
+            BELFEM_ERROR( aMatrix.type() == mMatrixType, "PETSc solver expects the matrix format of the first solve" );
+
+            // Relinked on every solve: a changed pattern can have the same addresses and sizes
+            PetscErrorCode tStatus = MatDestroy( & mData.mMat );
+
+            BELFEM_ERROR( tStatus == 0,
+                    "PETSc returned error %i from MatDestroy(): %s",
+                    ( int ) tStatus,
+                    petsctools_error_message( tStatus ).c_str() );
+
+            this->link_matrix( aMatrix );
+
+            tStatus = KSPSetOperators( mData.mKSP, mData.mMat, mData.mMat );
+
+            BELFEM_ERROR( tStatus == 0,
+                    "PETSc returned error %i from KSPSetOperators(): %s",
+                    ( int ) tStatus,
+                    petsctools_error_message( tStatus ).c_str() );
 #endif
         }
 
