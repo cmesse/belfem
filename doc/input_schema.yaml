@@ -127,8 +127,9 @@
 # Every run compares the record with the sideset types and the boundary
 # conditions in use. It stops if a recorded plane has another kind, if a current
 # or voltage is imposed through a curve of a tape with an open long edge, or,
-# beside such an edge, through a curve that is no terminal curve of a tape or
-# with other terminals than the build had, or if the record is missing. The file
+# beside such an edge, through a curve that is no terminal curve of a tape, or
+# if the record is missing. Every loaded mesh, with or without a buffer layer,
+# must also have the terminals of the deck, in the same order. The file
 # also holds a fingerprint of the buffer layers, their rim ties and the order of
 # the conductors; a loaded file whose fingerprint differs is refused.
 #
@@ -240,21 +241,21 @@ sections:
         type: path
         required: true
         anchor: '"file"'
-        note: gmsh .msh or BELFEM .bfm
+        note: gmsh .msh, or a processed BELFEM mesh ( .bfm or .hdf5 in any capitalization, but not memdump.hdf5 )
       unit:
         type: unit_token
         required: conditional
-        required_when: "mesh file is NOT .bfm"
-        # the structured form of the line above. `required_unless` names a
-        # SIBLING key and a test on its value; the key is required whenever the
-        # test does not hold. Operators: ends_with | equals | in
-        required_unless: {sibling: file, ends_with: ".bfm"}
+        required_when: "mesh file is neither .bfm nor .hdf5"
+        # The structured form of the line above. `required_unless` names a
+        # sibling key and a test on its value; the key is required when the
+        # test fails. Operators: ends_with ( one suffix or a list ), equals, in.
+        required_unless: {sibling: file, ends_with: [".bfm", ".hdf5"]}
         dimension: length
         anchor: '"unit"'
         note: >
           Scales the mesh to SI on read. On the gmsh path `get_string( "unit" )`
           is called with NO key_exists guard, so a missing `unit` is FATAL. The
-          .bfm path never reads it. This is a bare unit token, not a number+unit
+          processed-mesh path never reads it. This is a bare unit token, not a number+unit
           `value` — it is checked via unit_to_si + check_unit( .., "m" ).
 
   # -------------------------------------------------------------------------
@@ -956,7 +957,8 @@ sections:
 
   # -------------------------------------------------------------------------
   materials:
-    required: true
+    required: conditional
+    required_when: "a domain or a tape layer names a material; a deck of coils and air needs none"
     consumer: cl_MaterialFactory.cpp
     anchor: '"materials"'
     mesh_config_tag: excluded
@@ -1629,7 +1631,7 @@ sections:
         no_sideset_named: hard_error
         sideset_entry_with_at_sign: hard_error
         node_whose_counterpart_at_a_cut_or_interface_is_not_fixed_by_the_same_condition: hard_error
-        anchor: fix_nodes_on_sidesets
+        anchor: link_dirichlet_conditions
       background_dirichlet:
         runtime_status: rejected
         since: 2026-08-11
@@ -2113,7 +2115,7 @@ audit_todo:
         - "`material` by domain type — enforced from the `domain_types` catalog"
         - "`period` / `offset` for ramp and sigmoid — via `required_for`, which
            was declared but never read until the validator was wired to it"
-        - "`mesh.unit` unless the file is .bfm — via the new `required_unless`
+        - "`mesh.unit` unless the file is .bfm or .hdf5 — via the new `required_unless`
            predicate: {sibling: KEY, ends_with|equals|in: X}"
         - "`xor_with` and `pairs_with` are now read rather than re-implemented
            in Python; the hardcoded block/blocks check was removed, since it

@@ -220,7 +220,7 @@ int main( int    argc,
             // also updates boundary condition values
             tControl->initialize_timestep();
 
-            // compute currents, if tCurrentBCs.length is smaller than the incidence matrix size, it means that the remaining currents are 0.
+            // Currents without a boundary condition stay free unknowns.
             uint tCount = 0;
             for ( PhysicalBoundaryCondition * tBC : tCurrentBCs )
             {
@@ -259,7 +259,7 @@ int main( int    argc,
         {
             tControl->initialize_magnetic() ;
 
-            // compute currents, if tCurrentBCs.length is smaller than the incidence matrix size, it means that the remaining currents are 0.
+            // Currents without a boundary condition stay free unknowns.
             uint tCount = 0;
             for ( PhysicalBoundaryCondition * tBC : tCurrentBCs )
             {

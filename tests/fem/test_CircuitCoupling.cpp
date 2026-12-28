@@ -35,6 +35,7 @@
 #include "constants.hpp"
 #include "support/bar_in_air.hpp"
 #include "support/periodic_tape.hpp"
+#include "support/side_coating.hpp"
 #include "support/steady_current.hpp"
 
 using namespace belfem;
@@ -176,6 +177,61 @@ TEST( CircuitCoupling, ACircuitAtRestIsAccepted )
     {
         EXPECT_EQ( tBar.terminal_current(), 0.0 );
     }
+}
+
+TEST( CircuitCoupling, ABarWithoutACircuitRestsUntilItIsDriven )
+{
+    ScratchDir tDir ;
+    copy_bar();
+    std::string tDeck = deck( Drive::Voltage, "bdf1", gTight );
+    replace( tDeck, "type : sine ;", "type : ramp ;\n        offset : 1 ms ;" );
+    Bar tBar( tDir.write( "input.conf", tDeck ), Drive::Voltage );
+    uint tNumAtRest = 0 ;
+    while ( tBar.control().time() < 3e-3 )
+    {
+        tBar.step();
+        if ( comm_rank() != 0 ) continue ;
+        EXPECT_TRUE( std::isfinite( tBar.terminal_current() ) && std::isfinite( tBar.imposed() ) );
+        tNumAtRest += tBar.imposed() == 0.0 ;
+        EXPECT_EQ( tBar.terminal_current() == 0.0, tBar.imposed() == 0.0 ) << tBar.control().time() ;
+    }
+    EXPECT_EQ( tBar.mNumRejected, 0u );
+    if ( comm_rank() == 0 )
+    {
+        EXPECT_GT( tNumAtRest, 0u );
+        EXPECT_NE( tBar.imposed(), 0.0 );
+    }
+}
+
+TEST( CircuitCoupling, AResidualWithoutALoadIsNotRest )
+{
+    ScratchDir tDir ;
+    copy_bar();
+    Bar tBar( tDir.write( "input.conf", deck( Drive::Voltage, "bdf1", gTight ) ), Drive::Voltage );
+    const auto tResidual = [ & ]( const real aFirst )
+    {
+        tBar.equation().set_algorithm( SolverAlgorithm::NewtonRaphson );
+        tBar.dofs().compute_jacobian_and_rhs();
+        if ( comm_rank() == 0 )
+        {
+            tBar.dofs().rhs_vector().fill( 0.0 );
+            tBar.dofs().rhs_vector()( 0 ) = aFirst ;
+        }
+        tBar.dofs().compute_residual();
+        return tBar.dofs().residual( 1 );
+    };
+
+    tBar.start();
+    EXPECT_LT( tResidual( 0.0 ), 1e-12 );
+#ifdef BELFEM_BLAZE
+    // The squared entry underflows, so its norm is zero.
+    EXPECT_FALSE( tResidual( 1e-200 ) < 1.0 );
+#endif
+    EXPECT_TRUE( std::isnan( tResidual( BELFEM_QUIET_NAN ) ) );
+
+    tBar.step();
+    tBar.start();
+    EXPECT_FALSE( tResidual( 0.0 ) < 1.0 );
 }
 
 //------------------------------------------------------------------------------

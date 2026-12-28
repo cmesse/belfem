@@ -96,7 +96,7 @@ int main( int    argc,
 
 
 
-        // compute currents, if tCurrentBCs.length is smaller than the incidence matrix size, it means that the remaining currents are 0.
+        // Currents without a boundary condition stay free unknowns.
         uint tCount = 0;
         for ( PhysicalBoundaryCondition * tBC : tCurrentBCs )
         {

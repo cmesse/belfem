@@ -12,6 +12,7 @@
 #ifndef BELFEM_TEST_PERIODIC_TAPE_HPP
 #define BELFEM_TEST_PERIODIC_TAPE_HPP
 
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -183,6 +184,14 @@ namespace test
 #else
         return comm_size() == 1 ;
 #endif
+    }
+
+    // makes a rewrite within the same second visible
+    inline std::filesystem::file_time_type
+    backdate( const std::string & aFile )
+    {
+        std::filesystem::last_write_time( aFile, std::filesystem::last_write_time( aFile ) - std::chrono::hours( 1 ) );
+        return std::filesystem::last_write_time( aFile );
     }
 
     // the message of a refusal, empty if there was none

@@ -149,6 +149,11 @@ The same mechanism applies to any per-node recovered field on a thin shell
 where the layer materials differ. `J/Jc` is just the most visually obvious
 because it is only meaningful on one side of the interface.
 
+**Buffer layers.** A buffer layer carries no current, and its blocks take no part in the
+recovery of the conducting layers. A node between a metal and a buffer therefore shows the
+current density of the metal. A node between two buffer layers gets no value. A node between
+two normal metals still shows a mean of both.
+
 ### 2.5 Curved shells: the patch fit loses the through-thickness jump
 
 The transport current in a superconducting layer appears as a jump in tangential

@@ -53,6 +53,19 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+            //! The norm is no substitute: squares can underflow, and Armadillo can return zero although an entry is NaN.
+            static bool
+            is_zero( const Vector< real > & aX )
+            {
+                for ( index_t k=0; k<aX.length(); ++k )
+                {
+                    if ( aX( k ) != 0.0 ) return false ;
+                }
+                return true ;
+            }
+
+//------------------------------------------------------------------------------
+
             SolverData::SolverData( DofManager * aParent, DofData * aDofData ,
                                     BlockData * aBlockData,
                                     SideSetData * aSideSetData ) :
@@ -1974,6 +1987,7 @@ namespace belfem
                     if(  tIWG->num_rhs_cols() == 1 ) // right hand side is vector
                     {
                         mRhsNorm = norm( mRhsVector );
+                        mLoadIsZero = is_zero( mRhsVector );
 
                         switch( tIWG->mode() )
                         {
@@ -2164,6 +2178,7 @@ namespace belfem
                     // ||b|| of the load-adjusted right hand side: residual()
                     // keeps reporting ||A x - b|| / ||b||
                     mRhsNorm = norm( mRhsVector );
+                    mLoadIsZero = is_zero( mRhsVector );
 
                     BELFEM_ASSERT( mFieldValues.length() == mRhsVector.length(),
                                   "Length of Field values and RHS vector do not match ( %lu vs. %lu, free dofs: %lu )",
@@ -2273,14 +2288,6 @@ namespace belfem
                         }
                     }
                 }
-            }
-
-//------------------------------------------------------------------------------
-
-            void
-            SolverData::accept_zero_load( const bool aFlag )
-            {
-                mAcceptZeroLoad = aFlag ;
             }
 
 //------------------------------------------------------------------------------
@@ -2447,7 +2454,14 @@ namespace belfem
 
                     mAbsoluteResidual = tRhsNorm ;
 
-                    const bool tAtRest = mAcceptZeroLoad && tRhsNorm == 0.0 && mRhsNorm == 0.0 ;
+                    const bool tAtRest = mLoadIsZero && is_zero( mRhsVector );
+
+                    if ( tAtRest && ! mRestReported )
+                    {
+                        mRestReported = true ;
+                        message( InfoLevel::Default,
+                            "    Note: the load and the residual of this system are exactly zero" );
+                    }
 
                     aResidual = tAtRest ? BELFEM_EPS : tRhsNorm / mRhsNorm ;
 

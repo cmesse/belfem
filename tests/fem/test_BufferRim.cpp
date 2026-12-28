@@ -370,10 +370,7 @@ TEST( BufferRim, StepIsClosedAtTheRimOnly )
                 }
                 tTags[ { tCase.mMesh, tCase.mName } ] = tTag ;
 
-                // backdated, so that a rebuild within the same second is visible
-                tWritten = std::filesystem::last_write_time( "box.bfm" ) - std::chrono::hours( 1 );
-                std::filesystem::last_write_time( "box.bfm", tWritten );
-                tWritten = std::filesystem::last_write_time( "box.bfm" );
+                tWritten = backdate( "box.bfm" );
                 continue ;
             }
             EXPECT_EQ( tTag, ( tTags[ { tCase.mMesh, tCase.mName } ] ) );
@@ -456,6 +453,38 @@ TEST( BufferRim, SlaveNodesAreSkippedAndPinsFollow )
                std::string::npos );
 }
 
+TEST( BufferRim, UnsupportedTapesAreRefusedByName )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    {
+        ScratchDir tDir ;
+        copy_mesh( "tape_tri3" );
+        std::string tDeck = without_current( flat( gDeck ) );
+        std::string tTwice = tDeck ;
+        replace( tTwice, "sidesets : 8 ;", "sidesets : 8, 8 ;" );
+        const std::string tFirst = refusal( [ & ]() { TapeCase tSetup( tDir.write( "input.conf", tTwice ) ); } );
+        EXPECT_NE( tFirst.find( "only once" ), std::string::npos ) << tFirst ;
+
+        // curve 2 is part of the outer boundary
+        replace( tDeck, "sidesets : 8 ;", "sidesets : 2 ;" );
+        replace( tDeck, "1 : 8 ;", "1 : 2 ;" );
+        const std::string tMessage = refusal( [ & ]() { TapeCase tSetup( tDir.write( "input.conf", tDeck ) ); } );
+        EXPECT_NE( tMessage.find( "outer boundary of the mesh" ), std::string::npos ) << tMessage ;
+    }
+
+    ScratchDir tDir ;
+    copy_mesh( "branching_tape_tri3" );
+    std::string tDeck = without_curves( flat( gDeck ) );
+    replace( tDeck, "sidesets : 8 ;", "sidesets : 8, 10, 11 ;" );
+    replace( tDeck, "blocks : 1, 2 ;", "blocks : 1:3 ;" );
+    for ( const std::string & tCase : { tDeck, without_buffer( tDeck ) } )
+    {
+        const std::string tMessage = refusal( [ & ]() { TapeCase tSetup( tDir.write( "input.conf", tCase ) ); } );
+        EXPECT_NE( tMessage.find( "branching tape" ), std::string::npos ) << tMessage ;
+    }
+}
+
 TEST( BufferRim, OutermostBufferIsRefused )
 {
     if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
@@ -522,7 +551,7 @@ TEST( BufferRim, CurrentAlongAnOpenLongEdgeIsRefused )
             std::string tOther = tText ;
             replace( tOther, "input curves : [1] ;", std::string( "input curves : " ) + tGroups + " ;" );
             const std::string tMessage = refusal_behind_the_stamp( tDir.write( "other.conf", tOther ) );
-            EXPECT_NE( tMessage.find( "terminals of this input file" ), std::string::npos ) << tGroups << tMessage ;
+            EXPECT_NE( tMessage.find( "terminals in this input file" ), std::string::npos ) << tGroups << tMessage ;
             restamp( tSame );
         }
     }
@@ -536,7 +565,7 @@ TEST( BufferRim, CurrentAlongAnOpenLongEdgeIsRefused )
         tText = two_closed_one_open( "2" );
         replace( tText, "box.msh", "box.bfm" );
         const std::string tMessage = refusal_behind_the_stamp( tDir.write( "other.conf", tText ) );
-        EXPECT_NE( tMessage.find( "terminals of this input file" ), std::string::npos ) << tMessage ;
+        EXPECT_NE( tMessage.find( "terminals in this input file" ), std::string::npos ) << tMessage ;
     }
 
     // the same terminals in another order
@@ -548,7 +577,7 @@ TEST( BufferRim, CurrentAlongAnOpenLongEdgeIsRefused )
         tText = two_closed_one_open( "2], [1" );
         replace( tText, "box.msh", "box.bfm" );
         const std::string tMessage = refusal_behind_the_stamp( tDir.write( "other.conf", tText ) );
-        EXPECT_NE( tMessage.find( "terminals of this input file" ), std::string::npos ) << tMessage ;
+        EXPECT_NE( tMessage.find( "terminals in this input file" ), std::string::npos ) << tMessage ;
     }
 
     // One shell's curve follows another's open tape along sideset 15 to the plane x = 4.
@@ -650,8 +679,7 @@ TEST( BufferRim, BulkTerminalsBesideAnOpenEdgeGiveAWarning )
             // backdated, so that a rebuild within the same second is visible
             if ( tFresh )
             {
-                std::filesystem::last_write_time( "box.bfm", std::filesystem::last_write_time( "box.bfm" ) - std::chrono::hours( 1 ) );
-                tWritten = std::filesystem::last_write_time( "box.bfm" );
+                tWritten = backdate( "box.bfm" );
                 continue ;
             }
             EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;

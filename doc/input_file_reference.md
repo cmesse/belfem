@@ -123,7 +123,7 @@ A one-word numeric value is taken as already-SI and dimensionless.
 |---|---|---|
 | `mesh` | yes | `cl_MaxwellFactory.cpp:196,249,292` |
 | `solver` | yes | `cl_MaxwellFactory.cpp:560,734`, `cl_FEM_Controller.cpp:2240` |
-| `materials` | yes | `cl_MaterialFactory.cpp:36` |
+| `materials` | if a domain or a layer uses a material | `cl_MaterialFactory.cpp:36` |
 | `layers : <tape>` | one per `thinshell` | `cl_MaxwellFactory.cpp:2463-2534` |
 | `homology` | when cohomologies are computed (fresh gmsh mesh or stale `.bfm`) | `cl_MaxwellFactory.cpp:922-935` |
 | `topology` | yes | `cl_MaxwellFactory.cpp:326-355, 2433` |
@@ -145,8 +145,8 @@ lives under `circuit`. The other outputs have fixed names:
 
 | Key | Type | Notes | Site |
 |---|---|---|---|
-| `file` | path | required. `.bfm` loads directly (cohomology skipped); a gmsh file looks for a sibling `.bfm` and reuses it when **both** the base-mesh checksum and the mesh-configuration tag match — see below | `cl_MaxwellFactory.cpp:196` |
-| `unit` | length unit | required for non-`.bfm` meshes; scales the mesh to SI. A unit change moves every node coordinate, so it already invalidates the cache through the checksum | `cl_MaxwellFactory.cpp:292-303` |
+| `file` | path | required. A processed mesh (`.bfm` or `.hdf5`; the extension is checked without regard to capitalization) loads directly and skips cohomology. It must not be called `memdump.hdf5`, because the run writes its restart data to a file of that name. The deck must list the same terminals in the same order as the deck that built the mesh, otherwise setup stops. If the mesh has no terminal record, the deck must have no terminals or the mesh tag must match the deck. Amplitudes and waveforms may differ. The check compares ids, not the geometry behind them or how they are split between input and output. A gmsh file reuses a sibling `.bfm` when **both** the base-mesh checksum and the mesh-configuration tag match — see below | `cl_MaxwellFactory.cpp:303` |
+| `unit` | length unit | required unless the mesh is processed (`.bfm`, `.hdf5`); scales the mesh to SI. A unit change moves every node coordinate, so it already invalidates the cache through the checksum | `cl_MaxwellFactory.cpp:292-303` |
 
 ### Which settings invalidate a cached `.bfm`
 
@@ -198,10 +198,12 @@ deck in use, whether the mesh comes from the `.msh`, the cache, or a `.bfm`. The
 - a tape with a buffer layer has an open long edge, and a current or voltage is imposed
   through a curve that is not a terminal curve of a tape. For example, the curve may go
   around the domain and enclose the tape with the open edge;
-- a tape with a buffer layer has an open long edge, and the deck's `current` and `voltage`
-  conditions do not use the same terminals, in the same order, as the mesh build. A mesh
-  file gives the k-th current of the run to the k-th conductor of its build, so different
-  terminals could send a current to that tape;
+- the deck's `current` and `voltage` conditions, including those of a circuit, do not use the
+  same terminals, in the same order, as the mesh build. A mesh file gives the k-th current of
+  the run to the k-th conductor of its build, so other terminals could drive the wrong
+  conductor. The order is `current`, `current` of a circuit, `voltage`, `voltage` of a circuit,
+  and within each kind the order of the deck. This applies to every mesh file, with or without
+  a buffer layer;
 - the deck gives the file's buffer layers another type, or the file has none and the deck
   adds some;
 - the buffer layers, tied rim nodes with their weights, or conductor order in the file
@@ -478,11 +480,13 @@ on the right deck, harmful on the wrong one. Grep logs for these fingerprints.
   can buy accuracy per step. The coefficients are exact for variable steps,
   with a startup ramp.
 - *Prefer `bdf1`* (the default and the validated baseline) whenever the
-  adaptive controller is working hard: variable-step BDF5 zero-stability
-  requires step ratios near 1, while the controller applies ×1.5 growth and
-  ×0.5 cuts. That combination is unproven. Flux-front decks that sawtooth
-  Δt are the worst case: every cut/regrow cycle stresses exactly the
-  property BDF5 does not guarantee.
+  adaptive controller is working hard. The higher the order, the smaller the
+  growth of Δt that keeps the scheme stable, so the controller lets Δt grow
+  by at most ×1.5 per step for orders 1 and 2, ×1.4 for order 3, ×1.2 for
+  order 4 and ×1.1 for order 5. After a rejection, a very short step or a
+  step cut for a save point, a single step can be twice the previous one. The
+  known stability bounds do not cover that case for orders 3 to 5. Decks
+  whose Δt is cut and regrown again and again stress the scheme most.
 - *Log fingerprint:* growing or oscillating residuals right after Δt changes,
   on a deck that behaves under `bdf1` with identical tolerances.
 
@@ -852,6 +856,10 @@ declared type is an antisymmetry plane; a period plane is not. The current could
 metal along the buffer, and the voltage would decay to zero. Model the tape at its full width
 instead.
 
+A topology curve on a tape that ends on an antisymmetry plane is a common cause of the setup error
+"Thin cut 1 is empty". Put the curve on a tape inside the mesh. The two tapes may be in the
+same `thinshell` section.
+
 No current crosses a symmetry plane, so a tape has no terminal there. If a topology curve
 runs along a symmetry plane on a tape with a buffer layer, the run stops with an error.
 Remove the curve.
@@ -939,9 +947,19 @@ least 3 layers. The first and last layers in the `layers` block must be the
 matching outer layers: same material and same thickness (relative tolerance
 `1e-6`), with positive outer layer thickness (fatal otherwise,
 `cl_ThinShellFactory.cpp:437-476`). The wall material is the shared outer
-layer material and must be a pure metal (`MaterialType::PureMetal`, fatal
-otherwise); a non-copper coating only warns
+layer material and must be a pure metal, which setup does not check; a non-copper
+coating only warns
 (`cl_MaxwellFactory.cpp:2380-2397`).
+
+Without `edge coating`, the conductors above and below a buffer layer are joined at the long
+edges of the tape without resistance. In normal operation, this path carries hardly any current.
+It matters once a tape starts to quench. With
+`edge coating : on`, the connection has the resistance of the wall. An insulated edge is not
+modeled.
+
+A tape must have a mesh element on both sides. A tape on the outer boundary of the mesh stops
+the run. A branching tape, where more than two facets of the same `thinshell` section meet at an
+edge, also stops the run. So does a sideset that is listed twice.
 
 `edge coating width` overrides the wall width. If the key is absent and
 `edge coating : on` is set, the width is derived from the outer layer

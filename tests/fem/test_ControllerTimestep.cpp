@@ -20,6 +20,7 @@
 #include "typedefs.hpp"
 #include "commtools.hpp"
 #include "cl_Cell.hpp"
+#include "cl_Circuit.hpp"
 #include "cl_Vector.hpp"
 #include "cl_Mesh.hpp"
 #include "cl_MaxwellFactory.hpp"
@@ -181,7 +182,6 @@ namespace
         return tMesh.text();
     }
 
-    //! without a source the relative residual is 0 / 0 and the controller rejects the attempt
     std::string
     deck( const std::string & aMeshPath, const std::string & aTimestepKeys )
     {
@@ -202,6 +202,40 @@ namespace
                "}\n" ;
     }
 
+    class SpoilingCircuit : public Circuit
+    {
+        const std::string mReport ;
+
+    public:
+
+        Vector< real > * mLoad = nullptr ;
+
+        CircuitStatus
+        linearize( const Vector< real > &, Vector< real > &, Matrix< real > & ) override
+        {
+            // The controller calls this after the assembly and before the residual.
+            if ( mLoad != nullptr ) ( *mLoad )( 0 ) = BELFEM_QUIET_NAN ;
+            return CircuitStatus::Solved ;
+        }
+
+        const std::string & defect_report() const override { return mReport ; }
+        index_t number_of_terminal_pairs() const override { return 0 ; }
+        void set_timestep( const real ) override {}
+        void set_omega( const real ) override {}
+        void compute_jacobian_and_rhs() override {}
+        void compute_MNA_matrix() override {}
+        void shift() override {}
+        void shift_back() override {}
+        void solve() override {}
+        real residual() const override { return 0.0 ; }
+        real current( const index_t ) const override { return 0.0 ; }
+        real voltage( const index_t ) const override { return 0.0 ; }
+        void set_current_and_voltage( const index_t, const real, const real ) override {}
+        void save_timestep() override {}
+        void save_state( hid_t ) override {}
+        void load_state( hid_t ) override {}
+    };
+
     struct Solve
     {
         struct TbulkGuard
@@ -211,7 +245,8 @@ namespace
             ~TbulkGuard() { gTbulk = mSaved ; }
         };
 
-        TbulkGuard mTbulkGuard ;
+        TbulkGuard      mTbulkGuard ;
+        SpoilingCircuit mCircuit ;
 
         std::unique_ptr< fem::MaxwellFactory > mFactory ;
         std::shared_ptr< fem::Kernel >         mKernel ;
@@ -223,6 +258,7 @@ namespace
             mKernel = mFactory->create_magnetic_kernel();
             mKernel->mesh()->field_data( "phi" ).fill( 0.0 );
             mControl = mFactory->create_controller();
+            mControl->set_circuit( &mCircuit );
         }
 
         //! accepts without a solve and returns the step in ms
@@ -242,7 +278,9 @@ namespace
             const real tStart = mControl->time();
             mControl->initialize_timestep();
             const real tStep = 1000.0 * ( mControl->time() - tStart );
+            mCircuit.mLoad = &mKernel->dofmgr()->rhs_vector();
             mControl->solve_coupled();
+            mCircuit.mLoad = nullptr ;
             EXPECT_TRUE( mControl->reset() );
             EXPECT_DOUBLE_EQ( mControl->time(), tStart );
             return tStep ;
@@ -316,7 +354,9 @@ TEST_F( ControllerTimestep, RetriesAtTheMinimumEndInAnError )
     EXPECT_NEAR( tRun->accept(), 1.0, 1e-3 );
     EXPECT_NEAR( tRun->reject(), 1.0, 1e-3 );
     EXPECT_NEAR( tRun->reject(), 1.0, 1e-3 );
-    EXPECT_ANY_THROW( tRun->reject() );
+    std::string tMessage ;
+    try { tRun->reject(); } catch ( const std::exception & tError ) { tMessage = tError.what(); }
+    EXPECT_NE( tMessage.find( "the timestep stayed" ), std::string::npos ) << tMessage ;
 }
 
 //------------------------------------------------------------------------------

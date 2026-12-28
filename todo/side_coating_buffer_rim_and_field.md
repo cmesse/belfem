@@ -197,11 +197,47 @@ sense of the two curves answers ). The test on coordinates, both walls, both rev
 - [ ] **R5 — gates**, sandbox: all suites in both builds; YBCO at 2 Ic against the Hastelloy reference; `tapestack3d` to 1 s; setup of all eight example
   decks with a buffer; a tape without a buffer: `.bfm` content as before, except the tag. A shipped quench deck to its transition, old against new, is long ( hours ) and runs last.
 - [ ] **R6 — documents**: design document, thin-shell guide, register, devlog. Results of every deck with a buffer change; say so in the release notes.
+  Interim result 2026-12-27, `tapestack3d_quench`, uncoated, old code against new, same deck ( energy test off in the new run ); both runs have ended:
+
+  | t in s | I in A | U new in V | U old in V |
+  |---|---|---|---|
+  | 5.0 | 1000 | 2.10e-6 | 2.03e-6 |
+  | 6.0 | 1200 | 8.06e-6 | 4.87e-6 |
+  | 6.5 | 1300 | 6.86e-5 | 1.25e-5 |
+  | 6.7 | 1340 | 8.34e-4 | 1.61e-5 |
+  | 6.75 | 1350 | 1.18e-2 | 1.70e-5 |
+  | 9.4 | 1880 | - | 2.39e-5 |
+  | 10.0 | 2000 | - | 2.25e-5 |
+
+  The new run has a thermal runaway: T_max 80.3 K at 6.725 s, 89.2 K at 6.759 s. There the timestep fell from 0.24 ms to the minimum of 0.1 ns, the PETSc
+  solve of the temperature failed 8 times in a row, and the run stopped at 6.7594 s. The old run reaches 10 s and 2000 A without a quench, T_max 79.3 K. Cause of the collapse,
+  as of 2026-12-27: the magnetic Newton iteration cycles ( -86 dB, back to -69 dB, same numbers again ) at fixed temperature, at every timestep. Leading
+  suspect: `resistivity type : piecewise` jumps at J3 when n < 4 ( 23 to 65 % of rho_n below, 100 % above ), and `sp-ap.hdf5` falls below n = 4 from
+  about 88.4 K at 0.3 T. Found by Claude and, independently, by Astra; not proven, no point was seen crossing J3 yet. Two restarts from 6.75 s are to
+  decide ( `/tmp/belfem_coating/quench/knot`: original law with a log of the points near J3; `join`: law made continuous below n = 4 ). A restart with
+  `riva` diverged from the first step and was stopped; it decides nothing. Separate defect, reproduced with a 60 x 60 matrix: the serial PETSc wrapper
+  stays bound to the first matrix it was given ( `PETSC::link_matrix()` ), so the thermal Newton solves with the Picard matrix, and changed values are
+  not announced to PETSc; probable cause of the last eight failures.
+
+  Rims, 2026-12-28, from the tangential H at the layer levels of the saved fields ( nodal averages ). Totals over the eight tapes at mid length, A:
+
+  | t in s | I | buffer, old | buffer, new | below the buffer, old | below, new |
+  |---|---|---|---|---|---|
+  | 5.0 | 1000 | 17.6 | 1.7 | 0.1 | 0.0 |
+  | 6.5 | 1300 | 83.1 | 1.9 | 1.1 | 3.7 |
+  | 6.7 | 1340 | 114.9 | 2.1 | 1.4 | 40.3 |
+
+  In the old code the insulating buffer carries up to 9 % of the current ( up to 45 A in the defected tape at 6.7 s ); the new code leaves 0.2 %, of either
+  sign, the size of the averaging error. New code, exchange over the bare rims: under 0.01 A per tape at 5 s, 1.0 A into the substrate side of the defected
+  tape at 6.5 s, 9.3 A at 6.7 s ( 11 A in its neighbour ). The substrate side of the defected ( topmost ) tape faces air, so its 9.3 A can only come over the
+  rims. What a run with insulating rims would give was not computed.
 - [ ] **R7 — O1**, then DR-213 can be struck; DR-207 ( 12 ) with R5.
 
 ## 4. Open Questions
 
 - **O1 — tied walls as the default ( Christian ).** Not needed for the rim rule.
+  2026-12-28, Christian: leans to tied, but unphysical oscillations of J count as much as the wrong trend of the resistance. Both are to be measured, tied
+  against free, on the coated decks before the default changes.
 - **O2, O3 of v2** are settled: second order is refused today; tapes with terminals are measured.
 - **O4 — what a bare rim means ( Christian ).** With the tie, a 3D rim without coating joins the conductors on the two sides of the buffer at no
   resistance: transfer box, uncoated, 1 A, 19.2044 µV, the leads alone ( coated 10 µm: 19.9245 free, 21.1975 tied ). All three seats: nothing in the code
@@ -209,6 +245,7 @@ sense of the two curves answers ). The test on coordinates, both walls, both rev
   uncoated and expects its sharing through the solder. Ruling 2026-12-25: measure first, in the long quench comparison of R5 read the current that changes
   sides at the rims of `tapestack3d_quench`, old code against new; then decide. An insulating rim needs u = l = g + κ per rim, one κ free per tape, and
   equal rim circulations on the levels between conducting layers ( `mFuseEdges`, off ). Side connectors stay opt-in: decks run without them in every case.
+  **Ruled 2026-12-28 ( Christian ): a bare rim joins both sides without resistance; document it in the thin-shell guide and the input reference.**
 - **O5 — symmetry plane, 3D ( Fable, inferred, not run ).** The tie leaves the common value of the two buffer faces free along the plane edge
   ( `BufferSymmetry` is assigned nowhere, so no Dirichlet value reaches the layer nodes ), a bridge the full tape does not have at its centre. Control: 3D half
   tape on a symmetry plane against the full tape, with a defect or a transfer. No shipped deck with a buffer declares a symmetry plane.

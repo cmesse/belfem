@@ -110,6 +110,8 @@ control points, `H` hanging entities per type, `T` thin shells, `V` vertices, `C
     coords         [N, dim]       real       (saved transposed → N×dim on disk, HDFView-readable)
     abstract       [*]            id_t   (opt) abstract-node IDs (cut jump carriers)
     pinned         [*]            id_t   (opt) auto-pin node IDs (Mesh::autopins())
+    terminals      [*]            id_t   (opt) terminals of the build: number of groups, then per group
+                                              1 for a thin shell or 0, number of IDs, IDs
     orphaned       [*]            id_t   (opt) orphaned-node IDs
     duplicates     [*][var]       id_t   (opt) per original: [original_id, dup_id, dup_id, ...]
 /elements

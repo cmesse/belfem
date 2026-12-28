@@ -86,7 +86,19 @@ For the standard REBCO tape (top-to-bottom: Cu/Ag/Has/buffer/YBCO/Ag/Cu), the HT
 - **Substrate loop** (between hastelloy-side interface and buffer node 5): carries whatever current the physics dictates. For hastelloy at 77 K (ρ ≈ 1.2e-6 Ω·m) vs. YBCO in the superconducting regime (effective ρ ≈ 1e-12 Ω·m), the substrate current is negligible (~10⁻⁶ × I).
 - **Total terminal current**: I_total = I_HTS + I_substrate ≈ I. Conservation is automatically satisfied because the terminal BC constrains the surface integral of J.
 
-### 3.5 Relation to Schnaubelt's two-cut approach
+### 3.5 What a bare edge means
+
+At a long edge of the tape without edge coating, the potentials on the two faces of the buffer
+are equal. The conductors above and below the buffer are then joined at that edge without
+resistance, and the buffer carries no net current along the tape.
+
+In normal operation, hardly any current uses this path. In `tapestack3d_quench` it is below
+0.01 A per tape at 1000 A. It matters once a tape starts to quench: at 1340 A, shortly before
+runaway ends the run, 9 A pass over the edges of the defected tape to its substrate side.
+An insulated edge is not modeled. With `edge coating : on`, the edge gets the resistance of
+the plating.
+
+### 3.6 Relation to Schnaubelt's two-cut approach
 
 This single-cut rerouting is equivalent to Schnaubelt's two-cut approach in the limit where the second cut's coefficient is known (the insulated-coil limit):
 

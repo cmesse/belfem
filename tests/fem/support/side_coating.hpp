@@ -98,7 +98,7 @@ namespace test
         if ( ! aDof->is_hanging() ) aRow[ aDof->id() ] = 1.0 ;
         for ( uint s=0; s<aDof->number_of_sources(); ++s )
         {
-            if ( std::abs( aDof->weight( s ) ) > 1e-12 ) aRow[ aDof->source( s )->id() ] += aDof->weight( s );
+            if ( ! ( std::abs( aDof->weight( s ) ) <= 1e-12 ) ) aRow[ aDof->source( s )->id() ] += aDof->weight( s );
         }
         return aRow ;
     }

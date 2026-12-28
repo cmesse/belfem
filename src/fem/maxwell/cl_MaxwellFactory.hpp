@@ -221,10 +221,14 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             //! Rejects incompatible buffer layers or plane types and driven tapes with an open long edge.
-            //! If any such edge is open, a loaded mesh must have the same terminals in the same order.
             //! Call on rank 0 after create_thinshells().
             void
             check_buffer_edges();
+
+            //! For a loaded mesh, terminal ids and order must match the deck; the geometry behind an id is not compared.
+            //! Without a terminal record, the deck must have no terminals or the mesh tag must match. Rank 0 only.
+            void
+            check_terminals();
 
             //! Refuses a conductor facet against air, buffer or ferro that lies in no interface or
             //! thin-shell sideset. Rank 0 only, call before the cuts.
@@ -247,10 +251,15 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            //! refuse a thin-shell sideset with a one-sided facet or a block that is
-            //! both master and slave; 3D, after align_thin_shell_facets
+            //! Refuses a thin-shell sideset with a block that is both master and slave.
+            //! In 3D, call after align_thin_shell_facets() and check_thin_shell_facets().
             void
             check_thin_shell_block_sides();
+
+            //! Refuses tapes without elements on both sides, branching tapes and sidesets listed twice.
+            //! Call on rank 0, before the cuts.
+            void
+            check_thin_shell_facets();
 
 //------------------------------------------------------------------------------
 

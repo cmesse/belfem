@@ -19,6 +19,7 @@
 #include "cl_Mesh_CurvedElementChecker.hpp"
 #include "cl_Mesh_Partitioner.hpp"
 #include "cl_Mesh_BfmFile.hpp"
+#include "fn_is_processed_mesh.hpp"
 #include "cl_Mesh_VtkWriter.hpp"
 #include "cl_Timer.hpp"
 #include "cl_Logger.hpp"
@@ -162,7 +163,7 @@ namespace belfem
             {
                 mesh::GmshReader tReader( aPath, this, aComputeConnectivities );
             }
-            else if ( tType == "hdf5" || tType == "bfm" )
+            else if ( mesh::is_processed_mesh( aPath ) )
             {
                 mesh::BfmFile tFile( aPath, this );
                 tFile.load();
@@ -342,7 +343,7 @@ namespace belfem
 
             string tType = string_to_lower( filetype( aFilePath ));
 
-            if( tType == "hdf5" || tType == "bfm" )
+            if( mesh::is_processed_mesh( aFilePath ) )
             {
                 BELFEM_ERROR( ! mNodeTiesRemoved,
                     "%s cannot be written: the magnetic setup has removed the ties between the nodes. "

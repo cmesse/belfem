@@ -34,6 +34,7 @@ namespace belfem
 
             // block IDs used on this post processor
             Cell< id_t > mBlockIDs ;
+            bool mBlocksAreGiven = false ;
 
             Cell< index_t > mMyNodeIndices ;
             Cell< index_t > mMyOwnedNodeIndices ;

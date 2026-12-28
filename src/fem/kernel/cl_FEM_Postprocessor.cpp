@@ -78,6 +78,7 @@ namespace belfem
         void
         Postprocessor::set_block_ids( const Vector< id_t > & aBlockIDs )
         {
+            mBlocksAreGiven = true ;
             mBlockIDs.set_size( aBlockIDs.length(), 0 );
             index_t tCount = 0 ;
             for ( id_t tID : aBlockIDs )
@@ -89,6 +90,7 @@ namespace belfem
         void
         Postprocessor::set_block_ids( const Cell< id_t > & aBlockIDs )
         {
+            mBlocksAreGiven = true ;
             mBlockIDs = aBlockIDs ;
         }
 
@@ -231,7 +233,8 @@ namespace belfem
             BELFEM_ASSERT( mField != nullptr, "No field set for this postprocessor" );
 
             // first round: flag all nodes that belong to this post processor
-            if ( mBlockIDs.size() > 0 ) // if block types are given directly we use them
+            // A given list may be empty on this rank.
+            if ( mBlocksAreGiven )
             {
                 for ( id_t b : mBlockIDs )
                 {
@@ -239,10 +242,8 @@ namespace belfem
                     {
                         Block * tBlock = mField->block( b );
 
-                        // key on the element type, not only the domain: shell
-                        // layers without rho are reclassified to Buffer by
-                        // create_buffers(), but their elements still need the
-                        // facet link for the thin shell edge functions
+                        // Every shell element needs the facet link of the thin-shell
+                        // edge functions, also in a block of another domain type.
                         const ElementType tBlockType = tBlock->element_type() ;
                         const bool tIsThinShell =
                                mMesh->block( b )->domain_type() == DomainType::ThinShell

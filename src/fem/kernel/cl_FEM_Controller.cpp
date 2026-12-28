@@ -288,6 +288,7 @@ namespace belfem
             mJustPicard = false ;
             mForceNewton = false ;
             mNewtonEscalated = false ;
+            mThermalStalled = false ;
             // Always start a timestep with Picard (Messe et al. 2023 §4).
             mEquation->set_algorithm( SolverAlgorithm::Picard ) ;
             mReset = false ;
@@ -4840,8 +4841,6 @@ namespace belfem
             {
                 return ;
             }
-
-            mKernel->dofmgr()->solver_data()->accept_zero_load( true );
 
             if ( mCommRank == 0 )
             {

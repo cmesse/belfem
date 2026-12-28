@@ -299,7 +299,7 @@ namespace
             auto tKernel = tFactory.create_magnetic_kernel();
             check_ties( tFactory.mesh(), tKernel->dofmgr(), { aTwist, gPeriod, 1, 3 } );
 
-            if ( tFresh ) tWritten = std::filesystem::last_write_time( "box.bfm" );
+            if ( tFresh ) tWritten = backdate( "box.bfm" );
             EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
         }
     }
@@ -322,7 +322,7 @@ namespace
             fem::ThermalFactory tThermal( tDeck, tKernel.get() );
             auto tKernel2 = tThermal.create_thermal_kernel();
 
-            if ( tFresh ) tWritten = std::filesystem::last_write_time( "box.bfm" );
+            if ( tFresh ) tWritten = backdate( "box.bfm" );
             EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
 
             // one tape: three cap nodes on each of the five levels
@@ -381,7 +381,7 @@ TEST( PeriodicThinShell, TemperatureOfAWireIsTied )
         fem::ThermalFactory tThermal( tDeck, tKernel.get() );
         auto tKernel2 = tThermal.create_thermal_kernel();
 
-        if ( tFresh ) tWritten = std::filesystem::last_write_time( "wire.bfm" );
+        if ( tFresh ) tWritten = backdate( "wire.bfm" );
         EXPECT_EQ( std::filesystem::last_write_time( "wire.bfm" ), tWritten ) << "the mesh was rebuilt" ;
 
         // the wire has twelve nodes on a plane, eight of them twins of the interface to the air
@@ -590,7 +590,7 @@ TEST( PeriodicThinShell, DumpsOfAnotherNumberingAreRefused )
             tFactory.create_controller()->load_memdump( "new.hdf5" );
         } );
     };
-    const auto tWritten = std::filesystem::last_write_time( "box.bfm" );
+    const auto tWritten = backdate( "box.bfm" );
     EXPECT_EQ( tRestart( tDeck ), "" );
     EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
 
@@ -625,7 +625,7 @@ TEST( PeriodicThinShell, TapesThatSwapPlacesAreTied )
     {
         EXPECT_EQ( tSetup( "    thinshell : tape\n    {\n        sidesets : 37, 69, -111, -153 ;\n    }\n" ), "" );
 
-        if ( k == 0 ) tWritten = std::filesystem::last_write_time( "box.bfm" );
+        if ( k == 0 ) tWritten = backdate( "box.bfm" );
         EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
     }
 

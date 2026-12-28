@@ -158,7 +158,7 @@ def validate(doc: Document, schema: dict, root: Path) -> Result:
         res.skipped.append(unavailable)
     res.skipped.append(
         "the mesh-STATE gates — a `curves` or `periodic` block is silently "
-        "ignored when the mesh already carries them. Only a `.bfm` can, and "
+        "ignored when the mesh already carries them. Only a processed mesh can, and "
         "reading one needs h5py, which this package avoids depending on")
     res.skipped.append(
         "bracket-group arity — that input and output terminal group counts "
@@ -302,11 +302,14 @@ def _check_domain_types(doc: Document, sections: dict, res: Result) -> None:
                     "domain_type() would abort with 'Unknown Domain Type'")
         else:
             entry = accepted[sub.type]
-            if entry.get("material") == "required" and not sub.key_exists("material"):
+            if entry.get("material") == "required" and not sub.get("material"):
                 res.add(ERROR,
-                        f"`{sub.type}` requires a `material` key", line,
+                        f"`{sub.type}` requires a `material`", line,
                         f"topology/{sub.type}",
                         "the Domain constructor hard-errors without it")
+            elif entry.get("material") == "required" and doc.root.section("materials") is None:
+                res.add(ERROR, "required section `materials` is missing", line,
+                        f"topology/{sub.type}", "this domain uses a material")
             _check_group_keys(doc, sub, entry, res)
 
 
@@ -760,7 +763,9 @@ def _predicate_holds(sec, rule: dict, families: dict | None = None,
     value = value.strip()
 
     if "ends_with" in rule:
-        return value.lower().endswith(str(rule["ends_with"]).lower())
+        endings = rule["ends_with"]
+        endings = endings if isinstance(endings, list) else [endings]
+        return value.lower().endswith(tuple(str(e).lower() for e in endings))
     if "equals" in rule:
         return value.lower() == str(rule["equals"]).lower()
     if "in" in rule and isinstance(rule["in"], list):
@@ -1277,6 +1282,13 @@ def _check_cross_references(doc: Document, res: Result, root: str,
                             units_ok: bool) -> None:
     materials = doc.root.section("materials")
     known_materials = {s.type for s in materials.sections} if materials else set()
+    if materials is None:
+        res.tick("required sections")
+        users = [s for s in doc.root.find_all("layers") if s.statements]
+        if users:
+            res.add(ERROR, "required section `materials` is missing",
+                    _line_of(doc.text, users[0].header_offset), users[0].path,
+                    "the layers need their materials")
     if not known_materials:
         res.skipped.append(
             "layer materials resolving in `materials` — the deck has no "

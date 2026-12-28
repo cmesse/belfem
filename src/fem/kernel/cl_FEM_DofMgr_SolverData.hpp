@@ -131,7 +131,8 @@ namespace belfem
                 //! meanings across the algorithms
                 Vector< real > mRhsOriginal;
 
-                bool mAcceptZeroLoad = false ;
+                bool mLoadIsZero   = false ;
+                bool mRestReported = false ;
 
                 //! retained scratch for the fixed-dof value scrape in
                 //! compute_residual() — a per-call Vector on the iterate
@@ -405,15 +406,6 @@ namespace belfem
                  */
                 void
                 add_dof_coupling( const Cell< Dof * > & aDofs, const Matrix< real > & aBlock );
-
-//------------------------------------------------------------------------------
-
-                /**
-                 * If true, residual() treats a zero residual of a zero load as converged.
-                 * Otherwise it returns NaN.
-                 */
-                void
-                accept_zero_load( const bool aFlag );
 
 //------------------------------------------------------------------------------
 

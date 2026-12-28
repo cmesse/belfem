@@ -172,13 +172,6 @@ namespace
         aTransfer.mRho = tKernel->dofmgr()->block( 3 )->material()->rho( gTbulk );
         return aTransfer ;
     }
-
-    void
-    make_old( const char * aPath )
-    {
-        std::filesystem::last_write_time( aPath,
-            std::filesystem::last_write_time( aPath ) - std::chrono::hours( 1 ) );
-    }
 }
 
 //------------------------------------------------------------------------------
@@ -200,7 +193,7 @@ TEST( SideCoating, OuterEdgesHangOnTheRim )
             SCOPED_TRACE( tFresh ? "fresh mesh" : "saved mesh" );
 
             // with a resolution of one second, the file time can hide a rewrite
-            if ( ! tFresh ) make_old( "box.bfm" );
+            if ( ! tFresh ) backdate( "box.bfm" );
             const auto tWritten = tFresh ? std::filesystem::file_time_type() :
                 std::filesystem::last_write_time( "box.bfm" );
 
@@ -219,7 +212,7 @@ TEST( SideCoating, OuterEdgesHangOnTheRim )
         }
 
         mesh::tie_coating_trace() = false ;
-        make_old( "box.bfm" );
+        backdate( "box.bfm" );
         const auto tWritten = std::filesystem::last_write_time( "box.bfm" );
         CoatedCase tSetup( tDeck );
         EXPECT_EQ( mesh::coating_trace( tSetup.mesh() ), mesh::CoatingTrace::Free );
@@ -324,6 +317,27 @@ TEST( SideCoating, WrongTiesAreFound )
     EXPECT_EQ( tCheck(), "" );
     tHang( tInner, tNext->edge( tIsRight ? 3 : 2 )->source( 0 ), 1.0 );
     EXPECT_NE( tCheck().find( "two air values" ), std::string::npos );
+}
+
+TEST( SideCoating, AnInvalidWeightStaysInTheRow )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    tDir.write( "box.msh", box_mesh( 0.0, false ) );
+    CoatingGuard tGuard( true );
+    CoatedCase tSetup( tDir.write( "input.conf", coated( gDeck ) ) );
+
+    mesh::Block * tBlock = tSetup.mesh()->thin_shells()( 0 )->side_connector_blocks()( 0 );
+    mesh::Edge * tOuter  = tBlock->elements()( 0 )->edge( tBlock->domain_type() == DomainType::RightCoating ? 0 : 1 );
+    fem::DofManager * tField = tSetup.mKernel->dofmgr();
+    fem::Dof * tDof    = tField->dof( tField->calculate_dof_id( tOuter, tField->iwg()->doftype( "edge_h" ) ) );
+    fem::Dof * tSource = tDof->source( 0 );
+    tDof->reset_sources();
+    tDof->set_source( tSource, BELFEM_QUIET_NAN );
+    const Row tRow = row( tField, tOuter );
+    ASSERT_EQ( tRow.count( tSource->id() ), 1u );
+    EXPECT_TRUE( std::isnan( tRow.at( tSource->id() ) ) );
 }
 
 TEST( SideCoating, WallReadsTheFieldOfItsLayer )
@@ -545,9 +559,7 @@ TEST( SideCoating, DumpsWithAnotherWidthAreRefused )
             tFactory.create_controller()->load_memdump( "new.hdf5" );
         } );
     };
-    std::filesystem::last_write_time( "box.bfm",
-        std::filesystem::last_write_time( "box.bfm" ) - std::chrono::hours( 1 ) );
-    const auto tWritten = std::filesystem::last_write_time( "box.bfm" );
+    const auto tWritten = backdate( "box.bfm" );
     EXPECT_EQ( tRestart( tDeck ), "" );
     EXPECT_EQ( std::filesystem::last_write_time( "box.bfm" ), tWritten ) << "the mesh was rebuilt" ;
     EXPECT_NE( tRestart( tDir.write( "wide.conf", lead_deck( "40" ) ) ).find( "coating widths" ), std::string::npos );

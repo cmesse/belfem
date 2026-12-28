@@ -84,7 +84,7 @@ def inspect(deck_path: Path, filename: str) -> MeshInfo:
     if not path.is_file():
         return MeshInfo(path, "missing", sibling_bfm=sibling)
 
-    if path.suffix.lower() == ".bfm":
+    if path.suffix.lower() in (".bfm", ".hdf5"):
         # HDF5. Reading it would need h5py, which this package deliberately
         # does not depend on: the checks must run in a hook and on a machine
         # that has never built BELFEM. Recorded as known-but-unread.

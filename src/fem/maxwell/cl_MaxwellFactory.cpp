@@ -13,7 +13,9 @@
 #include <cmath>
 #include <filesystem>
 #include <limits>
+#include <map>
 #include <memory>
+#include <set>
 #include <utility>
 
 #include "cl_Set.hpp"
@@ -48,6 +50,7 @@
 #include "cl_MeshChecker.hpp"
 
 #include "cl_Mesh_BfmFile.hpp"
+#include "fn_is_processed_mesh.hpp"
 #include "cl_Mesh_ConnectivityCalculator.hpp"
 #include "cl_Queue.hpp"
 #include "cl_DynamicBitset.hpp"
@@ -306,8 +309,11 @@ namespace belfem
         mLabel = filename( tMeshPath );
         mLabel = mLabel.substr( 0, mLabel.find_last_of( "." ) );
 
-        if ( tMeshPath.substr( tMeshPath.find_last_of( "." ) + 1 ) == "bfm" )
+        if ( mesh::is_processed_mesh( tMeshPath ) )
         {
+            BELFEM_ERROR( string_to_lower( filename( tMeshPath ) ) != "memdump.hdf5",
+                "The mesh file must not be called memdump.hdf5, because the run writes its restart data to a file of that name." );
+
             mesh::BfmFile tFile( tMeshPath );
 
             // the deck names a processed mesh directly, so there is no .msh
@@ -725,6 +731,7 @@ namespace belfem
         if ( mCommRank == 0 )
         {
             this->check_buffer_edges();
+            this->check_terminals();
         }
 
         this->synch_material_map();
@@ -1632,20 +1639,6 @@ namespace belfem
 
             if ( tOpen.size() == 0 ) return ;
 
-            // The k-th current goes to the k-th conductor of the build. On a loaded mesh,
-            // the curves identify the driven tape only if the terminals match in order.
-            if ( ! mComputeCohomologies )
-            {
-                this->create_terminal_list();
-
-                BELFEM_ERROR( mMesh->has_terminal_record()
-                    && mMesh->terminal_record().vector_data() == this->terminal_record().vector_data(),
-                    "A long edge of a tape with a buffer layer lies on a plane that is not a symmetry plane, "
-                    "and the terminals of this input file are not those the mesh was built with, in the "
-                    "same order. So a current could reach that tape.%s",
-                    tRebuild.c_str() );
-            }
-
             // We cannot tell which tapes the bulk terminal currents reach.
             if ( ! tHaveBulk ) return ;
 
@@ -1657,6 +1650,32 @@ namespace belfem
                 "             symmetry plane ( sidesets %s ). If a current of the bulk terminals reaches\n"
                 "             that tape, it can bypass the conducting layers along the buffer there.",
                 tSideSets.c_str() );
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        MaxwellFactory::check_terminals()
+        {
+            if ( mComputeCohomologies ) return ;
+
+            this->create_terminal_list();
+            if ( mTerminals.size() == 0 && ! mMesh->has_terminal_record() ) return ;
+
+            const string tRebuild =
+                "Delete the processed mesh ( .bfm or .hdf5 ), or name the .msh in the input file, and run again." ;
+
+            // The configuration tag of the mesh includes the terminals.
+            if (    ! mMesh->has_terminal_record()
+                 && mMesh->config_tag() == maxwell::mesh_config_tag( *mInputFile ) ) return ;
+
+            BELFEM_ERROR( mMesh->has_terminal_record(),
+                "The mesh file does not tell which terminals it was built with. %s", tRebuild.c_str() );
+
+            // The k-th terminal group of the run drives the k-th conductor of the build.
+            BELFEM_ERROR( mMesh->terminal_record().vector_data() == this->terminal_record().vector_data(),
+                "The terminals in this input file must be those the mesh was built with, in the same order. "
+                "Otherwise, currents or voltages could reach the wrong conductors. %s", tRebuild.c_str() );
         }
 
 //------------------------------------------------------------------------------
@@ -1900,8 +1919,10 @@ namespace belfem
             if ( tPropagate )
             {
                 this->align_thin_shell_facets();
-                this->check_thin_shell_block_sides();
             }
+
+            this->check_thin_shell_facets();
+            if ( tPropagate ) this->check_thin_shell_block_sides();
 
             if ( tPropagate && ! tHaveFacetToFacet )
             {
@@ -2226,6 +2247,50 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         void
+        MaxwellFactory::check_thin_shell_facets()
+        {
+            std::set< id_t > tSideSets ;
+
+            for ( Protoshell * tShell : mProtoshells )
+            {
+                // Facets per edge. In 2D, the edge is one node id, given twice.
+                std::map< std::pair< id_t, id_t >, uint > tCounts ;
+
+                for ( const id_t tID : tShell->sidesets() )
+                {
+                    BELFEM_ERROR( tSideSets.insert( tID ).second,
+                        "thin shell %s: sideset %lu is already used by a thin shell. List each sideset only once.",
+                        tShell->label().c_str(), ( long unsigned int ) tID );
+
+                    for ( const mesh::Facet * tFacet : mMesh->sideset( tID )->facets() )
+                    {
+                        BELFEM_ERROR( tFacet->has_master() && tFacet->has_slave(),
+                            "thin shell %s: facet %lu of sideset %lu needs an element on both sides. "
+                            "A tape on the outer boundary of the mesh is not supported.",
+                            tShell->label().c_str(),
+                            ( long unsigned int ) tFacet->id(),
+                            ( long unsigned int ) tID );
+
+                        const uint tNumCorners = tFacet->number_of_corner_nodes();
+                        for ( uint k=0; k<tNumCorners; ++k )
+                        {
+                            const id_t tA = tFacet->node( k )->id();
+                            const id_t tB = tNumCorners == 2 ? tA : tFacet->node( ( k + 1 ) % tNumCorners )->id();
+                            BELFEM_ERROR( ++tCounts[ std::minmax( tA, tB ) ] <= 2,
+                                "thin shell %s: more than two facets meet between nodes %lu and %lu. "
+                                "A branching tape is not supported.",
+                                tShell->label().c_str(),
+                                ( long unsigned int ) tA,
+                                ( long unsigned int ) tB );
+                        }
+                    }
+                }
+            }
+        }
+
+//------------------------------------------------------------------------------
+
+        void
         MaxwellFactory::check_thin_shell_block_sides()
         {
             BELFEM_ASSERT( mCommRank == 0, "This function should only be called on rank 0" );
@@ -2244,13 +2309,6 @@ namespace belfem
 
                     for ( mesh::Facet * tFacet : mMesh->sideset( tSideSetIDs( s ) )->facets() )
                     {
-                        // relinking the slave blocks needs both sides
-                        BELFEM_ERROR( tFacet->has_master() && tFacet->has_slave(),
-                            "thin shell %s: facet %lu of sideset %lu needs an element on both sides",
-                            tShell->label().c_str(),
-                            ( long unsigned int ) tFacet->id(),
-                            ( long unsigned int ) tSideSetIDs( s ) );
-
                         tMasterBlocks.set( mMesh->block( tFacet->master()->block_id() )->index() );
                         tSlaveBlocks.set( mMesh->block( tFacet->slave()->block_id() )->index() );
                     }
@@ -2434,7 +2492,7 @@ namespace belfem
             for ( mesh::ThinShell * tShell : mMesh->thin_shells() )
             {
                 Cell< mesh::Facet * > & tFacets = tShell->facets();
-                if ( tFacets.size() == 0 ) break;
+                if ( tFacets.size() == 0 ) continue;
 
                 BELFEM_ERROR( tFacets( 0 )->element()->type() == ElementType::TRI3 ||
                               tFacets( 0 )->element()->type() == ElementType::LINE2,
@@ -2527,7 +2585,7 @@ namespace belfem
                             tFacet->index_on_slave(), tMasterNodes );
 
                         mesh::to_master_orientation(
-                            tFacet, tSlaveNodes, tMasterNodes );
+                            tFacet, tMasterNodes, tSlaveNodes );
 
                         tFacet->master()->get_nodes_of_facet(
                             tFacet->index_on_master(), tMasterNodes );
@@ -3026,8 +3084,8 @@ namespace belfem
 
                         for ( uint s = 0; s < tNode->number_of_sources(); ++s )
                         {
-                            if ( tNode->source( s )->is_flagged() && tNode->
-                                entity_type() == EntityType::NODE )
+                            if (    tNode->source( s )->is_flagged()
+                                 && tNode->source( s )->entity_type() == EntityType::NODE )
                             {
                                 ++tCount;
                             }
@@ -3040,8 +3098,8 @@ namespace belfem
 
                         for ( uint s = 0; s < tNode->number_of_sources(); ++s )
                         {
-                            if ( tNode->source( s )->is_flagged() && tNode->
-                                entity_type() == EntityType::NODE )
+                            if (    tNode->source( s )->is_flagged()
+                                 && tNode->source( s )->entity_type() == EntityType::NODE )
                             {
                                 tSources( tCount ) = reinterpret_cast<
                                     mesh::Node * >( tNode->source( s ) );
@@ -3125,6 +3183,7 @@ namespace belfem
             // the thin shell blocks are not part of the topology.
             // we must collect them manually
             Vector< id_t > tThinShellBlocks;
+            Vector< id_t > tThinShellTypes;
 
             // the edge coating walls ride along with their TRUE domain types
             // ( Left/RightCoating ): the types must travel explicitly since
@@ -3143,6 +3202,7 @@ namespace belfem
                     tCountC += tShell->side_connector_blocks().size() ;
                 }
                 tThinShellBlocks.set_size( tCount );
+                tThinShellTypes.set_size( tCount );
                 tCoatingBlocks.set_size( tCountC );
                 tCoatingTypes.set_size( tCountC );
                 tCount = 0 ;
@@ -3151,7 +3211,8 @@ namespace belfem
                 {
                     for ( mesh::Block * tBlock : tShell->blocks() )
                     {
-                        tThinShellBlocks( tCount++ ) = tBlock->id() ;
+                        tThinShellBlocks( tCount ) = tBlock->id() ;
+                        tThinShellTypes( tCount++ ) = static_cast< id_t >( tBlock->domain_type() );
                     }
                     for ( mesh::Block * tBlock : tShell->side_connector_blocks() )
                     {
@@ -3163,6 +3224,7 @@ namespace belfem
             }
 
             broadcast( tThinShellBlocks );
+            broadcast( tThinShellTypes );
             broadcast( tCoatingBlocks );
             broadcast( tCoatingTypes );
 
@@ -3172,9 +3234,10 @@ namespace belfem
             // mElementType ), so PENTA6TS layers and HEX8TB walls must never
             // share an instance
             Map< id_t, DomainType > tThinShellMap ;
-             for ( id_t tID : tThinShellBlocks )
+            for ( index_t k=0; k<tThinShellBlocks.length(); ++k )
             {
-                tThinShellMap[ tID ] = DomainType::ThinShell ;
+                tThinShellMap[ tThinShellBlocks( k ) ] =
+                    static_cast< DomainType >( tThinShellTypes( k ) );
             }
 
             Map< id_t, DomainType > tCoatingMap ;
@@ -3208,6 +3271,9 @@ namespace belfem
 
                         if ( !mMagneticField->block_exists( tID ) )
                             continue;
+
+                        // edge_h carries no current in a buffer layer.
+                        if ( s == 1 && tMap( tID ) == DomainType::Buffer ) continue ;
 
                         if ( mMagneticKernel->material(
                             mMaterialBlockAssignment( tID ) )->have(MaterialProperty::jc) )
