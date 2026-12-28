@@ -182,8 +182,8 @@ Is this about future work, a session record, or existing code?
 
 ## Publishing to the Doxygen Site
 
-Everything under `doc/` and `src/<module>/doc/` is rendered into the generated
-documentation by `make doc`, so these files have two audiences: people reading the
+The documents under `doc/`, `src/<module>/doc/` and `examples/` are rendered into the generated
+documentation by `make doc`, so they have two audiences: people reading the
 repository on the web, and people browsing the generated site.
 
 The following Doxygen content is **generated, never hand-written**:
