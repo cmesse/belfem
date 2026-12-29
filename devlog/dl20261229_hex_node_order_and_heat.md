@@ -36,7 +36,7 @@ Refused: neighbor lists indexed by side, which are only created for tapes after 
 
 ## Open Questions
 
-- PENTA15 and PENTA18 have one wrong pair, 6 and 9 instead of 6 and 8; to be corrected in a commit of its own.
+- PENTA15 and PENTA18 have one wrong pair, 6 and 9 instead of 6 and 8; corrected on the same day, `dl20261229_penta_flip.md`.
 - The 34-point rule for quadratic hexes is not exact for the stiffness of HEX27: energy ratio 0.70 to 1.62 on the reference cube, no additional zero-energy modes. Not changed.
 - A sideset with outer facets first and inner facets later has no integration on the slave; older, not reproduced.
 - Only static heat conduction was run on HEX20, HEX27 and HEX64.

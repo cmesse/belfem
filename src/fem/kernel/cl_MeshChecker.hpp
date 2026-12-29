@@ -309,7 +309,7 @@ namespace belfem
     {
         this->swap( aElement,  1, 2 );
         this->swap( aElement,  4, 5 );
-        this->swap( aElement,  6, 9 );
+        this->swap( aElement,  6, 8 );
         this->swap( aElement, 10,11 );
         this->swap( aElement, 12,14 );
     }
@@ -321,7 +321,7 @@ namespace belfem
     {
         this->swap( aElement,  1, 2 );
         this->swap( aElement,  4, 5 );
-        this->swap( aElement,  6, 9 );
+        this->swap( aElement,  6, 8 );
         this->swap( aElement, 10,11 );
         this->swap( aElement, 12,14 );
         this->swap( aElement, 15,17 );

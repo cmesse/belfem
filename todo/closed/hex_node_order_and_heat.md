@@ -35,7 +35,7 @@
 
 ## Found beside it, not part of this change
 
-- The swap lists of PENTA15 and PENTA18 have one wrong pair: 6 and 9 instead of 6 and 8 ( to be corrected in a commit of its own ). Other types checked and right: TRI10, TRI15, TET10, TET20. Not checked: TET35, HEX8TB. A flipped PENTA15 or PENTA18 with linked facets now stops, on the sides that contain the wrong pair.
+- The swap lists of PENTA15 and PENTA18 have one wrong pair: 6 and 9 instead of 6 and 8 ( corrected 2026-12-29, `devlog/dl20261229_penta_flip.md` ). Other types checked and right: TRI10, TRI15, TET10, TET20. Not checked: TET35, HEX8TB. A flipped PENTA15 or PENTA18 with linked facets now stops, on the sides that contain the wrong pair.
 - `SideSet::impose_alpha` creates the fields `alpha` and `Tinf` but does not write the values per side set; the caller has to.
 - The integration rule for quadratic hexes ( order 7, 34 points ) is not exact for the stiffness of HEX27: on the reference cube with constant conductivity the energy of a field that is not constant is between 0.70 and 1.62 times the exact value, without additional zero-energy modes. HEX20 uses the same rule.
 - A sideset with outer facets first and inner facets later has no integration on the slave ( `cl_FEM_SideSet.cpp`, type of the first facet ); older than this change, not reproduced.
