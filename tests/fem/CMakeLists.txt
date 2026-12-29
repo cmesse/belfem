@@ -109,7 +109,7 @@ if( USE_MAXWELL AND USE_MPI AND USE_MUMPS AND USE_HDF5 )
 
     set( TESTNAME femmpi )
     unset( TESTLABELS )
-    set( SOURCES test_Distributor.cpp test_SideCoatingMPI.cpp test_PeriodicHeat.cpp test_EnergyTolerance.cpp test_SavedCurrentDensity.cpp )
+    set( SOURCES test_Distributor.cpp test_HexHeatConduction.cpp test_SideCoatingMPI.cpp test_PeriodicHeat.cpp test_EnergyTolerance.cpp test_SavedCurrentDensity.cpp )
     set( TESTRANKS 2 4 )
 
     include( ${BELFEM_CONFIG_DIR}/scripts/Add_Test.cmake )

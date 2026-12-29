@@ -57,6 +57,13 @@ namespace belfem
         void
         process_block( mesh::Block * aBlock );
 
+        // a swap renames the sides of an element; needs facets with the same nodes as their side
+        void
+        relink_facets();
+
+        void
+        check_facet_nodes( mesh::Facet * aFacet, mesh::Element * aElement, const uint aSide );
+
         void
         swap( mesh::Element * aElement );
 
@@ -370,10 +377,10 @@ namespace belfem
         this->swap( aElement,  1, 3 );
         this->swap( aElement,  5, 7 );
         this->swap( aElement,  8,11 );
-        this->swap( aElement,  9,12 );
-        this->swap( aElement, 10,15 );
-        this->swap( aElement, 16,18 );
-        this->swap( aElement, 19,17 );
+        this->swap( aElement,  9,10 );
+        this->swap( aElement, 13,15 );
+        this->swap( aElement, 16,19 );
+        this->swap( aElement, 17,18 );
     }
 
 //------------------------------------------------------------------------------
@@ -384,12 +391,12 @@ namespace belfem
         this->swap( aElement,  1, 3 );
         this->swap( aElement,  5, 7 );
         this->swap( aElement,  8,11 );
-        this->swap( aElement,  9,12 );
-        this->swap( aElement, 10,15 );
-        this->swap( aElement, 16,18 );
-        this->swap( aElement, 19,17 );
-        this->swap( aElement, 20,25 );
-        this->swap( aElement, 22,23 );
+        this->swap( aElement,  9,10 );
+        this->swap( aElement, 13,15 );
+        this->swap( aElement, 16,19 );
+        this->swap( aElement, 17,18 );
+        this->swap( aElement, 23,25 );
+        this->swap( aElement, 24,26 );
     }
 //------------------------------------------------------------------------------
 

@@ -157,6 +157,12 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+            // always true: HEX64 uses its full geometry even if its edges are straight
+            bool
+            check_hex64( Element * aElement );
+
+//------------------------------------------------------------------------------
+
             bool
             check_midpoint( const real aA,
                             const real aB,

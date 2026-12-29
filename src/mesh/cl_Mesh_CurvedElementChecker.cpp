@@ -219,6 +219,11 @@ namespace belfem
                         mFunCheck = & CurvedElementChecker::check_hex27 ;
                         break ;
                     }
+                    case ElementType::HEX64 :
+                    {
+                        mFunCheck = & CurvedElementChecker::check_hex64 ;
+                        break ;
+                    }
                     default :
                     {
                         BELFEM_ERROR( false, "No check function implemented for this element type" );
@@ -1447,6 +1452,14 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+
+        bool
+        CurvedElementChecker::check_hex64( Element * )
+        {
+            return true ;
+        }
+
+//------------------------------------------------------------------------------
 
         bool
         CurvedElementChecker::check_hex27( Element * aElement )

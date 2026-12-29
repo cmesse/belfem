@@ -34,6 +34,11 @@ namespace belfem
             this->process_block( tBlock );
         }
 
+        if ( mElementCount > 0 )
+        {
+            this->relink_facets();
+        }
+
         // a nonzero count means the input mesh ( usually gmsh ) contained
         // clockwise elements. Reported at Verbose only: on a clockwise mesh
         // every run reorients the same elements, and the reoriented mesh is
@@ -204,10 +209,83 @@ namespace belfem
         Cell< mesh::Element * > & tElements = aBlock->elements();
         for ( mesh::Element * tElement : tElements )
         {
+            tElement->unflag();
             if ( mPipette->measure( tElement ) < 0 )
             {
                 this->swap( tElement );
+                tElement->flag();
                 ++mElementCount ;
+            }
+        }
+    }
+
+    void
+    MeshChecker::check_facet_nodes( mesh::Facet * aFacet, mesh::Element * aElement, const uint aSide )
+    {
+        Cell< mesh::Node * > tNodes ;
+        aElement->get_nodes_of_facet( aSide, tNodes );
+
+        bool tSameNodes = tNodes.size() == aFacet->number_of_nodes();
+        for ( uint k=0; tSameNodes && k<tNodes.size(); ++k )
+        {
+            tSameNodes = false ;
+            for ( mesh::Node * tNode : tNodes )
+            {
+                tSameNodes = tSameNodes || tNode == aFacet->node( k );
+            }
+        }
+        BELFEM_ERROR( tSameNodes, "Facet %lu does not have the nodes of side %u of element %lu",
+            ( long unsigned int ) aFacet->id(), ( unsigned int ) aSide, ( long unsigned int ) aElement->id() );
+    }
+
+    void
+    MeshChecker::relink_facets()
+    {
+        Cell< mesh::Node * > tNodes ;
+
+        // the facets of the mesh are only collected by finalize()
+        for ( mesh::SideSet * tSideSet : mMesh->sidesets() )
+        {
+            for ( mesh::Facet * tFacet : tSideSet->facets() )
+            {
+                if ( ! tFacet->has_master() ) continue ;
+
+                mesh::Element * tMaster = tFacet->master();
+                mesh::Element * tSlave  = tFacet->has_slave() ? tFacet->slave() : nullptr ;
+
+                if ( ! tMaster->is_flagged() && ( tSlave == nullptr || ! tSlave->is_flagged() ) ) continue ;
+
+                const uint tMasterSide = mesh::compute_facet_index( tFacet, tMaster, tNodes );
+                BELFEM_ERROR( tMasterSide < BELFEM_UINT_MAX, "Facet %lu is no side of its master element %lu",
+                    ( long unsigned int ) tFacet->id(), ( long unsigned int ) tMaster->id() );
+
+                this->check_facet_nodes( tFacet, tMaster, tMasterSide );
+                tFacet->set_master( tMaster, tMasterSide );
+
+                if ( tSlave != nullptr )
+                {
+                    const uint tSlaveSide = mesh::compute_facet_index( tFacet, tSlave, tNodes );
+                    BELFEM_ERROR( tSlaveSide < BELFEM_UINT_MAX, "Facet %lu is no side of its slave element %lu",
+                        ( long unsigned int ) tFacet->id(), ( long unsigned int ) tSlave->id() );
+
+                    this->check_facet_nodes( tFacet, tSlave, tSlaveSide );
+
+                    const bool tHadOrientation = tFacet->orientation_on_slave() < BELFEM_SUINT_MAX ;
+                    tFacet->set_slave( tSlave, tSlaveSide, BELFEM_SUINT_MAX );
+                    if ( tHadOrientation )
+                    {
+                        tFacet->compute_orientation();
+                    }
+                }
+            }
+        }
+
+        mMesh->unflag_all_nodes();
+        for ( mesh::Block * tBlock : mMesh->blocks() )
+        {
+            for ( mesh::Element * tElement : tBlock->elements() )
+            {
+                tElement->unflag();
             }
         }
     }

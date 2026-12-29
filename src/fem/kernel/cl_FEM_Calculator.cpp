@@ -1113,6 +1113,15 @@ namespace belfem
                         mFunNedelecDataA = nullptr ;
                         break ;
                     }
+                    case ElementType::HEX20 :
+                    case ElementType::HEX27 :
+                    case ElementType::HEX64 :
+                    {
+                        BELFEM_ERROR( ! tHaveH, "There are no edge functions for %s", to_string( tType ).c_str() );
+                        mFunNedelecDataH = nullptr ;
+                        mFunNedelecDataA = nullptr ;
+                        break ;
+                    }
                     default:
                     {
                         BELFEM_ERROR( false, "Unsupported Element Type");
