@@ -246,7 +246,10 @@ namespace belfem
                 mProtoMesh->create_sidesets();
                 mProtoMesh->create_thinshells();
                 mMesh->finalize();
-                mProtoMesh->create_t_matrices();
+                if ( mNumberOfAllTMatrices > 0 )
+                {
+                    mProtoMesh->create_t_matrices();
+                }
             }
 
             comm_barrier();
@@ -2412,7 +2415,15 @@ namespace belfem
                 }
             }
 
-            mFacetBitset->where( mFacetExtra( aTarget )->mCurvedFacetIDs );
+            Cell< index_t > tCurvedIndices ;
+            mFacetBitset->where( tCurvedIndices );
+            mFacetExtra( aTarget )->mCurvedFacetIDs.set_size( tCurvedIndices.size() );
+
+            index_t tCount = 0 ;
+            for ( index_t f : tCurvedIndices )
+            {
+                mFacetExtra( aTarget )->mCurvedFacetIDs( tCount++ ) = tFacets( f )->id();
+            }
         }
 
 //-----------------------------------------------------------------------------
