@@ -168,10 +168,9 @@ Read the table as three separate facts:
 
 **Step wall-time is a NOISY metric for comparing settings.** Changing the
 thread count changes MKL/STRUMPACK reduction orders, which perturbs the
-last bits of the residual, which moves the convergence path. (Until
-2026-09-01 BELFEM's own `matvec_csc` reduction reassociated too; with
-`BELFEM_OMP` OFF that kernel is now bitwise deterministic across thread
-counts, so what remains is third-party.) The same
+last bits of the residual, which moves the convergence path. (BELFEM's own
+`matvec_csc` does so only with `BELFEM_OMP` ON; with the default OFF it is
+bitwise deterministic across thread counts, so what remains is third-party.) The same
 step from the SAME restart dump took 4 iterates ( 4 min 53 s ) in one
 run and 10 iterates ( 11 min 40 s ) in another, with per-iterate cost
 identical at 70-73 s. Anyone A/B-ing a setting on step wall-time alone
@@ -282,9 +281,9 @@ Measured on a default Darwin release build: **129 of 339 objects reference
 Blaze. So a `gomp_thread_start` frame with BELFEM code above it does **not**
 imply a BELFEM pragma.
 
-This matters for *reading a stack trace*, not for the stack-overflow failure
-below: neither backend uses an OpenMP reduction, so neither creates the
-per-thread private array that caused it.
+This matters for *reading a stack trace*, not for the stack overflow described
+below: neither backend uses an OpenMP reduction, so neither creates a
+per-thread private array on the stack.
 
 This is a separate switch from `USE_OPENMP`, which stays **ON**: the
 third-party solvers need `-fopenmp`, and the places that query or set their
@@ -295,46 +294,44 @@ commented as such in the source — `hatch_turtle()`
 (`src/sparse/pardisotools.f90`). Do not "unify" them onto `BELFEM_OMP`:
 that would delete the oversubscription warning and silently serialize PARDISO.
 
-**Why OFF.** Both matvecs run master-only — the residual
-(`cl_FEM_DofMgr_SolverData.cpp`, inside an `is_master()` block) and the
-eigenvalue power iteration (`cl_FEM_DofMgr_EigenValues.cpp`) — and at roughly
-two flops per nonzero they are noise beside assembly and a direct
-factorization. Against that, `matvec_csc`'s `reduction(+:y)` gave each worker
-thread a **private copy of the whole result vector on that thread's stack**.
-An OpenMP worker gets 2 MiB on Darwin, so the run died with SIGBUS above
+**Why OFF.** In the FEM solve, the products of `splinalg.f90` run only on
+the master rank, inside `is_master()` blocks: for the residual
+(`cl_FEM_DofMgr_SolverData.cpp`) and in `compute_lambda_max()`
+(`cl_FEM_DofMgr_EigenValues.cpp`). At roughly two flops per nonzero, they are
+small compared with assembly and a direct factorization. The PARPACK products
+run on every rank, so threads there compete with the ranks for the cores. No measurement shows a gain. With the switch off, a product is
+also bitwise the same for every thread count, because `matvec_csc` adds the
+contributions in one fixed order.
+
+**What the threaded `matvec_csc` costs.** It scatters each matrix column into the
+result. Each thread sums into its own copy of the result vector, and the copies
+are added at the end. The copies need `n * 8` bytes per thread on the heap and
+are allocated in each call that uses more than one thread: 64 MB for a million rows and 8 threads. If the
+allocation fails, the serial loop runs. On systems that promise more memory
+than they have, a shortage shows only when the copies are written.
+
+**`OMP_STACKSIZE`.** gfortran puts the private copies of an OpenMP *array*
+reduction on the stacks of the threads. On Darwin, a libgomp worker thread has
+2 MiB of stack, which is
 
     n = 2 MiB / 8 bytes = 262,144 rows
 
-which ordinary 3D problems cross easily. The threading never paid for that
-exposure, so it was switched off rather than repaired (DR-155).
+A kernel with such a reduction therefore dies with SIGBUS in ordinary 3D
+problems. Do not use an array reduction for a vector the size of the system.
+BELFEM's own code has no such reduction, and neither does the matrix backend:
+Blaze partitions the destination so each thread writes its own slice of shared
+memory, Armadillo uses element-wise loops with `critical`/`atomic`. The third-party solvers have not been audited
+for it, and no BELFEM run has faulted that way.
 
-**`OMP_STACKSIZE` — read this before turning `BELFEM_OMP` back on.**
-
-- **Turning `BELFEM_OMP=ON` re-arms the defect.** The private copy is still on
-  the worker stack. Either raise `OMP_STACKSIZE` for every run, or move the
-  scratch to the heap first. `OMP_STACKSIZE=64M` was verified to carry a
-  295,315-dof case that crashed at the default.
-- **`OMP_STACKSIZE` is a diagnostic knob with `BELFEM_OMP` OFF, not a
-  requirement.** The failure this section describes needs an OpenMP *array*
-  reduction, which materializes one n-sized private copy per thread on that
-  thread's stack. **The matrix backend cannot hit it**: neither Blaze nor
-  Armadillo uses an OpenMP reduction of any kind — Blaze partitions the
-  destination so each thread writes its own slice of shared memory, Armadillo
-  uses element-wise loops with `critical`/`atomic`. So gating `BELFEM_OMP` off
-  genuinely removes this failure class from BELFEM's own code; the backend's
-  threads are not a second route to it. The third-party solvers have not been
-  audited for it and no BELFEM run has faulted that way — so if a kernel ever
-  does fault inside a `gomp_thread_start` frame, raising `OMP_STACKSIZE` is
-  worth one try before assuming a BELFEM bug, but nothing here says it will be
-  needed. If a third-party kernel ever faults inside a
-  `gomp_thread_start` frame, raise it before assuming a BELFEM bug.
-- The limit is per worker thread and is **not** the 8 MiB main-thread stack.
-  `OMP_NUM_THREADS=1` therefore hides the whole class of failure, because the
-  work then runs on the master thread — useful as a diagnostic, not as a fix.
+- If a kernel faults inside a `gomp_thread_start` frame, raise `OMP_STACKSIZE`
+  (for example to `64M`) before assuming a BELFEM bug.
+- This limit applies to each worker thread; it is **not** the 8 MiB main-thread stack.
+  `OMP_NUM_THREADS=1` hides the failure if the array fits on the main stack. Use
+  this as a diagnostic, not as a fix.
 
 **If you want the threading back**, measure it first: build with
 `-DUSE_BELFEM_OPENMP=ON`, run the same deck both ways at equal
-`OMP_NUM_THREADS` with `OMP_STACKSIZE` raised, and compare **per-phase**
+`OMP_NUM_THREADS`, and compare **per-phase**
 timings rather than step wall-time (see "Measure phases, not steps" above).
-No such measurement exists in the repository; the kernels were threaded on the
-reasoning that a scatter needs it, never on a number.
+The repository has no such measurement; the kernels were threaded because it was
+assumed to help, not because a measurement showed a gain.

@@ -82,10 +82,9 @@ option( USE_OPENMP "Use OpenMP" ON )
 # USE_OPENMP stays ON: the third-party solvers ( STRUMPACK, MKL, threaded BLAS,
 # PARDISO ) need -fopenmp and their thread budget is queried under the OMP define.
 # USE_BELFEM_OPENMP governs only the !$omp directives in BELFEM's three Fortran
-# kernels, and it is OFF because they never earned their keep: those matvecs are
-# master-only and are dwarfed by assembly and factorization, while the array
-# reduction in matvec_csc put an n * 8 byte private copy on a 2 MiB OpenMP worker
-# stack and crashed above 262,144 rows. See doc/parallel_execution.md.
+# kernels, and it is OFF because no measurement shows a gain: they are small beside
+# assembly and factorization.
+# See doc/parallel_execution.md.
 option( USE_BELFEM_OPENMP "Let BELFEM's own Fortran kernels use OpenMP (see doc/parallel_execution.md)" OFF )
 option( USE_MKL "Use Intel Math Kernel Library" ${BELFEM_DEFAULT_USE_MKL} )
 option( USE_MKL_64BIT_API "Use the 64 bit api instead of the 32 bit one" OFF )

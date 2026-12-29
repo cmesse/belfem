@@ -1107,23 +1107,19 @@ These switches are not interchangeable. Moving the thread-budget queries to `BEL
 would remove the oversubscription warning and silently serialize PARDISO on every default
 build. The three sites have comments that state this.
 
-**Why the kernels are OFF.** `matvec_csc` parallelizes its column scatter with an OpenMP
-array reduction, `!$omp reduction(+:y)` (`splinalg.f90`, `matvec_csc`). `y` is an
-explicit-shape dummy, so gfortran creates a private copy of the entire result vector in
-each worker thread's stack frame. A libgomp worker gets 2 MiB on Darwin. As a result, a
-threaded CSC product dies with SIGBUS once
+**Why the kernels are OFF.** No measurement shows a benefit. In the FEM solve, the products of
+`splinalg.f90` run on the master rank only (the Newton residual in `cl_FEM_DofMgr_SolverData.cpp`
+and `compute_lambda_max()` in `cl_FEM_DofMgr_EigenValues.cpp`). They cost about two flops per nonzero
+and run alongside a full assembly and a direct factorization at each step. The PARPACK products run on
+every rank, so threads there compete with the ranks for the cores. With the switch OFF, `matvec_csc` is
+also bitwise deterministic across thread counts.
 
-    n > 2 MiB / 8 bytes = 262,144 rows
-
-Ordinary 3D meshes can exceed that size easily. The threading also provides no measurable
-benefit: both call paths for these kernels run master-only (the Newton residual in
-`cl_FEM_DofMgr_SolverData.cpp` and the ARPACK inverse iteration in
-`cl_FEM_DofMgr_EigenValues.cpp`). The kernels cost about two flops per nonzero and run
-alongside a full assembly and a direct factorization at each step. No threaded-versus-serial
-timing for them exists anywhere in the tree. The parallelism was therefore switched off
-instead of repaired, as stated in the kernel comment above the reduction. One useful side
-effect is that, with the switch OFF, `matvec_csc` is bitwise deterministic across thread
-counts.
+**What the threaded `matvec_csc` does.** It scatters each matrix column into the result.
+Each thread therefore sums into its own copy of the result vector, and the copies are added
+at the end. They need n × 8 bytes per thread on the heap and are allocated in every call that
+uses more than one thread. If the allocation fails, the serial loop runs. Do not replace the copies by an OpenMP array
+reduction: gfortran would put them on the thread stacks. On Darwin, a worker stack has 2 MiB and
+overflows at about 262,144 rows.
 
 **Under an MKL build the switch is moot.** The two-argument `SpMatrix::multiply` forwards to
 the five-argument overload (`cl_SpMatrix.cpp`, `SpMatrix::multiply`). Its `BELFEM_MKL` branch
@@ -1135,22 +1131,20 @@ or CI build:
 
 1. **To measure whether the threading ever pays.** Build once with
    `-DUSE_BELFEM_OPENMP=ON` and once without it. Run the same deck with the same
-   `OMP_NUM_THREADS`, then compare per-phase timings instead of step wall-time. Raise
-   `OMP_STACKSIZE` for the ON run (`OMP_STACKSIZE=64M` carries a 295,315-dof case that
-   crashes at the default). If the measurement shows a gain, the private copy must still
-   move off the worker stack before ON can become a supported configuration.
-2. **To prove the switch is a two-way toggle:** make one build with the token ON and run
-   `make check`.
+   `OMP_NUM_THREADS`, then compare per-phase timings instead of step wall-time.
+2. **To test the threaded kernels:** make one build with the switch ON and run `make check`.
+   The nightly builds have it OFF.
 
 **What ON does not do.** It does not change the third-party solvers' threading. STRUMPACK,
 MKL and a threaded BLAS spawn their own workers regardless, and a libgomp worker gets the
 same 2 MiB default stack on Darwin. Therefore, `OMP_STACKSIZE` remains a useful diagnostic
 knob with the switch OFF, and a fault inside a `gomp_thread_start` frame is not
-automatically a BELFEM bug. The switch also
-has no effect on an MKL build, for the reason given above.
+automatically a BELFEM bug. In an MKL
+build, the switch has no effect on `SpMatrix` products, for the reason given above; the ARPACK kernels
+still follow it.
 
-**`OMP_NUM_THREADS=1` hides the failure rather than fixing it** — the work then runs on the
-8 MiB main-thread stack. Use this as a diagnostic, not as a configuration.
+**`OMP_NUM_THREADS=1` can hide such a stack overflow rather than fix it** — the work then runs
+on the 8 MiB main-thread stack. Use this as a diagnostic, not as a configuration.
 
 See `doc/parallel_execution.md` for the wider picture. The matrix backends (Armadillo,
 Blaze) parallelize their own expression evaluation whenever OpenMP is available. Neither

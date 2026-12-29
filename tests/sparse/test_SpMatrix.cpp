@@ -21,6 +21,7 @@
 #include "cl_Matrix.hpp"
 #include "cl_Vector.hpp"
 #include "cl_SpMatrix.hpp"
+#include "fspblas.hpp"
 
 namespace
 {
@@ -1779,10 +1780,96 @@ TEST( SpMatrix, WriteToAbsentEntryHitsTheSentinelSlot )
     }
 }
 
+namespace
+{
+    // restores the OpenMP settings that a test changes
+    struct ThreadSettings
+    {
+#ifdef _OPENMP
+        const int mThreads = omp_get_max_threads();
+        const int mLevels  = omp_get_max_active_levels();
+
+        ~ThreadSettings()
+        {
+            omp_set_num_threads( mThreads );
+            omp_set_max_active_levels( mLevels );
+        }
+#endif
+    };
+
+    // Column j has the value 2 in row j, column n + j the value 3 in row n - 1 - j; every fifth
+    // row is empty. All numbers are integers, so the closed form is exact for any summation order.
+    void
+    check_csc_kernel( const belfem::int_t aN, const belfem::int_t aBase )
+    {
+        const belfem::int_t tM = 2 * aN ;
+        belfem::Cell< belfem::int_t > tPointers( tM + 1, aBase );
+        belfem::Cell< belfem::int_t > tRows( tM, 0 );
+        belfem::Vector< belfem::real > tValues( tM, 0.0 );
+        belfem::Vector< belfem::real > tX( tM );
+
+        belfem::int_t tNnz = 0 ;
+        for ( belfem::int_t j = 0; j < tM; ++j )
+        {
+            const belfem::int_t tRow = j < aN ? j : tM - 1 - j ;
+            if ( tRow % 5 != 0 )
+            {
+                tRows( tNnz ) = tRow + aBase ;
+                tValues( tNnz++ ) = j < aN ? 2.0 : 3.0 ;
+            }
+            tPointers( j + 1 ) = tNnz + aBase ;
+            tX( j ) = j + 1 ;
+        }
+
+        // a freed block with large numbers: a copy that is read but never cleared becomes visible
+        {
+            belfem::Vector< belfem::real > tDirt( 4 * aN, 1.0e30 );
+        }
+
+        belfem::Vector< belfem::real > tY( aN, std::numeric_limits< belfem::real >::quiet_NaN() );
+        matvec_csc( &aN, &tM, &tNnz, tValues.data(), tRows.data(), tPointers.data(),
+                    tX.data(), tY.data(), &aBase );
+
+        belfem::index_t tNumWrong = 0 ;
+        for ( belfem::int_t i = 0; i < aN; ++i )
+        {
+            const belfem::real tRef = i % 5 == 0 ? 0.0 : 2.0 * ( i + 1 ) + 3.0 * ( tM - i );
+            tNumWrong += tY( i ) == tRef ? 0 : 1 ;
+        }
+        EXPECT_EQ( tNumWrong, 0u ) << "n " << aN << " base " << aBase ;
+    }
+}
+
+// The copies of 300000 rows are larger than a 2 MiB thread stack. Tests the threaded path only
+// in a build with USE_BELFEM_OPENMP=ON.
+TEST( SpMatrix, CscKernelIsExactForLargeMatricesAndSmallTeams )
+{
+    [[maybe_unused]] const ThreadSettings tRestore ;
+
+    for ( const belfem::int_t tN : { 1, 64, 1000, 300000 } )
+    {
+        for ( const belfem::int_t tBase : { 0, 1 } )
+        {
+#ifdef _OPENMP
+            omp_set_max_active_levels( tRestore.mLevels );
+            for ( const int tThreads : { 1, 2, 4 } )
+            {
+                omp_set_num_threads( tThreads );
+                check_csc_kernel( tN, tBase );
+            }
+
+            // four threads are allowed, but the team has only one
+            omp_set_max_active_levels( 0 );
+#endif
+            check_csc_kernel( tN, tBase );
+        }
+    }
+}
+
 TEST( SpMatrix, CscMultiplyMatchesReferenceAcrossThreadCounts )
 {
-    // matvec_csc scatters into y; the per-nonzero atomic was replaced by an
-    // array reduction, so the result must be thread-count independent
+    // the product scatters into y, so the threads must not lose a contribution
+    [[maybe_unused]] const ThreadSettings tRestore ;
     const belfem::uint tN = 64 ;
 
     belfem::Matrix< belfem::real > tDense( tN, tN, 0.0 );

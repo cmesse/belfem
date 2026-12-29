@@ -92,6 +92,10 @@ subroutine matvec_csc( n, m, nnz, values, indices, pointers, x, y, base ) bind (
 
     integer( int_t ) i, j, a, b, off
     real( c_double ) :: xj
+#ifdef BELFEM_OMP
+    real( c_double ), allocatable :: w( :, : ) ! one copy of y per thread
+    integer :: k, id, nt, ierr
+#endif
 
     ! shift from the caller's base to Fortran's 1-based array access.
     ! The slice upper bound needs off - 1, which is just -base, so it is
@@ -101,29 +105,44 @@ subroutine matvec_csc( n, m, nnz, values, indices, pointers, x, y, base ) bind (
     ! reset values
     y = 0.0d0
 
-    ! CSC is a scatter, so the column loop collides on y. An array
-    ! reduction gives each thread a private y and combines once at the
-    ! end, instead of one atomic per nonzero, which serialised the inner
-    ! loop at any real thread count. The cost is n * 8 bytes per thread of
-    ! scratch; if that ever becomes the binding constraint, the fallback
-    ! is the transposed-CSR duality path, which gathers instead.
-    !
-    ! Those n * 8 bytes are STACK. y is an explicit-shape
-    ! dummy, so gfortran materialises each thread's private copy in that
-    ! thread's frame, and an OpenMP worker gets 2 MiB on Darwin -- so this
-    ! crashed with SIGBUS above n = 262,144. The directives are now gated on
-    ! BELFEM_OMP, which is OFF by default: this matvec runs master-only and is
-    ! noise beside assembly and factorization, so the threading never paid for
-    ! the exposure. Turning BELFEM_OMP back on re-arms the defect unless the
-    ! private copy is moved off the stack first. OMP_STACKSIZE raises the
-    ! worker stack if you need it. See doc/parallel_execution.md.
+    ! The column loop scatters into y, so each thread sums into its own copy: n * 8 bytes. The
+    ! copies are on the heap; an array reduction would put them on the thread stacks, which
+    ! overflow for large n. With one thread, or without the memory, the serial loop runs.
 #ifdef BELFEM_OMP
-!$omp parallel do &
-!$omp shared(n,m,nnz,x,pointers,values,indices,off,base) &
-!$omp private(a,b,xj) &
-!$omp reduction(+:y) &
-!$omp schedule(static)
+    nt = omp_get_max_threads()
+    ierr = 1
+    if ( nt > 1 ) allocate( w( n, nt ), stat = ierr )
+    if ( ierr == 0 ) then
+!$omp parallel num_threads(nt) default(none) &
+!$omp shared(n,m,nnz,x,y,pointers,values,indices,off,base,w) &
+!$omp private(i,j,k,id,a,b,xj)
+        id = omp_get_thread_num() + 1
+        w( :, id ) = 0.0d0
+!$omp do schedule(static)
+        do j = 1, m
+            a  = pointers(j) + off
+            b  = pointers(j+1) - base
+            xj = x(j)
+            do i = a, b
+                w(indices(i) + off, id) = w(indices(i) + off, id) + values(i) * xj
+            end do
+        end do
+!$omp end do
+        ! The team can be smaller than nt: the other columns of w are not set. The static
+        ! schedule gives a thread the same rows for every k, so no barrier is needed.
+        do k = 1, omp_get_num_threads()
+!$omp do schedule(static)
+            do i = 1, n
+                y(i) = y(i) + w(i, k)
+            end do
+!$omp end do nowait
+        end do
+!$omp end parallel
+        deallocate( w )
+        return
+    end if
 #endif
+
     do j = 1, m
         a  = pointers(j) + off
         b =  pointers(j+1) - base
@@ -132,8 +151,5 @@ subroutine matvec_csc( n, m, nnz, values, indices, pointers, x, y, base ) bind (
             y(indices(i) + off) = y(indices(i) + off) + values(i) * xj
         end do
     end do
-#ifdef BELFEM_OMP
-!$omp end parallel do
-#endif
 
 end subroutine matvec_csc

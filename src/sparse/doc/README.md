@@ -63,9 +63,9 @@ cmake -DUSE_PETSC=ON ..        # Iterative (default ON)
 
 `USE_OPENMP` (default ON) gives the third-party solvers their threads. BELFEM's **own**
 Fortran matvec kernels use threads only when `USE_BELFEM_OPENMP` is enabled. That option is
-**OFF** and should remain OFF outside a measurement session: the `matvec_csc` array
-reduction creates an n × 8 byte private copy on each 2 MiB worker stack and crashes above
-262,144 rows. See the usage guide, "BELFEM's Own OpenMP Kernels".
+**OFF** and should remain OFF outside a measurement session: no measurement shows a gain, and
+the threaded `matvec_csc` allocates n × 8 bytes per thread in every
+call. See the usage guide, "BELFEM's Own OpenMP Kernels".
 
 ### Basic Usage Pattern
 
