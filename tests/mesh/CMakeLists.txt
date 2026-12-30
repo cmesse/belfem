@@ -16,6 +16,7 @@ set( SOURCES
         test_FacetTables.cpp
         test_CurveFactory.cpp
         test_BfmFile.cpp
+        test_ExodusWriter.cpp
         test_TensorMeshBSpline.cpp
         )
 

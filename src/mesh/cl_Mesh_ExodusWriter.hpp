@@ -53,9 +53,9 @@ namespace belfem
             int mTimeStep = 1;
             double mTimeValue = 0.0;
 
-            //! blocks that go into the file: nonempty only, sorted by id.
-            //! header counts, definitions, connectivity and field tables
-            //! must all use this list so the file stays consistent
+            //! blocks that go into the file: nonempty, no lines of a 3D mesh, sorted by id.
+            //! header counts, definitions, connectivity, field tables and side set
+            //! numbers must all use this list so the file stays consistent
             Cell< Block * > mBlocks ;
 
 #endif
@@ -85,6 +85,13 @@ namespace belfem
 //------------------------------------------------------------------------------
             void
             close_file();
+
+//------------------------------------------------------------------------------
+
+#ifdef BELFEM_EXODUS
+            bool
+            is_written( Block * aBlock ) const ;
+#endif
 
 //------------------------------------------------------------------------------
 

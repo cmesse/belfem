@@ -113,7 +113,7 @@ delete tMesh;
 |------|------------|
 | **Gmsh (.msh)** | Open-source mesh format (industry standard for generation) |
 | **HDF5 (.hdf5, .bfm)** | BELFEM native format (.bfm, HDF5-based), written and read on rank 0 |
-| **Exodus II (.exo)** | Sandia format for time series (ParaView-compatible) |
+| **Exodus II (.exo)** | Sandia format for time series (ParaView-compatible). Line elements of a 3D mesh are left out |
 | **VTK (.vtk)** | Visualization format (ParaView-compatible, simple ASCII/binary) |
 
 **Fields and Data:**

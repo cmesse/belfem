@@ -48,6 +48,9 @@ namespace belfem
             mPath = aPath;
 
             this->collect_blocks();
+            BELFEM_ERROR( mBlocks.size() > 0,
+                          "No elements can be written to %s. Exodus files do not hold the line elements of a 3D mesh",
+                          aPath.c_str() );
 
             uint tCount = mBlocks.size() ;
             for ( SideSet * tSideSet : mMesh->sidesets() )
@@ -107,6 +110,18 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+#ifdef BELFEM_EXODUS
+        bool
+        ExodusWriter::is_written( Block * aBlock ) const
+        {
+            return aBlock->number_of_elements() > 0
+                && ! ( mMesh->number_of_dimensions() == 3
+                       && geometry_type( aBlock->element_type() ) == GeometryType::LINE );
+        }
+#endif
+
+//------------------------------------------------------------------------------
+
         void
         ExodusWriter::collect_blocks()
         {
@@ -123,7 +138,7 @@ namespace belfem
             index_t tCount = 0 ;
             for ( Block * tBlock : mMesh->blocks() )
             {
-                if ( tBlock->number_of_elements() > 0 )
+                if ( this->is_written( tBlock ) )
                 {
                     ++tCount ;
                 }
@@ -134,7 +149,7 @@ namespace belfem
             tCount = 0 ;
             for ( Block * tBlock : mMesh->blocks() )
             {
-                if ( tBlock->number_of_elements() > 0 )
+                if ( this->is_written( tBlock ) )
                 {
                     mBlocks( tCount++ ) = tBlock ;
                 }
@@ -467,6 +482,17 @@ namespace belfem
 
             sort( tSideSets, opSideSetId );
 
+            // Exodus numbers elements from 1 in the order in which the blocks are written
+            Cell< int > tNumbers( mMesh->number_of_elements(), 0 );
+            int tNumber = 0 ;
+            for ( Block * tBlock : mBlocks )
+            {
+                for ( Element * tElement : tBlock->elements() )
+                {
+                    tNumbers( tElement->index() ) = ++tNumber ;
+                }
+            }
+
             StringList tLabels( tCount );
 
             for( SideSet * tSideSet : tSideSets )
@@ -487,7 +513,12 @@ namespace belfem
 
                 for ( int64_t i = 0; i < tNumFacets; ++i )
                 {
-                    tElementIDs[ i ] = tSideSet->facet_by_index( i )->master_id();
+                    Element * tMaster = tSideSet->facet_by_index( i )->master();
+                    tElementIDs[ i ] = tMaster == nullptr ? 0 : tNumbers( tMaster->index() );
+
+                    BELFEM_ERROR( tElementIDs[ i ] > 0,
+                                  "sideset %lu has a facet whose element is not in the file",
+                                  ( long unsigned int ) tSideSet->id() );
                 }
 
                 for ( int64_t i = 0; i < tNumFacets; ++i )
