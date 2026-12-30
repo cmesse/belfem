@@ -46,8 +46,9 @@ namespace belfem
     public :
 //------------------------------------------------------------------------------
 
-        /** Collective: syncs the solver settings ( not the type ) from rank 0;
-         *  all ranks construct together. Applies to both constructors. */
+        /** Both constructors are collective for MUMPS, STRUMPACK and PETSc: rank 0 supplies the
+         *  solver settings, but not the type.
+         *  A single rank can construct SuperLU, UMFPACK or PARDISO without communication. */
         Solver( const SolverType aSolverType = gDefaultSolver ) ;
 
         Solver( const SolverParameters aParams ) ;

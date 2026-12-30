@@ -42,8 +42,13 @@ namespace belfem
 
     void Solver::create_wrapper()
     {
-        // make sure that the user settings are consistent over all procs
-        mParams.synchronize();
+        // a single rank may construct a serial solver without the other ranks
+        if (   mParams.type() != SolverType::SUPERLU
+            && mParams.type() != SolverType::UMFPACK
+            && mParams.type() != SolverType::PARDISO )
+        {
+            mParams.synchronize();
+        }
 
         // PETSc uses the BELFEM ordering wrappers. MUMPS and STRUMPACK map the
         // ordering values to their own ParMETIS and PT-Scotch libraries.

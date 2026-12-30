@@ -925,7 +925,7 @@ void solve_from_config(const string & aConfigPath) {
         // ...
     }
 
-    // collective: every rank must construct the Solver together
+    // for MUMPS, STRUMPACK and PETSc, every rank must construct the Solver
     Solver tSolver(tParams);
     // ... assemble and solve with tSolver
 }

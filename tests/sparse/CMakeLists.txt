@@ -23,6 +23,7 @@ if( USE_METIS OR USE_SCOTCH )
 
     set( SOURCES
             test_SparseMPI.cpp
+            test_SerialSolverMPI.cpp
             )
 
     set( TESTRANKS 2 4 )

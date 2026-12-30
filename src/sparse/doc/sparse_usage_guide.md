@@ -391,8 +391,9 @@ Unified interface to multiple sparse direct and iterative solver libraries. Auto
 
 #### Construction
 
-Both constructors are **collective**. They synchronize solver settings from rank 0 to all
-ranks, so every rank must construct the `Solver`.
+For MUMPS, STRUMPACK and PETSc, both constructors are **collective**: every rank must construct
+the `Solver`, and rank 0 supplies the solver settings to all ranks. SuperLU, UMFPACK and PARDISO
+are serial. Their constructors do not communicate, so a single rank can use them.
 
 ```cpp
 // Use default solver (determined at compile time)

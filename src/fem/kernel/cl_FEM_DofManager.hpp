@@ -252,7 +252,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
              /**
-              * Collective: constructs the solver ( settings synced from rank 0 ), then a barrier.
+              * Collective: constructs the solver, then a barrier. Parallel solvers use the settings of rank 0.
               */
             void
             set_solver( const SolverParameters & aParams );
