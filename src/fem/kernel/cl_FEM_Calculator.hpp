@@ -2120,6 +2120,8 @@ namespace belfem
             }
             else
             {
+                // Layers are extruded along the node normals, so the determinant of a straight layer element
+                // is treated as constant. Exact on a flat shell only.
                 uint tIndex = mIsCurved ? aIndex : 0 ;
 
                 if( mDetJIndex != tIndex )

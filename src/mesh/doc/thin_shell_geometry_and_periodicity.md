@@ -36,6 +36,8 @@ To build the virtual volume, the surface S is **extruded**:
 
 To navigate the node sets cleanly, the node indices of S are **temporarily overwritten to be contiguous** (`reset_node_indices()`, `:393`), and the **same** local indices are reused in each layer-wise subset of L.
 
+**Thermal integration.** The layers are extruded along the node normals, so their elements (`QUAD4TS`, `PENTA6TS`) are not arbitrary quadrilaterals or prisms. For straight layer elements, the scalar branch of `Calculator::dV_ts()` therefore treats the Jacobian determinant as constant: it uses the value at the first integration point for every point, also in mass matrices. The shape functions are still evaluated at every point. This is exact on a flat shell. On a curved shell, the error decreases as the layer becomes thin relative to the radius. At a crease between flat facets, the error does not vanish as the layer becomes thinner; several facets around the crease reduce it because they make each angle smaller. The magnetic equation uses the area element of the mid-surface multiplied by the layer thickness instead.
+
 ## 5. Periodicity propagation: P ⊂ S ⇒ Q ⊂ L
 
 Because **P ⊆ S**, the extruded set L contains a corresponding subset **Q**: the extrusions of the P nodes on all layers. `create_nodes_on_layers()` pairs each layer node `tC ∈ Q` with `tD = tNodes( tA->periodic()->index() )` and saves the pair (`Periodicity::add_node_pair_to_backup`). The surface pair decides which layer node is the master. `tC` is the master if `tA` carries flag 4.
