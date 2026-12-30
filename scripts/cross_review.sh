@@ -185,7 +185,8 @@ run_auditor() {  # $1 = codex|grok, $2 = exchange slug
     "$SCRIPTS/ask_$1.sh" - < "$PROMPT_FILE"
 }
 
-# cat the temp-slug exchange file into stdout, or an honest failure entry; then remove it.
+# cat the temp-slug exchange file into stdout, or an honest failure entry. The caller removes the
+# file, and only after the text is where it belongs.
 collect() {  # $1 = temp slug file, $2 = voice name, $3 = exit code
     # The failure header carries the depth too: a round that produced no audit still has to
     # say what it asked for, or the record cannot distinguish "asked shallowly" from
@@ -199,7 +200,6 @@ collect() {  # $1 = temp slug file, $2 = voice name, $3 = exit code
     else printf '\n---\n\n# %s %s  (model=%s, effort=%s)\n## Audit FAILED\nWrapper exit %s — no usable audit produced (see %s/_cross_review.log).\n' \
                 "$2" "$(timestamp)" "$tModel" "$tEffort" "$3" "$EXDIR" || return 1
     fi
-    rm -f "$1"
 }
 
 LOG="$EXDIR/_cross_review.log"
@@ -213,14 +213,23 @@ jury)
     CRC=0; GRC=0
     wait "$CPID" || CRC=$?
     wait "$GPID" || GRC=$?
-    # Lock before collect: collect deletes the receipts, the only copy of the audits until then.
     if ! take_lock "$SLUG"; then
         echo "cross_review.sh: could not take $EXDIR/.$SLUG.lock within 120 s; nothing appended." >&2
         echo "  The audits are kept in $JC and $JG." >&2
         echo "  If no other round on this slug is running, the lock is stale: rmdir it and append them by hand." >&2
         exit 3
     fi
-    { collect "$JC" CODEX "$CRC" && collect "$JG" GROK "$GRC"; } | tee -a "$EXDIR/$SLUG.md"
+    # The receipts hold the only copies of the audits until the append succeeds.
+    # Not "if ! { ...; } >>": bash does not negate the status of a redirection that fails to open.
+    { collect "$JC" CODEX "$CRC" && collect "$JG" GROK "$GRC"; } >> "$EXDIR/$SLUG.md" || {
+        echo "cross_review.sh: could not append the audits to $EXDIR/$SLUG.md; it may hold a part of them." >&2
+        echo "  The audits are kept in $JC and $JG." >&2
+        echo "  Remove what was written of this round from the thread, then append both by hand." >&2
+        exit 3
+    }
+    collect "$JC" CODEX "$CRC" || true
+    collect "$JG" GROK "$GRC" || true
+    rm -f "$JC" "$JG"
     drop_lock
     ;;
 relay)
@@ -248,7 +257,7 @@ quick)
     fi
     # The hook discards stderr, so a failure goes to the log too. The receipt stays.
     quick_failed() {
-        local tMsg="cross_review.sh: $1; $DESC not merged. Once the cause is gone, merge it by hand:
+        local tMsg="cross_review.sh: $1; $DESC not merged. Once the cause is gone, remove what was written of it, then merge it by hand:
   { printf '\\n## commit $SHA\\n'; cat '$QT'; } >> '$EXDIR/autoreview.md' && rm '$QT'"
         printf '%s\n' "$tMsg" >> "$LOG" || true
         printf '%s\n' "$tMsg" >&2
@@ -263,6 +272,7 @@ quick)
     { printf '\n## commit %s %s auditor=%s\n' "$SHA" "$TS" "$AUDITOR" &&
       collect "$QT" "$(printf '%s' "$AUDITOR" | tr '[:lower:]' '[:upper:]')" "$QRC"
     } >> "$EXDIR/autoreview.md" || quick_failed "could not append to autoreview.md"
+    rm -f "$QT"
     drop_lock
     ;;
 esac
