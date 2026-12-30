@@ -408,6 +408,13 @@ namespace belfem
                 "freeze_factorization(): MUMPS is not initialized - "
                 "a factorization must succeed before the frozen scope is armed" );
 
+            int tFits = this->rank() != mMasterRank || mMatrix == &aMatrix ? 1 : 0 ;
+            broadcast( tFits );
+            BELFEM_ERROR( tFits == 1,
+                "freeze_factorization(): the matrix handed in is not the one "
+                "that was factorized - arm the scope immediately after the "
+                "solve that built the factors" );
+
             mFrozen.mArmed = true ;
 
             // Only the rank that owns the matrix can describe it. On a worker
@@ -417,11 +424,6 @@ namespace belfem
             // and the later comparison would be meaningless
             if( this->rank() == mMasterRank )
             {
-                BELFEM_ERROR( mMatrix == &aMatrix,
-                    "freeze_factorization(): the matrix handed in is not the one "
-                    "that was factorized - arm the scope immediately after the "
-                    "solve that built the factors" );
-
                 mFrozen.mHaveIdentity = true ;
                 mFrozen.mSource       = &aMatrix ;
                 mFrozen.mNumRows      = aMatrix.n_rows() ;
@@ -638,40 +640,50 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         int_t
+        MUMPS::check_frozen( const SpMatrix & aMatrix ) const
+        {
+            if( ! mFrozen.mHaveIdentity )
+            {
+                return 0 ;
+            }
+            if( mFrozen.mSource != &aMatrix )
+            {
+                return -1 ;
+            }
+            if( mFrozen.mNumRows != aMatrix.n_rows()
+             || mFrozen.mNumCols != aMatrix.n_cols()
+             || mFrozen.mNumNonZeros != aMatrix.number_of_nonzeros() )
+            {
+                return -2 ;
+            }
+            if( mFrozen.mValues != aMatrix.data()
+             || mFrozen.mPointers != aMatrix.pointers() )
+            {
+                return -3 ;
+            }
+            return 0 ;
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        MUMPS::check_job( const int_t aJob ) const
+        {
+            BELFEM_ERROR( aJob != -1,
+                "frozen factorization: solve called with a different matrix than the one that was factorized" );
+            BELFEM_ERROR( aJob != -2,
+                "frozen factorization: the matrix changed shape while frozen" );
+            BELFEM_ERROR( aJob != -3,
+                "frozen factorization: the matrix storage was reallocated while frozen" );
+        }
+
+//------------------------------------------------------------------------------
+
+        int_t
         MUMPS::select_job( SpMatrix & aMatrix )
         {
             if( mFrozen.mArmed )
             {
-                // The caller must keep matrix values and structure fixed while the factors are
-                // frozen.
-                // These always-active checks compare identity, shape, and the value and pointer
-                // arrays.
-                // They cannot detect in-place edits or a reallocation of only the coordinate
-                // indices.
-                if( mFrozen.mHaveIdentity )
-                {
-                    BELFEM_ERROR( mFrozen.mSource == &aMatrix,
-                        "frozen factorization: solve called with a different matrix "
-                        "than the one that was factorized" );
-
-                    BELFEM_ERROR( mFrozen.mNumRows == aMatrix.n_rows()
-                               && mFrozen.mNumCols == aMatrix.n_cols()
-                               && mFrozen.mNumNonZeros == aMatrix.number_of_nonzeros(),
-                        "frozen factorization: the matrix changed shape while frozen "
-                        "( was %lu x %lu with %lu nonzeros, is %lu x %lu with %lu )",
-                        ( long unsigned int ) mFrozen.mNumRows,
-                        ( long unsigned int ) mFrozen.mNumCols,
-                        ( long unsigned int ) mFrozen.mNumNonZeros,
-                        ( long unsigned int ) aMatrix.n_rows(),
-                        ( long unsigned int ) aMatrix.n_cols(),
-                        ( long unsigned int ) aMatrix.number_of_nonzeros() );
-
-                    BELFEM_ERROR( mFrozen.mValues == aMatrix.data()
-                               && mFrozen.mPointers == aMatrix.pointers(),
-                        "frozen factorization: the matrix storage was reallocated "
-                        "while frozen" );
-                }
-
                 // JOB 3: solve only, against the factors already in the saved
                 // DMUMPS_STRUC. They survive any number of JOB 3 calls and are
                 // released only by JOB -2
@@ -735,18 +747,22 @@ namespace belfem
             if( this->rank() == mMasterRank )
             {
 
-                // make sure that all indices have been created
-                aMatrix.create_coo_indices() ;
+                tJob = this->check_frozen( aMatrix );
+                if( tJob == 0 )
+                {
+                    // make sure that all indices have been created
+                    aMatrix.create_coo_indices() ;
 
-                // make sure that matrix is stored one-based. Restored AFTER
-                // the retry ladder below -- restoring between attempts would
-                // hand 0-based indices to the retry
-                aMatrix.set_indexing_base( SpMatrixIndexingBase::Fortran );
+                    // make sure that matrix is stored one-based. Restored AFTER
+                    // the retry ladder below -- restoring between attempts would
+                    // hand 0-based indices to the retry
+                    aMatrix.set_indexing_base( SpMatrixIndexingBase::Fortran );
 
-                // shared with the multiple-RHS overload below, so the two
-                // cannot drift apart: JOB 3 while the frozen scope is armed,
-                // otherwise the unchanged 6-for-new / 5-for-repeat policy
-                tJob = this->select_job( aMatrix );
+                    // shared with the multiple-RHS overload below, so the two
+                    // cannot drift apart: JOB 3 while the frozen scope is armed,
+                    // otherwise the unchanged 6-for-new / 5-for-repeat policy
+                    tJob = this->select_job( aMatrix );
+                }
 
                 broadcast( tJob );
             }
@@ -754,6 +770,7 @@ namespace belfem
             {
                 broadcast( tJob );
             }
+            this->check_job( tJob );
 
             // identical on every rank, so set once outside the rank branch
             mIParameters( static_cast< index_t >( mumps::Parameter::SymmetryMode )  )
@@ -855,12 +872,10 @@ namespace belfem
                         mInfoG( 0 ),
                         tMessage.c_str() );
             }
-            else if( mInfo( 0 ) > 0 )
+            else if( mInfo( 0 ) > 0 || mInfoG( 0 ) > 0 )
             {
-                // RANK-LOCAL, unlike the error path above: MUMPS propagates
-                // errors ( non-failing ranks see INFO(1) = -1 ), but not
-                // warnings, so this must run on every rank. The out-of-range
-                // index bit ( +1 ) is escalated to a hard error in there
+                // Each rank reports the warnings in its own INFO(1).
+                // All ranks raise an error for the out-of-range bit ( +1 ) in INFOG(1).
                 this->check_warnings();
             }
 
@@ -920,30 +935,36 @@ namespace belfem
 
             if( this->rank() == mMasterRank )
             {
-                // make sure that all indices have been created
-                aMatrix.create_coo_indices() ;
+                tJob = this->check_frozen( aMatrix );
+                if( tJob == 0 )
+                {
+                    // make sure that all indices have been created
+                    aMatrix.create_coo_indices() ;
 
-                // make sure that matrix is stored one-based. Restored AFTER
-                // the retry ladder below, as in the vector overload
-                aMatrix.set_indexing_base( SpMatrixIndexingBase::Fortran );
+                    // make sure that matrix is stored one-based. Restored AFTER
+                    // the retry ladder below, as in the vector overload
+                    aMatrix.set_indexing_base( SpMatrixIndexingBase::Fortran );
 
-                // same selector as the vector overload -- a reuse policy that
-                // lived in only one of the two would be a silent inconsistency
-                tJob = this->select_job( aMatrix );
+                    // same selector as the vector overload -- a reuse policy that
+                    // lived in only one of the two would be a silent inconsistency
+                    tJob = this->select_job( aMatrix );
+                }
 
                 broadcast( tJob );
-
-#ifndef BELFEM_ARMADILLO
-                this->mat2vec( aRHS, tY );
-
-                // allocate memory for LHS
-                tX.set_size( tY.length() );
-#endif
             }
             else
             {
                 broadcast( tJob );
             }
+            this->check_job( tJob );
+
+#ifndef BELFEM_ARMADILLO
+            if( this->rank() == mMasterRank )
+            {
+                this->mat2vec( aRHS, tY );
+                tX.set_size( tY.length() );
+            }
+#endif
 
             mIParameters( static_cast< index_t >( mumps::Parameter::SolverID ) ) = mSolverID ;
 
@@ -1056,12 +1077,10 @@ namespace belfem
                         mInfoG( 0 ),
                         tMessage.c_str() );
             }
-            else if( mInfo( 0 ) > 0 )
+            else if( mInfo( 0 ) > 0 || mInfoG( 0 ) > 0 )
             {
-                // RANK-LOCAL, unlike the error path above: MUMPS propagates
-                // errors ( non-failing ranks see INFO(1) = -1 ), but not
-                // warnings, so this must run on every rank. The out-of-range
-                // index bit ( +1 ) is escalated to a hard error in there
+                // Each rank reports the warnings in its own INFO(1).
+                // All ranks raise an error for the out-of-range bit ( +1 ) in INFOG(1).
                 this->check_warnings();
             }
 #else
@@ -1809,32 +1828,30 @@ namespace belfem
             // defect.
             // MUMPS sums warning flags. Bit 8 alone is expected on ill-conditioned superconducting
             // systems.
-            // The matrix is centralized on the host (ICNTL(18) = 0), where bit 1 must abort even in
-            // release builds. That rank cannot return into another collective with factors for the
-            // wrong matrix.
-            if( mInfo( 0 ) & 1 )
+            // The matrix is centralized on the host (ICNTL(18) = 0), so only its INFO(1) has bit 1.
+            // INFOG(1) is the bitwise OR across ranks (MUMPS 5.8.2, DMUMPS_SET_INFOG), so all ranks
+            // abort, including in release builds.
+            if( ( mInfo( 0 ) | mInfoG( 0 ) ) & 1 )
             {
-                // INFO(2) carries the faulty-entry count, but +16 writes INFO(2)
-                // as well and the value then belongs to whichever of the two was
-                // raised last. If both bits are set the count cannot be
-                // attributed, so it is suppressed ( same rule as warning_message )
-                const string tDetail = ( mInfo( 0 ) & 16 ) ?
-                        string( "" ) :
-                        sprint( " ( %i faulty entries )", ( int ) mInfo( 1 ) );
+                // force a new analysis: this analysis lacks the dropped entries
+                mMatrix = nullptr ;
+
+                // The host's INFO(2) has the count unless +16 overwrote it.
+                // INFOG(2) counts ranks.
+                const string tDetail = ( mInfo( 0 ) & 17 ) == 1 ?
+                        sprint( " ( %i faulty entries )", ( int ) mInfo( 1 ) ) :
+                        string( "" );
 
                 BELFEM_ERROR( false,
-                        "MUMPS ignored out-of-range IRN or JCN entries%s on proc %i ( INFO(1) = %i ):\n"
+                        "MUMPS ignored out-of-range IRN or JCN entries%s ( proc %i, INFOG(1) = %i ):\n"
                         "the factorization is not of the matrix that was assembled.\n"
                         "This is an indexing defect in the assembly, not a numerical condition.",
                         tDetail.c_str(),
                         ( int ) this->rank(),
-                        ( int ) mInfo( 0 ) );
+                        ( int ) mInfoG( 0 ) );
             }
 
-            // the surviving warnings are RANK-LOCAL: unlike errors, MUMPS does
-            // not propagate them, so reading INFO on rank 0 alone loses every
-            // warning raised only on a worker. Each rank reports its own, tagged
-            // with the proc it happened on
+            // each rank reports the warnings of its own INFO(1), tagged with its number
             Cell< string > tWarnings;
             this->warning_message( mInfo.data(), tWarnings );
 

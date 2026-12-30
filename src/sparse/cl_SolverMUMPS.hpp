@@ -38,7 +38,7 @@ namespace belfem
 
             // vector containing debug information ( rank-local INFO: a
             // failing rank holds the true code, the others the propagated -1;
-            // still read by check_warnings(), which is rank-local by design )
+            // still read by check_warnings() )
             Vector< int_t >  mInfo ;
 
             // rank-uniform INFOG: same code and supplementary value on every
@@ -128,13 +128,22 @@ namespace belfem
             void
             check_rhs( const SpMatrix & aMatrix, const index_t aNumRows ) const ;
 
+            //! master only: 0, or a negative code if aMatrix is not the frozen one.
+            //! The code travels in place of the JOB. Compares address, sizes, and the value and
+            //! pointer arrays: changes of the contents or of the indices alone are not seen.
+            int_t
+            check_frozen( const SpMatrix & aMatrix ) const ;
+
+            //! all ranks refuse a negative code of check_frozen()
+            void
+            check_job( const int_t aJob ) const ;
+
 //------------------------------------------------------------------------------
 
             /**
              * pick the MUMPS JOB for a solve against aMatrix: 3 while frozen,
              * else 6 for a new matrix and 5 for a repeat. Shared by BOTH
              * solve overloads so their policies cannot drift apart.
-             * Validates the frozen record with always-active errors
              */
             int_t
             select_job( SpMatrix & aMatrix );
@@ -310,9 +319,9 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            // handles a positive INFO(1) after a solve: raises a hard error on
-            // the out-of-range-index bit ( +1 ) and reports the remaining
-            // warnings per rank. NOT used by free(), which is teardown
+            // handles a positive INFO(1) or INFOG(1) after a solve: all ranks raise an error
+            // on the out-of-range-index bit ( +1 ). Without it each rank reports its own
+            // warnings. NOT used by free(), which is teardown
             void
             check_warnings();
 

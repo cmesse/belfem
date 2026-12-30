@@ -178,39 +178,21 @@ namespace belfem
             }
 
              // solve the system
-            PetscErrorCode tStatus = KSPSolve( mData.mKSP, mData.mRHS, mData.mLHS );
+            const PetscErrorCode tStatus = KSPSolve( mData.mKSP, mData.mRHS, mData.mLHS );
 
-            proc_t tBadProc = 0 ;
-
-            if ( this->rank() > 0 )
+            // the ranks can return different codes
+            const int tFailLocal = tStatus == 0 ? 0 : 1 ;
+            int tFail = tFailLocal ;
+            if( this->comm_size() > 1 )
             {
-                send( tStatus );
-                broadcast( tBadProc );
+                allreduce( & tFailLocal, & tFail, 1 );
             }
-            else
-            {
-                Vector< PetscErrorCode > tErrors( this->comm_size() );
-                collect( tErrors, tStatus );
-
-                for ( proc_t p=0 ; p<this->comm_size() ; ++p )
-                {
-                    if ( tErrors( p ) != 0 )
-                    {
-                        tStatus = tErrors( p ) ;
-                        tBadProc = p ;
-                        break ;
-                    }
-                }
-                broadcast( tBadProc );
-            }
-
-            if ( this->rank() == tBadProc )
-            {
-                BELFEM_ERROR( tStatus == 0,
-                           "PETSC has thrown the error %i in function KSPSolve()\n%s",
-                            tStatus,
+            BELFEM_ERROR( tFail == 0,
+                       "PETSC has thrown an error in function KSPSolve() ( code on proc %i is %i )\n%s",
+                        ( int ) this->rank(),
+                        ( int ) tStatus,
+                        tStatus == 0 ? "the error is on another proc" :
                             petsctools_error_message( tStatus ).c_str() );
-            }
 
             // Krylov convergence is reported through the converged reason. Initialize it in case
             // KSPGetConvergedReason fails, and include that call's status in the collective failure
@@ -319,20 +301,22 @@ namespace belfem
                 mDistMatrix->collect_lhs( aLHS );
 
 #if !defined( NDEBUG ) || defined( DEBUG )
-                // Diagnostic: Check for NaN in collected solution
+                // judged on the master, which holds the collected solution
+                index_t tBad = gNoIndex ;
                 if( gComm.rank() == 0 )
                 {
-                    for( index_t i = 0; i < aLHS.length(); ++i )
+                    for( index_t i = 0; i < aLHS.length() && tBad == gNoIndex ; ++i )
                     {
-                        if( std::isnan( aLHS(i) ) || std::isinf( aLHS(i) ) )
+                        if( ! std::isfinite( aLHS( i ) ) )
                         {
-                            fprintf( stderr, "ERROR: NaN or Inf detected in collected LHS at index %lu (value = %e)\n",
-                                   (unsigned long)i, aLHS(i) );
-                            fprintf( stderr, "       This occurred after PETSc solve in parallel mode.\n" );
-                            BELFEM_ERROR( false, "NaN detected in PETSc solution after collection" );
+                            tBad = i ;
                         }
                     }
                 }
+                broadcast( tBad );
+                BELFEM_ERROR( tBad == gNoIndex,
+                    "NaN or Inf in the solution of PETSc after collection, first at index %lu",
+                    ( long unsigned int ) tBad );
 #endif
             }
             else

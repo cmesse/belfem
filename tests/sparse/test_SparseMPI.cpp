@@ -22,6 +22,11 @@
 
 #include <cmath>
 #include <cstdio>
+#include <string>
+
+#ifdef BELFEM_PETSC
+#include <petscsys.h>
+#endif
 
 #include "typedefs.hpp"
 #include "cl_Communicator.hpp"
@@ -698,6 +703,29 @@ namespace
             EXPECT_EQ( gComm.objects()( aSolver.wrapper()->index() ), aSolver.wrapper() );
         }
 
+        // empty when the solve succeeds
+        template< typename T >
+        std::string
+        message_of( belfem::Solver & aSolver, belfem::SpMatrix & aM, T & aX, T & aF )
+        {
+            ThrowOnError tScope;
+            try
+            {
+                aSolver.solve( aM, aX, aF );
+            }
+            catch( const std::runtime_error & aError )
+            {
+                return aError.what();
+            }
+            return "";
+        }
+
+        std::string
+        message_of( belfem::Solver & aSolver, belfem::SpMatrix & aM, belfem::Vector< belfem::real > & aF )
+        {
+            return this->message_of( aSolver, aM, mX, aF );
+        }
+
         void
         expect_solved( belfem::Solver & aSolver )
         {
@@ -836,5 +864,147 @@ TEST( SolverSetup, StrumpackRefusesBadParametersTwice )
         tSystem.expect_refused( tSolver, *tSystem.mRows, false );
         tSystem.expect_refused( tSolver, *tSystem.mRows, false );
     }
+}
+#endif
+
+#ifdef BELFEM_PETSC
+TEST( SolverSetup, PetscReportsAnErrorOfKspSolveOnEveryRank )
+{
+    belfem::SolverParameters tParams( belfem::SolverType::PETSc );
+    tParams.set_krylov_method( belfem::KrylovMethod::GMRES );
+    tParams.set_preconditioner( belfem::Preconditioner::NONE );
+    tParams.set_relative_tolerance( 1e-12 );
+    tParams.set_max_iterations( 1 );
+    UnsymmetricSystem tSystem;
+
+    // KSPSolve returns PETSC_ERR_NOT_CONVERGED. PETSc 3.25 does so once per process.
+#ifdef PETSC_USE_DEBUG
+    // a debug build of PETSc requires equal options on all ranks
+    const bool tFails = true;
+#else
+    const bool tFails = belfem::comm_rank() + 1 == belfem::comm_size();
+#endif
+    if( tFails )
+    {
+        PetscOptionsSetValue( nullptr, "-ksp_error_if_not_converged", "1" );
+    }
+    {
+        belfem::Solver tSolver( tParams );
+        const std::string tWhat = tSystem.message_of( tSolver, *tSystem.mRows, tSystem.mB );
+        EXPECT_NE( tWhat.find( "KSPSolve()" ), std::string::npos ) << tWhat;
+        EXPECT_EQ( tWhat.find( "on another proc" ) == std::string::npos, tFails ) << tWhat;
+    }
+    if( tFails )
+    {
+        PetscOptionsClearValue( nullptr, "-ksp_error_if_not_converged" );
+    }
+
+    tParams.set_max_iterations( 1000 );
+    belfem::Solver tSolver( tParams );
+    tSystem.expect_solved( tSolver );
+}
+#endif
+
+#ifdef BELFEM_MUMPS
+TEST( SolverSetup, MumpsRefusesToFreezeAnotherMatrixOnEveryRank )
+{
+    UnsymmetricSystem tSystem;
+    belfem::Solver tSolver( belfem::SolverType::MUMPS );
+    tSystem.expect_solved( tSolver );
+    {
+        ThrowOnError tScope;
+        EXPECT_THROW( tSolver.wrapper()->freeze_factorization( *tSystem.mColumns ), std::runtime_error );
+    }
+    EXPECT_FALSE( tSolver.wrapper()->factorization_is_frozen() );
+    tSystem.expect_solved( tSolver );
+
+    // a refused second freeze keeps the first freeze
+    tSolver.wrapper()->freeze_factorization( *tSystem.mRows );
+    {
+        ThrowOnError tScope;
+        EXPECT_THROW( tSolver.wrapper()->freeze_factorization( *tSystem.mColumns ), std::runtime_error );
+    }
+    EXPECT_TRUE( tSolver.wrapper()->factorization_is_frozen() );
+    tSystem.expect_refused( tSolver, *tSystem.mColumns, true );
+    tSystem.expect_solved( tSolver );
+    tSolver.wrapper()->unfreeze_factorization();
+}
+
+TEST( SolverSetup, MumpsRefusesAnotherMatrixWhileFrozenOnEveryRank )
+{
+    UnsymmetricSystem tSystem;
+    belfem::Solver tSolver( belfem::SolverType::MUMPS );
+    tSystem.expect_solved( tSolver );
+    tSolver.wrapper()->freeze_factorization( *tSystem.mRows );
+
+    tSystem.expect_refused( tSolver, *tSystem.mColumns, true );
+    belfem::Matrix< belfem::real > tX, tF;
+    if( belfem::comm_rank() == 0 )
+    {
+        tF.set_size( tSystem.mN, 2, 1.0 );
+        EXPECT_EQ( tSystem.mColumns->indexing_base(), 0 );
+    }
+    {
+        ThrowOnError tScope;
+        EXPECT_THROW( tSolver.solve( *tSystem.mColumns, tX, tF ), std::runtime_error );
+    }
+    if( belfem::comm_rank() == 0 )
+    {
+        EXPECT_EQ( tSystem.mColumns->indexing_base(), 0 );
+    }
+
+    // the refusal leaves the factors and the frozen scope unchanged
+    EXPECT_TRUE( tSolver.wrapper()->factorization_is_frozen() );
+    tSystem.expect_solved( tSolver );
+    tSolver.wrapper()->unfreeze_factorization();
+    tSystem.expect_solved( tSolver );
+}
+
+// out-of-range entries are dropped by MUMPS with a warning that only the master sees in INFO
+TEST( SolverSetup, MumpsReportsDroppedEntriesOnEveryRank )
+{
+    const bool tIsMaster = belfem::comm_rank() == 0;
+    for( const bool tVector : { true, false } )
+    {
+        UnsymmetricSystem tSystem;
+        belfem::Solver tSolver( belfem::SolverType::MUMPS );
+        belfem::Matrix< belfem::real > tX, tF;
+        belfem::int_t tGood = 0;
+        if( tIsMaster )
+        {
+            tF.set_size( tSystem.mN, 2, 1.0 );
+            tGood = tSystem.mRows->indices()[ 1 ];
+            tSystem.mRows->indices()[ 1 ] = tSystem.mN + 5;
+        }
+        const std::string tWhat = tVector ?
+            tSystem.message_of( tSolver, *tSystem.mRows, tSystem.mB ) : tSystem.message_of( tSolver, *tSystem.mRows, tX, tF );
+        EXPECT_NE( tWhat.find( "out-of-range" ), std::string::npos ) << tWhat;
+        EXPECT_EQ( tWhat.find( "( 1 faulty entries )" ) != std::string::npos, tIsMaster ) << tWhat;
+        EXPECT_EQ( tWhat.find( "faulty" ) != std::string::npos, tIsMaster ) << tWhat;
+        if( tIsMaster )
+        {
+            tSystem.mRows->indices()[ 1 ] = tGood;
+        }
+        // a new analysis is needed because the old one lacks this entry
+        tSystem.expect_solved( tSolver );
+    }
+}
+#endif
+
+#if defined( BELFEM_PETSC ) && BELFEM_ASSERTIONS_ACTIVE
+TEST( SolverSetup, PetscReportsANanSolutionOnEveryRank )
+{
+    belfem::SolverParameters tParams( belfem::SolverType::PETSc );
+    tParams.set_krylov_method( belfem::KrylovMethod::PREONLY );
+    tParams.set_preconditioner( belfem::Preconditioner::NONE );
+    UnsymmetricSystem tSystem;
+    belfem::Solver tSolver( tParams );
+    belfem::Vector< belfem::real > tF;
+    if( belfem::comm_rank() == 0 )
+    {
+        tF.set_size( tSystem.mN, 1.0 );
+        tF( 3 ) = std::nan( "" );
+    }
+    EXPECT_NE( tSystem.message_of( tSolver, *tSystem.mRows, tF ).find( "NaN" ), std::string::npos );
 }
 #endif

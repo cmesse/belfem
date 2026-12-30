@@ -903,7 +903,9 @@ Vector<real> u2(n), f2(n);
 solver.solve(K, u2, f2);  // REFACTORIZES: a plain second solve rebuilds the factors on every backend
 
 // To reuse them, arm the frozen scope on a wrapper that supports it (MUMPS).
-// The wrapper checks the matrix structure and identity, but not its values.
+// All ranks must call freeze_factorization() and unfreeze_factorization().
+// The wrapper checks K's size and the addresses of K and its arrays.
+// Keep the format, pattern, indices, and values of K unchanged while frozen.
 // If K changes inside the scope, the solve uses the old factors and may return
 // a plausible-looking result without reporting an error. Do not assemble inside it.
 // if ( solver.wrapper()->supports_factorization_reuse() )

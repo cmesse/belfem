@@ -278,9 +278,10 @@ namespace belfem
          * Check supports_factorization_reuse() first. The default implementation throws.
          * Freeze only after a successful solve. Subsequent solves reuse its factorization.
          * Use the same matrix and do no assembly while frozen. The wrapper checks
-         * structure and identity in release builds. The caller guarantees unchanged values.
+         * the addresses of the matrix and its value and pointer arrays, and the sizes, even in
+         * release builds. Keep the format, pattern, indices, and values unchanged.
          * Only the matrix-owning rank records its identity. Workers record the frozen state.
-         * Freeze and unfreeze at the same point in the code path on every rank.
+         * All ranks must freeze and unfreeze at the same point in the code path.
          * Always call unfreeze_factorization(), including on failure.
          */
         virtual void

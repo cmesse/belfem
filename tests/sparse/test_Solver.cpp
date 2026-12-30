@@ -2085,3 +2085,48 @@ TEST( PardisoBase, InitializeAndFreeRestore )
     GTEST_SKIP() << "built without MKL PARDISO";
 #endif
 }
+
+#ifdef BELFEM_MUMPS
+// the same object after assembling the pattern again
+TEST( SolverSetup, MumpsRefusesAChangedMatrixWhileFrozen )
+{
+    const belfem::uint tN = 20;
+    for( const belfem::uint tNew : { tN, tN + 1 } )
+    {
+        belfem::Matrix< belfem::real > tK( tNew, tNew, 0.0 );
+        belfem::Matrix< belfem::real > tOld( tN, tN, 0.0 );
+        for( belfem::uint k = 0; k < tNew; ++k ) tK( k, k ) = 4.0;
+        for( belfem::uint k = 0; k < tN; ++k )   tOld( k, k ) = 2.0;
+
+        belfem::SpMatrix tM( tOld, belfem::SpMatrixType::CSR );
+        belfem::Vector< belfem::real > tX( tN, 0.0 );
+        belfem::Vector< belfem::real > tB( tN, 1.0 );
+        belfem::Solver tSolver( belfem::SolverType::MUMPS );
+        tSolver.solve( tM, tX, tB );
+        tSolver.wrapper()->freeze_factorization( tM );
+
+        // keep the old arrays alive so the new arrays get different addresses
+        belfem::SpMatrix tOldArrays;
+        tOldArrays = std::move( tM );
+        tM = belfem::SpMatrix( tK, belfem::SpMatrixType::CSR );
+        tX.set_size( tNew, 0.0 );
+        tB.set_size( tNew, 1.0 );
+        belfem::string tWhat;
+        try
+        {
+            tSolver.solve( tM, tX, tB );
+        }
+        catch( const std::runtime_error & aError )
+        {
+            tWhat = aError.what();
+        }
+        EXPECT_NE( tWhat.find( tNew == tN ? "reallocated" : "changed shape" ), belfem::string::npos ) << tWhat;
+        EXPECT_EQ( tM.indexing_base(), 0 );
+
+        tSolver.wrapper()->unfreeze_factorization();
+        tSolver.free();
+        tSolver.solve( tM, tX, tB );
+        EXPECT_NEAR( tX( tNew - 1 ), 0.25, 1e-12 );
+    }
+}
+#endif
