@@ -495,6 +495,26 @@ TEST( TimeError, SkippedValuesSurviveARestart )
     } );
 }
 
+TEST( TimeError, AVeryShortStepReachesTheThermalEquation )
+{
+    ScratchDir tDir ;
+    copy_bar();
+    std::string tText = deck( Drive::Current, "bdf2", gTight, false, "        minimum timestep : 1e-10 ms ;\n" );
+    const std::string tKey = "initial timestep : 0.25 ms" ;
+    tText.replace( tText.find( tKey ), tKey.size(), "initial timestep : 5e-10 ms" );
+    const std::string tDeck = tDir.write( "input.conf", tText );
+    for ( uint tRun = 0; tRun < 2; ++tRun )
+    {
+        Bar tBar( tDeck, Drive::Current, Heat::Segregated );
+        tBar.step();
+        EXPECT_LT( tBar.delta_time(), 1e-12 );
+        EXPECT_EQ( tBar.control().time_thermal(), tBar.control().time() );
+        fem::IWG_Timestep & tHeat = *static_cast< fem::IWG_Timestep * >( tBar.thermal().dofmgr()->iwg() );
+        EXPECT_EQ( fem::BdfCoefficientProbe( tHeat ).step_count(), tRun + 1 );
+        tBar.control().save_memdump( "memdump.hdf5" );
+    }
+}
+
 TEST( TimeError, TheThermalOrderClimbsAfterARestart )
 {
     ScratchDir tDir ;

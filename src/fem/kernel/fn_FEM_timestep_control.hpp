@@ -124,9 +124,15 @@ namespace belfem
 
         //! the last thermal substep takes the whole rest of the way to the magnetic time
         inline real
-        land_substep( const real aWay, const real aSubstep )
+        land_substep( const real aTime, const real aTarget, const real aSubstep )
         {
-            return aWay < ( 1.0 + gTimestepGridSlack ) * aSubstep ? aWay : aSubstep ;
+            const real tWay = aTarget - aTime ;
+
+            // the clock resolves such a substep to no better than about 1 %
+            const bool tIsLost = aSubstep < 100.0 * std::numeric_limits< real >::epsilon() * aTime ;
+
+            // 1.5: the way is a whole number of substeps up to the rounding of the clock
+            return tIsLost || tWay < 1.5 * aSubstep ? tWay : aSubstep ;
         }
 
 //------------------------------------------------------------------------------

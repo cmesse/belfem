@@ -276,7 +276,7 @@ int main( int    argc,
                 continue ;
             }
 
-            while ( std::abs(tControl->time() -  tControl->time_thermal()) > (1e-12))
+            while ( tControl->thermal_is_behind() )
             {
 
                 tControl->initialize_thermal() ;

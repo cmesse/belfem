@@ -270,18 +270,28 @@ TEST( TimestepControl, UnsetEndTimeKeepsTheWish )
 
 TEST( TimestepControl, SubstepsLandOnTheMagneticTime )
 {
-    // the plain sum ends below 3600 with 11 substeps and above it with 14
-    for ( const uint tNumSubsteps : { 11u, 14u } )
+    struct Case { real mStart ; real mStep ; uint mFactor ; uint mExpected ; };
+
+    // sums below and above the target, a remainder of one clock unit, a substep below the clock's resolution
+    for ( const Case & tCase : { Case{ 0.0, 3600.0, 11, 11 }, Case{ 0.0, 3600.0, 14, 14 },
+                                 Case{ 3600.0, 1.0e-6, 7, 7 }, Case{ 10.0, 1.0e-8, 8, 8 },
+                                 Case{ 3600.0, 5.0e-12, 20, 1 } } )
     {
-        real tTime = 0.0 ;
+        SCOPED_TRACE( ::testing::Message() << tCase.mStart << " + " << tCase.mStep << " / " << tCase.mFactor );
+        const real tTarget = tCase.mStart + tCase.mStep ;
+        real tTime = tCase.mStart ;
+        real tSum  = 0.0 ;
         uint tCount = 0 ;
-        while ( tTime < 3600.0 && tCount < 20 )
+        while ( tTime < tTarget && tCount < 50 )
         {
-            tTime += land_substep( 3600.0 - tTime, 3600.0 / tNumSubsteps );
+            const real tStep = land_substep( tTime, tTarget, tCase.mStep / tCase.mFactor );
+            tTime += tStep ;
+            tSum  += tStep ;
             ++tCount ;
         }
-        EXPECT_EQ( tCount, tNumSubsteps );
-        EXPECT_DOUBLE_EQ( tTime, 3600.0 );
+        EXPECT_EQ( tCount, tCase.mExpected );
+        EXPECT_EQ( tTime, tTarget );
+        EXPECT_NEAR( tSum, tTarget - tCase.mStart, 0.01 * tCase.mStep );
     }
 }
 

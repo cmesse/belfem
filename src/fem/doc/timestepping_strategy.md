@@ -123,7 +123,8 @@ The controller saves a frame only when a step ends at a scheduled save time.
 ### 3.3 Thermal substeps
 
 In a segregated run, the thermal substep equals the magnetic step divided by the coupling factor.
-The last thermal substep ends at the magnetic time. After a step with few thermal iterations,
+The last thermal substep ends at the magnetic time. If a substep is too short for the clock to resolve accurately,
+the thermal equation takes the rest of the magnetic step at once. After a step with few thermal iterations,
 the controller halves the coupling factor if it is above 1. The thermal substep can then more than double.
 The growth limits above do not apply to thermal substeps.
 

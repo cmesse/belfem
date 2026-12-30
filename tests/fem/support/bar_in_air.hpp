@@ -151,7 +151,7 @@ namespace belfem::test
         void
         heat()
         {
-            while ( ! mControl->reset() && std::abs( mControl->time() - mControl->time_thermal() ) > 1e-12 )
+            while ( ! mControl->reset() && mControl->thermal_is_behind() )
             {
                 mControl->initialize_thermal();
                 mControl->solve_thermal();

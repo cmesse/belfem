@@ -143,6 +143,12 @@ namespace belfem
             return mTime2 ;
         }
 
+        bool
+        Controller::thermal_is_behind() const
+        {
+            return mTime2 < mTime ;
+        }
+
         real
         Controller::epsilon() const
         {
@@ -358,7 +364,7 @@ namespace belfem
         {
 
             const real tWay = mTime - mTime2 ;
-            mDeltaTime2 = land_substep( tWay, mDeltaTime / mCouplingFactor );
+            mDeltaTime2 = land_substep( mTime2, mTime, mDeltaTime / mCouplingFactor );
 
             mTimer->reset();
             mOmegaPicard2 = mOmega0 ;

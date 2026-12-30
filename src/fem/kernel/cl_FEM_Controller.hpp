@@ -518,6 +518,10 @@ namespace belfem
             const real &
             time_thermal() const;
 
+            //! segregated runs: true until the thermal substeps have reached time()
+            bool
+            thermal_is_behind() const;
+
             real
             epsilon() const ;
 
