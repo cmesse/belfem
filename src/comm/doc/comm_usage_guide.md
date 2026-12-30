@@ -296,7 +296,7 @@ public:
 
 Objects are automatically registered with `gComm.objects()` upon construction. `gComm.finalize()` calls `free()` on every object still registered, which prevents MPI resource leaks in parallel environments.
 
-Registration is undone only by `CommunicationObject::free()`, which clears the object's slot. The base-class destructor does nothing. If an object is destroyed before `gComm.finalize()` without calling `CommunicationObject::free()`, it remains registered, and `finalize()` later calls `free()` through a dangling pointer. If an object can go out of scope early, release it (and so unregister it) before destruction.
+Registration is undone only by `CommunicationObject::free()`, which clears the object's slot. The base-class destructor does nothing. If an object is destroyed before `gComm.finalize()` without calling `CommunicationObject::free()`, it remains registered, and `finalize()` later calls `free()` through a dangling pointer. If an object can go out of scope early, release it (and so unregister it) before destruction. If an object is used again after `free()`, put it back into its slot with `gComm.objects()( this->index() ) = this`. The solver wrappers do this at the start of each setup, except PARDISO.
 
 ---
 

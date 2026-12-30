@@ -52,6 +52,15 @@ namespace belfem
         void
         STRUMPACK::free()
         {
+            this->release();
+            Wrapper::free();
+        }
+
+//----------------------------------------------------------------
+
+        void
+        STRUMPACK::release()
+        {
 #ifdef BELFEM_STRUMPACK
             if( mDistMatrix != nullptr )
             {
@@ -76,23 +85,25 @@ namespace belfem
                 mArgV = nullptr ;
             }
 #endif
-            Wrapper::free();
         }
 
-//------------------------------------------------------------------------------
+//----------------------------------------------------------------
 
         void
         STRUMPACK::initialize( SpMatrix & aMatrix,
                     const SymmetryMode aSymmetryMode,
                     const int_t aNumRhsColumns )
         {
-            BELFEM_ASSERT(  aNumRhsColumns == 1,
-                            "number of RHS cols must be 1 for STRUMPACK" );
-
-            // call initialize function from parent
-            Wrapper::initialize();
-
 #ifdef BELFEM_STRUMPACK
+            this->begin_initialize();
+            this->release();
+            this->check_input( aMatrix, aNumRhsColumns );
+
+            BELFEM_ERROR( gComm.size() == 1
+                    || mParams->distributed_matrix_type() == DistributedMatrixType::CSR
+                    || mParams->distributed_matrix_type() == DistributedMatrixType::AIJ,
+                    "Invalid distributed matrix type for STRUMPACK %s",
+                    to_string( mParams->distributed_matrix_type() ).c_str() );
 
             // get the arguments from the communicator
             // we need them to set custom settings for STRUMPACK
@@ -210,6 +221,10 @@ namespace belfem
                 }
 
             }
+
+            mNumRows = gComm.size() == 1 ? aMatrix.n_rows() : mDistMatrix->size() ;
+
+            Wrapper::initialize();
 #endif
         }
 
@@ -225,13 +240,27 @@ namespace belfem
 
 #ifdef BELFEM_STRUMPACK
 
-            // on the main proc, make sure that the LHS vector is properly assigned
+            this->check_input( aMatrix, 1 );
 
+            // rank 0 holds the system, all ranks refuse together
+            Vector< index_t > tSizes( 3 );
             if ( gComm.rank() == 0 )
             {
-                BELFEM_ASSERT(  aMatrix.type() == SpMatrixType::CSR,
-                      "Matrix must be of type CSR" );
+                tSizes( 0 ) = this->is_initialized() ? mNumRows : aMatrix.n_rows() ;
+                tSizes( 1 ) = aMatrix.n_rows() ;
+                tSizes( 2 ) = aRHS.length() ;
+            }
+            broadcast( tSizes );
 
+            BELFEM_ERROR( tSizes( 1 ) == tSizes( 0 ) && tSizes( 2 ) == tSizes( 0 ),
+                "STRUMPACK expects %lu rows, but the matrix has %lu and the right-hand side has length %lu",
+                ( long unsigned int ) tSizes( 0 ),
+                ( long unsigned int ) tSizes( 1 ),
+                ( long unsigned int ) tSizes( 2 ) );
+
+            // on the main proc, make sure that the LHS vector is properly assigned
+            if ( gComm.rank() == 0 )
+            {
                 // make sure that matrix is zero-indexed
                 aMatrix.set_indexing_base( SpMatrixIndexingBase::Cpp );
 

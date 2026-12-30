@@ -58,6 +58,46 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         void
+        Wrapper::begin_initialize()
+        {
+            BELFEM_ERROR( ! mIsInitialized,
+                    "Wrapper for %s has already been initialized, call free() first",
+                         mLabel.c_str() );
+
+            gComm.objects()( this->index() ) = this ;
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        Wrapper::check_input( const SpMatrix & aMatrix, const int_t aNumRhsColumns ) const
+        {
+            int tRefusal = 0 ;
+            if ( gComm.rank() == 0 )
+            {
+                if ( aMatrix.type() != SpMatrixType::CSR )
+                {
+                    tRefusal = 1 ;
+                }
+                else if ( aMatrix.n_rows() != aMatrix.n_cols() )
+                {
+                    tRefusal = 2 ;
+                }
+                else if ( aNumRhsColumns != 1 )
+                {
+                    tRefusal = 3 ;
+                }
+            }
+            broadcast( tRefusal );
+
+            BELFEM_ERROR( tRefusal != 1, "%s needs a matrix of type CSR", mLabel.c_str() );
+            BELFEM_ERROR( tRefusal != 2, "%s needs a square matrix", mLabel.c_str() );
+            BELFEM_ERROR( tRefusal != 3, "%s solves for one right-hand side only", mLabel.c_str() );
+        }
+
+//------------------------------------------------------------------------------
+
+        void
         Wrapper::initialize()
         {
             // make sure that this wrapper has not been initialized yet

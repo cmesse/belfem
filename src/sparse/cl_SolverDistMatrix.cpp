@@ -290,12 +290,12 @@ namespace belfem
         {
             if ( mCommRank == 0 )
             {
-                BELFEM_ASSERT( aRhs.length() == mMatrix->n_rows(),
+                BELFEM_ASSERT( aRhs.length() == mNumRows,
                     "RHS size mismatch ( is %lu, expect %lu )",
                     ( long unsigned int ) aRhs.length(),
-                    ( long unsigned int ) mMatrix->n_rows() );
+                    ( long unsigned int ) mNumRows );
 
-                mRhs.set_size( mMatrix->n_rows(), 0 );
+                mRhs.set_size( mNumRows, 0 );
                 mMyRhs.set_size( mMyNumRows );
                 if ( mPermutationSwitch )
                 {
@@ -334,12 +334,12 @@ namespace belfem
         {
             if ( mCommRank == 0 )
             {
-                BELFEM_ASSERT( aLhs.length() == mMatrix->n_rows(),
+                BELFEM_ASSERT( aLhs.length() == mNumRows,
                     "RHS size mismatch ( is %lu, expect %lu )",
                     ( long unsigned int ) aLhs.length(),
-                    ( long unsigned int ) mMatrix->n_rows() );
+                    ( long unsigned int ) mNumRows );
 
-                mLhs.set_size( mMatrix->n_rows(), 0 );
+                mLhs.set_size( mNumRows, 0 );
                 mMyLhs.set_size( mMyNumRows );
 
                 if ( mPermutationSwitch )
@@ -380,7 +380,7 @@ namespace belfem
             {
                 if ( ! mPermutationSwitch )
                 {
-                    aLhs.set_size( mMatrix->n_rows() );
+                    aLhs.set_size( mNumRows );
 
                     // copy rank 0's local slice to full vector before collecting
                     for ( index_t i=0; i<mMyNumRows; ++i )
@@ -392,8 +392,8 @@ namespace belfem
                 }
                 else
                 {
-                    mLhs.set_size( mMatrix->n_rows() );
-                    aLhs.set_size( mMatrix->n_rows() );
+                    mLhs.set_size( mNumRows );
+                    aLhs.set_size( mNumRows );
                     for ( index_t i=0; i<mMyNumRows; ++i )
                     {
                         mLhs( i ) = mMyLhs( i );

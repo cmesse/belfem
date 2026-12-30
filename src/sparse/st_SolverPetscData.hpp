@@ -52,19 +52,19 @@ namespace belfem
             PetscInt mMyNumNnz ;
 
             // vector for left hand side
-            Vec mLHS ;
+            Vec mLHS = {} ;
 
             // vector for right hand side
-            Vec mRHS ;
+            Vec mRHS = {} ;
 
             // matrix wrapper
-            Mat mMat;
+            Mat mMat = {} ;
 
             // solver object
-            KSP mKSP;
+            KSP mKSP = {} ;
 
-            // preconditioner context
-            PC mPC;
+            // preconditioner context, owned by the solver object
+            PC mPC = {} ;
         };
 
 //------------------------------------------------------------------------------

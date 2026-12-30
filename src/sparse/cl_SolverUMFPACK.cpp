@@ -39,8 +39,9 @@ namespace belfem
             const int_t aNumRhsColumns )
         {
 #ifdef BELFEM_SUITESPARSE
-            // call initialize function from parent
-            Wrapper::initialize();
+            this->begin_initialize();
+
+            BELFEM_ERROR( aMatrix.n_rows() == aMatrix.n_cols(), "UMFPACK needs a square matrix" );
 
             // check matrix type and select setting
             mTransposedFlag = 0;
@@ -104,6 +105,7 @@ namespace belfem
                     tMessage.c_str() );
             }
 
+            Wrapper::initialize();
 #endif
         }
 
@@ -135,6 +137,9 @@ namespace belfem
             // make sure that the wrapper has been initialized
             BELFEM_ASSERT( this->is_initialized(),
                 "UMFPACK has not been initialited" );
+
+            BELFEM_ERROR( aRHS.length() == aMatrix.n_rows(),
+                "UMFPACK: the number of rows of the right-hand side and of the matrix differ" );
 
             // allocate space for LHS
             if( aLHS.length() != aRHS.length() )
@@ -218,6 +223,9 @@ namespace belfem
             // make sure that the wrapper has been initialized
             BELFEM_ASSERT( this->is_initialized(),
                           "UMFPACK has not been initialited" );
+
+            BELFEM_ERROR( aRHS.n_rows() == aMatrix.n_rows(),
+                "UMFPACK: the number of rows of the right-hand side and of the matrix differ" );
 
             // allocate space for LHS
             if( aLHS.n_rows() != aRHS.n_rows() ||

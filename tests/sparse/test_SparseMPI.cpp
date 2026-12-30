@@ -26,6 +26,7 @@
 #include "typedefs.hpp"
 #include "cl_Communicator.hpp"
 #include "cl_Logger.hpp"
+#include "assert.hpp"
 #include "commtools.hpp"
 #include "cl_Cell.hpp"
 #include "cl_Vector.hpp"
@@ -631,3 +632,209 @@ TEST( ParallelND, StrumpackHonorsTheDistributedInitialIterate )
 }
 
 #endif // BELFEM_STRUMPACK
+
+#if defined( BELFEM_PETSC ) || defined( BELFEM_STRUMPACK ) || defined( BELFEM_MUMPS )
+namespace
+{
+    // only around refusals that every rank raises together
+    class ThrowOnError
+    {
+        const bool mPrevious = belfem::assert::throw_on_error();
+    public:
+        ThrowOnError()  { belfem::assert::set_throw_on_error( true ); }
+        ~ThrowOnError() { belfem::assert::set_throw_on_error( mPrevious ); }
+    };
+
+    // rank 0 holds the unsymmetric system in both formats, the other ranks hold empty objects
+    struct UnsymmetricSystem
+    {
+        const belfem::uint mN = 40;
+        belfem::Matrix< belfem::real > mK;
+        belfem::SpMatrix * mRows    = nullptr;
+        belfem::SpMatrix * mColumns = nullptr;
+        belfem::Vector< belfem::real > mB, mX;
+
+        UnsymmetricSystem()
+        {
+            if( belfem::comm_rank() == 0 )
+            {
+                mK.set_size( mN, mN, 0.0 );
+                for( belfem::uint k = 0; k < mN; ++k )
+                {
+                    mK( k, k ) = 4.0;
+                    if( k + 1 < mN )
+                    {
+                        mK( k, k + 1 ) = -1.0;
+                        mK( k + 1, k ) = -1.5;
+                    }
+                }
+                mRows    = new belfem::SpMatrix( mK, belfem::SpMatrixType::CSR );
+                mColumns = new belfem::SpMatrix( mK, belfem::SpMatrixType::CSC );
+                mB.set_size( mN, 1.0 );
+                mX.set_size( mN, 0.0 );
+            }
+            else
+            {
+                mRows    = new belfem::SpMatrix();
+                mColumns = new belfem::SpMatrix();
+            }
+        }
+
+        UnsymmetricSystem( const UnsymmetricSystem & ) = delete;
+        UnsymmetricSystem & operator=( const UnsymmetricSystem & ) = delete;
+
+        ~UnsymmetricSystem()
+        {
+            delete mRows;
+            delete mColumns;
+        }
+
+        void
+        expect_refused( belfem::Solver & aSolver, belfem::SpMatrix & aM, const bool aIsInitialized )
+        {
+            ThrowOnError tScope;
+            EXPECT_THROW( aSolver.solve( aM, mX, mB ), std::runtime_error );
+            EXPECT_EQ( aSolver.wrapper()->is_initialized(), aIsInitialized );
+            EXPECT_EQ( gComm.objects()( aSolver.wrapper()->index() ), aSolver.wrapper() );
+        }
+
+        void
+        expect_solved( belfem::Solver & aSolver )
+        {
+            aSolver.solve( *mRows, mX, mB );
+            if( belfem::comm_rank() == 0 )
+            {
+                belfem::Vector< belfem::real > tR( mK * mX );
+                for( belfem::uint k = 0; k < mN; ++k )
+                {
+                    EXPECT_NEAR( tR( k ), 1.0, 1e-9 ) << "row " << k;
+                }
+            }
+        }
+
+        void
+        run( const belfem::SolverParameters & aParams )
+        {
+            {
+                belfem::Solver tSolver( aParams );
+                this->expect_refused( tSolver, *mColumns, false );
+            }
+            {
+                belfem::Solver tSolver( aParams );
+                this->expect_solved( tSolver );
+                tSolver.free();
+                this->expect_refused( tSolver, *mColumns, false );
+            }
+            belfem::Solver tSolver( aParams );
+            this->expect_refused( tSolver, *mColumns, false );
+            this->expect_solved( tSolver );
+            this->expect_refused( tSolver, *mColumns, true );
+            this->expect_solved( tSolver );
+        }
+
+        // needs a solver that has solved this system: a smaller one must not reach it
+        void
+        expect_other_size_refused( belfem::Solver & aSolver )
+        {
+            belfem::SpMatrix * tSmall = belfem::comm_rank() == 0 ?
+                new belfem::SpMatrix( belfem::Matrix< belfem::real >( 25, 25, 1.0 ), belfem::SpMatrixType::CSR ) : new belfem::SpMatrix();
+            this->expect_refused( aSolver, *tSmall, true );
+            belfem::Vector< belfem::real > tFits( belfem::comm_rank() == 0 ? 25 : 0, 1.0 );
+            {
+                ThrowOnError tScope;
+                EXPECT_THROW( aSolver.solve( *tSmall, mX, tFits ), std::runtime_error );
+            }
+            delete tSmall;
+
+            belfem::SpMatrix * tWide = belfem::comm_rank() == 0 ?
+                new belfem::SpMatrix( belfem::Matrix< belfem::real >( mN, mN + 10, 1.0 ), belfem::SpMatrixType::CSR ) : new belfem::SpMatrix();
+            this->expect_refused( aSolver, *tWide, true );
+            delete tWide;
+
+            // right matrix, short right-hand side
+            belfem::Vector< belfem::real > tShort( belfem::comm_rank() == 0 ? mN - 1 : 0, 1.0 );
+            {
+                ThrowOnError tScope;
+                EXPECT_THROW( aSolver.solve( *mRows, mX, tShort ), std::runtime_error );
+            }
+            this->expect_solved( aSolver );
+        }
+    };
+}
+#endif
+
+#ifdef BELFEM_PETSC
+TEST( SolverSetup, PetscRefusesCscOnEveryRank )
+{
+    belfem::SolverParameters tParams( belfem::SolverType::PETSc );
+    tParams.set_krylov_method( belfem::KrylovMethod::GMRES );
+    tParams.set_preconditioner( belfem::Preconditioner::JACOBI );
+    tParams.set_relative_tolerance( 1e-12 );
+    UnsymmetricSystem tSystem;
+    tSystem.run( tParams );
+
+    belfem::Solver tSolver( tParams );
+    tSystem.expect_solved( tSolver );
+    tSystem.expect_other_size_refused( tSolver );
+}
+#endif
+
+#ifdef BELFEM_MUMPS
+TEST( SolverSetup, MumpsRefusesAShortRightHandSideOnEveryRank )
+{
+    UnsymmetricSystem tSystem;
+    belfem::Solver tSolver( belfem::SolverType::MUMPS );
+    tSystem.expect_solved( tSolver );
+
+    belfem::Vector< belfem::real > tF;
+    belfem::Matrix< belfem::real > tX, tG;
+    if( belfem::comm_rank() == 0 )
+    {
+        tF.set_size( tSystem.mN - 1, 1.0 );
+        tG.set_size( tSystem.mN - 1, 2, 1.0 );
+    }
+    {
+        ThrowOnError tScope;
+        EXPECT_THROW( tSolver.solve( *tSystem.mRows, tSystem.mX, tF ), std::runtime_error );
+        EXPECT_THROW( tSolver.solve( *tSystem.mRows, tX, tG ), std::runtime_error );
+    }
+    tSystem.expect_solved( tSolver );
+}
+#endif
+
+#ifdef BELFEM_STRUMPACK
+TEST( SolverSetup, StrumpackRefusesCscOnEveryRank )
+{
+    UnsymmetricSystem().run( belfem::SolverParameters( belfem::SolverType::STRUMPACK ) );
+}
+
+TEST( SolverSetup, StrumpackRefusesAnotherSizeOnEveryRank )
+{
+    for( const belfem::DistributedMatrixType tType : { belfem::DistributedMatrixType::CSR, belfem::DistributedMatrixType::AIJ } )
+    {
+        belfem::SolverParameters tParams( belfem::SolverType::STRUMPACK );
+        tParams.set_distributed_matrix_type( tType );
+        UnsymmetricSystem tSystem;
+        belfem::Solver tSolver( tParams );
+        tSystem.expect_solved( tSolver );
+        tSystem.expect_other_size_refused( tSolver );
+    }
+}
+
+// the first is refused before, the second after the solver object exists
+TEST( SolverSetup, StrumpackRefusesBadParametersTwice )
+{
+    belfem::SolverParameters tFormat( belfem::SolverType::STRUMPACK );
+    tFormat.set_distributed_matrix_type( belfem::DistributedMatrixType::CSC );
+    belfem::SolverParameters tKrylov( belfem::SolverType::STRUMPACK );
+    tKrylov.set_krylov_method( belfem::KrylovMethod::CG );
+
+    UnsymmetricSystem tSystem;
+    for( const belfem::SolverParameters * tParams : { &tFormat, &tKrylov } )
+    {
+        belfem::Solver tSolver( *tParams );
+        tSystem.expect_refused( tSolver, *tSystem.mRows, false );
+        tSystem.expect_refused( tSolver, *tSystem.mRows, false );
+    }
+}
+#endif

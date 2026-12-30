@@ -146,6 +146,34 @@ solver.solve(A, x, b);
 
 **Solution:** Build the matrix on rank 0 and let the solver wrapper distribute.
 
+### 6. **Changing the Matrix After the First Solve**
+
+The first `solve()` initializes the solver for its matrix. Until you call `free()`, **keep the same
+matrix object and change only its values**. Keep its size and format the same, and keep the row and column
+indices of its entries unchanged. This is the contract for every backend. Depending on the backend, the
+ordering, the symbolic factorization or the distributed pattern is computed once and then reused. Some
+backends notice another matrix and analyze it again; do not rely on that.
+
+BELFEM does not check this in general. PETSc and STRUMPACK stop if the size changes, and in debug builds
+SuperLU stops if the arrays of the matrix were replaced. Any other change can cause an error in the
+solver library or a wrong solution.
+
+**Solution:** Keep an entry that becomes zero in the pattern and set its value to zero. If the pattern must
+change, call `free()`; the next `solve()` initializes the solver again:
+
+```cpp
+solver.solve(A, x, b);
+
+// new values, same pattern: allowed
+A.fill(0.0);
+// ... assemble A ...
+solver.solve(A, x, b);
+
+// another pattern: release the solver first
+solver.free();
+solver.solve(B, x, b);
+```
+
 ---
 
 ## Core Types
@@ -910,9 +938,12 @@ solver.set_petsc(
 solver.solve(A, x, b);
 ```
 
-Each solve uses the matrix passed to it. On one process, later solves may use a different matrix or
-sparsity pattern, but the size and the format (CSR or CSC) must stay the same until `free()`. On
-several processes the sparsity pattern is fixed as well.
+Each solve uses the values of the matrix passed to it. As for every solver, the sparsity pattern must
+stay the same until `free()` (see "Changing the Matrix After the First Solve"). PETSc and STRUMPACK accept
+square CSR matrices only. They read a matrix by rows, so a CSC matrix would be solved as its transpose; both refuse it in debug and release builds.
+
+The right-hand side must have the same number of rows as the matrix. Every backend except PARDISO checks
+this and stops if the row counts differ.
 
 ---
 

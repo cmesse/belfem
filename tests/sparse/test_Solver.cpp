@@ -26,8 +26,11 @@
 #include "mumpstools.hpp"
 #include "arpacktools.hpp"
 #include "cl_Cell.hpp"
+#include "cl_Communicator.hpp"
 
 #include <algorithm>
+#include <cstring>
+#include <new>
 #include <string>
 
 #ifdef BELFEM_MUMPS
@@ -37,6 +40,12 @@
 #ifdef BELFEM_STRUMPACK
 #include "strumpacktools.hpp"
 #endif
+
+#ifdef BELFEM_PETSC
+#include "cl_SolverPETSC.hpp"
+#endif
+
+extern belfem::Communicator gComm;
 
 namespace
 {
@@ -758,6 +767,269 @@ TEST( PetscSolve, AnotherSizeIsRefused )
 }
 #endif
 
+// a refused setup leaves a wrapper that is not initialized, registered and usable
+
+namespace
+{
+    // unsymmetric, so that a matrix and its transpose have different solutions
+    belfem::Matrix< belfem::real >
+    make_unsymmetric( const belfem::uint aN )
+    {
+        belfem::Matrix< belfem::real > aK( aN, aN, 0.0 );
+        for( belfem::uint k = 0; k < aN; ++k )
+        {
+            aK( k, k ) = 4.0;
+            if( k + 1 < aN )
+            {
+                aK( k, k + 1 ) = -1.0;
+                aK( k + 1, k ) = -1.5;
+            }
+        }
+        return aK;
+    }
+
+    void
+    expect_solves( belfem::Solver & aSolver, const belfem::uint aN )
+    {
+        const belfem::Matrix< belfem::real > tK = make_unsymmetric( aN );
+        belfem::SpMatrix tM( tK, belfem::SpMatrixType::CSR );
+        belfem::Vector< belfem::real > tB( aN, 1.0 );
+        belfem::Vector< belfem::real > tX( aN, 0.0 );
+        aSolver.solve( tM, tX, tB );
+        belfem::Vector< belfem::real > tR( tK * tX );
+        for( belfem::uint k = 0; k < aN; ++k )
+        {
+            EXPECT_NEAR( tR( k ), 1.0, 1e-9 ) << "row " << k;
+        }
+    }
+
+    bool
+    is_registered( belfem::Solver & aSolver )
+    {
+        return gComm.objects()( aSolver.wrapper()->index() ) == aSolver.wrapper();
+    }
+
+#if defined( BELFEM_PETSC ) || defined( BELFEM_STRUMPACK ) || defined( BELFEM_SUITESPARSE )
+    void
+    expect_clean_refusal( belfem::Solver & aSolver, belfem::SpMatrix & aM, const belfem::uint aNumRhs = 1 )
+    {
+        EXPECT_THROW( aSolver.wrapper()->initialize( aM, belfem::SymmetryMode::Unsymmetric, aNumRhs ),
+                      std::runtime_error );
+        EXPECT_FALSE( aSolver.wrapper()->is_initialized() );
+        EXPECT_TRUE( is_registered( aSolver ) );
+    }
+#endif
+
+#if defined( BELFEM_MUMPS ) || defined( BELFEM_SUITESPARSE )
+    void
+    expect_short_rhs_refused( const belfem::SolverType aType )
+    {
+        belfem::SpMatrix tM( make_unsymmetric( 40 ), belfem::SpMatrixType::CSR );
+        belfem::Vector< belfem::real > tX( 40, 0.0 ), tF( 39, 1.0 );
+        belfem::Matrix< belfem::real > tY( 40, 2, 0.0 ), tG( 39, 2, 1.0 );
+
+        belfem::Solver tSolver( aType );
+        EXPECT_THROW( tSolver.solve( tM, tX, tF ), std::runtime_error );
+        EXPECT_THROW( tSolver.solve( tM, tY, tG ), std::runtime_error );
+        EXPECT_EQ( tX.length(), 40u );
+        EXPECT_EQ( tY.n_rows(), 40u );
+        expect_solves( tSolver, 40 );
+    }
+#endif
+
+    void
+    expect_second_setup_is_refused( const belfem::SolverParameters & aParams )
+    {
+        belfem::SpMatrix tM( make_unsymmetric( 12 ), belfem::SpMatrixType::CSR );
+        belfem::Solver tSolver( aParams );
+        tSolver.wrapper()->initialize( tM );
+        belfem::SpMatrix tOther( make_unsymmetric( 20 ), belfem::SpMatrixType::CSR );
+        EXPECT_THROW( tSolver.wrapper()->initialize( tOther ), std::runtime_error );
+        EXPECT_TRUE( tSolver.wrapper()->is_initialized() );
+        expect_solves( tSolver, 12 );
+
+        tSolver.free();
+        tSolver.free();
+        EXPECT_FALSE( is_registered( tSolver ) );
+        expect_solves( tSolver, 12 );
+        EXPECT_TRUE( is_registered( tSolver ) );
+    }
+}
+
+TEST( SolverSetup, SecondSetupIsRefusedAndReuseIsRegistered )
+{
+    belfem::Cell< belfem::SolverType > tTypes;
+#ifdef BELFEM_PETSC
+    tTypes.push( belfem::SolverType::PETSc );
+#endif
+#ifdef BELFEM_STRUMPACK
+    tTypes.push( belfem::SolverType::STRUMPACK );
+#endif
+#ifdef BELFEM_MUMPS
+    tTypes.push( belfem::SolverType::MUMPS );
+#endif
+#ifdef BELFEM_SUPERLU
+    tTypes.push( belfem::SolverType::SUPERLU );
+#endif
+#ifdef BELFEM_SUITESPARSE
+    tTypes.push( belfem::SolverType::UMFPACK );
+#endif
+    for( const belfem::SolverType tType : tTypes )
+    {
+        SCOPED_TRACE( belfem::to_string( tType ) );
+        belfem::SolverParameters tParams( tType );
+        tParams.set_relative_tolerance( 1e-12 );
+        expect_second_setup_is_refused( tParams );
+    }
+}
+
+#ifdef BELFEM_PETSC
+TEST( PetscSetup, RefusedThenDestroyedOrUsed )
+{
+    const belfem::Matrix< belfem::real > tK = make_unsymmetric( 40 );
+    belfem::SpMatrix tColumns( tK, belfem::SpMatrixType::CSC );
+    belfem::SpMatrix tRows( tK, belfem::SpMatrixType::CSR );
+    belfem::SpMatrix tWide( belfem::Matrix< belfem::real >( 40, 50, 1.0 ), belfem::SpMatrixType::CSR );
+    const PetscParameters tParams( belfem::Preconditioner::ILU );
+
+    {
+        belfem::Solver tSolver( tParams );
+        expect_clean_refusal( tSolver, tColumns );
+    }
+
+    belfem::Solver tSolver( tParams );
+    expect_clean_refusal( tSolver, tColumns );
+    expect_clean_refusal( tSolver, tRows, 2 );
+    expect_clean_refusal( tSolver, tWide );
+    expect_solves( tSolver, 30 );
+
+    tSolver.free();
+    expect_clean_refusal( tSolver, tColumns );
+    expect_solves( tSolver, 40 );
+}
+
+// the tolerance is refused after matrix, vectors and Krylov solver exist
+TEST( PetscSetup, LateRefusalLeavesNoHalfConfiguredSolver )
+{
+    belfem::SpMatrix tM( make_unsymmetric( 40 ), belfem::SpMatrixType::CSR );
+    const PetscParameters tParams( belfem::Preconditioner::NONE );
+    {
+        belfem::Solver tSolver( tParams );
+        tSolver.set_petsc( belfem::Preconditioner::NONE, belfem::KrylovMethod::GMRES, 2.0 );
+        expect_clean_refusal( tSolver, tM );
+    }
+
+    belfem::Solver tSolver( tParams );
+    tSolver.set_petsc( belfem::Preconditioner::NONE, belfem::KrylovMethod::GMRES, 2.0 );
+    expect_clean_refusal( tSolver, tM );
+    tSolver.set_petsc( belfem::Preconditioner::NONE, belfem::KrylovMethod::GMRES, 1e-13 );
+    expect_solves( tSolver, 40 );
+}
+
+// an undefined handle is only noticed if the memory was not zero before
+TEST( PetscSetup, HandlesAreNullInUsedMemory )
+{
+    belfem::SpMatrix tColumns( make_unsymmetric( 40 ), belfem::SpMatrixType::CSC );
+    const PetscParameters tParams( belfem::Preconditioner::ILU );
+
+    alignas( belfem::solver::PETSC ) static unsigned char tMemory[ sizeof( belfem::solver::PETSC ) ];
+    std::memset( tMemory, 0xAA, sizeof( tMemory ) );
+    belfem::solver::Wrapper * tWrapper = new ( tMemory ) belfem::solver::PETSC( &tParams );
+    EXPECT_THROW( tWrapper->initialize( tColumns ), std::runtime_error );
+    tWrapper->~Wrapper();
+}
+
+TEST( PetscSetup, CscIsRefusedInEverySymmetryMode )
+{
+    belfem::SpMatrix tColumns( make_unsymmetric( 40 ), belfem::SpMatrixType::CSC );
+    belfem::Vector< belfem::real > tB( 40, 1.0 ), tX( 40, 0.0 );
+    const PetscParameters tParams( belfem::Preconditioner::ILU );
+
+    for( const belfem::SymmetryMode tMode : { belfem::SymmetryMode::Unsymmetric, belfem::SymmetryMode::GeneralSymmetric,
+             belfem::SymmetryMode::PositiveDefiniteSymmetric, belfem::SymmetryMode::UNDEFINED } )
+    {
+        belfem::Solver tSolver( tParams );
+        tSolver.set_symmetry_mode( tMode );
+        EXPECT_THROW( tSolver.solve( tColumns, tX, tB ), std::runtime_error );
+        EXPECT_FALSE( tSolver.wrapper()->is_initialized() );
+        EXPECT_THROW( tSolver.wrapper()->solve( tColumns, tX, tB ), std::runtime_error );
+        expect_solves( tSolver, 40 );
+        EXPECT_THROW( tSolver.solve( tColumns, tX, tB ), std::runtime_error );
+        expect_solves( tSolver, 40 );
+    }
+}
+#endif
+
+#ifdef BELFEM_STRUMPACK
+TEST( StrumpackSetup, CscIsRefusedInEverySolve )
+{
+    belfem::SpMatrix tColumns( make_unsymmetric( 40 ), belfem::SpMatrixType::CSC );
+    belfem::SpMatrix tRows( make_unsymmetric( 40 ), belfem::SpMatrixType::CSR );
+    belfem::Vector< belfem::real > tB( 40, 1.0 ), tX( 40, 0.0 );
+
+    belfem::Solver tSolver( belfem::SolverType::STRUMPACK );
+    expect_clean_refusal( tSolver, tColumns );
+    expect_clean_refusal( tSolver, tRows, 2 );
+    belfem::SpMatrix tWide( belfem::Matrix< belfem::real >( 40, 50, 1.0 ), belfem::SpMatrixType::CSR );
+    expect_clean_refusal( tSolver, tWide );
+    expect_solves( tSolver, 40 );
+    EXPECT_THROW( tSolver.solve( tColumns, tX, tB ), std::runtime_error );
+    expect_solves( tSolver, 40 );
+}
+
+// refused after the solver object exists
+TEST( StrumpackSetup, AnotherSizeIsRefused )
+{
+    belfem::SpMatrix tA( make_unsymmetric( 40 ), belfem::SpMatrixType::CSR );
+    belfem::SpMatrix tB( make_unsymmetric( 30 ), belfem::SpMatrixType::CSR );
+    belfem::Vector< belfem::real > tX( 40, 0.0 ), tF( 40, 1.0 ), tG( 30, 1.0 );
+
+    belfem::Solver tSolver( belfem::SolverType::STRUMPACK );
+    EXPECT_THROW( tSolver.solve( tA, tX, tG ), std::runtime_error );
+    expect_solves( tSolver, 40 );
+    EXPECT_THROW( tSolver.solve( tA, tX, tG ), std::runtime_error );
+    EXPECT_THROW( tSolver.solve( tB, tX, tF ), std::runtime_error );
+    EXPECT_THROW( tSolver.solve( tB, tX, tG ), std::runtime_error );
+    EXPECT_EQ( tX.length(), 40u );
+    expect_solves( tSolver, 40 );
+}
+
+TEST( StrumpackSetup, UnmappedKrylovMethodIsRefusedTwice )
+{
+    belfem::SpMatrix tM( make_unsymmetric( 40 ), belfem::SpMatrixType::CSR );
+    belfem::Vector< belfem::real > tB( 40, 1.0 ), tX( 40, 0.0 );
+    belfem::SolverParameters tParams( belfem::SolverType::STRUMPACK );
+    tParams.set_krylov_method( belfem::KrylovMethod::CG );
+
+    belfem::Solver tSolver( tParams );
+    for( belfem::uint k = 0; k < 2; ++k )
+    {
+        EXPECT_THROW( tSolver.solve( tM, tX, tB ), std::runtime_error );
+        EXPECT_FALSE( tSolver.wrapper()->is_initialized() );
+        EXPECT_TRUE( is_registered( tSolver ) );
+    }
+}
+#endif
+
+#ifdef BELFEM_SUITESPARSE
+TEST( UmfpackSetup, ShortRightHandSideIsRefused )
+{
+    expect_short_rhs_refused( belfem::SolverType::UMFPACK );
+}
+
+TEST( UmfpackSetup, BrokenPatternIsRefusedThenAGoodOneSolved )
+{
+    belfem::SpMatrix tBroken( make_unsymmetric( 6 ), belfem::SpMatrixType::CSR );
+    tBroken.set_indexing_base( belfem::SpMatrixIndexingBase::Cpp );
+    tBroken.indices()[ 0 ] = 99;
+    belfem::Solver tSolver( belfem::SolverType::UMFPACK );
+    expect_clean_refusal( tSolver, tBroken );
+    belfem::SpMatrix tWide( belfem::Matrix< belfem::real >( 40, 50, 1.0 ), belfem::SpMatrixType::CSC );
+    expect_clean_refusal( tSolver, tWide );
+    expect_solves( tSolver, 12 );
+}
+#endif
+
 TEST( SolverParameters, CompressionCutoffRejectsInvalid )
 {
     // the setter is the single validation path ( the deck parser calls
@@ -1331,6 +1603,11 @@ TEST( SolverLifecycle, MumpsRefusesReInitialization )
     EXPECT_EQ( mumps_pool_occupancy(), tBase );
 }
 
+TEST( SolverSetup, MumpsRefusesAShortRightHandSide )
+{
+    expect_short_rhs_refused( belfem::SolverType::MUMPS );
+}
+
 // the guard keys on the initialized state, not on having been used once
 TEST( SolverLifecycle, MumpsReInitializesAfterFree )
 {
@@ -1458,6 +1735,27 @@ namespace
         }
     }
 }
+
+#if defined( BELFEM_SUPERLU ) && BELFEM_ASSERTIONS_ACTIVE
+TEST( SolverSetup, SuperluRefusesAReplacedMatrix )
+{
+    belfem::SpMatrix tM( make_unsymmetric( 40 ), belfem::SpMatrixType::CSC );
+    belfem::Vector< belfem::real > tX( 40, 0.0 ), tB( 40, 1.0 );
+    belfem::Solver tSolver( belfem::SolverType::SUPERLU );
+    tSolver.solve( tM, tX, tB );
+    tM.data()[ 0 ] = 5.0;
+    tSolver.solve( tM, tX, tB );
+
+    belfem::SpMatrix tOther( make_unsymmetric( 40 ), belfem::SpMatrixType::CSC );
+    // the first arrays stay alive: without the assertion the old system would be solved
+    belfem::SpMatrix tFirst;
+    tFirst = std::move( tM );
+    tM = std::move( tOther );
+    EXPECT_THROW( tSolver.solve( tM, tX, tB ), std::runtime_error );
+    tSolver.free();
+    expect_solves( tSolver, 40 );
+}
+#endif
 
 #ifdef BELFEM_SUPERLU
 

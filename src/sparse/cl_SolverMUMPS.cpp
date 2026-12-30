@@ -187,12 +187,8 @@ namespace belfem
                 const int_t aNumRhsColumns )
         {
 #ifdef BELFEM_MUMPS
-            // Reject a second initialize() before it can reserve a new slot and overwrite
-            // mSolverID.
-            BELFEM_ERROR( ! this->is_initialized(),
-                "MUMPS::initialize() called on a wrapper that already holds solver id %i - "
-                "free() it before re-initializing",
-                ( int ) mSolverID );
+            // refused before a new slot is reserved and mSolverID overwritten
+            this->begin_initialize();
 
             // Solver::solve uses is_initialized() to decide whether to retry creation.
             // Set the parent flag only after creation succeeds so a failed create can be retried.
@@ -331,8 +327,8 @@ namespace belfem
                     {
                         std::string tMessage = this->error_message(
                                 mInfo.data(),
-                                mMatrix->n_rows(),
-                                mMatrix->number_of_nonzeros() );
+                                mNumRows,
+                                mNumNonZeros );
 
                         BELFEM_ERROR( false,
                                "MUMPS has thrown the error: %i\n%s",
@@ -365,7 +361,7 @@ namespace belfem
                 mSolverID = 0 ;
             }
 #endif
-            // Keep mMatrix through teardown reporting, which uses it to build the error message.
+            // Keep mMatrix through teardown reporting: only its address is used, the matrix may be gone.
             // Leaving it set would let the next solve reuse an analysis that JOB = -2 destroyed.
             mMatrix = nullptr ;
 
@@ -631,6 +627,16 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+        void
+        MUMPS::check_rhs( const SpMatrix & aMatrix, const index_t aNumRows ) const
+        {
+            int tFits = this->rank() != mMasterRank || aNumRows == aMatrix.n_rows() ? 1 : 0 ;
+            broadcast( tFits );
+            BELFEM_ERROR( tFits == 1, "MUMPS: the number of rows of the right-hand side and of the matrix differ" );
+        }
+
+//------------------------------------------------------------------------------
+
         int_t
         MUMPS::select_job( SpMatrix & aMatrix )
         {
@@ -676,6 +682,8 @@ namespace belfem
             if ( mMatrix != &aMatrix ) // matrix has not been initialized or has changed
             {
                 mMatrix = &aMatrix;
+                mNumRows = aMatrix.n_rows() ;
+                mNumNonZeros = aMatrix.number_of_nonzeros() ;
                 return 6 ; // initialize
             }
 
@@ -710,6 +718,8 @@ namespace belfem
             // make sure that the wrapper has been initialited
             BELFEM_ASSERT( this->is_initialized(),
                 "MUMPS has not been initialited" );
+
+            this->check_rhs( aMatrix, aRHS.length() );
 
             // reset info vectors
             mInfo.fill( 0 );
@@ -885,6 +895,8 @@ namespace belfem
                     return ;
                 }
             }
+
+            this->check_rhs( aMatrix, aRHS.n_rows() );
 
             // reset info vectors
             mInfo.fill( 0 );

@@ -53,6 +53,10 @@ namespace belfem
             // pointer to matrix
             SpMatrix * mMatrix = nullptr ;
 
+            //! size of mMatrix for the error message of free(), which can outlive the matrix
+            int_t mNumRows = 0 ;
+            int_t mNumNonZeros = 0 ;
+
             //! While armed, a solve runs JOB 3 against the factors the last successful JOB 5 or 6
             //! built.
             //! Only the master records matrix identity. Workers record mArmed alone because the
@@ -118,6 +122,12 @@ namespace belfem
 
 //------------------------------------------------------------------------------
         private:
+//------------------------------------------------------------------------------
+
+            //! Collective: rank 0 holds the system, all ranks refuse together.
+            void
+            check_rhs( const SpMatrix & aMatrix, const index_t aNumRows ) const ;
+
 //------------------------------------------------------------------------------
 
             /**

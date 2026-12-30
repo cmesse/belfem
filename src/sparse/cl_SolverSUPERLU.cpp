@@ -78,13 +78,11 @@ namespace belfem
         {
 #ifdef BELFEM_SUPERLU
 
-            // call initialize function from parent
-            Wrapper::initialize();
+            this->begin_initialize();
 
             mMatrix = & aMatrix ;
 
-            if ( mOptions != nullptr ) delete mOptions ;
-            mOptions = new superlu_options_t ;
+            if ( mOptions == nullptr ) mOptions = new superlu_options_t ;
             set_default_options( mOptions ) ;
 
             // fill reducing ordering. COLAMD is the SuperLU default and a
@@ -107,6 +105,7 @@ namespace belfem
             mHaveSymbolic = false ;
             mHaveNumeric  = false ;
 
+            Wrapper::initialize();
 #endif
         }
 
@@ -196,6 +195,15 @@ namespace belfem
 #ifdef BELFEM_SUPERLU
             BELFEM_ERROR( mHaveSymbolic,
                       "SuperLU::numeric() called before symbolic()" );
+
+#if BELFEM_ASSERTIONS_ACTIVE
+            // mA borrows the arrays of the matrix that was given to symbolic()
+            const NCformat * tStore = static_cast< const NCformat * >( mA->Store );
+            BELFEM_ASSERT( tStore->nzval == mMatrix->data()
+                        && tStore->rowind == mMatrix->indices()
+                        && tStore->colptr == mMatrix->pointers(),
+                "SuperLU: the matrix was replaced after the first solve, call free() first" );
+#endif
 
             if ( mHaveNumeric )
             {

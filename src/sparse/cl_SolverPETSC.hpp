@@ -36,13 +36,7 @@ namespace belfem
             real mEpsilon = mParams->relative_tolerance() ;
 
 #ifdef BELFEM_PETSC
-            // number of colums for RHS and LHS
-            PetscInt mNumCols;
-
             PetscData mData ;
-
-            // one process only: format of the first matrix, fixed until free()
-            SpMatrixType mMatrixType = SpMatrixType::CSR ;
 
             sparse::PETScAIJ * mDistMatrix = nullptr ;
 
@@ -70,8 +64,7 @@ namespace belfem
 
             /** Collective. With soft-fail armed, iteration-limit, divergence, null and
              *  breakdown reasons are flagged; all else aborts, as does the matrix overload.
-             *  The size is fixed until free(). On several processes the sparsity pattern is
-             *  fixed as well. */
+             *  Needs a CSR matrix. A later matrix of another size is refused. */
             void
             solve(
                     SpMatrix      & aMatrix,
@@ -106,6 +99,12 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+            //! Releases what a complete or partial setup has created. Never raises.
+            void
+            release();
+
+//------------------------------------------------------------------------------
+
             /**
              * create the preconditioner context and the solver object
              */
@@ -120,7 +119,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-            // one process only: aMatrix must have the size and format of the linked matrix
+            // one process only: aMatrix must be CSR and have the size of the linked matrix
             void
             relink_matrix( SpMatrix & aMatrix );
 

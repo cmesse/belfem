@@ -70,35 +70,41 @@ namespace belfem
         {
 #ifdef BELFEM_PETSC
 
-            Vector< index_t > tLengths( 2 );
+            // right-hand side, left-hand side, rows, columns, CSR or not, expected size
+            Vector< index_t > tInput( 6 );
             if( gComm.rank() == 0 )
             {
                 // enforce zero based indexing on matrix
                 aMatrix.set_indexing_base( SpMatrixIndexingBase::Cpp );
 
-                tLengths( 0 ) = aRHS.length() ;
-                tLengths( 1 ) = aLHS.length() ;
+                tInput( 0 ) = aRHS.length() ;
+                tInput( 1 ) = aLHS.length() ;
+                tInput( 2 ) = aMatrix.n_rows() ;
+                tInput( 3 ) = aMatrix.n_cols() ;
+                tInput( 4 ) = aMatrix.type() == SpMatrixType::CSR ? 1 : 0 ;
+
+                // the first solve fixes the size until free()
+                tInput( 5 ) = ! this->is_initialized() ? aMatrix.n_rows() :
+                    ( mDistMatrix == nullptr ? mData.mVectorIndices.length() : mDistMatrix->size() );
             }
 
-            broadcast( tLengths );
+            // every rank judges the input of rank 0, so that all refuse together
+            broadcast( tInput );
 
-            index_t tRhsLength = tLengths( 0 );
+            BELFEM_ERROR( tInput( 4 ) == 1, "PETSc needs a matrix of type CSR" );
+
+            const index_t tN = tInput( 5 );
+            BELFEM_ERROR( tInput( 2 ) == tN && tInput( 3 ) == tN && tInput( 0 ) == tN,
+                "PETSc solver expects %lu rows, but the matrix is %lu x %lu and the right-hand side has length %lu",
+                ( long unsigned int ) tN,
+                ( long unsigned int ) tInput( 2 ),
+                ( long unsigned int ) tInput( 3 ),
+                ( long unsigned int ) tInput( 0 ) );
+
+            index_t tRhsLength = tInput( 0 );
 
             // an initial guess is available when the LHS has the RHS length
-            bool tHaveLHS = tLengths( 0 ) == tLengths( 1 );
-
-            if( this->comm_size() < 2 )
-            {
-                // the first solve fixes the length of the PETSc vectors until free()
-                const index_t tN = this->is_initialized() ? mData.mVectorIndices.length() : aMatrix.n_rows();
-
-                BELFEM_ERROR( aMatrix.n_rows() == tN && aMatrix.n_cols() == tN && tRhsLength == tN,
-                    "PETSc solver expects %lu rows, but the matrix is %lu x %lu and the right-hand side has length %lu",
-                    ( long unsigned int ) tN,
-                    ( long unsigned int ) aMatrix.n_rows(),
-                    ( long unsigned int ) aMatrix.n_cols(),
-                    ( long unsigned int ) tRhsLength );
-            }
+            bool tHaveLHS = tInput( 0 ) == tInput( 1 );
 
             // no LHS of matching length: allocate it ( it then cannot serve as initial guess )
             if( ! tHaveLHS )
@@ -346,26 +352,15 @@ namespace belfem
                 const int_t          aNumRhsColumns )
         {
 #ifdef BELFEM_PETSC
-            Wrapper::initialize();
+            this->begin_initialize();
+            this->release();
+
+            this->check_input( aMatrix, aNumRhsColumns );
 
             BELFEM_ERROR( mParams->distributed_matrix_type() == DistributedMatrixType::AIJ || gComm.size() < 2,
                           "Need AIJ as matrix type for PETSc %s",
                           to_string( mParams->distributed_matrix_type() ).c_str()
                           );
-
-            // Only check matrix type on rank 0 where aMatrix is valid
-            if ( gComm.rank() == 0 )
-            {
-                BELFEM_ERROR( aMatrix.type() == SpMatrixType::CSR ||
-                         aSymmetryMode != SymmetryMode::Unsymmetric,
-                         "CSC Matrix must be symmetric if solved with PETSc. Use CSR instead." );
-            }
-
-            BELFEM_ERROR(aNumRhsColumns == 1,
-                       "Multiple RHS columns not implemented in BELFEM while using PETSc" );
-
-
-            mNumCols = aNumRhsColumns ;
 
             if ( this->comm_size() > 1 )
             {
@@ -411,13 +406,13 @@ namespace belfem
 
                 petsctools_allocate_vector( mData.mComm, mData.mLHS, tN );
 
-                mMatrixType = aMatrix.type();
                 this->link_matrix( aMatrix );
             }
 
             // create the preconditioner context and the Krylov subspace solver
             this->create_pc_and_ksp() ;
 
+            Wrapper::initialize();
 #endif
         }
 
@@ -426,27 +421,44 @@ namespace belfem
         void
         PETSC::free()
         {
+            this->release();
+            Wrapper::free();
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        PETSC::release()
+        {
 #ifdef BELFEM_PETSC
-            if( this->is_initialized() )
+            // no PETSc call without a handle: the destructor can run after PetscFinalize()
+            if( mData.mKSP != nullptr )
             {
-                if ( mDistMatrix != nullptr )
-                {
-                    delete mDistMatrix;
-                }
-
                 KSPDestroy( & mData.mKSP );
-                MatDestroy( & mData.mMat );
+                mData.mKSP = nullptr ;
+            }
+            mData.mPC = nullptr ;
 
-                if( mNumCols == 1 )
-                {
-                    VecDestroy( & mData.mLHS );
-                    VecDestroy( & mData.mRHS );
-                }
+            if( mData.mMat != nullptr )
+            {
+                MatDestroy( & mData.mMat );
+                mData.mMat = nullptr ;
+            }
+            if( mData.mLHS != nullptr )
+            {
+                VecDestroy( & mData.mLHS );
+                mData.mLHS = nullptr ;
+            }
+            if( mData.mRHS != nullptr )
+            {
+                VecDestroy( & mData.mRHS );
+                mData.mRHS = nullptr ;
             }
 
+            // last: the PETSc matrix borrows its arrays
+            delete mDistMatrix ;
+            mDistMatrix = nullptr ;
 #endif
-            Wrapper::free();
-
         }
 
 //------------------------------------------------------------------------------
@@ -472,16 +484,22 @@ namespace belfem
         {
 #ifdef BELFEM_PETSC
             // create the solver
-            KSPCreate( mData.mComm, & mData.mKSP );
+            PetscErrorCode tStatus = KSPCreate( mData.mComm, & mData.mKSP );
+            BELFEM_ERROR( tStatus == 0,
+                "KSPCreate failed with error %i", ( int ) tStatus );
 
-            KSPSetOperators( mData.mKSP, mData.mMat, mData.mMat );
+            tStatus = KSPSetOperators( mData.mKSP, mData.mMat, mData.mMat );
+            BELFEM_ERROR( tStatus == 0,
+                "KSPSetOperators failed with error %i", ( int ) tStatus );
 
-            KSPGetPC( mData.mKSP, & mData.mPC );
+            tStatus = KSPGetPC( mData.mKSP, & mData.mPC );
+            BELFEM_ERROR( tStatus == 0,
+                "KSPGetPC failed with error %i", ( int ) tStatus );
 
             // PETSc's default iteration budget is 10000. A max_it of 0 allows zero iterations.
             // KSPSetFromOptions lets -ksp_max_it override the deck value. The default absolute
             // tolerance (1e-50) is already far below any floor.
-            PetscErrorCode tStatus = KSPSetTolerances(
+            tStatus = KSPSetTolerances(
                     mData.mKSP,
                     mEpsilon,
                     mParams->have_absolute_tolerance() ?
@@ -494,7 +512,9 @@ namespace belfem
             BELFEM_ERROR( tStatus == 0,
                 "KSPSetTolerances failed with error %i", ( int ) tStatus );
 
-            KSPSetFromOptions( mData.mKSP );
+            tStatus = KSPSetFromOptions( mData.mKSP );
+            BELFEM_ERROR( tStatus == 0,
+                "KSPSetFromOptions failed with error %i", ( int ) tStatus );
 #endif
         }
 
@@ -530,8 +550,6 @@ namespace belfem
         PETSC::relink_matrix( SpMatrix & aMatrix )
         {
 #ifdef BELFEM_PETSC
-            BELFEM_ERROR( aMatrix.type() == mMatrixType, "PETSc solver expects the matrix format of the first solve" );
-
             // Relinked on every solve: a changed pattern can have the same addresses and sizes
             PetscErrorCode tStatus = MatDestroy( & mData.mMat );
 

@@ -79,6 +79,17 @@ namespace belfem
                 mFailed = true ;
             }
 
+            //! First call of a wrapper's initialize(): refuses a second setup and puts a wrapper that was
+            //! freed back on the communicator's list. initialize() without arguments comes last.
+            void
+            begin_initialize();
+
+            //! Collective, for backends that read the matrix by rows and would solve the transposed
+            //! system of a CSC matrix. Needs a square CSR matrix and one right-hand side; only rank 0
+            //! holds the matrix, so it decides, and all ranks refuse together.
+            void
+            check_input( const SpMatrix & aMatrix, const int_t aNumRhsColumns ) const ;
+
             //! Borrowed; never deleted here.
             SpMatrix * mMatrix = nullptr ;
 
@@ -152,7 +163,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             /**
-             * tells if the initialitzation routine has already been called
+             * true only after a complete setup ( PARDISO: as soon as a setup has started )
              */
             bool
             is_initialized() const ;

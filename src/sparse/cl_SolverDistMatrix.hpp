@@ -38,6 +38,7 @@ namespace belfem
             //! collective, so every rank must agree on the branch
             const ReorderingMethod mReorderingMethod ;
 
+            //! Owned if permuted. Otherwise borrowed and read during the setup only.
             SpMatrix * mMatrix = nullptr ;
 
             Cell< index_t > mForwardPermutation ;

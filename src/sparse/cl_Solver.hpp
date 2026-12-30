@@ -90,6 +90,8 @@ namespace belfem
 
         /**
          * Solves A x = b; collective for MUMPS, STRUMPACK, PETSc, local otherwise.
+         * Until free(), pass the same matrix object in every solve and change only its
+         * values, not its sparsity pattern. This is not checked in general.
          * No failure status: with soft-fail armed, a failed factorization or solve
          * is reported by wrapper()->failed(); every other failure aborts.
          */

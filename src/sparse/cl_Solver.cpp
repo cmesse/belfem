@@ -50,6 +50,10 @@ namespace belfem
         // Check after synchronize() so every rank checks the same setting.
         if ( mParams.type() == SolverType::PETSc )
         {
+#ifndef BELFEM_METIS
+            BELFEM_ERROR( mParams.reordering_method() != ReorderingMethod::METIS,
+                "reordering scheme 'metis' requested for PETSc, but we are not linked against METIS" );
+#endif
 #ifndef BELFEM_PARMETIS
             BELFEM_ERROR( mParams.reordering_method() != ReorderingMethod::PARMETIS,
                 "reordering scheme 'parmetis' requested for PETSc, but we are not linked against ParMETIS" );

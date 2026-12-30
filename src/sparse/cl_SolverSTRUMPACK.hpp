@@ -35,6 +35,9 @@ namespace belfem
 
             sparse::DistMatrix * mDistMatrix = nullptr ;
 
+            //! size of the system, fixed by the setup
+            index_t mNumRows = 0 ;
+
             strumpack::StrumpackSparseSolver<real,int> * mSolver = nullptr ;
             strumpack::StrumpackSparseSolverMPIDist<real, int> * mDistSolver = nullptr ;
 #endif
@@ -85,6 +88,14 @@ namespace belfem
             initialize( SpMatrix & aMatrix,
                         const SymmetryMode aSymmetryMode = SymmetryMode::Unsymmetric,
                         const int_t aNumRhsColumns = 1 ) override ;
+
+//------------------------------------------------------------------------------
+        private :
+//------------------------------------------------------------------------------
+
+            //! Releases what a complete or partial setup has created. Never raises.
+            void
+            release();
 
 //------------------------------------------------------------------------------
         };

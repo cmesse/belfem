@@ -128,28 +128,28 @@ namespace belfem
 #ifdef BELFEM_PETSC
         PetscErrorCode aStatus = VecCreate( aComm, & aVec );
 
-        BELFEM_ASSERT( aStatus==0,
-                      "PETSc has thrown error %i during VecCreate: %s",
-                      ( int ) aStatus,
-                      petsctools_error_message( aStatus ).c_str() );
+        BELFEM_ERROR( aStatus==0,
+                     "PETSc has thrown error %i during VecCreate: %s",
+                     ( int ) aStatus,
+                     petsctools_error_message( aStatus ).c_str() );
 
         aStatus = VecSetSizes(
                 aVec,
                 aLocalLength,
                 aGlobalLength );
 
-        BELFEM_ASSERT( aStatus==0,
-                      "PETSc has thrown error %i during VecSetSizes: %s",
-                      ( int ) aStatus,
-                      petsctools_error_message( aStatus ).c_str() );
+        BELFEM_ERROR( aStatus==0,
+                     "PETSc has thrown error %i during VecSetSizes: %s",
+                     ( int ) aStatus,
+                     petsctools_error_message( aStatus ).c_str() );
 
         // set other parameters from passed options
         aStatus = VecSetFromOptions( aVec );
 
-        BELFEM_ASSERT( aStatus==0,
-                      "PETSc has thrown error %i during VecSetFromOptions: %s",
-                      ( int ) aStatus,
-                      petsctools_error_message( aStatus ).c_str() );
+        BELFEM_ERROR( aStatus==0,
+                     "PETSc has thrown error %i during VecSetFromOptions: %s",
+                     ( int ) aStatus,
+                     petsctools_error_message( aStatus ).c_str() );
 
         return aStatus ;
 #else
