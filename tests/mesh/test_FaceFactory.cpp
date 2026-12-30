@@ -445,6 +445,43 @@ TEST( FaceFactory, TwoTet4sShareExactlyOneFace )
 
 //------------------------------------------------------------------------------
 
+TEST( FaceFactory, AThirdElementAtAFaceIsAnError )
+{
+    for ( const id_t tId : { 30, 5 } )
+    {
+        SCOPED_TRACE( tId );
+        TetPair tPair( 1 );
+        Mesh * tMesh = tPair.mMesh ;
+        tPair.mA->set_id( 10 );
+        tPair.mB->set_id( 20 );
+
+        tMesh->nodes().push( new Node( tMesh->nodes().size() + 1, 2.0, 2.0, 2.0 ) );
+        Element * tThird = ElementFactory().create_element( ElementType::TET4, tId );
+        tThird->insert_node( tPair.mP1, 0 );
+        tThird->insert_node( tPair.mP2, 1 );
+        tThird->insert_node( tPair.mP3, 2 );
+        tThird->insert_node( tMesh->nodes().last(), 3 );
+        Block * tBlock = new Block( 2, 1 );
+        tBlock->insert_element( tThird );
+        tMesh->blocks().push( tBlock );
+        tMesh->elements().push( tThird );
+
+        std::string tMessage ;
+        try
+        {
+            tPair.build_faces();
+        }
+        catch ( const std::exception & tError )
+        {
+            tMessage = tError.what();
+        }
+        EXPECT_NE( tMessage.find( "Elements 10, 20 and " + std::to_string( tId ) + " meet at one face," ),
+                   std::string::npos ) << tMessage ;
+    }
+}
+
+//------------------------------------------------------------------------------
+
 // one HEX8 with a QUAD4 sideset facet on its bottom: that face takes the
 // facet's id, the other five get fresh distinct ids
 TEST( FaceFactory, SidesetFacetIdIsCarriedByTheFace )

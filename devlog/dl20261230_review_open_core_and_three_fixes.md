@@ -59,3 +59,16 @@ ends the program; stale element indices of a mesh that was changed and not final
 
 `cl_Mesh_ExodusWriter.{hpp,cpp}`, `cl_Mesh.cpp`, `cl_Solver.{hpp,cpp}`, `cl_FEM_DofManager.hpp`, `sparse_usage_guide.md`,
 `io_usage_guide.md`; new `test_ExodusWriter.cpp`, `test_MeshNeighbors.cpp`, `test_SerialSolverMPI.cpp`
+
+## Addendum, same day: the third element in `FaceFactory`
+
+The cohomologies session read that `FaceFactory::find_face_owners` drops a third element at one face without a message, and that
+`CutFactory::run` creates the faces before `Mesh::populate_element_neighbors` can report it. The element then has a null face
+pointer in the cut generation ( read, not reproduced ). The same check now stands in `find_face_owners`; approved by Christian.
+Blind code audit by Fable 5.2, `gpt-6.3-astra` high and `grok-4.7` high: no valid mesh reaches the error, two approve, Astra after
+removal of a test comment. `.bfm` files and the distributor build their faces from stored owners and do not pass this check.
+Gates: all suites in both builds, MPI programs on 2 and 4 ranks, run together with the uncommitted order rule for BDF3 and BDF4;
+the mesh suite again with the final test. The new test fails without the check.
+
+Open, from Fable, low confidence, not traced to a deck: a quadrilateral face is keyed by its three lowest corner indices. At the
+corner of a thin shell with one duplicated node, both sides could get the same key and be joined again.

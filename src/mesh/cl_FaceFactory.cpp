@@ -358,6 +358,12 @@ namespace belfem
 
                         if ( aMasterIDs( tIndex ) != gNoID )
                         {
+                            BELFEM_ERROR( aSlaveIDs( tIndex ) == gNoID,
+                                "Elements %lu, %lu and %lu meet at one face, but only two elements can share a face",
+                                ( long unsigned int ) aMasterIDs( tIndex ),
+                                ( long unsigned int ) aSlaveIDs( tIndex ),
+                                ( long unsigned int ) tElement->id() );
+
                             if( tElement->id() < aMasterIDs( tIndex ) )
                             {
                                 aSlaveIDs( tIndex ) = aMasterIDs( tIndex );
