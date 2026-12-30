@@ -697,7 +697,9 @@ the table, or the constant is set last. Analytic and plugin-supplied fits
 carry no cheap bound and are not checked; the stored minimum also does
 not bound the interpolant between nodes — the runtime ohmic fallback
 remains for both.
-It differs from `piecewise` above roughly 1.4 jc: there is no Bézier flux-flow
+`piecewise` has no jump in |J| for small n, as long as the power law is below the normal
+resistivity where flux flow begins. It asserts in a debug build where n is floored to 1.
+`riva` differs from `piecewise` above roughly 1.4 jc: there is no Bézier flux-flow
 blend, and the transition to the normal state saturates by about 3 jc instead
 of stretching over decades. One deliberate deviation from Riva's published
 form is that BELFEM retains its floor semantics for the minimum resistivity

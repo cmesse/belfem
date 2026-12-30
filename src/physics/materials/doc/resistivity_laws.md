@@ -91,7 +91,7 @@ The piecewise law divides the resistive transition into three explicit regimes:
 
 1. **Power-law regime**, |J| ≤ j1 with j1 = jc·10^(2.5/n): the raw Rhyner law ρ_PL, *not*
    parallel-combined.
-2. **Flux-flow blend**, j1 < |J| ≤ j3: a quadratic Bézier curve in log ρ – log J space connecting
+2. **Flux-flow blend**, j1 < |J| ≤ j3: for n ≥ 4 a quadratic Bézier curve in log ρ – log J space connecting
    (j1, ρ1) to (j3, ρ_n), with the upper knot j3 = j1·(ρ_n/ρ1)^(1/n_ff) set by the flux-flow
    exponent n_ff (member `mNff`, default 3).
 3. **Normal regime**, |J| > j3 or T > T_crit: ρ = ρ_n(T) exactly.
@@ -103,17 +103,23 @@ data on REBCO tapes (Riva 2021, Ch. 3–5) show that the true overcritical resis
 slowly* than the raw power law. Neither the hard parallel knee nor the Bézier stretch reproduces
 that behavior exactly.
 
-**Degenerate windows.** The Bézier construction assumes that the power-law slope remains steeper
-than the flux-flow slope (n − 1 > n_ff). A measured table violates this assumption as n approaches
-1 near T_crit. The machinery then degenerates in two distinct ways: the blend's discriminant
-vanishes when n − 1 = n_ff (n = 4 at the default n_ff), and the middle knot
-j2 = j1·(ρ_n/ρ1)^(1/(n−1)) overflows as n → 1⁺. The 2026-08-27 quench-onset abort of the
-tapestack3d deck came from this second window: NaN passed through the dT leg's degeneracy guard
-because the guard computed its fallback before testing. Hardening these windows in place is
-planned but **not yet landed** (see `todo/fix_piecewise_degenerate_window.md`, step R8). Until it
-lands, decks whose tables reach n ≤ 4 near T_crit should prefer `riva`. Piecewise also still asserts
-n > 1 in debug builds, so the global n-floor causes an abort at exactly n = 1. This is by design
-until R8 relaxes the assertion.
+**Small n.** The Bézier curve is a function of |J| only while the power-law slope is at least the
+flux-flow slope, n − 1 ≥ n_ff (n ≥ 4 at the default n_ff). Measured tables go below that near T_crit.
+For smaller n, the blend is a straight line of slope n_ff between the same end points:
+
+    ρ = ρ1·(|J|/j1)^n_ff ,   j1 < |J| ≤ j3
+
+The Bézier curve becomes this line at n − 1 = n_ff. As long as ρ1 < ρ_n, the resistivity is therefore
+continuous in |J| for every n > 1, and continuous in n at n = 4. If jc is so small that ρ1 > ρ_n, it
+drops to ρ_n at j1, for every n.
+
+The tangents have kinks. For n ≤ 4 the slope in |J| jumps at j3, for n < 4 also at j1. Where n depends
+on T, dρ/dT jumps at n = 4. The law sets ∂ρ/∂|B| to zero in the blend; this is an approximation.
+
+**Limits.** A debug build asserts n > 1, so it stops where a table is floored to n = 1. A release build
+continues there with the straight line. Near n = 7 the quadratic coefficient of the Bézier curve
+vanishes and the evaluation is ill-conditioned; the code refuses a coefficient below machine precision,
+at most places in debug builds only.
 
 ---
 
@@ -157,7 +163,7 @@ come from tables or constants.
 | model core | Rhyner ∥ ρ_n (Duron) | Rhyner + Bézier flux-flow + ρ_n | Rhyner ∥ ρ_n (Duron) |
 | transition width | knee at ρ_PL = ρ_n, saturated by ≈ 3 jc | stretched to ≈ 76 jc | as powerlaw |
 | valid n range | n > 1 practical (no assert, no totality guarantee) | n > 1 asserted | runtime: any table output (floored at 1); setup refuses a stored table min <= 1 or a constant n not finite-and-greater-than-1 (2026-08-31) |
-| behavior at table edges / dead defects | residual safe, tangents can NaN | NaN / abort windows until R8 | total |
+| behavior at table edges / dead defects | residual safe, tangents can NaN | finite for n > 1 and jc > 0; debug builds assert both, a release build gives NaN at jc = 0 | total |
 | since | original | original | 2026-08-27 |
 
 Practical guidance:
@@ -167,8 +173,9 @@ Practical guidance:
 - **Quench and current-sharing studies with measured jc/n tables**, where the solver visits
   T near T_crit and |J| past jc during an iteration: use `riva`. The tapestack3d abort occurred in
   this regime, where finite tangents help keep Newton alive through wild iterates.
-- **Legacy piecewise decks** away from the degenerate windows reproduce their previous results
-  unchanged. If a deck's table reaches n ≤ 4 near T_crit, switch to `riva` or wait for R8.
+- **`piecewise` with a table that falls below n = 4 near T_crit** reaches the normal state along
+  a line of slope n_ff. If the interpolated n can fall to 1, use `riva`; `riva` itself refuses a table
+  whose stored minimum is ≤ 1.
 - The transition-zone difference between the parallel and piecewise shapes (up to ~200× in ρ)
   is a *model* difference, not a numerical one. If loss or quench-speed predictions matter in the
   overcritical window, validate the choice against measurements. Riva 2021 (Ch. 6) shows that
@@ -197,7 +204,7 @@ Practical guidance:
 |---|---|---|
 | raising `mRhoMin` above 0 | Newton stalls below ≈ 0.87 jc | the floor desynchronizes value and tangent; leave at 0 |
 | `ec ≤ 0` in a deck | riva silently fully normal; other laws NaN | keep ec > 0; a loud setup check is a planned follow-up |
-| piecewise + table reaching n ≤ 4 near T_crit | debug assert at n = 1, or NaN in the blend windows | use riva until R8 lands |
+| piecewise + interpolated n floored to 1 | debug assert | use riva, or raise the table minimum |
 | assuming θ is folded at 90° | wrong jc lobe on measured tables | θ is unfolded [0, π]; the sideset sign selects the lobe |
 | reading `Material::n()` for physics | unfloored table value | the floored exponent is `n_eval`; `n()` is the raw accessor |
 

@@ -192,8 +192,8 @@ namespace belfem
      *
      * PowerLaw is the default, with a power-law channel parallel to the normal-state
      * channel (Duron et al. 2004).
-     * Piecewise uses a raw power law, a Bézier flux-flow blend, and the normal state
-     * (Rhyner 1993 exponent, log-log blend).
+     * Piecewise uses a raw power law, a flux-flow blend, and the normal state
+     * (Rhyner 1993 exponent; Bézier curve in log-log space, straight line for n − 1 < mNff).
      * Riva uses the same parallel model over the full jc/n table range, with guards
      * for vanishing critical current density, underflow, overflow, and n → 1
      * (Riva 2021, EPFL thesis 8754).
@@ -819,7 +819,7 @@ namespace belfem
          * - Power-law regime ( J ≤ j1 ): derivative of the unfloored law
          *   without the parallel factor.
          * - Normal regime ( J > j3 or T > T_crit ): zero because ρ = ρ_n.
-         * - Bézier blend ( j1 < J ≤ j3 ): zero approximation. The boundaries and
+         * - Flux-flow blend ( j1 < J ≤ j3 ): zero approximation. The boundaries and
          *   control points also move with jc. The tangent can jump at j1.
          */
         real
@@ -839,9 +839,9 @@ namespace belfem
          * - Bézier blend ( j1 < J ≤ j3 ): frozen-knot partial and knot motion
          *   dtParam/dT through j1(T), j2(T), and j3(T). Only the frozen part is
          *   retained when the discriminant guard triggers, including at the upper
-         *   knot when n−1 == mNff.
+         *   knot when n−1 == mNff. For n − 1 < mNff, the derivative of the straight line.
          *
-         * The tangent can jump at T_crit.
+         * The tangent can jump at T_crit and where n − 1 crosses mNff.
          */
         real
         drho_piecewise_dT( const real normJ, const real T, const real normB, const real angleNxB  ) const ;
@@ -1214,6 +1214,11 @@ namespace belfem
         //! coincident knots ( n − 1 == mNff, J = j3 ) would make it NaN
         static real
         piecewise_bezier_sqrt( const real a, const real b, const real c ) ;
+
+        //! flux-flow regime for n − 1 < mNff, where the Bézier curve is not a function of J:
+        //! straight line of slope mNff in log-log space, reaching ρ_n at j3
+        real
+        piecewise_fixed_slope( const real normJ, const real j1, const real rho1 ) const ;
 
 //------------------------------------------------------------------------------
         /**

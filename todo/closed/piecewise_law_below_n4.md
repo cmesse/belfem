@@ -4,7 +4,7 @@
 **Purpose:** make `resistivity type : piecewise` continuous in J for every n > 1; it stalls `tapestack3d_quench` near 89 K
 **Module:** `src/physics/materials`
 **AIs involved:** Claude (Opus 5.6); analysis Fable
-**Status:** PLAN, ruled by Christian 2026-12-28 ("fix the slope"), plan approved with changes by Fable, Astra and Grok ( all formulas confirmed; changes to tests and wording folded in )
+**Status:** DONE 2026-12-30, all steps, see `devlog/dl20261228_piecewise_law_below_n4.md`
 
 > **Scope guards:** n >= 4 keeps its results bit for bit. No material data is touched. The Bezier root near
 > n = 7, the zero dB tangent in the blend and the kinks of the tangents stay as they are.
@@ -35,15 +35,16 @@ assumes that the floor `mRhoMin` does not bind; it is zero and has no setter.
 
 ## Steps
 
-- [ ] **R1** `powerlaws.hpp`: one helper for the value; a branch `n - 1 < mNff` before J2 is formed in the 8 value,
+- [x] **R1** `powerlaws.hpp`: one helper for the value; a branch `n - 1 < mNff` before J2 is formed in the 8 value,
   8 dJ and 2 dT overloads. This also removes the overflow of J2 near n = 1. The assertion n > 1 stays.
-- [ ] **R2** `cl_Material.cpp`, warning on the n table: the piecewise law asserts at n = 1 instead of "degenerates below 4".
-- [ ] **R3** tests. Eight value and eight dJ overloads for n from 1 + 1e-12 to 4 - 1e-9 ( subclass with `jc_custom`
+- [x] **R2** `cl_Material.cpp`, warning on the n table: the piecewise law asserts at n = 1 instead of "degenerates below 4".
+- [x] **R3** tests. Eight value and eight dJ overloads for n from 1 + 1e-12 to 4 - 1e-9 ( subclass with `jc_custom`
   and `n_custom` ): continuous at J1 and J3, rho not falling in J, dJ against differences. dT with Jc(T), n(T) and a
   defect D = 0.1. Old and new law compared bit for bit for n >= 4 in the sandbox ( not a suite test: `pow` differs by
   platform ).
-- [ ] **R4** documents: `resistivity_laws.md` ( section 3, tables, pitfalls ), Doxygen of the law, a sentence in
+- [x] **R4** documents: `resistivity_laws.md` ( section 3, tables, pitfalls ), Doxygen of the law, a sentence in
   `input_file_reference.md` and `input_schema.yaml`.
-- [ ] **R5** gates: suites in both builds, breaks, restart of `tapestack3d_quench` from 6.75 s to above 93 K.
-- [ ] **R6** afterwards: the 0.1 ns floor in the deck and its comment, judged by the steps of R5.
-- [ ] **R7** separate entry and commit: PETSc on one process keeps the first matrix.
+- [x] **R5** gates: suites in both builds, breaks, restart of `tapestack3d_quench` from 6.75 s to above 93 K.
+- [x] **R6** afterwards: the 0.1 ns floor in the deck and its comment, judged by the steps of R5. The smallest step was
+  15 us; the floor stays, it is not reached.
+- [x] **R7** separate entry and commit: PETSc on one process keeps the first matrix (DR-229, closed).

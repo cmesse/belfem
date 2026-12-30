@@ -2,12 +2,13 @@
  * BELFEM -- The Berkeley Lab Finite Element Framework
  * Derivative contracts of Material: the accessors the Newton tangents read, against a Richardson
  * central difference, and the HTS overload families against each other.
- * Not covered: the piecewise dB tangent inside the Bezier blend, the defect overloads beyond
- * finiteness of drho_piecewise_dJ, and rho_riva.
+ * Not covered: the piecewise dB tangent inside the flux-flow blend, the piecewise defect overloads
+ * for n > 4 beyond finiteness of drho_piecewise_dJ, and rho_riva.
  */
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -15,6 +16,7 @@
 #include "cl_Material.hpp"
 #include "cl_MaterialFactory.hpp"
 #include "cl_JcFunction.hpp"
+#include "cl_Material_YBCO.hpp"
 
 using belfem::real ;
 using belfem::Material ;
@@ -54,6 +56,12 @@ namespace
     unit_defect( const real, const real, const real, const real )
     {
         return 1.0 ;
+    }
+
+    real
+    tenfold_defect( const real, const real, const real, const real )
+    {
+        return 0.1 ;
     }
 
     bool
@@ -184,6 +192,41 @@ namespace
             const real g  = std::sqrt( mK2 * ( 1.0 - c2 ) + c2 ) ;
             return -mAlpha * mJc0 * ( g / mB0 ) * std::pow( 1.0 + g * normB / mB0, -mAlpha - 1.0 ) ;
         }
+    };
+
+    class LinearInT : public belfem::material::JcFunction
+    {
+        const real mValue ;
+        const real mSlope ;
+        const real mTref ;
+
+    public:
+
+        LinearInT( const real aValue, const real aSlope, const real aTref ) :
+            mValue( aValue ), mSlope( aSlope ), mTref( aTref )
+        {
+            this->set_dependency( belfem::material::JcParameter::normB ) ;
+            this->set_dependency( belfem::material::JcParameter::angleNxB ) ;
+            this->set_dependency( belfem::material::JcParameter::T ) ;
+        }
+
+        real
+        eval( const real, const real, const real T ) const override
+        {
+            return mValue + mSlope * ( T - mTref ) ;
+        }
+
+        real
+        deval_dT( const real, const real, const real ) const override
+        {
+            return mSlope ;
+        }
+    };
+
+    class CustomYBCO : public belfem::material::YBCO
+    {
+        real jc_custom( const real ) const override { return this->constant_property( MaterialProperty::jc ) ; }
+        real n_custom( const real ) const override { return this->constant_property( MaterialProperty::n ) ; }
     };
 
     // the knots of the piecewise law as rho_piecewise builds them; flux-flow exponent is the class default
@@ -440,6 +483,135 @@ TEST( HtsLaws, PiecewiseBlendDerivativesMatchFiniteDifferences )
     }
 
     delete tHts ;
+}
+
+TEST( HtsLaws, PiecewiseBelowFluxFlowExponentFollowsTheClosedForm )
+{
+    const real T     = 77.0 ;
+    const real B     = 1.3 ;
+    const real tBeta = 0.37 ;
+    const real tX = 0.1, tY = 0.2, tZ = 0.3, tTime = 0.4 ;
+
+    TbulkGuard tGuard( T ) ;
+
+    for ( real tN : { 1.0 + 1e-12, 1.001, 1.5, 2.0, 3.0, 3.9, 4.0 - 1e-9 } )
+    {
+        CustomYBCO tHts ;
+        tHts.set_constant( MaterialProperty::ec, 1e-4 ) ;
+        tHts.set_constant( MaterialProperty::jc, 3.1e10 ) ;
+        tHts.set_constant( MaterialProperty::n, tN ) ;
+        tHts.set_resistivity_law( ResistivityLaw::Piecewise ) ;
+        tHts.set_user_defined_defect( tenfold_defect ) ;
+
+        // the ( J, B, beta ) overloads require a jc function; 1e30 T makes its field dependence negligible
+        CustomYBCO tField ;
+        tField.set_constant( MaterialProperty::ec, 1e-4 ) ;
+        tField.set_jc_function( new KimWithFieldDerivative( 3.1e10, 1e30, 1.0, 1.0 ) ) ;
+        tField.set_constant( MaterialProperty::n, tN ) ;
+        tField.set_resistivity_law( ResistivityLaw::Piecewise ) ;
+        tField.set_user_defined_defect( tenfold_defect ) ;
+
+        // odd entries carry the defect
+        const std::function< real( real ) > tValues[] = {
+            [ & ]( real J ){ return tHts.rho_piecewise( J ) ; },
+            [ & ]( real J ){ return tHts.rho_piecewise( J, tX, tY, tZ, tTime ) ; },
+            [ & ]( real J ){ return tHts.rho_piecewise( J, T ) ; },
+            [ & ]( real J ){ return tHts.rho_piecewise( J, T, tX, tY, tZ, tTime ) ; },
+            [ & ]( real J ){ return tField.rho_piecewise( J, B, tBeta ) ; },
+            [ & ]( real J ){ return tField.rho_piecewise( J, B, tBeta, tX, tY, tZ, tTime ) ; },
+            [ & ]( real J ){ return tHts.rho_piecewise( J, T, B, tBeta ) ; },
+            [ & ]( real J ){ return tHts.rho_piecewise( J, T, B, tBeta, tX, tY, tZ, tTime ) ; } } ;
+
+        const std::function< real( real ) > tTangents[] = {
+            [ & ]( real J ){ return tHts.drho_piecewise_dJ( J ) ; },
+            [ & ]( real J ){ return tHts.drho_piecewise_dJ( J, tX, tY, tZ, tTime ) ; },
+            [ & ]( real J ){ return tHts.drho_piecewise_dJ( J, T ) ; },
+            [ & ]( real J ){ return tHts.drho_piecewise_dJ( J, T, tX, tY, tZ, tTime ) ; },
+            [ & ]( real J ){ return tField.drho_piecewise_dJ( J, B, tBeta ) ; },
+            [ & ]( real J ){ return tField.drho_piecewise_dJ( J, B, tBeta, tX, tY, tZ, tTime ) ; },
+            [ & ]( real J ){ return tHts.drho_piecewise_dJ( J, T, B, tBeta ) ; },
+            [ & ]( real J ){ return tHts.drho_piecewise_dJ( J, T, B, tBeta, tX, tY, tZ, tTime ) ; } } ;
+
+        const real tRhoN = tHts.rho( T ) ;
+
+        for ( int k = 0 ; k < 8 ; ++k )
+        {
+            const real jc   = ( k % 2 == 1 ? 0.1 : 1.0 ) * 3.1e10 ;
+            const real j1   = jc * std::pow( 10.0, 2.5 / tN ) ;
+            const real rho1 = 1e-4 * std::pow( 10.0, 2.5 ) / j1 ;
+            const real j3   = j1 * std::cbrt( tRhoN / rho1 ) ;
+            ASSERT_LT( 1.1 * j1, j3 ) ;
+
+            auto tCheck = [ & ]( const real J, const real aRho, const real aSlope )
+            {
+                EXPECT_TRUE( within( tValues[ k ]( J ), aRho, 1e-12, 0.0 ) )
+                    << "n = " << tN << ", overload " << k << ", J / j1 = " << J / j1 << ", J / j3 = " << J / j3
+                    << ": rho " << tValues[ k ]( J ) << ", expected " << aRho ;
+                EXPECT_TRUE( within( tTangents[ k ]( J ), aSlope * aRho / J, 1e-12, 0.0 ) )
+                    << "n = " << tN << ", overload " << k << ", J / j1 = " << J / j1 << ", J / j3 = " << J / j3
+                    << ": dJ " << tTangents[ k ]( J ) << ", expected " << aSlope * aRho / J ;
+            } ;
+
+            for ( real J : { 0.5 * j1, 0.999 * j1 } ) tCheck( J, rho1 * std::pow( J / j1, tN - 1.0 ), tN - 1.0 ) ;
+            for ( real J : { 1.001 * j1, std::sqrt( j1 * j3 ), 0.999 * j3 } ) tCheck( J, rho1 * std::pow( J / j1, 3.0 ), 3.0 ) ;
+            for ( real J : { 1.001 * j3, 1.5 * j3 } ) tCheck( J, tRhoN, 0.0 ) ;
+        }
+    }
+}
+
+TEST( HtsLaws, PiecewiseBelowFluxFlowExponentTemperatureTangent )
+{
+    TbulkGuard tGuard( 77.0 ) ;
+    MaterialFactory tFactory ;
+
+    const real T     = 89.0 ;
+    const real B     = 0.13 ;
+    const real tBeta = 0.37 ;
+
+    // { n, dn/dT, djc/dT }
+    const real tCases[][ 3 ] = { { 1.02, -0.9, -1.6e6 }, { 2.0, -0.9, -1.6e6 }, { 3.2, -0.9, 0.0 },
+                                 { 3.2, 0.0, -1.6e6 }, { 3.9, -0.9, -1.6e6 }, { 3.2, 0.0, 0.0 } } ;
+
+    for ( const auto & tCase : tCases )
+    {
+        Material * tHts = tFactory.create_material( "ybco", 50.0, false ) ;
+        tHts->set_constant( MaterialProperty::ec, 1e-4 ) ;
+        tHts->set_jc_function( new LinearInT( 2.4e6, tCase[ 2 ], T ) ) ;
+        tHts->set_n_function( new LinearInT( tCase[ 0 ], tCase[ 1 ], T ) ) ;
+        tHts->set_resistivity_law( ResistivityLaw::Piecewise ) ;
+        tHts->set_user_defined_defect( tenfold_defect ) ;
+
+        for ( bool tDefect : { false, true } )
+        {
+            const real j1   = ( tDefect ? 0.1 : 1.0 ) * 2.4e6 * std::pow( 10.0, 2.5 / tCase[ 0 ] ) ;
+            const real rho1 = 1e-4 * std::pow( 10.0, 2.5 ) / j1 ;
+            const real j3   = j1 * std::cbrt( tHts->rho( T ) / rho1 ) ;
+            ASSERT_LT( 1.1 * j1, j3 ) ;
+
+            for ( real J : { 0.5 * j1, 1.05 * j1, std::sqrt( j1 * j3 ), 0.95 * j3, 1.5 * j3 } )
+            {
+                auto tRho = [ & ]( real aT ){ return tDefect
+                    ? tHts->rho_piecewise( J, aT, B, tBeta, 0.1, 0.2, 0.3, 0.4 )
+                    : tHts->rho_piecewise( J, aT, B, tBeta ) ; } ;
+                const real tAnalytic = tDefect
+                    ? tHts->drho_piecewise_dT( J, T, B, tBeta, 0.1, 0.2, 0.3, 0.4 )
+                    : tHts->drho_piecewise_dT( J, T, B, tBeta ) ;
+
+                if ( J > j1 && J < j3 )
+                {
+                    EXPECT_TRUE( within( tRho( T ), rho1 * std::pow( J / j1, 3.0 ), 1e-12, 0.0 ) ) ;
+                }
+
+                FiniteDifference tFd( tRho, T, 1e-5 * T ) ;
+                EXPECT_TRUE( tFd.mFinite && tFd.matches( tAnalytic ) )
+                    << "n = " << tCase[ 0 ] << ", dn/dT = " << tCase[ 1 ] << ", djc/dT = " << tCase[ 2 ]
+                    << ", defect " << tDefect << ", J / j1 = " << J / j1 << ", J / j3 = " << J / j3
+                    << ": analytic " << tAnalytic << ", fd " << tFd.mBest ;
+            }
+        }
+
+        delete tHts ;
+    }
 }
 
 TEST( HtsLaws, PiecewiseNormalRegimeAndAboveTcrit )

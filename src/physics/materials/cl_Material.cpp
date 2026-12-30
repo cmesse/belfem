@@ -720,8 +720,8 @@ namespace belfem
         {
             message( InfoLevel::Default,
                 "    Warning: the n table of material %s reaches down to n = %g.\n"
-                "             Values <= 1 are floored to the ohmic limit ( n_eval );\n"
-                "             the piecewise law's flux-flow blend degenerates below n = 4.",
+                "             Values <= 1 are floored to the ohmic limit ( n_eval ).\n"
+                "             The piecewise law asserts at this limit in a debug build.",
                 mLabel.c_str(), ( double ) tNmin );
         }
 

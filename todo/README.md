@@ -37,9 +37,8 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (16)
+## Active (15)
 
-- **[piecewise_law_below_n4.md](piecewise_law_below_n4.md)** — `resistivity type : piecewise` jumps for n < 4 and stalls `tapestack3d_quench` near 89 K; fixed slope to the normal state, ruled 2026-12-28. Code approved by all three seats, gates running.
 - **[small_round_factory_controller_postprocessor.md](small_round_factory_controller_postprocessor.md)** — DR-221, DR-226 and DR-227 in one round: slips in `MaxwellFactory`, terminals of a finished mesh, saved `J` beside a buffer, a 0/0 residual. R1 to R11 done 2026-12-28, DR-221 and DR-226 struck; open: `bdf5` proof ( DR-227 ).
 - [side_coating_buffer_rim_and_field](side_coating_buffer_rim_and_field.md) — **IMPLEMENTED AND COMMITTED 2026-12-25 ( DR-207 ( 12 ), DR-213 b, d ); the quench comparison and two rulings are owed, blocks 1.0:** in every tape with a buffer the transport current could move into a loss-free sheet at the buffer's rims; an over-critical tape lost its voltage. Rule: no potential step at the long edges and on symmetry planes, all tapes, always on ( rulings 2026-12-22 ); the wall over the buffer takes −∇φ as its in-plane field. Owed: old against new on a shipped quench deck through its transition, with the current that changes sides at a bare 3D edge ( O4 ); the default of tied walls ( O1 ); O5 to O9 recorded open.
 - [side_coating_outer_trace_tie](side_coating_outer_trace_tie.md) — **IMPLEMENTED, SWITCH OFF ( DR-213 stays open for ( b ), ( d ) and the default; the controlled transfer test passes ):** the coating wall's outer edges are free, so its resistance grows with its width; hang them on the tape's bottom rim edge, check top = bottom, mark caches and dumps. Switch stays off

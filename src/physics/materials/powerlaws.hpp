@@ -47,6 +47,12 @@ namespace belfem
         return std::sqrt( d < 0.0 ? 0.0 : d ) ;
     }
 
+    inline real
+    Material::piecewise_fixed_slope( const real normJ, const real j1, const real rho1 ) const
+    {
+        return rho1 * std::pow( normJ / j1, mNff ) ;
+    }
+
 //------------------------------------------------------------------------------
 // Power-law resistivity model
 //------------------------------------------------------------------------------
@@ -318,7 +324,7 @@ namespace belfem
 
     /**
      * \brief Three-regime resistivity (power law / flux-flow / normal) with a
-     *        smooth Bezier transition in log–log space.
+     *        Bezier or straight transition in log–log space.
      *
      * The power law is floored at mRhoMin up to \f$J_1 = J_c 10^{2.5/n}\f$, independent of mD.
      * The quadratic Bezier curve connects \f$(\log J_1,\log\rho_1)\f$ to
@@ -336,6 +342,9 @@ namespace belfem
      * \pre  \f$J_c > 0\f$ and \f$n > 1\f$ (checked in debug mode).
      * \pre  The Bezier coefficient \f$a = \log J_1 - 2\log J_2 + \log J_3\f$ must be nonzero
      *       (checked against BELFEM_EPSILON in debug mode for the flux-flow branch).
+     *
+     * For \f$n - 1 < N_{ff}\f$ the curve would pass \f$J_3\f$ and turn back; the straight line
+     * \f$\rho_1 (J/J_1)^{N_{ff}}\f$ between the same end points replaces it.
      */
     inline real
     Material::rho_piecewise( const real normJ  ) const
@@ -379,6 +388,11 @@ namespace belfem
         }
 
         //Flux-flow regime
+        if ( n - 1.0 < mNff )
+        {
+            return piecewise_fixed_slope( normJ, j1, rho1 ) ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1),1.0/(n-1.0)) ;
         real rho2 = rhon ;
 
@@ -448,6 +462,11 @@ namespace belfem
         }
 
         //Flux-flow regime
+        if ( n - 1.0 < mNff )
+        {
+            return piecewise_fixed_slope( normJ, j1, rho1 ) ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1),1.0/(n-1.0)) ;
         real rho2 = rhon ;
 
@@ -523,6 +542,11 @@ namespace belfem
         }
 
         //Flux-flow regime
+        if ( n - 1.0 < mNff )
+        {
+            return piecewise_fixed_slope( normJ, j1, rho1 ) ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1),1.0/(n-1.0)) ;
         real rho2 = rhon ;
 
@@ -598,6 +622,11 @@ namespace belfem
         }
 
         //Flux-flow regime
+        if ( n - 1.0 < mNff )
+        {
+            return piecewise_fixed_slope( normJ, j1, rho1 ) ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1),1.0/(n-1.0)) ;
         real rho2 = rhon ;
 
@@ -666,6 +695,11 @@ namespace belfem
         }
 
         //Flux-flow regime
+        if ( n - 1.0 < mNff )
+        {
+            return piecewise_fixed_slope( normJ, j1, rho1 ) ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1),1.0/(n-1.0)) ;
         real rho2 = rhon ;
 
@@ -733,6 +767,11 @@ namespace belfem
         }
 
         //Flux-flow regime
+        if ( n - 1.0 < mNff )
+        {
+            return piecewise_fixed_slope( normJ, j1, rho1 ) ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1),1.0/(n-1.0)) ;
         real rho2 = rhon ;
 
@@ -799,6 +838,11 @@ namespace belfem
         }
 
         //Flux-flow regime
+        if ( n - 1.0 < mNff )
+        {
+            return piecewise_fixed_slope( normJ, j1, rho1 ) ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1),1.0/(n-1.0)) ;
         real rho2 = rhon ;
 
@@ -864,6 +908,11 @@ namespace belfem
         }
 
         //Flux-flow regime
+        if ( n - 1.0 < mNff )
+        {
+            return piecewise_fixed_slope( normJ, j1, rho1 ) ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1),1.0/(n-1.0)) ;
         real rho2 = rhon ;
 
@@ -1244,6 +1293,11 @@ namespace belfem
             return 0.0 ;
         }
 
+        if ( n - 1.0 < mNff )
+        {
+            return mNff * piecewise_fixed_slope( normJ, j1, rho1 ) / normJ ;
+        }
+
         // Flux-flow regime: derivative of Bezier curve in log-space
         real j2 = j1 * std::pow((rhon/rho1), 1.0/(n-1.0)) ;
         real rho2 = rhon ;
@@ -1333,6 +1387,11 @@ namespace belfem
             return 0.0 ;
         }
 
+        if ( n - 1.0 < mNff )
+        {
+            return mNff * piecewise_fixed_slope( normJ, j1, rho1 ) / normJ ;
+        }
+
         // Flux-flow regime: derivative of Bezier curve in log-space
         real j2 = j1 * std::pow((rhon/rho1), 1.0/(n-1.0)) ;
         real rho2 = rhon ;
@@ -1417,6 +1476,11 @@ namespace belfem
             return 0.0 ;
         }
 
+        if ( n - 1.0 < mNff )
+        {
+            return mNff * piecewise_fixed_slope( normJ, j1, rho1 ) / normJ ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1), 1.0/(n-1.0)) ;
 
         real logj1 = std::log10(j1) ;
@@ -1490,6 +1554,11 @@ namespace belfem
         if ( normJ > j3 )
         {
             return 0.0 ;
+        }
+
+        if ( n - 1.0 < mNff )
+        {
+            return mNff * piecewise_fixed_slope( normJ, j1, rho1 ) / normJ ;
         }
 
         real j2 = j1 * std::pow((rhon/rho1), 1.0/(n-1.0)) ;
@@ -1572,6 +1641,11 @@ namespace belfem
             return 0.0 ;
         }
 
+        if ( n - 1.0 < mNff )
+        {
+            return mNff * piecewise_fixed_slope( normJ, j1, rho1 ) / normJ ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1), 1.0/(n-1.0)) ;
 
         real logj1 = std::log10(j1) ;
@@ -1651,6 +1725,11 @@ namespace belfem
             return 0.0 ;
         }
 
+        if ( n - 1.0 < mNff )
+        {
+            return mNff * piecewise_fixed_slope( normJ, j1, rho1 ) / normJ ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1), 1.0/(n-1.0)) ;
 
         real logj1 = std::log10(j1) ;
@@ -1728,6 +1807,11 @@ namespace belfem
             return 0.0 ;
         }
 
+        if ( n - 1.0 < mNff )
+        {
+            return mNff * piecewise_fixed_slope( normJ, j1, rho1 ) / normJ ;
+        }
+
         real j2 = j1 * std::pow((rhon/rho1), 1.0/(n-1.0)) ;
 
         real logj1 = std::log10(j1) ;
@@ -1803,6 +1887,11 @@ namespace belfem
         if ( normJ > j3 )
         {
             return 0.0 ;
+        }
+
+        if ( n - 1.0 < mNff )
+        {
+            return mNff * piecewise_fixed_slope( normJ, j1, rho1 ) / normJ ;
         }
 
         real j2 = j1 * std::pow((rhon/rho1), 1.0/(n-1.0)) ;
@@ -1980,6 +2069,7 @@ namespace belfem
 // The normal-state derivative must survive when both djc/dT and dn/dT are zero.
 // The Bézier blend differentiates both the control points and the dominant knot motion.
 // At the degenerate n−1 == mNff transition, only the frozen-knot part is retained.
+// For n−1 < mNff the blend is the straight line, whose derivative does not contain rho_n.
 // Jumps at j1 and T_crit are inherited from the residual.
 // Defect overloads modulate jc and djc/dT by the same D(x,y,z,t).
 //------------------------------------------------------------------------------
@@ -2085,6 +2175,13 @@ namespace belfem
             return dadT ;
         }
 
+        if ( n - 1.0 < mNff )
+        {
+            // rho1 * j1 does not depend on T while the floor is inactive
+            real dlnj1dT = djcdT / jc - 2.5 * std::log( 10.0 ) / ( n * n ) * dndT ;
+            return -( 1.0 + mNff ) * dlnj1dT * piecewise_fixed_slope( normJ, j1, rho1 ) ;
+        }
+
         // Bézier blend: full derivative, frozen-knot control points plus knot
         // motion ( dtParam/dT through j1, j2, j3 ); see the header above.
         real j2 = j1 * std::pow( rhon / rho1, 1.0 / ( n - 1.0 ) ) ;
@@ -2188,6 +2285,13 @@ namespace belfem
         if ( normJ > j3 )
         {
             return dadT ;
+        }
+
+        if ( n - 1.0 < mNff )
+        {
+            // rho1 * j1 does not depend on T while the floor is inactive
+            real dlnj1dT = djcdT / jc - 2.5 * std::log( 10.0 ) / ( n * n ) * dndT ;
+            return -( 1.0 + mNff ) * dlnj1dT * piecewise_fixed_slope( normJ, j1, rho1 ) ;
         }
 
         real j2 = j1 * std::pow( rhon / rho1, 1.0 / ( n - 1.0 ) ) ;

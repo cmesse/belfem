@@ -1164,7 +1164,8 @@ sections:
           set_n_function, set_constant); analytic/plugin fits have no cheap
           bound and pass unchecked, and the stored minimum does not bound
           the interpolant -- the runtime ohmic fallback covers both.
-          Differs from piecewise above roughly
+          piecewise asserts at n = 1 in a debug build.
+          riva differs from piecewise above roughly
           1.4 jc (no Bezier flux-flow blend). Not exactly Riva 2021 Eq. 5.4:
           BELFEM keeps its rho-floor semantics instead of the additive 1e-17
           regularization.
