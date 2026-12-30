@@ -17,6 +17,7 @@
 #include <limits>
 
 #include "typedefs.hpp"
+#include "cl_Vector.hpp"
 
 namespace belfem
 {
@@ -41,6 +42,35 @@ namespace belfem
             return aOrder >= 5 ? 1.1 :
                    aOrder == 4 ? 1.2 :
                    aOrder == 3 ? 1.4 : 1.5 ;
+        }
+
+//------------------------------------------------------------------------------
+
+        //! BDF5 is zero stable for all sequences of step ratios up to 1.1044
+        constexpr real gBdf5RatioMax = 1.104 ;
+
+        //! a doubled step with the slack of the save grid
+        constexpr real gBdf5JumpMax = gTimestepRatioMax * ( 1.0 + 2.0 * gTimestepGridSlack );
+
+        /**
+         * A step ratio above gBdf5RatioMax is a jump. It and the next three steps run at orders
+         * 2, 3, 4, 4, or 1, 2, 3, 4 if the step is more than doubled.
+         * @param aH  preceding steps, newest first; up to aOrder - 1 are read
+         */
+        inline uint
+        bdf5_order_after_jump( const uint aOrder, const real aDeltaTime, const Vector< real > & aH )
+        {
+            real tStep = aDeltaTime ;
+            for ( uint j = 1; j < aOrder; ++j )
+            {
+                const real tPrevious = aH( j - 1 );
+                if ( tStep > gBdf5RatioMax * tPrevious )
+                {
+                    return tStep > gBdf5JumpMax * tPrevious ? j : std::min( j + 1, 4u );
+                }
+                tStep = tPrevious ;
+            }
+            return aOrder ;
         }
 
 //------------------------------------------------------------------------------

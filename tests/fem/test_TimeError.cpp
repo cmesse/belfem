@@ -495,6 +495,36 @@ TEST( TimeError, SkippedValuesSurviveARestart )
     } );
 }
 
+TEST( TimeError, EveryRankLowersTheOrderOfALongerStep )
+{
+    ScratchDir tDir ;
+    copy_bar();
+    const std::string tDeck = tDir.write( "input.conf", deck( Drive::Current, "bdf5", gTight ) );
+
+    // the steps grow by 1.5, 1.4, 1.2 and then 1.1
+    for ( const std::vector< uint > & tRun : { std::vector< uint >{ 1, 2, 2, 2, 3 }, std::vector< uint >{ 4, 4, 5 } } )
+    {
+        Bar tBar( tDeck, Drive::Current, Heat::Segregated );
+        for ( const uint tExpected : tRun )
+        {
+            ::testing::internal::CaptureStdout();
+            tBar.step();
+            const std::string tOutput = ::testing::internal::GetCapturedStdout();
+            SCOPED_TRACE( tBar.control().time() );
+            if ( comm_rank() == 0 )
+            {
+                EXPECT_NE( tOutput.find( "BDF" + std::to_string( tExpected ) ), std::string::npos );
+            }
+            EXPECT_EQ( tBar.equation().order_pending(), tExpected );
+            fem::IWG_Timestep & tHeat = *static_cast< fem::IWG_Timestep * >( tBar.thermal().dofmgr()->iwg() );
+            EXPECT_EQ( tHeat.order_pending(), tExpected );
+            fem::BdfCoefficientProbe( tHeat ).pose_unassembled( 9 );
+            EXPECT_EQ( tHeat.order_pending(), tExpected );
+        }
+        tBar.control().save_memdump( "memdump.hdf5" );
+    }
+}
+
 TEST( TimeError, AVeryShortStepReachesTheThermalEquation )
 {
     ScratchDir tDir ;
@@ -512,6 +542,33 @@ TEST( TimeError, AVeryShortStepReachesTheThermalEquation )
         fem::IWG_Timestep & tHeat = *static_cast< fem::IWG_Timestep * >( tBar.thermal().dofmgr()->iwg() );
         EXPECT_EQ( fem::BdfCoefficientProbe( tHeat ).step_count(), tRun + 1 );
         tBar.control().save_memdump( "memdump.hdf5" );
+    }
+}
+
+TEST( TimeError, ThermalSubstepsHaveTheirOwnOrder )
+{
+    ScratchDir tDir ;
+    copy_bar();
+    std::string tText = deck( Drive::Current, "bdf5", gTight );
+    const std::string tKey = "    timestep\n" ;
+    tText.insert( tText.find( tKey ), "    nonlinear thermal\n    {\n        coupling : segregated ;\n        coupling factor : 4 ;\n    }\n" );
+    Bar tBar( tDir.write( "input.conf", tText ), Drive::Current, Heat::Segregated );
+
+    // four substeps for two steps, then two and one; the substep grows by 2.2 twice
+    const uint tThermal[ 8 ]  = { 4, 5, 2, 1, 2, 3, 4, 5 };
+    const uint tMagnetic[ 8 ] = { 1, 2, 3, 4, 5, 5, 5, 5 };
+    real tLast = 0.0 ;
+    for ( uint k = 0; k < 8; ++k )
+    {
+        SCOPED_TRACE( k );
+        tBar.step();
+        EXPECT_EQ( static_cast< fem::IWG_Timestep * >( tBar.thermal().dofmgr()->iwg() )->order_pending(), tThermal[ k ] );
+        EXPECT_EQ( tBar.equation().order_pending(), tMagnetic[ k ] );
+        if ( k > 0 )
+        {
+            EXPECT_NEAR( tBar.delta_time() / tLast, 1.1, 1e-3 );
+        }
+        tLast = tBar.delta_time();
     }
 }
 

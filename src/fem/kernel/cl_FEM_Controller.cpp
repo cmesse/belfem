@@ -2841,7 +2841,7 @@ namespace belfem
             {
                 // timestepping_order() is public in IWG and private in IWG_Timestep
                 const IWG * tBase = aEquation ;
-                return std::min( aEquation->order_pending() + 1, tBase->timestepping_order() );
+                return std::min( aEquation->ramp_order() + 1, tBase->timestepping_order() );
             };
             uint tOrder = tNextOrder( mEquation );
             if ( mEquation2 != nullptr )
@@ -3318,7 +3318,6 @@ namespace belfem
             // it must look good in 80 columns!
             std::cout << std::endl ;
             std::cout <<     "   ┌────────────────────┬─────────────────────────┬────────────────────────┐"<< std::endl ;
-            // the first p - 1 steps of a BDF-p run use lower orders
             string tScheme ;
             switch ( mTimeStepping )
             {
@@ -3332,12 +3331,8 @@ namespace belfem
                     // recomputed lazily on the first element of the step, so
                     // at header time order_active() would still be the
                     // previous step's value and the label would lag by one.
-                    uint tOrder = mEquation->order_pending() ;
-                    if ( mEquation2 != nullptr )
-                    {
-                        tOrder = std::max( tOrder, mEquation2->order_pending() );
-                    }
-                    tScheme = sprint( "BDF%u", ( unsigned int ) tOrder );
+                    // The thermal equation may not have been shifted yet.
+                    tScheme = sprint( "BDF%u", ( unsigned int ) mEquation->order_pending() );
                     break ;
                 }
                 case( EulerMethod::ForwardExplicit )     : tScheme = "Explicit" ; break ;

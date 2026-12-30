@@ -39,8 +39,10 @@
 #include "en_IWGs.hpp"
 #include "cl_IWG_Timestep.hpp"
 #include "cl_FEM_StepHistory.hpp"
+#include <array>
 #include <memory>
 #include <string>
+#include <utility>
 #include "commtools.hpp"
 #include "cl_Mesh.hpp"
 #include "cl_Node.hpp"
@@ -298,12 +300,14 @@ TEST( BdfCoefficients, VariableStepIsExactOnPolynomials )
 {
     // Steps of order 0.1 keep the error on degree p + 1 above roundoff.
     const real tDeltaTime = 0.30 ;
-    const real tHist[ 4 ] = { 0.50, 0.125, 0.80, 0.20 };
+    const real tWide[ 4 ]   = { 0.50, 0.125, 0.80, 0.20 };
+    const real tSmooth[ 4 ] = { 0.50, 0.46, 0.80, 0.75 };
 
     const real tTn = 0.7 ;
 
     for( uint k = 0; k < 4; ++k )
     {
+        const real ( & tHist )[ 4 ] = k == 3 ? tSmooth : tWide ;
         IWG_Timestep * tIWG = make_iwg();
         BdfCoefficientProbe tProbe( *tIWG );
 
@@ -357,13 +361,15 @@ TEST( BdfCoefficients, WeightsAndDefectAreExactOnPolynomials )
 {
     const EulerMethod tMethods[ 5 ] = { EulerMethod::BackwardDifference1, tBdfMethods[ 0 ], tBdfMethods[ 1 ],
                                         tBdfMethods[ 2 ], tBdfMethods[ 3 ] };
-    const real tHist[ 4 ]   = { 0.50, 0.125, 0.80, 0.20 };
     // newest first
-    const real tSteps[ 6 ]  = { 0.30, 0.50, 0.125, 0.80, 0.20, 0.40 };
+    const real tWide[ 6 ]   = { 0.30, 0.50, 0.125, 0.80, 0.20, 0.40 };
+    const real tSmooth[ 6 ] = { 0.30, 0.50, 0.46, 0.80, 0.75, 0.40 };
     const real tTn = 0.7 ;
 
     for( uint tOrder = 1; tOrder < 6; ++tOrder )
     {
+        const real ( & tSteps )[ 6 ] = tOrder == 5 ? tSmooth : tWide ;
+        const real tHist[ 4 ] = { tSteps[ 1 ], tSteps[ 2 ], tSteps[ 3 ], tSteps[ 4 ] };
         IWG_Timestep * tIWG = make_iwg();
         BdfCoefficientProbe tProbe( *tIWG );
         tIWG->set_timestepping_method( tMethods[ tOrder - 1 ] );
@@ -444,6 +450,48 @@ TEST( BdfCoefficients, RampUsesReducedOrderCoefficients )
     delete tIWG ;
 }
 
+TEST( BdfCoefficients, LoweredBdf5IsExactUpToItsOrder )
+{
+    // step sizes newest first, and the order of the newest step
+    const std::pair< std::array< real, 5 >, uint > tCases[ 5 ] = {
+        { { 0.30, 0.10, 0.12, 0.11, 0.13 }, 1 }, { { 0.30, 0.20, 0.25, 0.24, 0.23 }, 2 },
+        { { 0.30, 0.32, 0.20, 0.25, 0.24 }, 3 }, { { 0.30, 0.32, 0.31, 0.20, 0.25 }, 4 },
+        { { 0.30, 0.32, 0.31, 0.30, 0.20 }, 4 } };
+    const real tTn = 0.7 ;
+
+    for( const auto & [ tSteps, tOrder ] : tCases )
+    {
+        std::unique_ptr< IWG_Timestep > tIWG( make_iwg() );
+        BdfCoefficientProbe tProbe( *tIWG );
+        tIWG->set_timestepping_method( EulerMethod::BackwardDifference5 );
+        const real tHist[ 4 ] = { tSteps[ 1 ], tSteps[ 2 ], tSteps[ 3 ], tSteps[ 4 ] };
+        tProbe.pose( tSteps[ 0 ], tHist );
+        tProbe.mark_dirty();
+        EXPECT_EQ( tIWG->order_pending(), tOrder );
+        EXPECT_EQ( tIWG->ramp_order(), 5u );
+        tIWG->compute_bdf_coefficients();
+        ASSERT_EQ( tIWG->order_active(), tOrder );
+        Vector< real > tWeights ;
+        tIWG->rate_weights( tWeights );
+        ASSERT_EQ( tWeights.length(), tOrder + 1 );
+
+        for( uint d = 0; d <= tOrder + 1; ++d )
+        {
+            const real tExact = d == 0 ? 0.0 : ( real ) d * std::pow( tTn, ( real ) d - 1.0 );
+            real tRate = 0.0 ;
+            real t = tTn ;
+            for( uint k = 0; k <= tOrder; ++k )
+            {
+                tRate += tWeights( k ) * std::pow( t, ( real ) d ) / tSteps[ 0 ];
+                if( k < tOrder ) t -= tSteps[ k ];
+            }
+            const real tError = std::abs( tRate - tExact );
+            if( d <= tOrder ) EXPECT_LT( tError, 1e-12 ) << "BDF" << tOrder << " t^" << d ;
+            else              EXPECT_GT( tError, 1e-3 )  << "BDF" << tOrder << " t^" << d ;
+        }
+    }
+}
+
 //------------------------------------------------------------------------------
 // §5  Memdump warm start: the ( mH, mStepCount, mDeltaTime ) round-trip
 //------------------------------------------------------------------------------
@@ -455,9 +503,9 @@ TEST( BdfCoefficients, RampUsesReducedOrderCoefficients )
 // applies the shift rotation, and computes. Bitwise agreement required.
 TEST( BdfWarmStart, RoundTripMatchesUninterruptedRun )
 {
-    const real tHist[ 4 ] = { 3.1e-4, 2.7e-4, 3.4e-4, 2.9e-4 };
+    const real tHist[ 4 ] = { 2.9e-4, 2.7e-4, 3.4e-4, 2.9e-4 };
     const real tLastDt = 2.55e-4 ;   // the just-completed step h_n
-    const real tNextDt = 3.05e-4 ;   // the upcoming step h_n+1
+    const real tNextDt = 2.75e-4 ;   // the upcoming step h_n+1
 
     // --- uninterrupted twin -------------------------------------------------
     IWG_Timestep * tA = make_iwg();
@@ -767,6 +815,72 @@ TEST( BdfFieldReset, ResetUndoesOneShift )
         {
             EXPECT_EQ( tData( i ), LinkedPoisson::value( l, i ) )
                 << "level " << l << ", node " << i ;
+        }
+    }
+}
+
+TEST( BdfFieldReset, LoweredOrdersSurviveResetSavepointAndRestart )
+{
+    if ( comm_size() != 1 )
+    {
+        GTEST_SKIP() << "serial-only fixture" ;
+    }
+
+    const Cell< real > tRatios = { 1.0, 1.5, 1.4, 1.2, 1.1, 1.1, 1.1, 1.0, 2.0, 1.0, 1.0, 1.0,
+                                   1.0, 2.0, 1.0, 1.5, 1.0, 1.0, 1.0, 1.0, 4.0, 1.0, 1.0, 1.0, 0.1 };
+    const Cell< uint > tBdf5   = { 1, 2, 2, 2, 3, 4, 4, 5, 2, 3, 4, 4, 5, 2, 3, 2, 3, 4, 4, 5, 1, 2, 3, 4, 5 };
+
+    for ( uint tScheme = 0; tScheme < 4; ++tScheme )
+    {
+        const uint tFull = tScheme + 2 ;
+        LinkedPoisson tProblem( tBdfMethods[ tScheme ], true );
+        BdfCoefficientProbe tProbe( *tProblem.mIWG );
+        tProblem.mField->initialize();
+        IWG_Timestep & tIWG = *tProblem.mIWG ;
+
+        real tStep = 1.0e-3 ;
+        for ( uint k = 0; k < tRatios.size(); ++k )
+        {
+            tStep *= tRatios( k );
+            const uint tRamp = std::min( k + 1, tFull );
+            const uint tExpected = tFull == 5 ? tBdf5( k ) : tRamp ;
+            SCOPED_TRACE( ::testing::Message() << "BDF" << tFull << " step " << k );
+
+            tIWG.shift_fields();
+            tIWG.delta_time() = 3.0 * tStep ;
+            tIWG.compute_bdf_coefficients();
+            tProbe.mark_assembled();
+            tIWG.reset_fields();
+
+            tIWG.make_savepoint();
+            for ( uint j = 0; j < 2; ++j )
+            {
+                tIWG.shift_fields();
+                tIWG.delta_time() = 5.0 * tStep ;
+            }
+            tIWG.restore_savepoint();
+
+            if ( k > 0 )
+            {
+                Vector< real > tH ;
+                uint tCount = 0 ;
+                real tLast = 0.0 ;
+                tIWG.save_history_state( tH, tCount, tLast );
+                std::unique_ptr< IWG_Timestep > tResumed( make_iwg() );
+                tResumed->set_timestepping_method( tBdfMethods[ tScheme ] );
+                ASSERT_TRUE( tResumed->restore_history_state( tH, tCount, tLast ) );
+                BdfCoefficientProbe( *tResumed ).shift();
+                tResumed->delta_time() = tStep ;
+                EXPECT_EQ( tResumed->order_pending(), tExpected );
+            }
+
+            tIWG.shift_fields();
+            tIWG.delta_time() = tStep ;
+            EXPECT_EQ( tIWG.order_pending(), tExpected );
+            EXPECT_EQ( tIWG.ramp_order(), tRamp );
+            tIWG.compute_bdf_coefficients();
+            EXPECT_EQ( tIWG.order_active(), tExpected );
+            tProbe.mark_assembled();
         }
     }
 }

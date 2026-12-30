@@ -3,7 +3,7 @@
 **Date:** 2026-12-28
 **Purpose:** Close three register rows of small, mostly latent defects in one plan and one code round.
 **Module:** fem/maxwell, fem/kernel, mesh, python/belfem_conf, tests, docs
-**Status:** R1 to R11 done 2026-12-28 ( `devlog/dl20261228_small_round.md` ), DR-221 struck; R12 done 2026-12-28, DR-226 struck. Open: R13 ( `bdf5` ) for DR-227. Plan and code read by Fable 5.2, Astra 6.3 high and Grok 4.7 high; ruled 2026-12-28 ( Christian ): commit with the points under "Left out".
+**Status:** DONE. R1 to R11 done 2026-12-28 ( `devlog/dl20261228_small_round.md` ), DR-221 struck; R12 done 2026-12-28, DR-226 struck. R13 done 2026-12-30, DR-227 struck. Plan and code read by Fable 5.2, Astra 6.3 high and Grok 4.7 high; ruled 2026-12-28 ( Christian ): commit with the points under "Left out".
 
 ## 1. Findings against today's source ( d5f8c38 )
 
@@ -52,7 +52,7 @@
 - [x] **R10** ( D5, D13 ) set the file time back by an hour and read it back before the second setup; `! ( std::abs( w ) <= 1e-12 )` with a poisoned row as test.
 - [x] **R11** ( D17, D18 ) growth limits per order in the input reference; the comments in `belfem.cpp`. Language sweep; `input_schema.yaml` for R3 and R4.
 - [x] **R12** ( D8, D12 ) 2D `background` deck: the field in the air has the imposed size and direction. `pancake` cached, three times, alone and beside other runs.
-- [ ] **R13** ( D16 ) see O1.
+- [x] **R13** ( D16 ) done 2026-12-30 by a changed rule instead of the search, see `todo/closed/bdf5_order_drop_at_jumps.md`.
 
 Breaks: R3, R4, R5, R6, R7, R8 and both parts of R10, one per independent change. Suites in both builds, MPI programs on 1, 2 and 4 ranks, counting executed cases.
 

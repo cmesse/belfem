@@ -12,9 +12,11 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "typedefs.hpp"
 #include "cl_Cell.hpp"
+#include "cl_Vector.hpp"
 #include "fn_FEM_timestep_control.hpp"
 
 using namespace belfem;
@@ -47,10 +49,11 @@ namespace
 
     // largest |y| for BDF on y' = 0: initial values 0, ..., 0, 1 spaced by aStart, then aSteps
     real
-    bdf_amplification( const uint aOrder, const real aStart, const Cell< real > & aSteps )
+    bdf_amplification( const uint aOrder, const real aStart, const Cell< real > & aSteps, const bool aLowerAtJumps = false )
     {
         Cell< real > t( aOrder + 1, 0.0 );
         Cell< real > y( aOrder + 1, 0.0 );
+        Vector< real > tH( 4, aStart );
         for ( uint k = 0; k < aOrder; ++k )
         {
             t( k ) = k * aStart ;
@@ -62,14 +65,22 @@ namespace
         {
             t( aOrder ) = t( aOrder - 1 ) + h ;
 
+            uint tFirst = 0 ;
+            if ( aLowerAtJumps )
+            {
+                tFirst = 5 - bdf5_order_after_jump( 5, h, tH );
+            }
+            for ( uint k = 3; k > 0; --k ) tH( k ) = tH( k - 1 );
+            tH( 0 ) = h ;
+
             // derivative of the Lagrange interpolant at the newest time
             real tSelf = 0.0 ;
             real tRest = 0.0 ;
-            for ( uint j = 0; j < aOrder; ++j )
+            for ( uint j = tFirst; j < aOrder; ++j )
             {
                 tSelf += 1.0 / ( t( aOrder ) - t( j ) );
                 real a = 1.0 / ( t( j ) - t( aOrder ) );
-                for ( uint k = 0; k < aOrder; ++k )
+                for ( uint k = tFirst; k < aOrder; ++k )
                 {
                     if ( k != j )
                     {
@@ -79,6 +90,7 @@ namespace
                 tRest += a * y( j );
             }
             y( aOrder ) = -tRest / tSelf ;
+            if ( ! std::isfinite( y( aOrder ) ) ) return std::numeric_limits< real >::infinity();
             tMax = std::max( tMax, std::abs( y( aOrder ) ) );
 
             for ( uint k = 0; k < aOrder; ++k )
@@ -152,6 +164,94 @@ TEST( TimestepControl, SteadyGrowthKeepsBdfStable )
         EXPECT_LT( bdf_amplification( tOrder, 1.0, steady_growth( timestep_growth_limit( tOrder ) ) ), 20.0 ) << tOrder ;
     }
     EXPECT_GT( bdf_amplification( 5, 1.0, steady_growth( 1.2 ) ), 1.0e6 );
+}
+
+//------------------------------------------------------------------------------
+
+namespace
+{
+    // order of the step whose ratios to the steps before it are aRatios, newest first
+    uint
+    order_after( const uint aRampOrder, const Cell< real > & aRatios, const real aUnused = 1.0 )
+    {
+        Vector< real > tH( 4, aUnused );
+        real tStep = 1.0 ;
+        for ( uint k = 0; k + 1 < aRampOrder; ++k )
+        {
+            tStep /= k < aRatios.size() ? aRatios( k ) : 1.0 ;
+            tH( k ) = tStep ;
+        }
+        return bdf5_order_after_jump( aRampOrder, 1.0, tH );
+    }
+}
+
+TEST( TimestepControl, Bdf5LowersItsOrderAtAJump )
+{
+    const uint tAfterJump[ 4 ]     = { 2, 3, 4, 4 };
+    const uint tAfterHugeJump[ 4 ] = { 1, 2, 3, 4 };
+
+    for ( const real tUnused : { 0.0, 1.0, 1.0e30 } )
+    {
+        for ( uint tRamp = 1; tRamp <= 5; ++tRamp )
+        {
+            EXPECT_EQ( order_after( tRamp, { 1.1039, 1.1039, 1.1039, 1.1039 }, tUnused ), tRamp );
+            EXPECT_EQ( order_after( tRamp, { 0.02, 1.0, 0.5, 0.02 }, tUnused ), tRamp );
+
+            for ( uint k = 0; k < 4; ++k )
+            {
+                Cell< real > tRatios( 4, 1.0 );
+                for ( const real tJump : { 1.1041, 1.5, 2.0, 2.000002, 2.00001, 4.0, 1.0e6 } )
+                {
+                    tRatios( k ) = tJump ;
+                    const uint tExpected = k + 1 >= tRamp ? tRamp :
+                        tJump < 2.00001 ? tAfterJump[ k ] : tAfterHugeJump[ k ];
+                    EXPECT_EQ( order_after( tRamp, tRatios, tUnused ), tExpected )
+                        << "ramp " << tRamp << ", ratio " << tJump << " at " << k ;
+                }
+            }
+        }
+    }
+
+    EXPECT_EQ( order_after( 5, { 1.5, 4.0 } ), 2u );
+    EXPECT_EQ( order_after( 5, { 4.0, 1.5 } ), 1u );
+    EXPECT_EQ( order_after( 5, { 1.0, 1.5, 4.0 } ), 3u );
+    EXPECT_EQ( order_after( 5, { 1.0, 4.0, 1.5 } ), 2u );
+    EXPECT_EQ( order_after( 5, { 1.0, 1.0, 4.0, 1.5 } ), 3u );
+    EXPECT_EQ( order_after( 5, { 1.5, 1.0, 4.0 } ), 2u );
+    EXPECT_EQ( order_after( 5, { 2.0, 2.0, 4.0 } ), 2u );
+
+    const Vector< real > tOnes( 4, 1.0 );
+    EXPECT_EQ( bdf5_order_after_jump( 5, gBdf5RatioMax, tOnes ), 5u );
+    EXPECT_EQ( bdf5_order_after_jump( 5, std::nextafter( gBdf5RatioMax, 2.0 ), tOnes ), 2u );
+    EXPECT_EQ( bdf5_order_after_jump( 5, gBdf5JumpMax, tOnes ), 2u );
+    EXPECT_EQ( bdf5_order_after_jump( 5, std::nextafter( gBdf5JumpMax, 3.0 ), tOnes ), 1u );
+}
+
+//------------------------------------------------------------------------------
+
+TEST( TimestepControl, Bdf5StaysBoundedOnRepeatedJumps )
+{
+    const Cell< Cell< real > > tWords = {
+        { 2.0, 0.605, 2.0, 1.1, 0.605, 2.0, 0.605 },
+        { 1.104 }, { 1.5 }, { 4.0 }, { 1.104, 1.104, 1.104, 4.0 }, { 1.104, 4.0, 4.0 },
+        { 2.0, 2.0, 4.0 }, { 2.0, 1.104, 1.104, 1.104 } };
+
+    for ( const Cell< real > & tWord : tWords )
+    {
+        Cell< real > tSteps( 840, 1.0 );
+        real tStep = 1.0 ;
+        for ( uint k = 0; k < tSteps.size(); ++k )
+        {
+            tStep *= tWord( k % tWord.size() );
+            tSteps( k ) = tStep ;
+            if ( tStep > 1.0e250 ) { tSteps.set_size( k + 1 ); break ; }
+        }
+        EXPECT_LT( bdf_amplification( 5, 1.0, tSteps, true ), 5.0 ) << tWord( 0 ) << ", length " << tWord.size();
+        if ( tWord.size() == 7 )
+        {
+            EXPECT_GT( bdf_amplification( 5, 1.0, tSteps ), 50.0 );
+        }
+    }
 }
 
 //------------------------------------------------------------------------------

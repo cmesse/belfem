@@ -80,7 +80,7 @@ and orders 4 and 5 extend the pattern with S_4, S_5 (`cl_IWG_Timestep.cpp`).
 
 A BDF-p step needs p history states, which do not exist at the beginning of a run. Instead of
 seeding with a lower-accuracy bootstrap of the full history, BELFEM ramps the order: step k
-runs BDF-min(k, p). A warm restart is different since 2026-08-15: the memdump carries the
+runs BDF-min(k, p). BDF5 can run below this order during and after a step that is much longer than the one before (§5). A warm restart is different since 2026-08-15: the memdump carries the
 field history AND the integrator state (`bdf_h`, `bdf_step_count`, `bdf_last_dt`), so a
 resumed run continues at its earned order if the dump holds the states for it. The coefficients then match the uninterrupted run
 if the scheme and the next step size are unchanged.
@@ -115,8 +115,8 @@ coefficients depend on the *upcoming* step and the *already shifted* history.
 - Zero stability with variable timesteps requires a limit on the ratio of successive step sizes.
   This limit decreases as the BDF order increases. Hairer et al. 1993, §III.5, give two sets
   of bounds for BDF2 to BDF5, both from Grigorieff 1983.
-  - 2.414, 1.127, 1.019 and 1.003 ensure stability for arbitrary sequences (Table 5.1). The book describes these bounds as unrealistic because they
-    allow even extreme variations in step size.
+  - 2.414, 1.127, 1.019 and 1.003 ensure stability for arbitrary sequences (Table 5.1). For BDF3 to BDF5, the table also
+    limits how much a step may shrink: it covers ratios down to 0.836, 0.979 and 0.997. The controller does not keep these lower limits.
   - 2.414, 1.618, 1.280 and 1.127 are the limits if all steps grow by the same ratio (Exercise 2).
 
   The factors by which the controller increases the requested Δt are below the second set of bounds. The maximum factor is 1.5 for orders 1 and 2,
@@ -124,8 +124,22 @@ coefficients depend on the *upcoming* step and the *already shifted* history.
   An actual step can be twice the previous step when fewer steps are needed to reach the next save point,
   after a rejection, or after a very short step (`divide_timestep`, `grow_timestep`).
   Neither set of bounds covers these isolated increases at orders 3 to 5.
-  Numerical searches with the equation y' = 0 found only bounded solutions.
+  At orders 3 and 4, numerical searches with the equation y' = 0 found only bounded solutions; there is no proof for all step sequences.
   The controller prevents consecutive increases of this size because they are unstable at orders 4 and 5.
+- **BDF5 is zero stable for every sequence of steps** because it lowers its order after a large increase (`bdf5_order_after_jump`).
+  The argument uses the equation y' = 0 in exact arithmetic. The state is the four newest differences between successive solutions. The argument has three parts:
+  - *Ratios up to 1.1044.* One quadratic form for each range of the last three ratios decreases at every order-5 step by at least the factor 3999/4000.
+    This was checked with exact integer arithmetic: 33 619 751 inequalities. The check of these forms does not pass at 1.111.
+  - *A ratio between 1.1 and 2.00001.* Orders 2, 3, 4 and 4 read only one, two, three and three differences. After these four steps, the state depends only on
+    the newest difference before the jump, and its form is at most half as large as before. This was checked exactly for 491 328 ranges of the four ratios, the three after the jump being at most 1.1044.
+    A second jump within these steps starts from a difference that is not larger.
+  - *A larger ratio.* A first-order step makes the newest difference zero. Orders 2, 3 and 4 then read only zeros, so all four differences are zero after four steps.
+    A smaller jump within these steps does not change this: the order never exceeds the number of zero differences by more than one.
+
+  The code uses 1.104 and a doubled step as limits. Both lie inside the checked ranges, so a rounded ratio still selects a covered case.
+  The startup ramp, and the ramp after a restart with too few stored states, add a bounded number of steps.
+  The steps between the computed checks are proved by hand. The result says that perturbations stay bounded for y' = 0.
+  It does not cover rounding errors in the solution, how accurate a step is, or how strongly stiff components are damped.
 - **Implicit schemes overestimate unstable modes.** For a locally unstable mode
   dy/dt = λy with λ > 0 (thermal runaway during a quench), implicit Euler produces the
   growth factor 1/(1 − λh), which exceeds the exact e^{λh} and diverges as λh → 1.
@@ -172,7 +186,7 @@ its restart file. The loader takes these for valid states.
 | Supported schemes | Static, θ-family (θ = 0, ½, ⅔, 1), BDF2…BDF5, derivative/mass/stiffness-only (`src/sparse/en_SolverEnums.hpp:46-61`) |
 | Coefficients | `compute_bdf_coefficients()` + `compute_bdf_coeffs_p()`, `cl_IWG_Timestep.cpp` |
 | History combination | `collect_qhist()` |
-| Startup ramp | step k runs BDF-min(k, p) |
+| Startup ramp | step k runs at most BDF-min(k, p); BDF5 runs lower after a jump (`bdf5_order_after_jump`) |
 | Weights of the derivative | `rate_weights()`, `cl_IWG_Timestep.cpp` |
 | Error estimate | `estimate_time_error()`, `cl_FEM_Controller.cpp`; `StepHistory::defect()` |
 | Rejection handling | `reset_fields()` (one step) / savepoints (multi-step, coupled) |

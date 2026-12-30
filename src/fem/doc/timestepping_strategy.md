@@ -46,7 +46,7 @@ than re-anchoring the ramp from BDF1, because every dump the current writer prod
 
 If successive steps grow by a constant factor, BDF2 to BDF5 lose zero stability at the ratios
 in the second column (Hairer et al. 1993, §III.5, Exercise 2). The controller uses the BDF order
-of the next step to select the growth limit (`timestep_growth_limit`).
+of the startup ramp for the next step to select the growth limit (`timestep_growth_limit`).
 
 | order | steady ratio at which stability is lost | max growth per step |
 |---|---|---|
@@ -61,6 +61,19 @@ twice the last accepted step (§3.2). Guidance: HTS flux-front transients have l
 regularity, so orders above 2 rarely justify their tighter ratio bounds and higher
 perturbation sensitivity. Prefer `bdf1` or `bdf2`; treat `bdf5` as experimental. BDF5 is
 also only A(α)-stable (α ≈ 51.8°).
+
+**BDF5 lowers its order at a jump.** A step more than 1.104 times as long as the one before is a jump.
+It runs at order 2. The next three steps run at orders 3, 4 and 4, and then order 5 returns
+(`bdf5_order_after_jump` in `fn_FEM_timestep_control.hpp`). A new jump starts this sequence again.
+If the step is more than twice as long, the orders are 1, 2, 3 and 4 instead. This can happen in thermal sub-steps and at a restart with `adapt timestep : false`.
+The rule changes the order, not the step size. With it, BDF5 is zero stable for every sequence of steps
+(`bdf_timestepping_theory.md`, §5).
+
+- The first steps of a run grow by 1.5, 1.4 and 1.2. These are jumps, so a run that grows freely reaches order 5 at step 8.
+- Jumps also occur when fewer steps fit before the next save point, and when Δt recovers after a rejection.
+  A deck with few steps per save interval may therefore run many steps below order 5.
+- The magnetic and thermal equations apply the rule separately to their own steps. The log shows the order of the magnetic equation.
+- The rule does not apply to BDF2 to BDF4, or to the separate time integration of circuit elements.
 
 ## 3. Step-Size Control
 

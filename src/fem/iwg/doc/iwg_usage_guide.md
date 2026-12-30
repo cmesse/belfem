@@ -945,13 +945,15 @@ qhist = β0 q0 − β1 q1 + β2 q2 − β3 q3 + β4 q4, truncated to the order t
 coefficients dirty; the first element assembly of a step recomputes them once, using the
 `delta_time()` set at that moment. No manual call is needed.
 
-**Startup order ramp:** a BDF-p run needs p history states. The order that runs is
-`ramped_order()` (`cl_IWG_Timestep.hpp`): min(p, n), where n is the number of `shift_fields()`
+**Startup order ramp:** a BDF-p run needs p history states. The order of the ramp is
+`ramp_order()` (`cl_IWG_Timestep.hpp`): min(p, n), where n is the number of `shift_fields()`
 calls so far, and n = 0 counts as 1. The controller calls `shift_fields()` at the start of every
 step, so its step k runs BDF-min(k, p): step 1 runs BDF1, step 2 BDF2, and so on until the
 requested order is reached. A driver that calls `shift_fields()` only after the solve runs BDF1 on
 both step 1 and step 2. A rejected timestep (`reset_fields()`) rolls the counter back by one.
-`order_pending()` reports the order the next assembly will run.
+BDF5 runs below the ramp order during and shortly after a step more than 1.104 times as long as the one before
+(`bdf5_order_after_jump`). `order_pending()` reports the order the next assembly will run. Call it only after
+`delta_time()` is set for that step.
 
 ### Newton Jacobian for Nonlinear Time-Stepping
 

@@ -215,8 +215,7 @@
                 }
             }
 
-            // default dispatch; compute_bdf_coefficients may override this
-            // during the startup ramp of a BDF-p run
+            // compute_bdf_coefficients may select a lower order
             mTimestepActive = mTimestep ;
             mCoeffsDirty = true ;
 
@@ -414,22 +413,19 @@
                 }
             }
 
-            // Run the highest order the populated history supports to avoid reading an empty mH
-            // slot.
-            const uint tOrder = this->ramped_order() ;
-            mOrderActive = tOrder ;
-
             BELFEM_ASSERT( mDeltaTime > 0.0,
                 "delta_time must be set before the BDF coefficients are computed" );
 
 #if !defined( NDEBUG ) || defined( DEBUG )
-            // the coefficient formulas read tOrder-1 previous step sizes
-            for ( uint k=0; k+1<tOrder; ++k )
+            for ( uint k=0; k+1<this->ramp_order(); ++k )
             {
                 BELFEM_ASSERT( mH( k ) > 0.0,
                     "Invalid BDF history step size mH(%u)", ( unsigned int ) k );
             }
 #endif
+
+            const uint tOrder = this->next_order() ;
+            mOrderActive = tOrder ;
 
             // update BDF coefficients using current mDeltaTime (upcoming step)
             // and mH values (previous steps, already shifted)

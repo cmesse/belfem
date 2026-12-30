@@ -16,6 +16,7 @@
 #include "cl_IWG.hpp"
 #include "en_SolverEnums.hpp"
 #include "cl_TimestepMatrices.hpp"
+#include "fn_FEM_timestep_control.hpp"
 
 namespace belfem
 {
@@ -64,8 +65,7 @@ namespace belfem
             // number of timesteps started ( shifted ), drives the startup order ramp
             uint mStepCount = 0 ;
 
-            // order of the scheme actually running this step ( startup ramp
-            // may run below the configured mOrder ); consumed by collect_qhist
+            // order that runs this step, at most mOrder
             uint mOrderActive = 1 ;
 
             // remember whether the scheme was configured with a stiffness matrix
@@ -77,8 +77,6 @@ namespace belfem
                     Matrix< real > & aJ,
                     Vector< real > & aRHS );
 
-            // scheme that actually runs this step; differs from mTimestep only
-            // during the startup ramp of a BDF-p run ( step 1: BDF1, step 2: BDF2, ... )
             void
             ( IWG_Timestep:: * mTimestepActive )(
                     Matrix< real > & aJ,
@@ -114,7 +112,6 @@ namespace belfem
             EulerMethod
             method() const override;
 
-            // BDF order actually running this step ( startup ramp )
             uint
             order_active() const;
 
@@ -122,6 +119,11 @@ namespace belfem
             // order_active(), before the step has been assembled
             uint
             order_pending() const;
+
+            // order of the startup ramp alone; the limit of the step growth follows this one,
+            // since growth by the limit of a lowered order would be the next jump
+            uint
+            ramp_order() const;
 
 //------------------------------------------------------------------------------
 
@@ -142,7 +144,6 @@ namespace belfem
 
             /**
              * Call after shift_fields() and after setting delta_time for the upcoming step.
-             * Selects the startup order and computes the variable-step BDF coefficients.
              * compute_jacobian_and_rhs() calls this lazily when the coefficients are dirty.
              */
             void
@@ -273,31 +274,13 @@ namespace belfem
         private:
 //------------------------------------------------------------------------------
 
-            // The startup ramp, in one place. BDF-p needs p history states, so
-            // the first steps run the highest order the history supports.
-            // Const and side-effect free, so it can be asked before the lazy
-            // recompute has fired; compute_bdf_coefficients assigns its result
-            // to mOrderActive, and order_pending() reports it to the log.
+            // Call after setting delta_time for the coming step.
             inline uint
-            ramped_order() const
+            next_order() const
             {
-                switch( mMethod )
-                {
-                    case( EulerMethod::BackwardDifference2 ) :
-                    case( EulerMethod::BackwardDifference3 ) :
-                    case( EulerMethod::BackwardDifference4 ) :
-                    case( EulerMethod::BackwardDifference5 ) :
-                    {
-                        return ( mOrder > 1 && mStepCount < mOrder )
-                                ? ( mStepCount > 0 ? mStepCount : 1 )
-                                : mOrder ;
-                    }
-                    default :
-                    {
-                        // every other scheme is single-state
-                        return 1 ;
-                    }
-                }
+                const uint tOrder = this->ramp_order() ;
+                return mMethod == EulerMethod::BackwardDifference5 ?
+                    bdf5_order_after_jump( tOrder, mDeltaTime, mH ) : tOrder ;
             }
 
 //------------------------------------------------------------------------------
@@ -465,8 +448,6 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        // BDF order actually running this step ( startup ramp may sit below
-        // the configured order ); the controller's step-growth clamp reads it
         inline uint
         IWG_Timestep::order_active() const
         {
@@ -480,7 +461,31 @@ namespace belfem
         inline uint
         IWG_Timestep::order_pending() const
         {
-            return mCoeffsDirty ? this->ramped_order() : mOrderActive ;
+            return mCoeffsDirty ? this->next_order() : mOrderActive ;
+        }
+
+//------------------------------------------------------------------------------
+
+        // BDF-p needs p history states: the first steps run the highest order the history supports
+        inline uint
+        IWG_Timestep::ramp_order() const
+        {
+            switch( mMethod )
+            {
+                case( EulerMethod::BackwardDifference2 ) :
+                case( EulerMethod::BackwardDifference3 ) :
+                case( EulerMethod::BackwardDifference4 ) :
+                case( EulerMethod::BackwardDifference5 ) :
+                {
+                    return ( mOrder > 1 && mStepCount < mOrder )
+                            ? ( mStepCount > 0 ? mStepCount : 1 )
+                            : mOrder ;
+                }
+                default :
+                {
+                    return 1 ;
+                }
+            }
         }
 
 //------------------------------------------------------------------------------

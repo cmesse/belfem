@@ -892,6 +892,8 @@ sections:
               `scheme` and `method` are read at the same site — genuine aliases.
               Example decks use `method`. Enum list verified 2026-08-11 against
               the parse site by both auditors and re-checked here.
+              bdf5 lowers its order at a step more than 1.104 times as long as
+              the one before and returns to order 5 four steps after the last jump.
           anderson stabilization:
             type: bool
             anchor: '"anderson stabilization"'
