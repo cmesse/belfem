@@ -57,7 +57,7 @@ namespace belfem
         void
         process_block( mesh::Block * aBlock );
 
-        // a swap renames the sides of an element; needs facets with the same nodes as their side
+        // A swap renames the element sides. Each facet must have the same nodes as its side.
         void
         relink_facets();
 

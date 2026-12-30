@@ -243,7 +243,7 @@ namespace belfem
     {
         Cell< mesh::Node * > tNodes ;
 
-        // the facets of the mesh are only collected by finalize()
+        // mMesh->facets() can still be empty before finalize()
         for ( mesh::SideSet * tSideSet : mMesh->sidesets() )
         {
             for ( mesh::Facet * tFacet : tSideSet->facets() )
@@ -256,7 +256,7 @@ namespace belfem
                 if ( ! tMaster->is_flagged() && ( tSlave == nullptr || ! tSlave->is_flagged() ) ) continue ;
 
                 const uint tMasterSide = mesh::compute_facet_index( tFacet, tMaster, tNodes );
-                BELFEM_ERROR( tMasterSide < BELFEM_UINT_MAX, "Facet %lu is no side of its master element %lu",
+                BELFEM_ERROR( tMasterSide < BELFEM_UINT_MAX, "Facet %lu is not a side of its master element %lu",
                     ( long unsigned int ) tFacet->id(), ( long unsigned int ) tMaster->id() );
 
                 this->check_facet_nodes( tFacet, tMaster, tMasterSide );
@@ -265,7 +265,7 @@ namespace belfem
                 if ( tSlave != nullptr )
                 {
                     const uint tSlaveSide = mesh::compute_facet_index( tFacet, tSlave, tNodes );
-                    BELFEM_ERROR( tSlaveSide < BELFEM_UINT_MAX, "Facet %lu is no side of its slave element %lu",
+                    BELFEM_ERROR( tSlaveSide < BELFEM_UINT_MAX, "Facet %lu is not a side of its slave element %lu",
                         ( long unsigned int ) tFacet->id(), ( long unsigned int ) tSlave->id() );
 
                     this->check_facet_nodes( tFacet, tSlave, tSlaveSide );

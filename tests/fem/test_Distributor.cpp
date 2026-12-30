@@ -28,7 +28,7 @@ using namespace belfem::test;
 
 namespace
 {
-    // collective: checks that the values of all ranks add up to aExact
+    // all ranks must call this function
     void
     expect_total( const uint aValue, const uint aExact )
     {

@@ -174,7 +174,6 @@ namespace
                 tFacet->master()->get_nodes_of_facet( tFacet->index_on_master(), tNodes );
                 for ( uint k=0; k<tNodes.size(); ++k ) EXPECT_EQ( tFacet->element()->node( k ), tNodes( k ) );
 
-                // facet normals must point out of the master
                 const mesh::Node * p = tNodes( 0 );
                 const mesh::Node * q = tNodes( 1 );
                 const mesh::Node * r = tNodes( 2 );
@@ -245,7 +244,7 @@ namespace
         }
         tField->initialize();
 
-        // impose_alpha does not fill these fields
+        // impose_alpha creates alpha as zero and Tinf with one value for all nodes
         Mesh & tParts = * tField->mesh() ;
         tParts.field_data( "T" ).fill( 0.5 * ( gHot + gCold ) );
         if ( comm_rank() == 0 )
