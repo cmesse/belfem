@@ -17,6 +17,7 @@ set( SOURCES
         test_CurveFactory.cpp
         test_BfmFile.cpp
         test_ExodusWriter.cpp
+        test_MeshNeighbors.cpp
         test_TensorMeshBSpline.cpp
         )
 

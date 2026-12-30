@@ -2724,6 +2724,13 @@ namespace belfem
                 {
                     graph::Vertex * tFacet = tFacets(
                         find_index_in_unique_cell( tUniqueKeys, tKeys( tCount++ ) ) );
+
+                    BELFEM_ERROR( tFacet->number_of_vertices() < 2,
+                        "Elements %lu, %lu and %lu meet at one facet, but only two elements can share a facet",
+                        ( long unsigned int ) tFacet->vertex( 0 )->id(),
+                        ( long unsigned int ) tFacet->vertex( 1 )->id(),
+                        ( long unsigned int ) tElement->id() );
+
                     tFacet->insert_vertex( tElement );
                 }
             }
