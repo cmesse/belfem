@@ -63,8 +63,8 @@ permission to edit source — the session is read-only by default. Do not implem
 ### 4 — Implement
 
 Apply the plan as approved. Write comments last and keep them short (`doc/commenting_guidelines.md` §4:
-three lines unless they contain a citation, contract or table; tests get one line). Jury findings, rounds and
-reviewer names go in the devlog, never into a source comment. Keep the diff to the plan's scope; a discovery that widens it comes
+three lines unless they contain a citation, contract or table; tests get one line). Before the commit, every added comment goes through a Codex prose sweep (luna,
+medium), also in scripts and tests; check each edit against the code. Jury findings, rounds and reviewer names go in the devlog, never into a source comment. Keep the diff to the plan's scope; a discovery that widens it comes
 back here as a plan amendment, not as extra hunks. Syntax-gate what you write
 (`-fsyntax-only` with `-std=gnu++17` and the real warning flags — below the compile rung, say so),
 and never call it verified on that basis.
@@ -101,6 +101,18 @@ and never call it verified on that basis.
   preconditioner can still converge to the right answer: compare the Jacobian with an independent
   derivative, and where speed is part of the contract bound the iterations from above.
 
+**What a check proves** (tests, gates, measurements and scripts alike):
+
+- **It counts what it looked at.** "All hold" over an empty set is no result; a test run states how many tests ran.
+- **A gate runs twice before it counts:** on a wrong case, where it must fail, and on a right one, where it must pass.
+  Read the message of the failure: a build error, an old binary or an earlier guard is not a catch.
+- **The sample holds the case that decides.** Name the rare case and show that it is in it. Give the result per row or
+  file beside every total, mean or maximum.
+- **Count which path gave the result.** A fallback hides that the new path failed.
+- **The reference takes the same test.** If it fails too, the result says nothing about the subject until the cause is found.
+- **Start a tool once as its user does,** outside the test runner.
+- **Advice in an error message is code.** Walk through what happens when it is followed.
+
 ### 5 — Code jury
 
 **Shared checkout:** `git diff HEAD -- <your files> > tmp/ai_exchange/<slug>.diff` and dispatch
@@ -126,6 +138,11 @@ auditors agree on is still a hypothesis: name the case that would break it and t
 
 Report the reconciliation. Never apply a finding inside the round that raised it. Then hand
 Christian the gate to run — **he runs builds and binaries**, not you.
+
+**Can the case occur at all?** Before a repair is proposed, name the caller and the state that produce it under BELFEM's
+contracts, and say what a normal release run does. If there is none, the finding gets a sentence in the record and no
+repair; hardening is Christian's choice and is called that. After a ruling, look for the evidence it makes void, not
+only for the old sentence.
 
 **Repair the class, not the case** (`L-25`). Before editing write: the finding is an instance of …, its
 members are …. Repair the list, with a test per repair. One in six errors of December 2026 came from an
