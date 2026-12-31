@@ -176,6 +176,27 @@ TEST( BfmFile, MeshRoundTrips )
     EXPECT_EQ( tLoaded->sideset( 10 )->number_of_facets(), 1u );
 }
 
+TEST( BfmFile, AMeshReadByItsPathHasTheDimensionOfTheFile )
+{
+    if ( belfem::comm_size() != 1 )
+    {
+        GTEST_SKIP() << "serial-only fixture" ;
+    }
+
+    SavedMesh tSaved( "bypath" );
+    belfem::Mesh tLoaded( tSaved.path(), 0, false, false );
+
+    EXPECT_EQ( tLoaded.number_of_dimensions(), 2u );
+    ASSERT_EQ( tLoaded.number_of_nodes(), tSaved.mMesh.number_of_nodes() );
+    for ( const belfem::mesh::Node * tNode : tSaved.mMesh.nodes() )
+    {
+        for ( belfem::uint i = 0; i < 3; ++i )
+        {
+            EXPECT_EQ( tLoaded.node( tNode->id() )->x( i ), tNode->x( i ) ) << "node " << tNode->id() ;
+        }
+    }
+}
+
 TEST( BfmFile, MissingGitStampLoads )
 {
     if ( belfem::comm_size() != 1 )

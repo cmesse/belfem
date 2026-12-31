@@ -164,6 +164,10 @@ namespace belfem
             {
                 mMesh = new Mesh( tNumDimensions );
             }
+            else
+            {
+                mMesh->set_number_of_dimensions( tNumDimensions );
+            }
 
             mProto = new ProtoMesh( mMesh ) ;
 
