@@ -176,7 +176,7 @@ namespace
 
 //------------------------------------------------------------------------------
 
-TEST( SideCoating, OuterEdgesHangOnTheRim )
+TEST( SideCoating, OuterEdgesHangOnTheRimByDefault )
 {
     if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
 
@@ -187,7 +187,6 @@ TEST( SideCoating, OuterEdgesHangOnTheRim )
         tDir.write( "box.msh", box_mesh( tTwist, false ) );
         const std::string tDeck = tDir.write( "input.conf", coated( gDeck ) );
 
-        CoatingGuard tGuard( true );
         for ( const bool tFresh : { true, false } )
         {
             SCOPED_TRACE( tFresh ? "fresh mesh" : "saved mesh" );
@@ -211,7 +210,7 @@ TEST( SideCoating, OuterEdgesHangOnTheRim )
             }
         }
 
-        mesh::tie_coating_trace() = false ;
+        CoatingGuard tGuard( false );
         backdate( "box.bfm" );
         const auto tWritten = std::filesystem::last_write_time( "box.bfm" );
         CoatedCase tSetup( tDeck );
@@ -315,8 +314,21 @@ TEST( SideCoating, WrongTiesAreFound )
 
     tHang( tOuter, tRim, 1.0 );
     EXPECT_EQ( tCheck(), "" );
+    mesh::Basis * tTopRim = tInner->source( 0 );
     tHang( tInner, tNext->edge( tIsRight ? 3 : 2 )->source( 0 ), 1.0 );
-    EXPECT_NE( tCheck().find( "two air values" ), std::string::npos );
+    EXPECT_NE( tCheck().find( "two values" ), std::string::npos );
+    tHang( tInner, tTopRim, -1.0 );
+    EXPECT_NE( tCheck().find( "two values" ), std::string::npos );
+
+    ASSERT_GT( tMesh->abstract_nodes().size(), 0u );
+    tInner->reset_source_container();
+    tInner->allocate_source_container( 2 );
+    tInner->add_source( tTopRim, 1.0 );
+    tInner->add_source( tMesh->abstract_nodes()( 0 ), 1.0 );
+    EXPECT_NE( tCheck().find( "two values" ), std::string::npos );
+
+    tHang( tInner, tTopRim, 1.0 );
+    EXPECT_EQ( tCheck(), "" );
 }
 
 TEST( SideCoating, AnInvalidWeightStaysInTheRow )
@@ -571,12 +583,15 @@ TEST( SideCoating, TheTagNeedsACoatedTape )
     InputFile tBare( tDir.write( "bare.conf", gDeck ) );
     InputFile tCoated( tDir.write( "coated.conf", coated( gDeck ) ) );
 
-    const string tBareText   = fem::maxwell::mesh_config_text( tBare );
-    const string tCoatedText = fem::maxwell::mesh_config_text( tCoated );
+    const string tLine = "coating.outer = tied" ;
 
-    CoatingGuard tGuard( true );
+    const string tBareText = fem::maxwell::mesh_config_text( tBare );
+    EXPECT_EQ( tBareText.find( tLine ), string::npos );
+    EXPECT_NE( fem::maxwell::mesh_config_text( tCoated ).find( tLine ), string::npos );
+
+    CoatingGuard tGuard( false );
     EXPECT_EQ( fem::maxwell::mesh_config_text( tBare ), tBareText );
-    EXPECT_NE( fem::maxwell::mesh_config_text( tCoated ), tCoatedText );
+    EXPECT_EQ( fem::maxwell::mesh_config_text( tCoated ).find( tLine ), string::npos );
 }
 
 #endif // BELFEM_HDF5

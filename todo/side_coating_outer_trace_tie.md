@@ -7,11 +7,10 @@ bottom level, which is itself anchored to the air, so the outer trace is the air
 of a cut; a setup check refuses a rim where the top level has another value.
 **Module:** `src/fem/kernel` ( `ThinShellFactory` ), `src/fem/maxwell` ( mesh cache tag ), `tests/fem`
 **AIs involved:** Claude ( plan, code ); jury: Codex `gpt-6.3-astra`, Grok `grok-4.7`, Fable
-**Status:** v2 implemented with the six fixes of the code jury and committed, switch off. `ctest` 19/19 in Release/Blaze and Debug/Armadillo ( sandbox ), incl. `femmpi` on 2 and 4 ranks. R8.5 done. Open: R8.4 ( stack still running, tape deck stopped ), O1. DR-213 stays open for ( b ), ( d ) and O1.
+**Status:** implemented 2026-12-22, tied by default since 2026-12-31 ( §8 ). At the first commit: `ctest` 19/19 in Release/Blaze and Debug/Armadillo ( sandbox ), incl. `femmpi` on 2 and 4 ranks. R8.5 done. Open: D6, the quench ( both runs of the tape deck continue ). DR-213 stays open for ( f ), ( g ) and the quench.
 
 > **Scope guards:**
-> - The tie stays behind the existing switch, `false` by default, not readable from a deck ( ruling
->   2026-08-26, DR-53 ). Changing the default is O1, Christian's.
+> - The switch is not readable from a deck ( ruling 2026-08-26, DR-53 ). Tied is the default since the ruling on O1, 2026-12-31.
 > - Not touched: `mFuseEdges` ( the fuse without a wall ), the wall kernel, the cohomology core, the
 >   anchors in `MaxwellFactory`.
 > - DR-213 ( d ), the field of a buffer master in `compute_h_side_connector`, stays in the row.
@@ -123,8 +122,7 @@ multiplier ( a new parameter or a zero diagonal ).
 
 ## 5. Open Design Questions
 
-- **O1 — default.** After R8 the tied wall could become the behaviour of `edge coating : on`. It changes
-  results of two shipped decks and lifts a standing constraint of DR-53. Christian.
+- **O1 — default.** Ruled by Christian 2026-12-31: tied. Steps in §8.
 - **O2 — end faces.** The bottom and top face of the wall have both edges tied, so they are air faces
   like the outer one. For the plated tape that is right only if the plating ends with the outer layer;
   the copper of the wall and of the outer layer are joined through the inner face. No change proposed.
@@ -145,6 +143,24 @@ multiplier ( a new parameter or a zero diagonal ).
 DR-213 is struck only if R8 is green including R8.5, its setup test for ( b ) is done, O1 is ruled, and ( d ) is resolved or ruled. Otherwise the row
 gets the results and stays.
 
-## 8. Audit Trail
+## 8. Tied as the Default ( ruling 2026-12-31 )
 
-Exchange: `tmp/ai_exchange/review_side_coating_tie.md`.
+`tape_with_contact_and_defect`, both settings, every 10 ms up to 280 ms ( J/Jc 1.38, T_max 77.02 K, no quench yet ): J in the
+superconductor equal to 0.07 % of its peak, node-to-node roughness at the rim equal ( 4.7 % ), in the silver lower when tied
+( 5.2 against 8.8 % ), highest J of the coating 25 % lower, voltage and `dotQ` 0.4 % higher, 3 % fewer step attempts. Node values
+are averages over elements; a pattern inside single elements would not show.
+
+- [x] D1 `tie_coating_trace()` returns true at the start. The switch stays, not a deck key: tests and comparisons need both settings.
+- [x] D2 Caches and restart files need no new code: the tag line `coating.outer = tied` rebuilds an old cache made from a `.msh`;
+      a named `.bfm` with free walls and a restart file without `coating_tied` are refused ( existing tests `FilesWithAnotherTieAreRefused` ).
+- [x] D3 A rim whose bottom and top edge resolve to different sources is now refused at setup ( `check_coating` ). Accepted: one outer
+      value cannot represent both.
+- [x] D4 Guides: `side_coating_wall_element.md` §3.4, the summary of implemented parts, `input_file_reference.md` and `input_schema.yaml` ( `edge coating` ).
+- [x] D5 Gates: 21 of 21 programs in Release/Blaze and Debug/Armadillo, MPI on 2 and 4 ranks; setup and two steps of the four shipped
+      decks that name `edge coating` ( two have it off, run with it on ), on 1 and 4 ranks, no refusal. A deck without coating keeps
+      its tag ( tested ) and builds no wall ( read ).
+- [ ] D6 Not settled here: behaviour during a quench ( both runs continue ), the other open points of DR-213.
+
+## 9. Audit Trail
+
+Exchange: `tmp/ai_exchange/review_side_coating_tie.md`. The default: `tie_default*`.

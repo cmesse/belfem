@@ -5306,8 +5306,9 @@ namespace belfem
                             tTrace == mesh::CoatingTrace::None
                             || tTrace == ( hdf5::dataset_exists( tGroup, "coating_tied" ) ?
                                            mesh::CoatingTrace::Tied : mesh::CoatingTrace::Free ),
-                            "%s was written with another tie of the coating walls and cannot be "
-                            "resumed. Delete it, or set restart : false in the timestep section.",
+                            "the tie of the coating walls recorded in %s does not match the mesh, so the run "
+                            "cannot resume from it. It may come from an older version. Delete it, or "
+                            "set restart : false in the timestep section.",
                             aPath.c_str() );
                     }
 

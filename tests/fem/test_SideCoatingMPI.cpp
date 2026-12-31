@@ -33,7 +33,6 @@ TEST( SideCoatingMPI, OuterEdgesHaveTheRowOfTheRimOnEveryRank )
     tDir.write( "box.msh", box_mesh( 0.0, false ) );
     const std::string tDeck = tDir.write( "input.conf", coated( gDeck ) );
 
-    CoatingGuard tGuard( true );
     fem::MaxwellFactory tFactory( tDeck );
     auto tKernel = tFactory.create_magnetic_kernel();
     fem::DofManager * tField = tKernel->dofmgr();

@@ -73,7 +73,7 @@ namespace belfem
         bool &
         tie_coating_trace()
         {
-            static bool aTie = false ;
+            static bool aTie = true ;
             return aTie ;
         }
 
@@ -167,7 +167,8 @@ namespace belfem
                 tTrace == CoatingTrace::None
                 || tTrace == ( tie_coating_trace() ? CoatingTrace::Tied : CoatingTrace::Free ),
                 "the outer edges of the coating walls in %s are not %s, as this run needs them. "
-                "If this is a .bfm file, delete it and start from the .msh.",
+                "If this is a .bfm or .hdf5 file, it may come from an older version: remove it and "
+                "start from the .msh.",
                 aLabel.c_str(),
                 tie_coating_trace() ? "tied to the rim" : "free" );
 
@@ -203,10 +204,13 @@ namespace belfem
                         for ( const auto & tEntry : tDifference )
                         {
                             BELFEM_ERROR( std::abs( tEntry.second ) < 1e-9,
-                                "the rim edge at ( %g, %g, %g ) of thin shell %lu has two air values: bottom and "
-                                "top differ by %g times %s %lu. The outer edge of its coating wall cannot be tied.",
+                                "the rim near ( %g, %g, %g ) of thin shell %s has two values: the coefficients of its "
+                                "bottom and top edge differ, for example by %g for %s %lu. The coating wall needs "
+                                "a single value. Check for another tape, a cut or a conductor at this place. To run "
+                                "without the wall, set edge coating : off and remove edge coating width; if the deck "
+                                "names a .bfm or .hdf5 mesh, rebuild it from the .msh.",
                                 tA->node( 0 )->x(), tA->node( 0 )->y(), tA->node( 0 )->z(),
-                                ( long unsigned int ) tShell->id(),
+                                tShell->label().c_str(),
                                 tEntry.second,
                                 to_string( tEntry.first->entity_type() ).c_str(),
                                 ( long unsigned int ) tEntry.first->id() );

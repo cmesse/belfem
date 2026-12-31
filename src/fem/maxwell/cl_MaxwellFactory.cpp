@@ -332,7 +332,7 @@ namespace belfem
                          filename( tMeshPath ).c_str() );
             }
 
-            // the one setting the tag carries that changes the DISCRETIZATION
+            // a setting the tag carries that changes the DISCRETIZATION
             // of the thin shells, not just the run: a file built with ghost
             // facets ( duplicate interface dofs ) under a deck that asks for
             // none, or the reverse, is refused rather than warned about --
@@ -2617,7 +2617,7 @@ namespace belfem
             if ( tCount.first > 0 )
             {
                 message( InfoLevel::Default,
-                    "    coating walls tied to the air at %lu rim edges, %lu of them with a cut",
+                    "    coating walls tied to the rim at %lu rim edges, %lu of them with a cut",
                     ( long unsigned int ) tCount.first, ( long unsigned int ) tCount.second );
             }
 

@@ -96,6 +96,7 @@ Details: dl20260814_doc_sweep_fixes_and_release_packaging. Owed gates: real
 - **2026-12-28** — DR-229 ( filed the same day ): on one process every PETSc solve uses the matrix it is given; DR-229 struck — live 8, archive 214. `dl20261228_petsc_one_process_matrix`.
 - **2026-12-28** — DR-226: the 2D `background` run gives the imposed field, `pancake` passes six runs without a crash; DR-226 struck — live 7, archive 215. `dl20261228_small_round`.
 - **2026-12-30** — DR-227: `bdf5` lowers its order at a jump of the step size and is zero stable for every sequence of steps; DR-227 struck — live 7, archive 217. `dl20261230_bdf5_order_drop_and_thermal_catch_up`.
+- **2026-12-31** — DR-213: the coating wall is tied by default ( ruling ); the row stays open for the pure-metal gate, the gauge term and a comparison during a quench. `dl20261231_side_coating_tied_by_default`.
 
 todo/debt_register.md (the row-level lens) · dl20260615_architecture_structure_review ·
 dl20260805_cross_review_tooling · dl20260809_todo_currentness_sweep ·

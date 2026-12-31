@@ -32,8 +32,8 @@ namespace belfem
             Other = 3
         };
 
-        //! experimental, false by default, not a deck key; set it to the same value on
-        //! every rank before the factory is constructed
+        //! True by default, not a deck key. False leaves the outer edges free, for comparisons.
+        //! Set the same value on every rank before constructing the factory.
         bool &
         tie_coating_trace();
 

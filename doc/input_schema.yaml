@@ -121,6 +121,10 @@
 # holds a buffer layer and lacks the line, or if it holds a buffer layer and its
 # tag is not the tag of the deck (without a buffer layer: a warning).
 #
+# The tag for a deck with `edge coating : on` contains `coating.outer = tied`.
+# A cache without it may have walls with free outer edges, so it is rebuilt. A
+# .bfm or .hdf5 mesh with such walls that is named in the deck is refused.
+#
 # The mesh file also records, outside the tag, which boundary planes hold an
 # edge of a tape with a buffer layer and of which kind each plane was (symmetry,
 # period, other), and which curves belong to a tape with an open long edge.
@@ -950,13 +954,18 @@ sections:
               its meta group is absent or differs from the tag of the current
               mesh. Other nodes were tied at the edges of the buffer.
 
+              If the mesh has coating walls, a dump without coating_tied in
+              its meta group is refused. It may have been written with free
+              outer edges of the coating walls.
+
               A dump is refused if discretization in its meta group differs
               from the tag of the current mesh ( another period, other
               terminals, another cut algorithm or tape side ), or if
               layer_thicknesses ( layers and coating widths ) differs by more
-              than 1e-9 relative. A dump with neither entry is accepted with a
-              line in the log; one with discretization but, on a deck with
-              thin shells, without layer_thicknesses is refused.
+              than 1e-9 relative. If both entries are absent, these two checks
+              accept the dump, with a line in the log; one with discretization
+              but, on a deck with thin shells, without layer_thicknesses is
+              refused.
 
               On a periodic deck with a thermal solver, a dump without
               periodic_temperature in its meta group is refused. It may have
@@ -1506,7 +1515,9 @@ sections:
         anchor: '"edge coating"'
         note: >
           Requests side connector walls. Requires 3-D, first-order thin shell.
-          The flag calls create_side_connectors, which is live.
+          The flag calls create_side_connectors, which is live. Setup stops if
+          the magnetic field on the top and bottom side of a coated edge
+          is not the same combination of unknowns, including signs and cut jumps.
       edge coating width:
         type: value
         dimension: length

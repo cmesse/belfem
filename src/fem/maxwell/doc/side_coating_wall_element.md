@@ -148,8 +148,8 @@ off), `ThinShellFactory::create()` builds one connector block per side curve
   duplication because temporary and layer edges reference original-normalized nodes, and
   the station-to-edge lookup keys are original-normalized as well (a side-curve station
   that is itself a cut duplicate resolves correctly);
-  outer nodes and outer edges are new entities of the wall. By default the outer edges
-  are **free unknowns**; see §3.4;
+  outer nodes and outer edges are new entities of the wall. The outer edges
+  hang on the bottom rim edge of their station; see §3.4;
 - assembles one **HEX8TB** element per station and layer gap, edge-driven with a
   per-station orientation flag, so the node-container ordering is not load-bearing;
 - builds one **recovery facet** per wall element into a hidden sideset (one sideset per
@@ -189,7 +189,7 @@ The wall's two thin dimensions are physical model data, stored as block thicknes
 mesh node positions of the outer sheet are partly a **drawing proxy** (chosen for
 visualization), a fact that drives the edge-function metric below.
 
-### 3.4 The outer edges: free by default, tied behind a switch
+### 3.4 The outer edges are tied to the rim
 
 Apart from contact resistance, the wall resistance is `r′ = ρ·h_path/t_w` only if the outer
 edges carry the air value. Free outer edges satisfy the natural condition n×e = 0. This makes the
@@ -206,8 +206,7 @@ The table gives the dissipation of the wall kernel per unit length, in units of 
 With one element across the wall, the tied value for this stack and these inner values reaches a
 minimum near 41 µm and rises again for wider walls. Discretization error causes this rise.
 
-`mesh::tie_coating_trace()` (`fn_coating_trace.hpp`) ties the outer edges. This experimental
-switch is off by default, and the input deck cannot set it. When it is on:
+BELFEM therefore ties the outer edges:
 
 - At every level, each outer edge hangs on the bottom rim edge of its station with weight 1.
   The bottom rim edge is anchored to the air or to a conductor afterwards. The outer edge
@@ -215,7 +214,15 @@ switch is off by default, and the input deck cannot set it. When it is on:
 - `mesh::check_coating` stops the setup if the bottom and top rim edges resolve to different
   sources. One outer value cannot represent both.
 - The mesh cache and the restart file record whether the outer edges are tied. BELFEM rejects
-  or rebuilds files that use the other setting.
+  or rebuilds files that use the other setting, for example files from versions with free edges.
+
+For comparisons, C++ code can leave the outer edges free with `mesh::tie_coating_trace() = false`
+(`fn_coating_trace.hpp`). The input deck cannot set this.
+
+With tied outer edges, no current crosses the outer, top or bottom face of the wall. The wall exchanges
+current only with the layers of its own tape, through its inner face. In a real stack, solder can
+also touch these faces. The model leaves this contact out: the outer edge takes the value of the
+soldered rim, but no current passes from the solder into the wall.
 
 ## 4. The edge function EF_HEX8TB (implemented)
 
@@ -461,7 +468,7 @@ through assembly, serial and multi-rank):
   `edge coating : on` (16-wall tape-stack case) construct the connector geometry
   and run real physics through it.
 
-- **Tied outer edges** behind `mesh::tie_coating_trace()`, off by default (§3.4). A regression
+- **Tied outer edges** (§3.4). A regression
   test drives a current from one tape half to the other at wall widths of 5, 10 and 20 µm. The
   voltage rises with the width for free outer edges and falls for tied ones.
 
