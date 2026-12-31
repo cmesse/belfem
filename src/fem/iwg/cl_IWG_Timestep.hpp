@@ -68,6 +68,8 @@ namespace belfem
             // order that runs this step, at most mOrder
             uint mOrderActive = 1 ;
 
+            real mTimeSinceCorner = BELFEM_INFINITY ;
+
             // remember whether the scheme was configured with a stiffness matrix
             bool mHaveStiffness = true ;
 
@@ -124,6 +126,12 @@ namespace belfem
             // since growth by the limit of a lowered order would be the next jump
             uint
             ramp_order() const;
+
+            /** Limits the order so that the step uses no state from before a corner of a source.
+             * Call after shift_fields() and after setting delta_time.
+             * @param aTime  time from the last corner to the start of the step, BELFEM_INFINITY if there is none */
+            void
+            set_time_since_corner( const real aTime );
 
 //------------------------------------------------------------------------------
 
@@ -279,8 +287,8 @@ namespace belfem
             next_order() const
             {
                 const uint tOrder = this->ramp_order() ;
-                return mMethod == EulerMethod::BackwardDifference5 ?
-                    bdf5_order_after_jump( tOrder, mDeltaTime, mH ) : tOrder ;
+                return std::min( bdf_order_after_jump( mOrder, tOrder, mDeltaTime, mH ),
+                                 bdf_order_after_corner( tOrder, mTimeSinceCorner, mH ) );
             }
 
 //------------------------------------------------------------------------------
@@ -462,6 +470,15 @@ namespace belfem
         IWG_Timestep::order_pending() const
         {
             return mCoeffsDirty ? this->next_order() : mOrderActive ;
+        }
+
+//------------------------------------------------------------------------------
+
+        inline void
+        IWG_Timestep::set_time_since_corner( const real aTime )
+        {
+            mTimeSinceCorner = aTime ;
+            mCoeffsDirty = true ;
         }
 
 //------------------------------------------------------------------------------

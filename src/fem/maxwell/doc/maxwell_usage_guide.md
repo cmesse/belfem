@@ -900,7 +900,7 @@ The factory selects them from the deck's `topology` section; a `thinshell`
 whose layer stack contains an HTS material gets `ThinShellSuperConductor`
 automatically.
 
-### 9.3 Ohmic Dissipation Global (`dotQ`)
+### 9.3 Ohmic Dissipation Globals (`dotQ`, `Q`)
 
 Alongside the node fields, the contributing h-domain kernels accumulate each
 element's ohmic dissipation into one mesh-wide global. BELFEM writes it to the
@@ -911,9 +911,12 @@ dotQ  =  ∫ rho |j|^2 dV        over the whole h-domain        [W]
 ```
 
 **`dotQ` is a power, not an energy.** The dot is the point of the name: it is a
-rate, in watts, at one instant. An AC loss per cycle is its time integral, and
-**nothing in BELFEM takes that integral** — integrate the per-timestep values
-from the Exodus file downstream.
+rate, in watts, at one instant. An AC loss per cycle is its time integral.
+
+**`Q` is that integral**, in joules (per metre of depth in a planar 2D model), from the start of the run to the saved time.
+The controller includes every accepted timestep, even if it is not saved. The labels `dotQ` and `Q` are reserved: BELFEM refuses a terminal pair with one of them. The loss of a cycle is `Q` at the end of the cycle minus `Q` at the start. A step at order 1 adds Δt times the loss at its end,
+which is the energy balance of implicit Euler. Any other step adds Δt times the average of the losses at its start and end.
+`Q` continues after a warm restart. If the restart file has no `Q`, the sum starts at zero at the restart.
 
 **Scope.** One scalar for the whole mesh. There is no per-element, per-block or
 per-domain breakdown, so a run cannot attribute loss separately to the tape, the
@@ -931,7 +934,7 @@ element, then summed across ranks:
 
 `reset_dotQ()` and `collect_dotQ()` bracket each `compute_jacobian_and_rhs()`
 and the assembly of the full matrices, which `Controller::finalize()` or `save_IV()` requests at most once per
-timestep, for the time error estimate or for the output. This assembly caches its loss and restores the previous `dotQ`; each
+timestep, for the time error estimate, for the output, or for `Q` in a run with heat. This assembly caches its loss and restores the previous `dotQ`; each
 `save_IV()` call writes the cached loss to `dotQ`.
 The value written for a timestep therefore comes from that pass at the
 timestep's final fields, summed over all ranks; it is not an average over the

@@ -160,6 +160,17 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
+            void
+            find_corners( const real aTime, real & aLast, real & aNext ) const override
+            {
+                for ( const Component * tComponent : mComponents )
+                {
+                    tComponent->find_corners( aTime, aLast, aNext );
+                }
+            }
+
+//-----------------------------------------------------------------------------
+
             uint
             number_of_nodes() const ;
 

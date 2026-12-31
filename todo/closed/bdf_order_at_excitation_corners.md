@@ -3,8 +3,7 @@
 **Date:** 2026-12-29
 **Purpose:** Keep BDF2 to BDF5 from differentiating across a known corner of a source.
 **Module:** fem/iwg, fem/kernel, numerics/sources, circuit
-**Status:** plan jury: Astra, Grok, Fable approve with changes; folded in below. D3 ruled by Christian: short steps, with a switch. Second plan round on D3, D8, D9: approve with changes, folded in.
-Owed before coding: exact block check for D8, the comparison runs. No source edited. Separate from, and after, `closed/bdf5_order_drop_at_jumps.md`.
+**Status:** DONE 2026-12-31, see `devlog/dl20261231_restart_after_corners.md`. O2 to O5 stay as documented limits; the list of deliberate breaks ( gate 3 and 7 ) was not run as a whole.
 
 ## Defect
 
@@ -63,7 +62,7 @@ State and saved fields are affected less; how much on an HTS deck is not measure
   Not covered: jumps of the value ( square, sawtooth, switches; O4 ), `userdefined`, diodes, a steep sigmoid. The guide says so.
 - **D10 Loss sum.** BELFEM writes the loss rate `dotQ` only at save points; no sum exists. From saved points alone the loss after a corner stays up
   to 14.7 % wrong. New mesh global: sum of Δt·dotQ over the accepted steps, added in `finalize`, kept in the restart file.
-- **D7 Thermal equation:** its own sources only. Joule heat follows the magnetic solution, whose corner a thermal substep cannot recover.
+- **D7 Thermal equation:** ~~its own sources only~~ the corners of all sources limit both equations.
 - **D5 Scope:** BDF2 to BDF5; the thermal equation with its own clock. Circuit inductors and capacitors have their own history and are
   of order 1 by default; higher orders there are O2.
 - **D6 Time-error estimate:** steps whose stencil contains a corner are left out and counted.
@@ -77,16 +76,16 @@ State and saved fields are affected less; how much on an HTS deck is not measure
 
 ## Steps
 
-- [ ] R1 `SourceFunction`: last corner at or before a time ( all ranks, no allocation ); rounding of the clock counts as reached
-- [ ] R2 Ramp and triangle sources of the circuit from rank 0 to all ranks at setup
-- [ ] R3 `IWG_Timestep`: the cap in `next_order()`; the controller sets the last corner per step and equation
-- [ ] R4 `StepHistory`: D6
-- [ ] R4b D10, with a restart test and 1, 2 and 4 ranks
-- [ ] R4a Landing and short steps in `divide_timestep`, `grow_timestep` and the controller; D8 in `IWG_Timestep`; key D9 with schema
-- [ ] R5 `gantry`, one HTS ramp-hold with losses, one triangle: old, cap only, and the variant of O1, against a run about eight times finer
+- [x] R1 `SourceFunction`: last corner at or before a time ( all ranks, no allocation ); rounding of the clock counts as reached
+- [x] R2 ~~Ramp and triangle sources of the circuit from rank 0 to all ranks at setup~~ rank 0 looks up the corners and broadcasts the two times
+- [x] R3 `IWG_Timestep`: the cap in `next_order()`; the controller sets the last corner per step and equation
+- [x] R4 `StepHistory`: D6
+- [x] R4b D10, with a restart test and 1, 2 and 4 ranks
+- [x] R4a Landing and short steps in `divide_timestep`, `grow_timestep` and the controller; D8 in `IWG_Timestep`; key D9 with schema
+- [x] R5 `gantry`, one HTS ramp-hold with losses, one triangle: old, cap only, and the variant of O1, against a run about eight times finer
       with the corner on the save grid. Loss over a fixed window after the corner with the same rule on the same save points, relative to
       the loss of the cycle; the first five save points; sum of U·dt against L·ΔI; steps, rejections, iterations
-- [ ] R6 Guides, `doc/input_file_reference.md` and `doc/input_schema.yaml`
+- [x] R6 Guides, `doc/input_file_reference.md` and `doc/input_schema.yaml`
 
 ## Gate and falsifiers
 

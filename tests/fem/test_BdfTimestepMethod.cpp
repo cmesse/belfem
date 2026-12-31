@@ -307,7 +307,7 @@ TEST( BdfCoefficients, VariableStepIsExactOnPolynomials )
 
     for( uint k = 0; k < 4; ++k )
     {
-        const real ( & tHist )[ 4 ] = k == 3 ? tSmooth : tWide ;
+        const real ( & tHist )[ 4 ] = k > 0 ? tSmooth : tWide ;
         IWG_Timestep * tIWG = make_iwg();
         BdfCoefficientProbe tProbe( *tIWG );
 
@@ -368,7 +368,7 @@ TEST( BdfCoefficients, WeightsAndDefectAreExactOnPolynomials )
 
     for( uint tOrder = 1; tOrder < 6; ++tOrder )
     {
-        const real ( & tSteps )[ 6 ] = tOrder == 5 ? tSmooth : tWide ;
+        const real ( & tSteps )[ 6 ] = tOrder > 2 ? tSmooth : tWide ;
         const real tHist[ 4 ] = { tSteps[ 1 ], tSteps[ 2 ], tSteps[ 3 ], tSteps[ 4 ] };
         IWG_Timestep * tIWG = make_iwg();
         BdfCoefficientProbe tProbe( *tIWG );
@@ -828,7 +828,11 @@ TEST( BdfFieldReset, LoweredOrdersSurviveResetSavepointAndRestart )
 
     const Cell< real > tRatios = { 1.0, 1.5, 1.4, 1.2, 1.1, 1.1, 1.1, 1.0, 2.0, 1.0, 1.0, 1.0,
                                    1.0, 2.0, 1.0, 1.5, 1.0, 1.0, 1.0, 1.0, 4.0, 1.0, 1.0, 1.0, 0.1 };
-    const Cell< uint > tBdf5   = { 1, 2, 2, 2, 3, 4, 4, 5, 2, 3, 4, 4, 5, 2, 3, 2, 3, 4, 4, 5, 1, 2, 3, 4, 5 };
+    const Cell< Cell< uint > > tOrders = {
+        { 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 },
+        { 1, 2, 3, 3, 3, 3, 3, 3, 2, 2, 3, 3, 3, 2, 2, 3, 3, 3, 3, 3, 1, 2, 3, 3, 3 },
+        { 1, 2, 2, 3, 3, 4, 4, 4, 2, 3, 3, 4, 4, 2, 3, 2, 3, 3, 4, 4, 1, 2, 3, 4, 4 },
+        { 1, 2, 2, 2, 3, 4, 4, 5, 2, 3, 4, 4, 5, 2, 3, 2, 3, 4, 4, 5, 1, 2, 3, 4, 5 } };
 
     for ( uint tScheme = 0; tScheme < 4; ++tScheme )
     {
@@ -843,7 +847,7 @@ TEST( BdfFieldReset, LoweredOrdersSurviveResetSavepointAndRestart )
         {
             tStep *= tRatios( k );
             const uint tRamp = std::min( k + 1, tFull );
-            const uint tExpected = tFull == 5 ? tBdf5( k ) : tRamp ;
+            const uint tExpected = tOrders( tScheme )( k );
             SCOPED_TRACE( ::testing::Message() << "BDF" << tFull << " step " << k );
 
             tIWG.shift_fields();

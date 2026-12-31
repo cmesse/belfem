@@ -325,7 +325,7 @@ TEST( DirichletSideSets, TheBarReachesTheLinearProfile )
         ScratchDir tDir ;
         copy_bar();
         Bar tBar( tDir.write( "input.conf", cooled_bar() ), Drive::Current, tHeat );
-        for ( uint k = 0; k < 14; ++k )
+        for ( uint k = 0; tBar.control().time() < 24e-3; ++k )
         {
             tBar.step();
             if ( comm_rank() != 0 ) continue ;

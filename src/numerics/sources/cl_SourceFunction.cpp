@@ -9,6 +9,7 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
+#include <algorithm>
 #include <dlfcn.h>
 
 #include "constants.hpp"
@@ -269,6 +270,48 @@ namespace belfem
             mHandle = nullptr ;
         }
     }
+
+    void
+    SourceFunction::find_corners( const real aTime, real & aLast, real & aNext ) const
+    {
+        const real tPeriod = this->period() ;
+        if ( this->amplitude() == 0.0 || ! std::isfinite( tPeriod ) || tPeriod <= 0.0 )
+        {
+            return ;
+        }
+
+        if ( mType == SourceFunctionType::Ramp )
+        {
+            sort_corner( this->time_offset(), 0.0, aTime, aLast, aNext );
+            sort_corner( this->time_offset() + tPeriod, tPeriod, aTime, aLast, aNext );
+        }
+        else if ( mType == SourceFunctionType::Triangle )
+        {
+            const real tFirst = 0.25 * tPeriod - this->time_offset() ;
+            const real tHalf  = 0.5 * tPeriod ;
+            const real tCount = std::floor( ( aTime - tFirst ) / tHalf );
+            for ( const real k : { -1.0, 0.0, 1.0, 2.0 } )
+            {
+                sort_corner( tFirst + ( tCount + k ) * tHalf, tPeriod, aTime, aLast, aNext );
+            }
+        }
+    }
+
+    void
+    SourceFunction::sort_corner( const real aCorner, const real aScale, const real aTime, real & aLast, real & aNext )
+    {
+        const real tReached = aCorner - 1e-11 * std::max( std::abs( aCorner ), aScale );
+        if ( tReached <= aTime )
+        {
+            aLast = std::max( aLast, tReached );
+        }
+        else
+        {
+            aNext = std::min( aNext, aCorner );
+        }
+    }
+
+//-----------------------------------------------------------------------------
 
     void
     SourceFunction::synch()

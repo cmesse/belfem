@@ -123,10 +123,10 @@ coefficients depend on the *upcoming* step and the *already shifted* history.
   1.4 for order 3, 1.2 for order 4 and 1.1 for order 5 (`timestep_growth_limit`).
   An actual step can be twice the previous step when fewer steps are needed to reach the next save point,
   after a rejection, or after a very short step (`divide_timestep`, `grow_timestep`).
-  Neither set of bounds covers these isolated increases at orders 3 to 5.
-  At orders 3 and 4, numerical searches with the equation y' = 0 found only bounded solutions; there is no proof for all step sequences.
+  After a corner of a source, a step can be many times longer than the previous one.
+  Neither set of bounds covers these increases at orders 3 to 5. BDF3, BDF4 and BDF5 therefore lower their order there.
   The controller prevents consecutive increases of this size because they are unstable at orders 4 and 5.
-- **BDF5 is zero stable for every sequence of steps** because it lowers its order after a large increase (`bdf5_order_after_jump`).
+- **BDF5 is zero stable for every sequence of steps** because it lowers its order after a large increase (`bdf_order_after_jump`).
   The argument uses the equation y' = 0 in exact arithmetic. The state is the four newest differences between successive solutions. The argument has three parts:
   - *Ratios up to 1.1044.* One quadratic form for each range of the last three ratios decreases at every order-5 step by at least the factor 3999/4000.
     This was checked with exact integer arithmetic: 33 619 751 inequalities. The check of these forms does not pass at 1.111.
@@ -140,6 +140,10 @@ coefficients depend on the *upcoming* step and the *already shifted* history.
   The startup ramp, and the ramp after a restart with too few stored states, add a bounded number of steps.
   The steps between the computed checks are proved by hand. The result says that perturbations stay bounded for y' = 0.
   It does not cover rounding errors in the solution, how accurate a step is, or how strongly stiff components are damped.
+- **BDF3 and BDF4 are zero stable for every sequence of steps** with the same rule. The limits are 1.599 and 1.249, inside the checked bounds of 1.6 and 1.25.
+  The orders are 2 and 2 for BDF3, and 2, 3 and 3 for BDF4. The argument has the same three parts, with two and three differences as the state.
+- **Corners of a source** lower the order further (`bdf_order_after_corner`). The first step after a corner has order 1 and makes the newest difference zero.
+  Each later order is at most one higher than the number of steps since the corner, as after a larger ratio above. The proofs cover this for all three schemes and for any size of the first step.
 - **Implicit schemes overestimate unstable modes.** For a locally unstable mode
   dy/dt = λy with λ > 0 (thermal runaway during a quench), implicit Euler produces the
   growth factor 1/(1 − λh), which exceeds the exact e^{λh} and diverges as λh → 1.

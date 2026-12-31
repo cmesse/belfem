@@ -336,6 +336,16 @@ namespace belfem
             uint mGrowthHoldSteps = 3 ;
             uint mGrowthHold      = 0 ;
 
+            //! with adaptive steps: land on corners of the sources and continue with short steps
+            bool mResolveCorners = true ;
+
+            //! the steps are still short after a corner; mDeltaTimeWish stays as it is
+            bool mCornerRecovery = false ;
+
+            bool mStepEndsOnCorner = false ;
+
+            bool mIsRetry = false ;
+
             //! floor escalation: each cut requested at mDeltaTimeMin doubles the iteration budgets,
             //! up to mFloorEscalationCap x the deck values; reset by the next accepted step
             uint mFloorRetries       = 0 ;
@@ -430,6 +440,9 @@ namespace belfem
 
             //! loss from the full-matrix assembly: the sum on the master, the local part on workers
             real mFullMatricesLoss = 0.0 ;
+
+            //! ohmic loss at the end of the last accepted step in W, on the master
+            real mLastLoss = 0.0 ;
 
             //! warning limit for the rate error; 0 disables the estimate
             real mTimeErrorTolerance = 0.05 ;
@@ -742,9 +755,26 @@ namespace belfem
             void
             reset_thermal();
 
-            //! returns the same value on every rank
+            /** Collective. Corners of all sources: magnetic, thermal and in the circuit.
+             * @param aLast  time from which the latest corner counts as reached, -BELFEM_INFINITY if there is none
+             * @param aNext  earliest corner not reached at aTime, BELFEM_INFINITY if there is none */
+            void
+            find_corners( const real aTime, real & aLast, real & aNext ) const ;
+
+            //! Collective, returns the same value on every rank
             real
-            next_timestep() const ;
+            next_timestep();
+
+            /** Collective. Shortens the first step after a corner. It runs at order 1,
+             * so the previous step need not limit its size.
+             * @param aNext  next corner, BELFEM_INFINITY if there is none */
+            void
+            prepare_corner_step( real & aStep, real & aPrevious, real & aNext );
+
+            //! Collective. A corner of either field counts for both, since the step after it can be
+            //! many times longer than the one before.
+            void
+            limit_order_after_corner( IWG_Timestep & aEquation, const real aStart );
 
             //! call after an accepted step. Can change the coupling factor
             void

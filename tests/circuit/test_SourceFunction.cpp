@@ -273,3 +273,94 @@ TEST( SourceFunction, PositivePhaseAdvancesEveryWaveform )
         }
     }
 }
+
+//-----------------------------------------------------------------------------
+
+TEST( SourceFunction, CornersAreWhereTheSlopeChanges )
+{
+    const real tPeriod = 0.8 ;
+    for ( const real tShift : { -0.9, -0.1, 0.0, 0.3, 2.1 } )
+    {
+        SourceFunction tRamp, tTriangle ;
+        tRamp.set_ramp( 3.0, tPeriod, tShift );
+        tTriangle.set_periodic( SourceFunctionType::Triangle, 3.0, tPeriod, tShift );
+
+        for ( const SourceFunction * tFun : { &tRamp, &tTriangle } )
+        {
+            const real d = 1e-4 ;
+            auto slope = [ & ]( const real t ){ return ( tFun->compute( t + d ) - tFun->compute( t ) ) / d ; };
+            for ( real t = -1.00371; t < 4.0; t += 0.0471 )
+            {
+                real tCorner = -BELFEM_INFINITY ;
+                real tNext   =  BELFEM_INFINITY ;
+                tFun->find_corners( t, tCorner, tNext );
+                ASSERT_LE( tCorner, t );
+                ASSERT_GT( tNext, t );
+                if ( std::isfinite( tNext ) )
+                {
+                    EXPECT_GT( std::abs( slope( tNext + d ) - slope( tNext - 2.0 * d ) ), 1.0 ) << tNext ;
+                }
+                else
+                {
+                    EXPECT_EQ( tFun->compute( t ), 3.0 );
+                }
+                if ( ! std::isfinite( tCorner ) )
+                {
+                    EXPECT_EQ( tFun, &tRamp );
+                    EXPECT_EQ( tFun->compute( t ), 0.0 );
+                    continue ;
+                }
+                EXPECT_GT( std::abs( slope( tCorner + d ) - slope( tCorner - 2.0 * d ) ), 1.0 ) << tCorner ;
+                if ( t > tCorner + 3.0 * d )
+                {
+                    EXPECT_NEAR( slope( tCorner + d ), slope( t - 2.0 * d ), 1e-6 ) << t ;
+                }
+            }
+        }
+    }
+}
+
+TEST( SourceFunction, ACornerIsReachedInSpiteOfRounding )
+{
+    // the corner at 11/4 periods, whose computed number rounds down
+    SourceFunction tTriangle ;
+    tTriangle.set_periodic( SourceFunctionType::Triangle, 3.0, 1e-3, 0.0 );
+    for ( const real tShift : { -1e-15, 0.0, 1e-15 } )
+    {
+        real tLast = -BELFEM_INFINITY ;
+        real tNext =  BELFEM_INFINITY ;
+        tTriangle.find_corners( 2.75e-3 + tShift, tLast, tNext );
+        EXPECT_NEAR( tLast, 2.75e-3, 1e-13 );
+        EXPECT_LT( tLast, 2.75e-3 );
+        EXPECT_NEAR( tNext, 3.25e-3, 1e-15 );
+    }
+}
+
+TEST( SourceFunction, ALongRampDoesNotBlurItsStart )
+{
+    SourceFunction tRamp ;
+    tRamp.set_ramp( 1.0, 1000.0, 5e-9 );
+    real tLast = -BELFEM_INFINITY ;
+    real tNext =  BELFEM_INFINITY ;
+    tRamp.find_corners( 4e-9, tLast, tNext );
+    EXPECT_EQ( tLast, -BELFEM_INFINITY );
+    EXPECT_NEAR( tNext, 5e-9, 1e-24 );
+}
+
+TEST( SourceFunction, SmoothAndSilentSourcesHaveNoCorner )
+{
+    SourceFunction tConstant, tSine, tSigmoid, tSilent, tFlat ;
+    tConstant.set_constant( 2.0 );
+    tSine.set_periodic( SourceFunctionType::Sine, 2.0, 1.0, 0.0 );
+    tSigmoid.set_sigmoid( 2.0, 1.0, 0.0 );
+    tSilent.set_ramp( 0.0, 1.0 );
+    tFlat.set_ramp( 1.0, BELFEM_INFINITY );
+    for ( const SourceFunction * tFun : { &tConstant, &tSine, &tSigmoid, &tSilent, &tFlat } )
+    {
+        real tLast = -BELFEM_INFINITY ;
+        real tNext =  BELFEM_INFINITY ;
+        tFun->find_corners( 0.5, tLast, tNext );
+        EXPECT_EQ( tLast, -BELFEM_INFINITY );
+        EXPECT_EQ( tNext,  BELFEM_INFINITY );
+    }
+}

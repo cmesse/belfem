@@ -37,9 +37,8 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (16)
+## Active (15)
 
-- **[bdf_order_at_excitation_corners.md](bdf_order_at_excitation_corners.md)** — restart of the BDF order and short steps after a corner of the excitation, with a switch; the order rule of `bdf5` also for `bdf3` and `bdf4`; ruled 2026-12-29, not started
 - [side_coating_buffer_rim_and_field](side_coating_buffer_rim_and_field.md) — **IMPLEMENTED AND COMMITTED 2026-12-25 ( DR-207 ( 12 ), DR-213 b, d ); the quench comparison and two rulings are owed, blocks 1.0:** in every tape with a buffer the transport current could move into a loss-free sheet at the buffer's rims; an over-critical tape lost its voltage. Rule: no potential step at the long edges and on symmetry planes, all tapes, always on ( rulings 2026-12-22 ); the wall over the buffer takes −∇φ as its in-plane field. Owed: old against new on a shipped quench deck through its transition, with the current that changes sides at a bare 3D edge ( O4 ); the default of tied walls ( O1 ); O5 to O9 recorded open.
 - [side_coating_outer_trace_tie](side_coating_outer_trace_tie.md) — **IMPLEMENTED, SWITCH OFF ( DR-213 stays open for ( b ), ( d ) and the default; the controlled transfer test passes ):** the coating wall's outer edges are free, so its resistance grows with its width; hang them on the tape's bottom rim edge, check top = bottom, mark caches and dumps. Switch stays off
 - [rutherford_terminal_cut_axial_pairing](rutherford_terminal_cut_axial_pairing.md) — **REPORT for Gregory ( DR-223 ):** `rutherford` stops in `clean_spfa` on the 4 mm air mesh because the terminal cut pairs with the axial loop to ≥ 3 on a two-edge loop; the 3 mm mesh has one too and passes ( pairing ≤ 2 ), so the class depends on the mesh. Lean: certificate, bound, and the shift by the free cut that keeps terminal pairings and zeroes the axial one; Maxima cross-check. Proposed core change, not made.
@@ -96,8 +95,9 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 - [timestep_collapse_mitigation_design](cancelled/timestep_collapse_mitigation_design.md) — Concrete, code-level mitigation design for the Δt-collapse failure analysed in `todo/timestep_collapse_residual_floor_plan.md` (the `sidecoatings` t = 13.8762 ms abort and the `greg5` regression). Mechanism being fixed …
 - [timestep_collapse_residual_floor_plan](cancelled/timestep_collapse_residual_floor_plan.md) — Both `greg5` (2D tapestack, magnetic-only Picard) and `sidecoatings` (3D coated conductor, coupled Newton) ratchet Δt down to the deck minimum and abort. The mechanism, in one sentence: **the controller's promote/demote …
 
-## Closed (143) — [`closed/`](closed/)
+## Closed (144) — [`closed/`](closed/)
 
+- [bdf_order_at_excitation_corners](closed/bdf_order_at_excitation_corners.md) — **DONE 2026-12-31:** the BDF order restarts after a corner of a `ramp` or `triangle`, with short steps ( `resolve corners` ); order rule for `bdf3` and `bdf4`; loss sum `Q`.
 - [integration_rules_quad_hex](closed/integration_rules_quad_hex.md) — **DONE 2026-12-31:** HEX27 takes 3x3x3 Gauss points by default ( order 0, `GAUSS` ); HEX8, HEX20, QUAD and PENTA18 stay by ruling, their default mass is not exact
 - [solver_errors_on_one_rank](closed/solver_errors_on_one_rank.md) — **CLOSED 2026-12-30 ( DR-232 struck ).** An error that MUMPS or PETSc reports on one rank is raised on all ranks together. Hardening
 - [solver_partial_initialization](closed/solver_partial_initialization.md) — **CLOSED 2026-12-29 ( DR-230 struck ).** A refused solver setup leaves a wrapper that can be destroyed and used again; PETSc and STRUMPACK take square CSR matrices only. Mostly hardening

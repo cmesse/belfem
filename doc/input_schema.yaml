@@ -867,6 +867,18 @@ sections:
             anchor: '"simulation time"'
             note: read unconditionally — no key_exists guard
           adapt timestep:   {type: bool, default: true, default_member: mAdaptTimestep, anchor: '"adapt timestep"'}
+          resolve corners:
+            type: bool
+            default: true
+            default_member: mResolveCorners
+            anchor: '"resolve corners"'
+            constraint: "true is rejected at setup if adapt timestep is false"
+            note: >
+              With adapt timestep, a step ends at each corner of a ramp or
+              triangle source. The next step is a tenth of the requested
+              timestep, but not below minimum timestep. Each following step is
+              at most twice as long as the one before. Independently of this key,
+              a BDF step after a corner uses no state from before it.
           save every:       {type: value, dimension: time, constraint: "> 0", anchor: '"save every"', note: "If omitted, save every step. With adapt timestep enabled, no step exceeds this interval."}
           scheme:
             type: enum
@@ -892,8 +904,9 @@ sections:
               `scheme` and `method` are read at the same site — genuine aliases.
               Example decks use `method`. Enum list verified 2026-08-11 against
               the parse site by both auditors and re-checked here.
-              bdf5 lowers its order at a step more than 1.104 times as long as
-              the one before and returns to order 5 four steps after the last jump.
+              bdf3, bdf4 and bdf5 lower their order when a step is more than
+              1.599, 1.249 or 1.104 times as long as the one before. They return
+              to it two, three or four steps after the last jump.
           anderson stabilization:
             type: bool
             anchor: '"anderson stabilization"'

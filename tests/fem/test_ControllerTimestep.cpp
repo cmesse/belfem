@@ -210,6 +210,17 @@ namespace
 
         Vector< real > * mLoad = nullptr ;
 
+        Cell< real > mCorners ;
+
+        void
+        find_corners( const real aTime, real & aLast, real & aNext ) const override
+        {
+            for ( const real tCorner : mCorners )
+            {
+                SourceFunction::sort_corner( tCorner, 0.0, aTime, aLast, aNext );
+            }
+        }
+
         CircuitStatus
         linearize( const Vector< real > &, Vector< real > &, Matrix< real > & ) override
         {
@@ -261,12 +272,13 @@ namespace
             mControl->set_circuit( &mCircuit );
         }
 
-        //! accepts without a solve and returns the step in ms
+        //! returns the accepted step in ms
         real
-        accept()
+        accept( const bool aSolve = false )
         {
             const real tStart = mControl->time();
             mControl->initialize_timestep();
+            if ( aSolve ) mControl->solve_coupled();
             mControl->finalize( false );
             return 1000.0 * ( mControl->time() - tStart );
         }
@@ -313,10 +325,12 @@ protected:
     }
 
     std::unique_ptr< Solve >
-    run( const std::string & aTimestepKeys )
+    run( const std::string & aTimestepKeys, const std::string & aNonLinearKeys = "" )
     {
-        std::unique_ptr< Solve > aRun( new Solve(
-            mDir->write( "input.conf", deck( mDir->path() + "strip.msh", aTimestepKeys ) ) ) );
+        std::string tText = deck( mDir->path() + "strip.msh", aTimestepKeys );
+        const std::string tTolerance = "tolerance : 1e-6 ;\n" ;
+        tText.insert( tText.find( tTolerance ) + tTolerance.size(), aNonLinearKeys );
+        std::unique_ptr< Solve > aRun( new Solve( mDir->write( "input.conf", tText ) ) );
         aRun->mControl->load_memdump( "memdump.hdf5" );
         aRun->mKernel->dofmgr()->initialize();
         return aRun ;
@@ -468,6 +482,158 @@ TEST_F( ControllerTimestep, FixedTimestepIsNotDivided )
     EXPECT_FALSE( tRun->mControl->save() );
     EXPECT_NEAR( tRun->accept(), 4.0, 1e-9 );
     EXPECT_TRUE( tRun->mControl->save() );
+}
+
+//------------------------------------------------------------------------------
+
+TEST_F( ControllerTimestep, StepsLandOnACornerAndDoubleAfterIt )
+{
+    const std::string tKeys = "initial timestep : 10 ms ;\nmaximum timestep : 10 ms ;\nsimulation time : 1000 s ;\n" ;
+    struct Case { std::string mKeys ; Cell< real > mCorners ; Cell< real > mSteps ; };
+    const Cell< Case > tCases = {
+        { "", { 0.025 }, { 25.0 / 3.0, 25.0 / 3.0, 25.0 / 3.0, 1, 2, 4, 8, 10, 10 } },
+        { "resolve corners : true ;\n", { 0.0 }, { 10, 10 } },
+        { "resolve corners : false ;\n", { 0.025 }, { 10, 10, 10, 10 } },
+        { "adapt timestep : false ;\n", { 0.025 }, { 10, 10, 10, 10 } },
+        { "", { 0.025, 0.0255 }, { 25.0 / 3.0, 25.0 / 3.0, 25.0 / 3.0, 0.5, 1, 2, 4, 8, 10 } },
+        { "minimum timestep : 2 ms ;\n", { 0.025 }, { 25.0 / 3.0, 25.0 / 3.0, 25.0 / 3.0, 2, 4, 8, 10 } },
+        // after the last corner: a tenth of the wish, which is 4 ms, twice the last full step
+        { "save every : 2 ms ;\n", { 0.002, 0.01 }, { 2, 1, 1, 2, 2, 2, 0.4, 0.8, 0.8, 1, 1 } },
+        { "save every : 10 ms ;\n", { 0.0102 }, { 10, 0.2, 0.98, 1.764, 3.528, 3.528, 5, 5, 10 } },
+        { "save every : 10 ms ;\n", { 0.02 }, { 10, 10, 1, 1.8, 3.6, 3.6, 5, 5, 10 } },
+        { "save every : 10 ms ;\n", { 0.02 - 5e-9 }, { 10, 10, 1, 1.8, 3.6, 3.6, 5, 5, 10 } },
+        { "save every : 10 ms ;\n", { 0.02 + 5e-9 }, { 10, 10, 1, 1.8, 3.6, 3.6, 5, 5, 10 } } };
+
+    for ( index_t c = 0; c < tCases.size(); ++c )
+    {
+        SCOPED_TRACE( c );
+        auto tRun = this->run( tKeys + tCases( c ).mKeys );
+        tRun->mCircuit.mCorners = tCases( c ).mCorners ;
+        for ( index_t k = 0; k < tCases( c ).mSteps.size(); ++k )
+        {
+            EXPECT_NEAR( tRun->accept(), tCases( c ).mSteps( k ), 1e-3 ) << "step " << k ;
+        }
+    }
+
+    EXPECT_ANY_THROW( this->run( tKeys + "adapt timestep : false ;\nresolve corners : true ;\n" ) );
+}
+
+//------------------------------------------------------------------------------
+
+TEST_F( ControllerTimestep, TheStepGrowsAgainAfterACorner )
+{
+    auto tRun = this->run( "initial timestep : 10 ms ;\nmaximum timestep : 40 ms ;\nsimulation time : 1000 s ;\n" );
+    tRun->mCircuit.mCorners = { 0.025 };
+    for ( const real tStep : { 25.0 / 3.0, 25.0 / 3.0, 25.0 / 3.0, 5.0 / 3.0, 10.0 / 3.0, 20.0 / 3.0, 40.0 / 3.0, 25.0, 37.5, 40.0 } )
+    {
+        EXPECT_NEAR( tRun->accept(), tStep, 1e-3 * tStep );
+    }
+}
+
+TEST_F( ControllerTimestep, ManyIterationsAfterACornerStopTheDoubling )
+{
+    auto tRun = this->run( "initial timestep : 10 ms ;\nmaximum timestep : 10 ms ;\nsimulation time : 1000 s ;\n",
+                           "min iterations : 2 ;\nmax iterations : 3 ;\n" );
+    tRun->mCircuit.mCorners = { 0.01 };
+    for ( const real tStep : { 10, 1, 1, 1 } )
+    {
+        EXPECT_NEAR( tRun->accept( true ), tStep, 1e-3 );
+        EXPECT_FALSE( tRun->mControl->reset() );
+        EXPECT_GE( tRun->mControl->iteration(), 2u );
+    }
+}
+
+TEST_F( ControllerTimestep, AShortStepBesideALongSaveIntervalIsTakenOnce )
+{
+    auto tRun = this->run( "initial timestep : 1e-3 ms ;\nmaximum timestep : 1e-3 ms ;\n"
+                           "save every : 10 s ;\nsimulation time : 1000 s ;\nscheme : bdf3 ;\n" );
+    const auto tEquation = static_cast< fem::IWG_Timestep * >( tRun->mKernel->dofmgr()->iwg() );
+    for ( uint k = 0; k < 10; ++k ) tRun->accept();
+    tRun->mCircuit.mCorners = { 10.5e-6 };
+    EXPECT_NEAR( tRun->accept(), 0.5e-3, 1e-8 );
+    const real tSteps[ 6 ] = { 0.1e-3, 0.2e-3, 0.4e-3, 0.8e-3, 1.0e-3, 1.0e-3 };
+    const uint tOrders[ 6 ] = { 1, 2, 2, 2, 2, 3 };
+    for ( uint k = 0; k < 6; ++k )
+    {
+        EXPECT_NEAR( tRun->accept(), tSteps[ k ], 1e-8 ) << "step " << k ;
+        EXPECT_EQ( tEquation->order_pending(), tOrders[ k ] ) << "step " << k ;
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST_F( ControllerTimestep, ARejectedStepAfterACornerIsHalvedOnce )
+{
+    auto tRun = this->run( "initial timestep : 10 ms ;\nmaximum timestep : 10 ms ;\nsimulation time : 1000 s ;\n" );
+    tRun->mCircuit.mCorners = { 0.01 };
+
+    EXPECT_NEAR( tRun->accept(), 10.0, 1e-3 );
+    EXPECT_NEAR( tRun->reject(),  1.0, 1e-3 );
+    for ( const real tStep : { 0.5, 0.5, 0.5, 0.5, 0.75 } )
+    {
+        EXPECT_NEAR( tRun->accept(), tStep, 1e-3 );
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST_F( ControllerTimestep, ARestartOnACornerTakesTheShortStepAndLaterOnesDouble )
+{
+    const std::string tKeys = "initial timestep : 10 ms ;\nmaximum timestep : 10 ms ;\nsimulation time : 1000 s ;\nscheme : bdf3 ;\n" ;
+    {
+        auto tRun = this->run( tKeys );
+        tRun->mCircuit.mCorners = { 0.01 };
+        EXPECT_NEAR( tRun->accept(), 10.0, 1e-3 );
+        tRun->mControl->save_memdump( "memdump.hdf5" );
+    }
+    auto tRun = this->run( tKeys );
+    tRun->mCircuit.mCorners = { 0.01 };
+    const auto tEquation = static_cast< fem::IWG_Timestep * >( tRun->mKernel->dofmgr()->iwg() );
+    const real tSteps[ 6 ] = { 1, 2, 4, 8, 10, 10 };
+    const uint tOrders[ 6 ] = { 1, 2, 2, 2, 2, 3 };
+    for ( uint k = 0; k < 6; ++k )
+    {
+        EXPECT_NEAR( tRun->accept(), tSteps[ k ], 1e-3 ) << "step " << k ;
+        EXPECT_EQ( tEquation->order_pending(), tOrders[ k ] ) << "step " << k ;
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST_F( ControllerTimestep, AShortStepAfterAnEarlyCornerIsTakenOnce )
+{
+    auto tRun = this->run( "initial timestep : 10 s ;\nmaximum timestep : 10 s ;\nsimulation time : 1100 s ;\n" );
+    tRun->mCircuit.mCorners = { 1e-6 };
+    for ( const real tStep : { 1e-3, 1e3, 2e3, 4e3 } )
+    {
+        EXPECT_NEAR( tRun->accept(), tStep, 0.01 * tStep );
+    }
+}
+
+TEST_F( ControllerTimestep, ASavePointBesideACornerIsSavedOnce )
+{
+    for ( const real tInterval : { 0.1, 0.7, 1.0 } )
+    {
+        for ( const real tOffset : { -1.5e-6, -1e-6, -5e-7, 0.0, 5e-7, 1e-6, 1.5e-6 } )
+        {
+            for ( const real tStep : { 10.0, 0.5, 0.01 } )
+            {
+                SCOPED_TRACE( ::testing::Message() << tInterval << " " << tOffset << " " << tStep );
+                const std::string tSize = " timestep : " + std::to_string( tStep * tInterval ) + " s ;\n" ;
+                auto tRun = this->run( "initial" + tSize + "maximum" + tSize + "save every : "
+                                       + std::to_string( tInterval ) + " s ;\nsimulation time : 1000 s ;\n" );
+                const real tCorner = tInterval * ( 1.0 + tOffset );
+                tRun->mCircuit.mCorners = { tCorner, tCorner + 4e-8 };
+                uint tNumSaved = 0 ;
+                while ( tRun->mControl->time() < 1.05 * tInterval )
+                {
+                    tRun->accept();
+                    tNumSaved += tRun->mControl->save() && tRun->mControl->time() < 1.5 * tInterval ;
+                }
+                EXPECT_EQ( tNumSaved, 1u );
+            }
+        }
+    }
 }
 
 //------------------------------------------------------------------------------

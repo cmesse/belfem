@@ -308,9 +308,10 @@ namespace
             aCount = std::min( aCount + 1, aOrder );
             ++tNumStates ;
             if ( comm_rank() != 0 ) continue ;
-            EXPECT_EQ( tBar.order(), aCount ) << "step " << k ;
+            EXPECT_EQ( tBar.equation().ramp_order(), aCount ) << "step " << k ;
+            EXPECT_LE( tBar.order(), aCount ) << "step " << k ;
             EXPECT_NEAR( tBar.global( "U_1" ), tBar.imposed(), 1e-8 * std::abs( tBar.imposed() ) ) << "step " << k ;
-            EXPECT_EQ( tBar.control().time_error_sums().mRate > tBefore, tNumStates > aCount + 1 ) << "step " << k ;
+            EXPECT_EQ( tBar.control().time_error_sums().mRate > tBefore, tNumStates > tBar.order() + 1 ) << "step " << k ;
         }
         EXPECT_GT( tBar.control().time(), aTime );
         aTime = tBar.control().time();
@@ -644,6 +645,147 @@ TEST( TimeError, TheEstimateLeavesTheLossAlone )
 
 //------------------------------------------------------------------------------
 
+TEST( TimeError, TheLossIsSummedOverAcceptedStepsAndRestarts )
+{
+    const std::string tNoEstimate = "        time error tolerance : 0 ;\n" ;
+    for ( const auto & [ tKeys, tHeat ] : { std::pair< std::string, Heat >{ "", Heat::None }, { tNoEstimate, Heat::None },
+                                            { tNoEstimate, Heat::Segregated } } )
+    {
+        SCOPED_TRACE( ::testing::Message() << tKeys << ( tHeat == Heat::None ? "" : "with heat" ) );
+        ScratchDir tDir ;
+        copy_bar();
+        std::string tText = deck( Drive::Voltage, "bdf3", gTight + ( tHeat == Heat::None ? "        max iterations : 9 ;\n" : "" ), tHeat == Heat::None, tKeys );
+        if ( tHeat != Heat::None )
+        {
+            // the thermal substep must change the resistivity
+            tText.replace( tText.find( "amplitude : 1 mV" ), 16, "amplitude : 1 V" );
+        }
+        const std::string tDeck = tDir.write( "input.conf", tText );
+        real tExpected = 0.0 ;
+        real tLast = 0.0 ;
+        uint tRejected = 0 ;
+        for ( const uint tNumSteps : { 12, 4 } )
+        {
+            Bar tBar( tDeck, Drive::Voltage, tHeat );
+            for ( uint k = 0; k < tNumSteps; ++k )
+            {
+                for ( tBar.attempt(); tBar.control().reset(); tBar.attempt() ) ++tRejected ;
+                tBar.control().finalize( true );
+                const real tSum = tBar.global( "Q" );
+                tBar.control().save_IV( "" );
+                const real tLoss = tBar.loss();
+                tExpected += tBar.delta_time() * ( tBar.order() == 1 ? tLoss : 0.5 * ( tLast + tLoss ) );
+                tLast = tLoss ;
+                if ( comm_rank() == 0 )
+                {
+                    EXPECT_GT( tSum, 0.0 );
+                    EXPECT_NEAR( tSum, tExpected, 1e-5 * tExpected ) << "step " << k << " of " << tNumSteps ;
+                }
+            }
+            tBar.control().save_memdump( "memdump.hdf5" );
+        }
+        if ( tHeat == Heat::None )
+        {
+            EXPECT_GT( tRejected, 0u );
+        }
+    }
+}
+
+TEST( TimeError, ARestartFileWithoutTheSumOfTheLossStartsAtZero )
+{
+    ScratchDir tDir ;
+    copy_bar();
+    const std::string tDeck = tDir.write( "input.conf", deck( Drive::Voltage, "bdf1", gTight, true ) );
+    {
+        Bar tBar( tDeck, Drive::Voltage );
+        for ( uint k = 0; k < 3; ++k ) tBar.step();
+        tBar.control().save_IV( "" );
+        tBar.control().save_memdump( "memdump.hdf5" );
+    }
+    // a file without Q, in which its number belongs to another global
+    edit_group( "globals", []( hid_t aGroup )
+    {
+        herr_t tStatus = 0 ;
+        Cell< std::string > tLabels ;
+        hdf5::load_strings_from_file( aGroup, "labels", tLabels, tStatus );
+        uint tCount = 0 ;
+        for ( std::string & tLabel : tLabels )
+        {
+            if ( tLabel == "Q" ) { tLabel = "older" ; ++tCount ; }
+        }
+        EXPECT_EQ( tCount, 1u );
+        EXPECT_GE( H5Ldelete( aGroup, "labels", H5P_DEFAULT ), 0 );
+        hdf5::save_strings_to_file( aGroup, "labels", tLabels, tStatus );
+    } );
+    Bar tBar( tDeck, Drive::Voltage );
+    const real tOlder = comm_rank() == 0 ? tBar.global( "older" ) : 0.0 ;
+    tBar.step();
+    tBar.control().save_IV( "" );
+    if ( comm_rank() == 0 )
+    {
+        EXPECT_NEAR( tBar.global( "Q" ), tBar.delta_time() * tBar.loss(), 1e-5 * tBar.global( "Q" ) );
+        EXPECT_EQ( tBar.global( "older" ), tOlder );
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST( TimeError, TheNamesOfTheLossAreReserved )
+{
+    // in release, the MPI program aborts on a refused input
+    if ( comm_size() > 1 ) GTEST_SKIP();
+
+    for ( const std::string tLabel : { "Z1", "Q", "dotQ" } )
+    {
+        SCOPED_TRACE( tLabel );
+        ScratchDir tDir ;
+        copy_bar();
+        std::string tText = deck( Drive::Circuit, "bdf1", gTight );
+        auto tReplace = [ &tText ]( const std::string & aOld, const std::string & aNew )
+        {
+            const size_t tPos = tText.find( aOld );
+            ASSERT_NE( tPos, std::string::npos ) << aOld ;
+            tText.replace( tPos, aOld.size(), aNew );
+        };
+        tReplace( "file : drive.cir ;\n    topology\n    {\n",
+                  "number of nodes : 2 ;\n    topology\n    {\n"
+                  "        resistor\n        {\n            label : R1 ;\n            node + : 1 ;\n"
+                  "            node - : 0 ;\n            value : 1 Ohm ;\n        }\n" );
+        tReplace( "node + : live", "node + : 1" );
+        tReplace( "label : Z1", "label : " + tLabel );
+        const std::string tDeck = tDir.write( "input.conf", tText );
+        if ( tLabel == "Z1" ) EXPECT_NO_THROW( Bar( tDeck, Drive::Circuit ) );
+        else                  EXPECT_ANY_THROW( Bar( tDeck, Drive::Circuit ) );
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST( TimeError, ACornerLowersTheOrderOfBothFields )
+{
+    for ( const Heat tHeat : { Heat::Coupled, Heat::Segregated } )
+    {
+        SCOPED_TRACE( tHeat == Heat::Coupled ? "coupled" : "segregated" );
+        ScratchDir tDir ;
+        copy_bar();
+        std::string tText = deck( Drive::Current, "bdf3", gTight, false, "        adapt timestep : false ;\n" );
+        const std::string tSine = "sine ;\n        period : 40 ms ;" ;
+        ASSERT_NE( tText.find( tSine ), std::string::npos );
+        tText.replace( tText.find( tSine ), tSine.size(), "ramp ;\n        period : 1.5 ms ;\n        offset : 0 ms ;" );
+        Bar tBar( tDir.write( "input.conf", tText ), Drive::Current, tHeat );
+
+        // steps of 0.25 ms, the ramp ends with the sixth
+        for ( const uint tOrder : { 1, 2, 3, 3, 3, 3, 1, 2, 3, 3 } )
+        {
+            tBar.step();
+            EXPECT_EQ( tBar.order(), tOrder );
+            EXPECT_EQ( tBar.thermal_order(), tOrder );
+        }
+    }
+}
+
+//------------------------------------------------------------------------------
+
 TEST( TimeError, ARankWithoutElementsKnowsTheOrder )
 {
     ScratchDir tDir ;
@@ -910,5 +1052,81 @@ TEST( TimeError, TheVoltageOfAKnownCurrentIsRIPlusLdI )
         const real tdI = 30.0 * tOmega * std::cos( tOmega * tBar.control().time() );
         EXPECT_NEAR( tBar.global( "I_1" ), tI, 1e-9 );
         EXPECT_NEAR( tBar.global( "U_1" ), tR * tI + tL * tdI, 0.01 * tL * 30.0 * tOmega ) << "step " << k ;
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST( TimeError, TheRateOfAPiecewiseLinearCurrentIsExactAfterEachCorner )
+{
+    // steps of 0.25 ms; corners between two steps, on a step and at the start of the triangle's flanks
+    const std::pair< const char *, const char * > tShapes[ 3 ] = {
+        { "ramp ;\n        period : 2.6 ms ;\n        offset : 0.6 ms ;", "0.6 3.2" },
+        { "ramp ;\n        period : 2.5 ms ;\n        offset : 0.5 ms ;", "0.5 3.0" },
+        { "triangle ;\n        period : 6 ms ;", "1.5 4.5" } };
+
+    for ( const char * tScheme : schemes() )
+    {
+        const uint tFull = tScheme[ 3 ] - '0' ;
+        for ( const auto & [ tShape, tCorners ] : tShapes )
+        {
+            SCOPED_TRACE( std::string( tScheme ) + " " + tShape );
+            ScratchDir tDir ;
+            copy_bar();
+            std::string tText = deck( Drive::Current, tScheme, gTight, false, "        adapt timestep : false ;\n" );
+            const std::string tSine = "sine ;\n        period : 40 ms ;" ;
+            ASSERT_NE( tText.find( tSine ), std::string::npos );
+            tText.replace( tText.find( tSine ), tSine.size(), tShape );
+            Bar tBar( tDir.write( "input.conf", tText ), Drive::Current );
+
+            const real tFirst  = 1e-3 * std::stod( tCorners );
+            const real tSecond = 1e-3 * std::stod( std::string( tCorners ).substr( 4 ) );
+            const real h = 0.25e-3 ;
+            Cell< real > tCurrent = { 0.0 };
+            uint tClean = 0 ;
+            uint tNumAtCorner = 0 ;
+            for ( uint k = 0; k < 20; ++k )
+            {
+                tBar.step();
+                tCurrent.push( tBar.imposed() );
+
+                const uint p = tBar.order();
+                for ( const real tC : { tFirst, tSecond } )
+                {
+                    if ( k >= p && tC > ( k - p ) * h + 1e-9 && tC < ( k + 1 ) * h - 1e-9 )
+                    {
+                        ++tNumAtCorner ;
+                        break ;
+                    }
+                }
+                EXPECT_EQ( tBar.control().time_error_sums().mNumAtCorner, tNumAtCorner ) << "step " << k ;
+                const real tStart = k * h ;
+                const real tCorner = tStart > tSecond - 1e-9 ? tSecond : tStart > tFirst - 1e-9 ? tFirst : 0.0 ;
+                const uint tSteps  = ( uint ) std::floor( ( tStart - tCorner ) / h + 1e-6 );
+                EXPECT_EQ( tBar.order(), std::min( tSteps + 1, tFull ) ) << "step " << k ;
+
+                const bool tHasCorner = ( tStart < tFirst - 1e-9 && tStart + h > tFirst + 1e-9 )
+                                     || ( tStart < tSecond - 1e-9 && tStart + h > tSecond + 1e-9 );
+                if ( tHasCorner ) continue ;
+                Vector< real > tWeights ;
+                tBar.equation().rate_weights( tWeights );
+                real tRate = 0.0 ;
+                for ( uint j = 0; j < tWeights.length(); ++j )
+                {
+                    tRate += tWeights( j ) * tCurrent( tCurrent.size() - 1 - j );
+                }
+                EXPECT_NEAR( tRate, tCurrent( k + 1 ) - tCurrent( k ), 1e-10 ) << "step " << k ;
+                ++tClean ;
+            }
+            EXPECT_GE( tClean, 18u );
+            EXPECT_GT( tNumAtCorner, 0u );
+
+            tBar.control().save_memdump( "memdump.hdf5" );
+            Bar tNext( tDir.write( "input.conf", tText ), Drive::Current );
+            if ( comm_rank() == 0 )
+            {
+                EXPECT_EQ( tNext.control().time_error_sums().mNumAtCorner, tNumAtCorner );
+            }
+        }
     }
 }

@@ -104,6 +104,18 @@ namespace belfem
                 return mCount > aOrder + 1 ;
             }
 
+            //! time covered by the states of the defect; requires has_defect( aOrder )
+            real
+            defect_span( const uint aOrder ) const
+            {
+                real aSpan = 0.0 ;
+                for ( uint k = 0; k < aOrder + 1; ++k )
+                {
+                    aSpan += mSteps( k );
+                }
+                return aSpan ;
+            }
+
             /**
              * h * ( D_{p+1} - D_p ) q = h / ( t_n - t_{n-p-1} ) * ( q_n - predictor ), h the last step.
              * Hairer et al. 1993, §III.5
@@ -168,6 +180,9 @@ namespace belfem
 
             //! contributions left out because a sum would become non-finite
             real mNumSkipped = 0.0 ;
+
+            //! steps left out because a corner of a source lies between the states of their defect
+            real mNumAtCorner = 0.0 ;
 
             //! aError and aRate are squared norms of increments over aStep.
             //! Returns the ratio of the step, NaN if undefined.

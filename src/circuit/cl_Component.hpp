@@ -121,6 +121,13 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+            //! see SourceFunction::find_corners
+            virtual void
+            find_corners( const real aTime, real & aLast, real & aNext ) const
+            {}
+
+//------------------------------------------------------------------------------
+
             virtual real
             get_discretized_resistance() const ;
 

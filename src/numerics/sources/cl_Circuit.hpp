@@ -85,6 +85,11 @@ namespace belfem
         virtual void
         set_current_and_voltage( const index_t aIndex, const real aI, const real aV ) = 0 ;
 
+        //! rank 0 only, see SourceFunction::find_corners
+        virtual void
+        find_corners( const real aTime, real & aLast, real & aNext ) const
+        {}
+
         virtual void
         save_timestep() = 0 ;
 

@@ -62,18 +62,24 @@ regularity, so orders above 2 rarely justify their tighter ratio bounds and high
 perturbation sensitivity. Prefer `bdf1` or `bdf2`; treat `bdf5` as experimental. BDF5 is
 also only A(α)-stable (α ≈ 51.8°).
 
-**BDF5 lowers its order at a jump.** A step more than 1.104 times as long as the one before is a jump.
-It runs at order 2. The next three steps run at orders 3, 4 and 4, and then order 5 returns
-(`bdf5_order_after_jump` in `fn_FEM_timestep_control.hpp`). A new jump starts this sequence again.
-If the step is more than twice as long, the orders are 1, 2, 3 and 4 instead. This can happen in thermal sub-steps and at a restart with `adapt timestep : false`.
-The rule changes the order, not the step size. With it, BDF5 is zero stable for every sequence of steps
+**BDF3, BDF4 and BDF5 lower their order at a jump.** A step is a jump if its length divided by the length of the previous step exceeds the limit in the second column. The order returns to that of the scheme over the following steps
+(`bdf_order_after_jump` in `fn_FEM_timestep_control.hpp`). A new jump starts the sequence again.
+
+| scheme | limit | orders of the jump and the steps after it | after more than a doubling |
+|---|---|---|---|
+| `bdf3` | 1.599 | 2, 2, 3 | 1, 2, 3 |
+| `bdf4` | 1.249 | 2, 3, 3, 4 | 1, 2, 3, 4 |
+| `bdf5` | 1.104 | 2, 3, 4, 4, 5 | 1, 2, 3, 4, 5 |
+
+A step more than twice as long occurs after a corner of a source (§3.4), in thermal substeps, and at a restart with `adapt timestep : false`.
+The rule changes the order, not the step size. With it, the three schemes are zero stable for every sequence of steps
 (`bdf_timestepping_theory.md`, §5).
 
-- The first steps of a run grow by 1.5, 1.4 and 1.2. These are jumps, so a run that grows freely reaches order 5 at step 8.
+- With `bdf5`, the first steps of a run grow by 1.5, 1.4 and 1.2. These are jumps, so a run that grows freely reaches order 5 at step 8.
 - Jumps also occur when fewer steps fit before the next save point, and when Δt recovers after a rejection.
-  A deck with few steps per save interval may therefore run many steps below order 5.
+  A deck with few steps per save interval may therefore run many steps below the order of the scheme.
 - The magnetic and thermal equations apply the rule separately to their own steps. The log shows the order of the magnetic equation.
-- The rule does not apply to BDF2 to BDF4, or to the separate time integration of circuit elements.
+- The rule does not apply to the separate time integration of circuit elements.
 
 ## 3. Step-Size Control
 
@@ -140,6 +146,36 @@ The last thermal substep ends at the magnetic time. If a substep is too short fo
 the thermal equation takes the rest of the magnetic step at once. After a step with few thermal iterations,
 the controller halves the coupling factor if it is above 1. The thermal substep can then more than double.
 The growth limits above do not apply to thermal substeps.
+
+### 3.4 Corners of the sources
+
+At a corner, a source changes its slope: at the start and the end of a `ramp`, and at the peaks of a `triangle`. A BDF formula that uses
+states from both sides of a corner gives a wrong time derivative. The terminal voltage then swings for several steps, and the loss is wrong.
+The controller knows the corners of all sources: the magnetic and thermal boundary conditions, and the sources of a circuit.
+
+**Order.** A step after a corner uses no state from before it. The first step runs at order 1, the next at most at order 2, and so on.
+This applies to both the magnetic and thermal equations, regardless of which source has the corner. It also applies with `adapt timestep : false`.
+The order is the lowest allowed by the startup ramp, the jump rule (§2) and the corner.
+
+**Step size**, with `resolve corners : true` (the default) and `adapt timestep : true`:
+
+1. A step ends on the corner. A corner and a save point closer together than a millionth of the step (or of `save every`, if shorter) are treated as one point.
+2. The next step is a tenth of the requested Δt, but not shorter than `minimum timestep`. It may be more than twice as long as the step before it.
+3. Each following step is at most twice as long as the one before. The requested Δt does not change until the next doubling would reach it,
+   or would reach `save every` if that is shorter.
+4. If a short step needs half of the allowed iterations or more, or is accepted on a stalled thermal residual, its size becomes the requested Δt. After a rejection, the rules of §3.1 apply.
+
+A corner costs about five extra steps. For a triangle wave, this is about 30 % more steps with ten steps per half period, and about 60 % more with five.
+With `resolve corners : false`, the step that contains the corner keeps its order, and the voltage at its end is wrong.
+
+**Limits.** Each corner has a tolerance of 1e-11 of its time or period for the rounding of the clock. With `adapt timestep : false`, the rounding can
+exceed it after several hundred thousand steps; the order then drops one step late. Two corners slightly further apart than this tolerance cause a step
+between them, which can be shorter than `minimum timestep`. After a warm restart between a corner and the full step, the step sizes and orders can differ from those in an uninterrupted run, and more steps are needed to reach the full step. No step uses a state from before the corner.
+
+**Not detected:** jumps of the value (`square`, `sawtooth`, switches), `userdefined` functions, diodes, and steep sigmoids.
+For these, use a small `maximum timestep`.
+
+**Time error.** The estimate leaves out steps whose states lie on both sides of a corner. Their number is reported at the end of the run.
 
 ## 4. Failure Policy and the Timestep Floor
 

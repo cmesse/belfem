@@ -926,3 +926,40 @@ TEST( ElectricalCircuit, NetlistTwinMatchesFredericCircuit )
             << "netlist twin separates from the hand-built run, first at step "
             << tFirstBadStep << " ( max scaled error " << tMaxError << " )";
 }
+
+//-----------------------------------------------------------------------------
+
+TEST( ElectricalCircuit, CornersComeFromAllSources )
+{
+    auto ramp = []( const real aPeriod, const real aStart )
+    {
+        SourceFunction * aFunction = new SourceFunction();
+        aFunction->set_ramp( 1.0, aPeriod, aStart );
+        return aFunction ;
+    };
+
+    ElectricalCircuit tCircuit( 3 );
+    tCircuit.create_voltage_source( ramp( 4.0, 1.0 ), 0, 2, "V1" );
+    tCircuit.create_resistor( 1.0, 0, 1, "R1" );
+    tCircuit.create_current_source( ramp( 1.0, 2.0 ), 1, 2, "I1" );
+
+    // V1 has its corners at 1 s and 5 s, I1 at 2 s and 3 s
+    const real tTimes[ 4 ] = { 1.5, 2.5, 3.5, 5.5 };
+    const real tLasts[ 4 ] = { 1.0, 2.0, 3.0, 5.0 };
+    const real tNexts[ 4 ] = { 2.0, 3.0, 5.0, BELFEM_INFINITY };
+    for ( uint k = 0; k < 4; ++k )
+    {
+        real tLast = -BELFEM_INFINITY ;
+        real tNext =  BELFEM_INFINITY ;
+        tCircuit.find_corners( tTimes[ k ], tLast, tNext );
+        EXPECT_NEAR( tLast, tLasts[ k ], 1e-9 ) << "at " << tTimes[ k ];
+        if ( k < 3 )
+        {
+            EXPECT_NEAR( tNext, tNexts[ k ], 1e-9 ) << "at " << tTimes[ k ];
+        }
+        else
+        {
+            EXPECT_FALSE( std::isfinite( tNext ) );
+        }
+    }
+}

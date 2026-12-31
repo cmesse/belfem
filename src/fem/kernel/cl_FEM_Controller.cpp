@@ -243,6 +243,7 @@ namespace belfem
 
             mKernel->mesh()->time_stamp() = mTime ;
             mEquation->delta_time() = mDeltaTime ;
+            this->limit_order_after_corner( *mEquation, mTime0 );
             mKernel->mesh()->time_step() = mMeshTimeStep ;
 
             this->shift_circuit() ;
@@ -259,6 +260,7 @@ namespace belfem
                 // the magnetic equation above )
                 mEquation2->shift_fields() ;
                 mEquation2->delta_time() = mDeltaTime ;
+                this->limit_order_after_corner( *mEquation2, mTime0 );
                 mKernel2->compute_boundary_conditions( mTime ) ;
             }
 
@@ -341,6 +343,7 @@ namespace belfem
 
             mKernel->mesh()->time_stamp() = mTime ;
             mEquation->delta_time() = mDeltaTime ;
+            this->limit_order_after_corner( *mEquation, mTime0 );
             mKernel->mesh()->time_step() = mMeshTimeStep ;
 
             this->shift_circuit() ;
@@ -406,6 +409,7 @@ namespace belfem
 
             mKernel2->mesh()->time_stamp() = mTime2 ;
             mEquation2->delta_time() = mDeltaTime2 ;
+            this->limit_order_after_corner( *mEquation2, mTime02 );
 
             mKernel2->compute_boundary_conditions( mTime2 ) ;
 
@@ -2661,6 +2665,8 @@ namespace belfem
             mTime = mTime0 ;
             // a step can be shorter than the minimum: a rejection must not lengthen it
             mDeltaTimeWish = std::max( 0.5 * mDeltaTime, std::min( mDeltaTimeMin, mDeltaTime ) );
+            mIsRetry = true ;
+            mCornerRecovery = false ;
             const real tNextStep = this->next_timestep() ;
 
             // the slack keeps rounding in the division from counting as a shorter step
@@ -2819,19 +2825,80 @@ namespace belfem
 
         }
 
-        real
-        Controller::next_timestep() const
+        void
+        Controller::find_corners( const real aTime, real & aLast, real & aNext ) const
         {
-            const real tStep = mAdaptTimestep ?
-                divide_timestep( mTime, mDeltaTimeWish, mDeltaTime0, mDeltaTimeMax,
-                                 mSaveEvery, mSimulationTime ) :
-                mDeltaTimeWish ;
+            aLast = -BELFEM_INFINITY ;
+            aNext =  BELFEM_INFINITY ;
+            if ( mCommRank == 0 )
+            {
+                if ( mCircuit != nullptr )
+                {
+                    mCircuit->find_corners( aTime, aLast, aNext );
+                }
+                for ( Kernel * tKernel : { mKernel, mKernel2 } )
+                {
+                    if ( tKernel == nullptr ) continue ;
+                    for ( PhysicalBoundaryCondition * tCondition : tKernel->boundary_conditions() )
+                    {
+                        if ( tCondition->function() != nullptr )
+                        {
+                            tCondition->function()->find_corners( aTime, aLast, aNext );
+                        }
+                    }
+                }
+            }
+            broadcast( aLast );
+            broadcast( aNext );
+        }
 
-            BELFEM_ERROR( mTime + tStep > mTime,
+        void
+        Controller::limit_order_after_corner( IWG_Timestep & aEquation, const real aStart )
+        {
+            real tLast, tNext ;
+            this->find_corners( aStart, tLast, tNext );
+            aEquation.set_time_since_corner( aStart - tLast );
+        }
+
+        real
+        Controller::next_timestep()
+        {
+            mStepEndsOnCorner = false ;
+            real aStep = mDeltaTimeWish ;
+
+            if ( mAdaptTimestep )
+            {
+                real tPrevious = mDeltaTime0 ;
+                real tNext = BELFEM_INFINITY ;
+                if ( mResolveCorners )
+                {
+                    this->prepare_corner_step( aStep, tPrevious, tNext );
+                }
+                aStep = divide_timestep( mTime, aStep, tPrevious, mDeltaTimeMax, mSaveEvery, mSimulationTime, tNext );
+                mStepEndsOnCorner = tNext <= mTime + ( 1.0 + gTimestepGridSlack ) * aStep ;
+            }
+
+            BELFEM_ERROR( mTime + aStep > mTime,
                 "a timestep of %.3e s does not advance the time t = %.3e s",
-                ( double ) tStep, ( double ) mTime );
+                ( double ) aStep, ( double ) mTime );
 
-            return tStep ;
+            return aStep ;
+        }
+
+        void
+        Controller::prepare_corner_step( real & aStep, real & aPrevious, real & aNext )
+        {
+            const real tWish  = std::min( mDeltaTimeWish, mDeltaTimeMax );
+            real tLast ;
+            this->find_corners( mTime, tLast, aNext );
+
+            // neither the first step of a cold start nor a retry becomes a short step
+            if ( mDeltaTime0 > 0.0 && ! mIsRetry && is_before_corner( mDeltaTime0, mTime - tLast ) )
+            {
+                mCornerRecovery = true ;
+                aStep = std::min( std::max( gCornerStepFraction * tWish, mDeltaTimeMin ), tWish );
+                aPrevious = BELFEM_QUIET_NAN ;
+            }
         }
 
         void
@@ -2849,9 +2916,23 @@ namespace belfem
                 tOrder = std::max( tOrder, tNextOrder( mEquation2 ) );
             }
 
-            // a step accepted on a stalled thermal residual is no evidence that a longer one converges
-            mDeltaTimeWish = grow_timestep( mDeltaTimeWish, mDeltaTime, mIteration + mNumDiscardedSolves, mMaxNumIterations,
-                                            tOrder, mGrowthHold > 0 || mThermalStalled, mDeltaTimeMax );
+            const uint tNumIterations = mIteration + mNumDiscardedSolves ;
+            const real tFullStep = mSaveEvery > 0.0 ? std::min( mDeltaTimeWish, mSaveEvery ) : mDeltaTimeWish ;
+            const bool tIsShort = gTimestepRatioMax * mDeltaTime < ( 1.0 - gTimestepGridSlack ) * tFullStep ;
+            if ( mCornerRecovery && tIsShort && ( 2 * tNumIterations >= mMaxNumIterations || mThermalStalled ) )
+            {
+                mDeltaTimeWish = mDeltaTime ;
+                mCornerRecovery = false ;
+            }
+            else if ( ! mStepEndsOnCorner && ! ( mCornerRecovery && tIsShort ) )
+            {
+                mCornerRecovery = false ;
+
+                // a step accepted on a stalled thermal residual is no evidence that a longer one converges
+                mDeltaTimeWish = grow_timestep( mDeltaTimeWish, mDeltaTime, tNumIterations, mMaxNumIterations,
+                                                tOrder, mGrowthHold > 0 || mThermalStalled, mDeltaTimeMax );
+            }
+            mIsRetry = false ;
             if ( mGrowthHold > 0 )
             {
                 --mGrowthHold ;
@@ -2927,6 +3008,28 @@ namespace belfem
             }
             this->estimate_time_error() ;
 
+            // not at setup: a restart file without Q gives its number to another global
+            if ( ! mMesh->global_variable_exists( "Q" ) )
+            {
+                mMesh->create_global_variable( "Q", 0.0 );
+            }
+
+            // the last assembly can precede the last change of the temperature
+            if ( ! mReset && mKernel2 != nullptr )
+            {
+                this->update_full_matrices( false );
+            }
+
+            // only the master has the loss of all ranks
+            if ( ! mReset && mCommRank == 0 )
+            {
+                const real tLoss = mFullMatricesValid ? mFullMatricesLoss : mMesh->global_variable( "dotQ" )->value() ;
+                // backward Euler balances the energy with the loss at the end of the step
+                mMesh->global_variable( "Q" )->value() += mDeltaTime *
+                    ( mEquation->order_pending() == 1 ? tLoss : 0.5 * ( mLastLoss + tLoss ) );
+                mLastLoss = tLoss ;
+            }
+
             // a completed timestep clears the consecutive-solver-failure
             // count -- unconditionally, not only when the timestep adapts
             // ( with "adapt timestep : off" the count would otherwise
@@ -2992,6 +3095,11 @@ namespace belfem
                     {
                         std::cout << sprint( "    WARNING: %.0f invalid values are left out of the estimated errors over the run.",
                             mTimeErrorSums.mNumSkipped ) << std::endl ;
+                    }
+                    if ( mTimeErrorSums.mNumAtCorner > 0.0 )
+                    {
+                        std::cout << sprint( "    The estimated error of the time derivative leaves out %.0f steps near corners of the sources.",
+                            mTimeErrorSums.mNumAtCorner ) << std::endl ;
                     }
                 }
             }
@@ -3891,6 +3999,15 @@ namespace belfem
                 return ;
             }
 
+            // the defect measures the truncation error only where the solution is smooth
+            real tLast, tNext ;
+            this->find_corners( mTime0, tLast, tNext );
+            if ( is_before_corner( mHistory.defect_span( tOrder ), mTime - tLast ) || tNext < mTime - gTimestepGridSlack * mDeltaTime )
+            {
+                mTimeErrorSums.mNumAtCorner += 1.0 ;
+                return ;
+            }
+
             this->update_full_matrices( false );
 
             if ( mCommRank == 0 )
@@ -4436,6 +4553,13 @@ namespace belfem
                     mAdaptTimestep = tTimestep->get_bool( "adapt timestep" );
                 }
 
+                if ( tTimestep->key_exists( "resolve corners" ) )
+                {
+                    mResolveCorners = tTimestep->get_bool( "resolve corners" );
+                    BELFEM_ERROR( mAdaptTimestep || ! mResolveCorners,
+                        "timestep: 'resolve corners : true' needs 'adapt timestep : true'" );
+                }
+
                 // "scheme" is the preferred key, "method" the legacy alias;
                 // without either the default ( bdf1 ) applies
                 if ( tTimestep->key_exists( "scheme" ) || tTimestep->key_exists( "method" ) )
@@ -4805,14 +4929,7 @@ namespace belfem
         Controller::save() const
         {
             // without a save grid, every converged step is stored
-            if ( mSaveEvery == 0.0 )
-            {
-                return true ;
-            }
-
-            // a retried step can end at another time than the failed one
-            const real tGrid = mTime / mSaveEvery ;
-            return std::abs( tGrid - std::round( tGrid ) ) < gTimestepGridSlack ;
+            return mSaveEvery == 0.0 || reaches_save_point( mTime0, mTime, mSaveEvery );
         }
 
         void
@@ -5035,6 +5152,7 @@ namespace belfem
                     const Vector< real > tSums = { mTimeErrorSums.mError, mTimeErrorSums.mRate, 0.0, 0.0,
                                                    mTimeErrorSums.mNumSkipped };
                     hdf5::save_vector_to_file( tGroup, "time_error_sums", tSums, tStatus );
+                    hdf5::save_scalar_to_file( tGroup, "time_error_corners", mTimeErrorSums.mNumAtCorner, tStatus );
                 }
 
                 // BDF state lets a warm start resume at full order. bdf_last_dt is the last completed
@@ -5233,6 +5351,13 @@ namespace belfem
                             mTimeErrorSums.mNumSkipped = tSums( 4 );
                         }
                     }
+                    if ( hdf5::dataset_exists( tGroup, "time_error_corners" ) )
+                    {
+                        herr_t tStatus = 0 ;
+                        real & tNumAtCorner = mTimeErrorSums.mNumAtCorner ;
+                        hdf5::load_scalar_from_file( tGroup, "time_error_corners", tNumAtCorner, tStatus );
+                        if ( ! std::isfinite( tNumAtCorner ) || tNumAtCorner < 0.0 ) tValidSums = 0 ;
+                    }
 
                     // BDF integrator state ( read here while /meta is open;
                     // broadcast + restore happen after the field synch below )
@@ -5295,6 +5420,7 @@ namespace belfem
                     {
                         tFile.select_group( "globals" );
                         mMesh->load_globals( tFile.active_group() );
+                        mLastLoss = mMesh->global_variable( "dotQ" )->value() ;
                         tFile.close_active_group();
                     }
 
@@ -5528,6 +5654,8 @@ namespace belfem
                 mWarmStarted = true ;
                 mRestartTime = mTime ;
 
+                const real tNextStep = this->next_timestep() ;
+
                 // a warm restart must be VISIBLE: say where the run resumes
                 if ( mCommRank == 0 && gLog.info_level() > 0 )
                 {
@@ -5543,7 +5671,7 @@ namespace belfem
                         " resuming at t = %.4f ms, next step %u, delta t = %.4f ms",
                         mTime * 1000.0,
                         ( unsigned int ) ( mRunningTimeStep + 1 ),
-                        this->next_timestep() * 1000.0 );
+                        tNextStep * 1000.0 );
                     std::cout << sprint( "   │%-71s│", tLine.c_str() ) << std::endl ;
                     std::cout << "   └───────────────────────────────────────────────────────────────────────┘" << std::endl ;
                 }

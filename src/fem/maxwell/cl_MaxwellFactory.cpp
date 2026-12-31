@@ -1050,6 +1050,12 @@ namespace belfem
             for ( PhysicalBoundaryCondition * tBC :
                   mBoundaryConditionFactory->boundary_conditions() )
             {
+                // fix() writes the value of any condition to a global with its label
+                BELFEM_ERROR( tBC->label() != "Q" && tBC->label() != "dotQ",
+                    "a boundary condition is labelled '%s' - rename it, "
+                    "the ohmic loss publishes under that name",
+                    tBC->label().c_str() );
+
                 if ( tBC->label().size() > 0 && has_block_global( tBC->type() ) )
                 {
                     Mesh * tMesh = mMagneticKernel->dofmgr()->mesh() ;

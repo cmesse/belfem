@@ -951,8 +951,9 @@ calls so far, and n = 0 counts as 1. The controller calls `shift_fields()` at th
 step, so its step k runs BDF-min(k, p): step 1 runs BDF1, step 2 BDF2, and so on until the
 requested order is reached. A driver that calls `shift_fields()` only after the solve runs BDF1 on
 both step 1 and step 2. A rejected timestep (`reset_fields()`) rolls the counter back by one.
-BDF5 runs below the ramp order during and shortly after a step more than 1.104 times as long as the one before
-(`bdf5_order_after_jump`). `order_pending()` reports the order the next assembly will run. Call it only after
+BDF3, BDF4 and BDF5 run below the ramp order during and shortly after a step more than 1.599, 1.249 or 1.104 times as long as the one before
+(`bdf_order_after_jump`). After a corner of a source, no scheme uses a state from before it (`bdf_order_after_corner`);
+the controller passes the time since the corner with `set_time_since_corner()`. `order_pending()` reports the order the next assembly will run. Call it only after
 `delta_time()` is set for that step.
 
 ### Newton Jacobian for Nonlinear Time-Stepping

@@ -180,6 +180,19 @@ namespace belfem
 
 //-----------------------------------------------------------------------------
 
+        /** Times at which a ramp or triangle changes its slope. The other types report none.
+         * @param aLast  raised to the time from which the latest corner counts as reached
+         * @param aNext  lowered to the earliest corner not reached at aTime */
+        void
+        find_corners( const real aTime, real & aLast, real & aNext ) const ;
+
+        /** The tolerance must not depend on the timestep: a state may never change sides.
+         * @param aScale  size of the times from which the corner is computed */
+        static void
+        sort_corner( const real aCorner, const real aScale, const real aTime, real & aLast, real & aNext );
+
+//-----------------------------------------------------------------------------
+
         real
         amplitude() const ;
 

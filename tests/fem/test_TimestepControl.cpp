@@ -68,7 +68,7 @@ namespace
             uint tFirst = 0 ;
             if ( aLowerAtJumps )
             {
-                tFirst = 5 - bdf5_order_after_jump( 5, h, tH );
+                tFirst = aOrder - bdf_order_after_jump( aOrder, aOrder, h, tH );
             }
             for ( uint k = 3; k > 0; --k ) tH( k ) = tH( k - 1 );
             tH( 0 ) = h ;
@@ -172,7 +172,7 @@ namespace
 {
     // order of the step whose ratios to the steps before it are aRatios, newest first
     uint
-    order_after( const uint aRampOrder, const Cell< real > & aRatios, const real aUnused = 1.0 )
+    order_after( const uint aRampOrder, const Cell< real > & aRatios, const real aUnused = 1.0, const uint aScheme = 5 )
     {
         Vector< real > tH( 4, aUnused );
         real tStep = 1.0 ;
@@ -181,7 +181,7 @@ namespace
             tStep /= k < aRatios.size() ? aRatios( k ) : 1.0 ;
             tH( k ) = tStep ;
         }
-        return bdf5_order_after_jump( aRampOrder, 1.0, tH );
+        return bdf_order_after_jump( aScheme, aRampOrder, 1.0, tH );
     }
 }
 
@@ -221,10 +221,104 @@ TEST( TimestepControl, Bdf5LowersItsOrderAtAJump )
     EXPECT_EQ( order_after( 5, { 2.0, 2.0, 4.0 } ), 2u );
 
     const Vector< real > tOnes( 4, 1.0 );
-    EXPECT_EQ( bdf5_order_after_jump( 5, gBdf5RatioMax, tOnes ), 5u );
-    EXPECT_EQ( bdf5_order_after_jump( 5, std::nextafter( gBdf5RatioMax, 2.0 ), tOnes ), 2u );
-    EXPECT_EQ( bdf5_order_after_jump( 5, gBdf5JumpMax, tOnes ), 2u );
-    EXPECT_EQ( bdf5_order_after_jump( 5, std::nextafter( gBdf5JumpMax, 3.0 ), tOnes ), 1u );
+    EXPECT_EQ( bdf_order_after_jump( 5, 5, bdf_ratio_max( 5 ), tOnes ), 5u );
+    EXPECT_EQ( bdf_order_after_jump( 5, 5, std::nextafter( bdf_ratio_max( 5 ), 2.0 ), tOnes ), 2u );
+    EXPECT_EQ( bdf_order_after_jump( 5, 5, gBdfJumpMax, tOnes ), 2u );
+    EXPECT_EQ( bdf_order_after_jump( 5, 5, std::nextafter( gBdfJumpMax, 3.0 ), tOnes ), 1u );
+}
+
+//------------------------------------------------------------------------------
+
+TEST( TimestepControl, StepsAfterACornerUseNoOlderState )
+{
+    Vector< real > tH( 4 );
+    tH( 0 ) = 0.375 ; tH( 1 ) = 0.125 ; tH( 2 ) = 0.5 ; tH( 3 ) = 0.25 ;
+
+    for ( uint tOrder = 1; tOrder <= 5; ++tOrder )
+    {
+        EXPECT_EQ( bdf_order_after_corner( tOrder, BELFEM_INFINITY, tH ), tOrder );
+
+        // ages of the states: sums of the preceding steps
+        const real tSince[ 5 ] = { 0.0, 0.375, 0.5, 1.0, 1.25 };
+        for ( uint k = 0; k < 5; ++k )
+        {
+            EXPECT_EQ( bdf_order_after_corner( tOrder, tSince[ k ], tH ), std::min( k + 1, tOrder ) );
+            EXPECT_EQ( bdf_order_after_corner( tOrder, tSince[ k ] + 0.0625, tH ), std::min( k + 1, tOrder ) );
+            if ( k > 0 )
+            {
+                EXPECT_EQ( bdf_order_after_corner( tOrder, tSince[ k ] - 1e-9, tH ), std::min( k, tOrder ) );
+            }
+        }
+    }
+}
+
+TEST( TimestepControl, ACornerBesideASavePointIsOneTarget )
+{
+    // tolerance: 1e-6 of the smaller of step and save interval
+    EXPECT_EQ( divide_timestep( 0.0, 1.0, BELFEM_QUIET_NAN, 1.0, 1.0, 10.0, 1.0 - 5e-7 ), 1.0 );
+    EXPECT_EQ( divide_timestep( 0.0, 1.0, BELFEM_QUIET_NAN, 1.0, 1.0, 10.0, 1.0 + 5e-7 ), 1.0 + 5e-7 );
+    EXPECT_EQ( divide_timestep( 0.0, 1.0, BELFEM_QUIET_NAN, 1.0, 1.0, 10.0, 1.0 - 1e-5 ), 1.0 - 1e-5 );
+    EXPECT_EQ( divide_timestep( 0.0, 1.0, BELFEM_QUIET_NAN, 1.0, 1.0, 10.0, 1.0 + 1e-5 ), 1.0 );
+    EXPECT_EQ( divide_timestep( 0.0, 1.0, BELFEM_QUIET_NAN, 1.0, 0.0,  1.0, 1.0 + 5e-7 ), 1.0 );
+    EXPECT_EQ( divide_timestep( 0.0, 10.0, BELFEM_QUIET_NAN, 10.0, 1.0, 10.0, 1.0 + 5e-6 ), 1.0 );
+}
+
+//------------------------------------------------------------------------------
+
+TEST( TimestepControl, Bdf3AndBdf4LowerTheirOrderAtAJump )
+{
+    const Cell< Cell< uint > > tAfterJump = { { 2, 2 }, { 2, 3, 3 } };
+    const real tBelow[ 2 ] = { 1.5989, 1.2489 };
+    const real tAbove[ 2 ] = { 1.5991, 1.2491 };
+
+    for ( uint tScheme = 3; tScheme <= 4; ++tScheme )
+    {
+        const uint i = tScheme - 3 ;
+        for ( const real tUnused : { 0.0, 1.0, 1.0e30 } )
+        {
+            for ( uint tRamp = 1; tRamp <= tScheme; ++tRamp )
+            {
+                EXPECT_EQ( order_after( tRamp, Cell< real >( 3, tBelow[ i ] ), tUnused, tScheme ), tRamp );
+
+                for ( uint k = 0; k + 1 < tRamp; ++k )
+                {
+                    Cell< real > tRatios( 3, 1.0 );
+                    for ( const real tJump : { tAbove[ i ], 2.0, 2.000002, 2.00001, 1.0e6 } )
+                    {
+                        tRatios( k ) = tJump ;
+                        EXPECT_EQ( order_after( tRamp, tRatios, tUnused, tScheme ),
+                                   tJump < 2.00001 ? tAfterJump( i )( k ) : k + 1 )
+                            << "BDF" << tScheme << ", ramp " << tRamp << ", ratio " << tJump << " at " << k ;
+                    }
+                }
+            }
+        }
+    }
+
+    EXPECT_EQ( order_after( 2, { 1.0e6 }, 1.0, 2 ), 2u );
+}
+
+//------------------------------------------------------------------------------
+
+TEST( TimestepControl, Bdf3AndBdf4StayBoundedOnRepeatedJumps )
+{
+    for ( uint tScheme = 3; tScheme <= 4; ++tScheme )
+    {
+        for ( const Cell< real > & tWord : Cell< Cell< real > >{
+            { 2.0 }, { 4.0 }, { bdf_ratio_max( tScheme ) }, { 2.0, 2.0, 0.5 }, { 2.0, 1.2, 1.2 }, { 1.2, 4.0, 4.0 } } )
+        {
+            Cell< real > tSteps( 200, 1.0 );
+            real tStep = 1.0 ;
+            for ( uint k = 0; k < tSteps.size(); ++k )
+            {
+                tStep *= tWord( k % tWord.size() );
+                tSteps( k ) = tStep ;
+            }
+            EXPECT_LT( bdf_amplification( tScheme, 1.0, tSteps, true ), 5.01 )
+                << "BDF" << tScheme << ", " << tWord( 0 ) << ", length " << tWord.size();
+        }
+        EXPECT_GT( bdf_amplification( tScheme, 1.0, steady_growth( 2.0 ) ), 1.0e6 );
+    }
 }
 
 //------------------------------------------------------------------------------

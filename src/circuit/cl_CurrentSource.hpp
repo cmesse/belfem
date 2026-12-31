@@ -55,6 +55,14 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             void
+            find_corners( const real aTime, real & aLast, real & aNext ) const override
+            {
+                mFunction->find_corners( aTime, aLast, aNext );
+            }
+
+//------------------------------------------------------------------------------
+
+            void
             save_state( hid_t aGroup, const string & aPrefix ) override ;
 
 //------------------------------------------------------------------------------
