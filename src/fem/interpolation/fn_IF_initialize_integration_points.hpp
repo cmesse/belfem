@@ -35,7 +35,7 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
-        // aIntegrationOrder == 0 selects auto_integration_order() ( 4 / 7 / 10 for linear / quadratic / cubic elements )
+        // the order is taken as given; there is no automatic choice for 0
         void
         initialize_integration_points(
                 const GeometryType  & aGeometryType,

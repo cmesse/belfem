@@ -161,6 +161,10 @@ data.populate(0, IntegrationScheme::GAUSS);  // Order = 0 means "auto"
 
 These values are above `2p + 1`, the degree of a mass-like product with a linearly varying coefficient on an affine element. The source does not document why these particular values were chosen.
 
+**Exception:** For HEX27 with the `GAUSS` scheme, `IntegrationData::populate( 0 )` uses 3×3×3 Gauss points instead of the 34-point rule of order 7. They are exact up to degree 5 in each direction. With constant material data, they integrate the stiffness and mass of an undistorted element exactly. On a curved element they integrate the shape function gradients exactly, as the constant-gradient patch test requires. Facets keep their own rule.
+
+If the material law varies strongly inside an element, a coarse mesh may need more points. `GAUSSCLASSIC` with order 6 gives 4×4×4 points, and with order 0 it gives 5×5×5.
+
 This is a default, not an exactness guarantee. For distorted QUAD/HEX elements and for curved higher-order mappings, the Jacobian makes the integrand non-polynomial, so exact integration is not available anyway. Such integrands, and nonlinear ones, can still be under-integrated by the default.
 
 The integer order does carry one guarantee: for `IntegrationScheme::GAUSS`, `intpoints()` returns a rule that integrates every polynomial of total degree up to that order exactly on the reference element, for every geometry it serves (locked by `tests/fem/test_IntegrationExactness.cpp`). Several rules deliver more than requested (the tensor-product rules, and the tetrahedron tables for orders 7 and 9), so the number is a floor, not the exact degree. It says nothing about mapped, non-polynomial integrands.
@@ -921,7 +925,7 @@ void populate(const uint aIntegrationOrder = 0,
   - `GAUSSCLASSIC`: tensor-product Gauss-Legendre rules for QUAD and HEX; for every other geometry `intpoints()` falls back to `GAUSS`
   - `LOBATTO`: Gauss-Lobatto, LINE only; other geometries abort with `BELFEM_ERROR`
 
-**Auto order:** When `aIntegrationOrder = 0`, BELFEM calls `auto_integration_order( aElementType )`. It returns 4 / 7 / 10 / 13 / 16 for linear / quadratic (and serendipity) / cubic / quartic / quintic elements (see Common Pitfall 4).
+**Auto order:** When `aIntegrationOrder = 0`, BELFEM calls `auto_integration_order( aElementType )`. It returns 4 / 7 / 10 / 13 / 16 for linear / quadratic (and serendipity) / cubic / quartic / quintic elements. See Common Pitfall 4 for the HEX27 exception.
 
 For distorted QUAD/HEX elements and curved higher-order mappings, the Jacobian makes the integrand non-polynomial, so no fixed order integrates it exactly.
 

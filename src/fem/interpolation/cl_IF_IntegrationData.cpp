@@ -74,13 +74,24 @@ namespace belfem
         void
         IntegrationData::populate( const uint aIntegrationOrder, const IntegrationScheme aScheme )
         {
-            // set integration order
-            uint tIntegrationOrder = aIntegrationOrder == 0 ?
-                                auto_integration_order( mElementType ) : aIntegrationOrder ;
+            uint tIntegrationOrder = aIntegrationOrder ;
+            IntegrationScheme tScheme = aScheme ;
 
+            if ( aIntegrationOrder == 0 )
+            {
+                tIntegrationOrder = auto_integration_order( mElementType );
+
+                if ( mElementType == ElementType::HEX27 && aScheme == IntegrationScheme::GAUSS )
+                {
+                    // Full integration of an undistorted element takes 3 x 3 x 3 points ( Bathe, §5.5.5 ).
+                    // The 34-point rule misses stiffness terms and can fail the constant-gradient patch test on curved ones.
+                    tScheme = IntegrationScheme::GAUSSCLASSIC ;
+                    tIntegrationOrder = 4 ;
+                }
+            }
 
             // compute the integration points
-            intpoints( aScheme,
+            intpoints( tScheme,
                        mesh::geometry_type( mElementType ),
                        tIntegrationOrder,
                        mWeights,

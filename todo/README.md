@@ -96,8 +96,9 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 - [timestep_collapse_mitigation_design](cancelled/timestep_collapse_mitigation_design.md) — Concrete, code-level mitigation design for the Δt-collapse failure analysed in `todo/timestep_collapse_residual_floor_plan.md` (the `sidecoatings` t = 13.8762 ms abort and the `greg5` regression). Mechanism being fixed …
 - [timestep_collapse_residual_floor_plan](cancelled/timestep_collapse_residual_floor_plan.md) — Both `greg5` (2D tapestack, magnetic-only Picard) and `sidecoatings` (3D coated conductor, coupled Newton) ratchet Δt down to the deck minimum and abort. The mechanism, in one sentence: **the controller's promote/demote …
 
-## Closed (142) — [`closed/`](closed/)
+## Closed (143) — [`closed/`](closed/)
 
+- [integration_rules_quad_hex](closed/integration_rules_quad_hex.md) — **DONE 2026-12-31:** HEX27 takes 3x3x3 Gauss points by default ( order 0, `GAUSS` ); HEX8, HEX20, QUAD and PENTA18 stay by ruling, their default mass is not exact
 - [solver_errors_on_one_rank](closed/solver_errors_on_one_rank.md) — **CLOSED 2026-12-30 ( DR-232 struck ).** An error that MUMPS or PETSc reports on one rank is raised on all ranks together. Hardening
 - [solver_partial_initialization](closed/solver_partial_initialization.md) — **CLOSED 2026-12-29 ( DR-230 struck ).** A refused solver setup leaves a wrapper that can be destroyed and used again; PETSc and STRUMPACK take square CSR matrices only. Mostly hardening
 - [petsc_one_process_matrix](closed/petsc_one_process_matrix.md) — **CLOSED 2026-12-28 ( DR-229 struck ).** On one process every PETSc solve links the matrix it is given; before, PETSc kept the matrix of the first solve

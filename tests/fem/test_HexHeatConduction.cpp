@@ -237,7 +237,14 @@ namespace
         fem::DofManager * tField = tKernel.create_field(
             tKernel.create_equation( IwgType::StaticHeatConduction, ModelDimensionality::ThreeD, { 1 }, { tHotFace, tColdFace } ) );
         tField->set_solver( SolverType::MUMPS );
-        if ( tField->block_exists( 1 ) ) tField->block( 1 )->set_material( "copper" );
+        if ( tField->block_exists( 1 ) )
+        {
+            tField->block( 1 )->set_material( "copper" );
+            if ( aType == ElementType::HEX27 )
+            {
+                EXPECT_EQ( tField->block( 1 )->integration()->number_of_integration_points(), 27u );
+            }
+        }
         for ( const id_t s : { tHotFace, tColdFace } )
         {
             if ( tField->sideset_exists( s ) ) tField->sideset( s )->impose_alpha( gAlpha, s == tHotFace ? gHot : gCold );

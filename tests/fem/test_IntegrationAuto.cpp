@@ -8,8 +8,8 @@
  *
  * See the top-level LICENSE file for the complete license and disclaimer.
  *
- * IntegrationData::populate( 0 ) -> auto_integration_order( type ): the
- * chain from element type to rule degree.
+ * Rules that IntegrationData::populate( 0 ) selects: GAUSS with the order of
+ * auto_integration_order( type ), and 3 x 3 x 3 points for HEX27.
  */
 
 #include <gtest/gtest.h>
@@ -25,6 +25,9 @@
 #include "fn_intpoints_auto_integration_order.hpp"
 #include "en_IntegrationScheme.hpp"
 #include "cl_IF_IntegrationData.hpp"
+#include "fn_det.hpp"
+#include "fn_inv.hpp"
+#include "fn_trans.hpp"
 
 using namespace belfem;
 
@@ -148,7 +151,8 @@ TEST( IntegrationAuto, PopulateOrderZeroIsExactToTwiceTheInterpolationDegree )
 
         Vector< real > tW ;
         Matrix< real > tP ;
-        intpoints( IntegrationScheme::GAUSS, tGeometry, tDegree, tW, tP );
+        if ( tType == ElementType::HEX27 ) intpoints( IntegrationScheme::GAUSSCLASSIC, tGeometry, 4, tW, tP );
+        else                               intpoints( IntegrationScheme::GAUSS, tGeometry, tDegree, tW, tP );
 
         const Vector< real > & tDataW = tData.weights() ;
         const Matrix< real > & tDataP = tData.points() ;
@@ -196,6 +200,76 @@ TEST( IntegrationAuto, PopulateOrderZeroIsExactToTwiceTheInterpolationDegree )
                 }
             }
         }
+    }
+}
+
+//------------------------------------------------------------------------------
+
+TEST( IntegrationAuto, Hex27DefaultHasExactMatrices )
+{
+    fem::IntegrationData tData( ElementType::HEX27 );
+    tData.populate( 4 );
+    EXPECT_EQ( tData.number_of_integration_points(), 14u );
+    for ( const uint tOrder : { 6u, 7u } )
+    {
+        tData.populate( tOrder );
+        EXPECT_EQ( tData.number_of_integration_points(), 34u );
+    }
+    tData.populate( 0, IntegrationScheme::GAUSSCLASSIC );
+    EXPECT_EQ( tData.number_of_integration_points(), 125u );
+    tData.populate();
+    EXPECT_EQ( tData.number_of_integration_points(), 27u );
+
+    // the reference uses seven points per direction; the tolerance allows for roundoff
+    fem::IntegrationData tFine( ElementType::HEX27 );
+    tFine.populate( 12, IntegrationScheme::GAUSSCLASSIC );
+    ASSERT_EQ( tFine.number_of_integration_points(), 343u );
+
+    const uint n = 27 ;
+    Matrix< real > tStraight ;
+    tData.function()->param_coords( tStraight );
+
+    Matrix< real > tCurved( tStraight );
+    for ( uint i = 8; i < n; ++i )
+    {
+        for ( uint d = 0; d < 3; ++d ) tCurved( d, i ) += 0.05 * std::sin( 7.0 * i + 2.0 * d );
+    }
+
+    // the constant-gradient patch test requires exact gradient integrals
+    auto tIntegrate = []( const fem::IntegrationData & aData, const Matrix< real > & aX,
+                          Matrix< real > & aM, Matrix< real > & aK, Matrix< real > & aG )
+    {
+        aM.set_size( 27, 27, 0.0 );
+        aK.set_size( 27, 27, 0.0 );
+        aG.set_size( 3, 27, 0.0 );
+        for ( uint k = 0; k < aData.number_of_integration_points(); ++k )
+        {
+            const Matrix< real > J( aData.dNdXi( k ) * trans( aX ) );
+            const Matrix< real > B( inv( J ) * aData.dNdXi( k ) );
+            const real dV = aData.weights()( k ) * det( J );
+            aM += dV * trans( aData.N( k ) ) * aData.N( k );
+            aK += dV * trans( B ) * B ;
+            aG += dV * B ;
+        }
+    };
+
+    Matrix< real > M, K, G, tM, tK, tG ;
+    tIntegrate( tData, tStraight, M, K, G );
+    tIntegrate( tFine, tStraight, tM, tK, tG );
+    for ( uint j = 0; j < n; ++j )
+    {
+        for ( uint i = 0; i < n; ++i )
+        {
+            EXPECT_NEAR( M( i, j ), tM( i, j ), 1e-12 ) << i << " " << j ;
+            EXPECT_NEAR( K( i, j ), tK( i, j ), 1e-12 ) << i << " " << j ;
+        }
+    }
+
+    tIntegrate( tData, tCurved, M, K, G );
+    tIntegrate( tFine, tCurved, tM, tK, tG );
+    for ( uint j = 0; j < n; ++j )
+    {
+        for ( uint d = 0; d < 3; ++d ) EXPECT_NEAR( G( d, j ), tG( d, j ), 1e-12 ) << d << " " << j ;
     }
 }
 
