@@ -49,7 +49,7 @@ namespace belfem
 
             this->collect_blocks();
             BELFEM_ERROR( mBlocks.size() > 0,
-                          "No elements can be written to %s. Exodus files do not hold the line elements of a 3D mesh",
+                          "No elements can be written to %s. Line elements of a 3D mesh are not written to Exodus files",
                           aPath.c_str() );
 
             uint tCount = mBlocks.size() ;

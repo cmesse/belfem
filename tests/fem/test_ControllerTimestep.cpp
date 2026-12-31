@@ -497,7 +497,7 @@ TEST_F( ControllerTimestep, StepsLandOnACornerAndDoubleAfterIt )
         { "adapt timestep : false ;\n", { 0.025 }, { 10, 10, 10, 10 } },
         { "", { 0.025, 0.0255 }, { 25.0 / 3.0, 25.0 / 3.0, 25.0 / 3.0, 0.5, 1, 2, 4, 8, 10 } },
         { "minimum timestep : 2 ms ;\n", { 0.025 }, { 25.0 / 3.0, 25.0 / 3.0, 25.0 / 3.0, 2, 4, 8, 10 } },
-        // after the last corner: a tenth of the wish, which is 4 ms, twice the last full step
+        // after the last corner: a tenth of the 4 ms asked for, which are twice the last full step
         { "save every : 2 ms ;\n", { 0.002, 0.01 }, { 2, 1, 1, 2, 2, 2, 0.4, 0.8, 0.8, 1, 1 } },
         { "save every : 10 ms ;\n", { 0.0102 }, { 10, 0.2, 0.98, 1.764, 3.528, 3.528, 5, 5, 10 } },
         { "save every : 10 ms ;\n", { 0.02 }, { 10, 10, 1, 1.8, 3.6, 3.6, 5, 5, 10 } },

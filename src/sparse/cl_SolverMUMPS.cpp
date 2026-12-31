@@ -718,7 +718,6 @@ namespace belfem
                 tJob = this->check_frozen( aMatrix );
                 if( tJob == 0 )
                 {
-                    // make sure that all indices have been created
                     aMatrix.create_coo_indices() ;
 
                     // make sure that matrix is stored one-based. Restored AFTER
@@ -898,15 +897,12 @@ namespace belfem
                 tJob = this->check_frozen( aMatrix );
                 if( tJob == 0 )
                 {
-                    // make sure that all indices have been created
                     aMatrix.create_coo_indices() ;
 
                     // make sure that matrix is stored one-based. Restored AFTER
                     // the retry ladder below, as in the vector overload
                     aMatrix.set_indexing_base( SpMatrixIndexingBase::Fortran );
 
-                    // same selector as the vector overload -- a reuse policy that
-                    // lived in only one of the two would be a silent inconsistency
                     tJob = this->select_job( aMatrix );
                 }
 

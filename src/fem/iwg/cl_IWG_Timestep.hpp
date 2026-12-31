@@ -122,8 +122,8 @@ namespace belfem
             uint
             order_pending() const;
 
-            // order of the startup ramp alone; the limit of the step growth follows this one,
-            // since growth by the limit of a lowered order would be the next jump
+            // order of the startup ramp alone. The limit of the step growth follows this order:
+            // the limit of a lowered order would allow another jump
             uint
             ramp_order() const;
 

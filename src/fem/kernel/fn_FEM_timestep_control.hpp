@@ -195,7 +195,7 @@ namespace belfem
                 }
             }
 
-            // one step to a corner and a save point this close together; it must not end before the corner
+            // a corner and a save point this close together share one step, which must not end before the corner
             const real tSlack = gTimestepGridSlack * ( aSaveEvery > 0.0 ? std::min( tStep, aSaveEvery ) : tStep );
             if ( aCorner < tTarget - tSlack || ( tTarget < aEndTime && aCorner < tTarget + tSlack ) )
             {

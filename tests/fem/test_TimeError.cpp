@@ -702,7 +702,7 @@ TEST( TimeError, ARestartFileWithoutTheSumOfTheLossStartsAtZero )
         tBar.control().save_IV( "" );
         tBar.control().save_memdump( "memdump.hdf5" );
     }
-    // a file without Q, in which its number belongs to another global
+    // a file without Q; the number of Q belongs to another global
     edit_group( "globals", []( hid_t aGroup )
     {
         herr_t tStatus = 0 ;

@@ -190,7 +190,7 @@ its restart file. The loader takes these for valid states.
 | Supported schemes | Static, θ-family (θ = 0, ½, ⅔, 1), BDF2…BDF5, derivative/mass/stiffness-only (`src/sparse/en_SolverEnums.hpp:46-61`) |
 | Coefficients | `compute_bdf_coefficients()` + `compute_bdf_coeffs_p()`, `cl_IWG_Timestep.cpp` |
 | History combination | `collect_qhist()` |
-| Startup ramp | step k runs at most BDF-min(k, p); BDF5 runs lower after a jump (`bdf5_order_after_jump`) |
+| Startup ramp | step k runs at most BDF-min(k, p); BDF3 to BDF5 run lower after a jump (`bdf_order_after_jump`) |
 | Weights of the derivative | `rate_weights()`, `cl_IWG_Timestep.cpp` |
 | Error estimate | `estimate_time_error()`, `cl_FEM_Controller.cpp`; `StepHistory::defect()` |
 | Rejection handling | `reset_fields()` (one step) / savepoints (multi-step, coupled) |

@@ -767,7 +767,7 @@ TEST( PetscSolve, AnotherSizeIsRefused )
 }
 #endif
 
-// a refused setup leaves a wrapper that is not initialized, registered and usable
+// a refused setup leaves the wrapper registered and usable, but not initialized
 
 namespace
 {

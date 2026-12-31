@@ -181,7 +181,7 @@ namespace belfem
             //! contributions left out because a sum would become non-finite
             real mNumSkipped = 0.0 ;
 
-            //! steps left out because a corner of a source lies between the states of their defect
+            //! steps left out because a source corner lies between the states used for their defect
             real mNumAtCorner = 0.0 ;
 
             //! aError and aRate are squared norms of increments over aStep.

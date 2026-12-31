@@ -381,8 +381,8 @@ sections:
               `asm` selects Preconditioner::ASM. GASM shares the same spelling
               (PETSc uses "asm" for both) and the lookup returns the first
               match, so GASM is not selectable from a deck.
-              `spai` requires a PETSc built with SPAI, which the one in SCLS
-              is not. Without it, the first solve stops with an error (anchor
+              `spai` requires a PETSc built with SPAI. The PETSc in SCLS is not
+              built with it. Without SPAI, the first solve stops with an error (anchor
               '"PCSetType"').
               DEFAULT CHANGED 2026-08-12: was `gamg` in parallel and `jacobi`
               in serial, i.e. the preconditioner depended on the rank count and
@@ -963,9 +963,9 @@ sections:
               terminals, another cut algorithm or tape side ), or if
               layer_thicknesses ( layers and coating widths ) differs by more
               than 1e-9 relative. If both entries are absent, these two checks
-              accept the dump, with a line in the log; one with discretization
-              but, on a deck with thin shells, without layer_thicknesses is
-              refused.
+              accept the dump and write a line to the log. On a deck with thin
+              shells, a dump with discretization but without layer_thicknesses
+              is refused.
 
               On a periodic deck with a thermal solver, a dump without
               periodic_temperature in its meta group is refused. It may have

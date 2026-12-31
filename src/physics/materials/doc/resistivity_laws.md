@@ -118,8 +118,8 @@ on T, dρ/dT jumps at n = 4. The law sets ∂ρ/∂|B| to zero in the blend; thi
 
 **Limits.** A debug build asserts n > 1, so it stops where a table is floored to n = 1. A release build
 continues there with the straight line. Near n = 7 the quadratic coefficient of the Bézier curve
-vanishes and the evaluation is ill-conditioned; the code refuses a coefficient below machine precision,
-at most places in debug builds only.
+vanishes and the evaluation is ill-conditioned; the code refuses a coefficient below machine precision;
+most of these checks run only in debug builds.
 
 ---
 

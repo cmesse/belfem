@@ -258,7 +258,6 @@ namespace belfem
                 ( long unsigned int ) tSizes( 1 ),
                 ( long unsigned int ) tSizes( 2 ) );
 
-            // on the main proc, make sure that the LHS vector is properly assigned
             if ( gComm.rank() == 0 )
             {
                 // make sure that matrix is zero-indexed
