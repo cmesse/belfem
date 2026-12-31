@@ -8,6 +8,11 @@
 **Literature References:** Bathe 2016, §5.5.5, Table 5.9
 **Exchange:** `hex27_rule`, `hex27_code`
 
+**Correction, 2026-12-31:** the runs called Debug/Armadillo here used a build that had fallen back to Release/Blaze ( the CMake cache in
+`/tmp` had been deleted, the reconfigure took the defaults ). So this text shows one configuration only. A real Debug/Armadillo build,
+settings checked, later passed all 21 test programs on `d571776` plus the tied side coating ( `7421d40` ), the MPI ones on 2 and 4 ranks. This commit alone was not
+repeated in it.
+
 ## Summary
 
 With order 0 and scheme `GAUSS`, `IntegrationData::populate` gave HEX27 the 34-point rule of order 7. It is exact by total degree,

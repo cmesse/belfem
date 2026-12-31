@@ -9,6 +9,11 @@
 **Literature References:** Hairer, Nørsett & Wanner 1993, Eq. III.5.21 and Table 5.1
 **Exchange:** `review_bdf5_order_drop*`, `review_bdf5_code*`, `review_thermal_catch_up*`, `review_thermal_clock`
 
+**Correction, 2026-12-31:** the runs called Debug/Armadillo here used a build that had fallen back to Release/Blaze ( the CMake cache in
+`/tmp` had been deleted, the reconfigure took the defaults ). So this text shows one configuration only. A real Debug/Armadillo build,
+settings checked, later passed all 21 test programs on `d571776` plus the tied side coating ( `7421d40` ), the MPI ones on 2 and 4 ranks. This commit alone was not
+repeated in it.
+
 ## Summary
 
 A step more than 1.104 times as long as the one before is a jump. BDF5 runs it at order 2 and the next three steps at orders 3, 4, 4;

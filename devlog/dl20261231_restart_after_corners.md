@@ -9,6 +9,11 @@
 **Literature References:** Gear 1980; Hairer, Nørsett & Wanner 1993, §II.6; Wang & Ruuth 2008
 **Exchange:** `review_corner_restart*`, `corner_plan*`, `corner_code*`, `corner_after_audit.diff`
 
+**Correction, 2026-12-31:** the runs called Debug/Armadillo here used a build that had fallen back to Release/Blaze ( the CMake cache in
+`/tmp` had been deleted, the reconfigure took the defaults ). So this text shows one configuration only. A real Debug/Armadillo build,
+settings checked, later passed all 21 test programs on `d571776` plus the tied side coating ( `7421d40` ), the MPI ones on 2 and 4 ranks. This commit alone was not
+repeated in it.
+
 ## Summary
 
 - **Order.** After a corner of a `ramp` or `triangle` no scheme uses a state from before it. The corners of all sources, circuit and

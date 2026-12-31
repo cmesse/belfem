@@ -10,6 +10,11 @@ physics suites, 112 field tests and `sparsempi`, `femmpi` again. Six breaks, one
 The writer compiles without Exodus
 **Exchange:** `review_open_core`, `fix3`, `fix3_v2`
 
+**Correction, 2026-12-31:** the runs called Debug/Armadillo here used a build that had fallen back to Release/Blaze ( the CMake cache in
+`/tmp` had been deleted, the reconfigure took the defaults ). So this text shows one configuration only. A real Debug/Armadillo build,
+settings checked, later passed all 21 test programs on `d571776` plus the tied side coating ( `7421d40` ), the MPI ones on 2 and 4 ranks. This commit alone was not
+repeated in it.
+
 ## What prompted it
 
 Christian asked for a jury review of everything two other sessions had changed or proposed in the open
