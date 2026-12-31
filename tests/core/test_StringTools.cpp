@@ -467,6 +467,21 @@ TEST( StringTools, UnitToSiForceFamilyScalesAndAgrees )
     }
 }
 
+TEST( StringTools, UnitToSiPressureFamilyScalesAndAgrees )
+{
+    const std::pair< string, real > tCases[] = {
+            { "Pa",   1.0 }, { "kPa", 1e3 }, { "MPa",  1e6 }, { "GPa", 1e9 },
+            { "mbar", 1e2 }, { "bar", 1e5 }, { "kbar", 1e8 }, { "atm", 101325.0 } };
+
+    for ( const auto & tCase : tCases )
+    {
+        const value tValue = unit_to_si( tCase.first );
+
+        EXPECT_NEAR( tValue.first, tCase.second, tCase.second * 1e-12 );
+        EXPECT_TRUE( check_unit( tValue, "Pa" ) );
+    }
+}
+
 TEST( StringTools, UnitToSiVoltFamilyScalesAndAgrees )
 {
     // muV carried mV's factor until 2026-09-04

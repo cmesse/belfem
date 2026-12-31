@@ -778,6 +778,13 @@ namespace belfem
                     tLength -= tPower;
                     tTime -= tPower * 2;
                 }
+                else if ( tUnit == "bar" )
+                {
+                    tScale = 1e5;
+                    tMass += tPower;
+                    tLength -= tPower;
+                    tTime -= tPower * 2;
+                }
                 else if ( tUnit == "kbar" )
                 {
                     tScale = 1e8;
