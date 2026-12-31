@@ -63,6 +63,12 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+    //! Collective: if the PETSc call aFunction failed on one rank, all ranks raise the error.
+    void
+    petsctools_check( const PetscErrorCode aStatus, const char * aFunction );
+
+//------------------------------------------------------------------------------
+
     PetscErrorCode
     petsctools_allocate_vector(
             MPI_Comm         aComm,

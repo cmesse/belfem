@@ -23,7 +23,7 @@ extern"C" {
     /**
      * Creates a new MUMPS solver instance
      * @param[out] aSolverID - unique ID of the created solver (1-based)
-     * @param[out] aInfo     - info status (0 = success, -1000 = max solvers reached)
+     * @param[out] aInfo     - INFOG(1) of JOB = -1, or -1000 if a rank has no free slot
      * @param[in]  aHostIsWorking - MUMPS PAR flag (1 = working host, 0 = host not working)
      * @param[in]  aSymmetryMode  - MUMPS SYM flag (0 = unsymmetric, 1 = SPD, 2 = general symmetric)
      */
@@ -120,8 +120,8 @@ namespace mumps
      */
     enum class WorkspaceAction
     {
-        Ladder,   // double ICNTL(14) and factorize again
-        Cap,      // hand MUMPS the machine budget as ICNTL(23) and factorize again
+        Ladder,   // double ICNTL(14) and repeat the JOB
+        Cap,      // hand MUMPS the machine budget as ICNTL(23) and repeat the JOB
         GiveUp    // hand the failure to the soft-fail arms
     };
 

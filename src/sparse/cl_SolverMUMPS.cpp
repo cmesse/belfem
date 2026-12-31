@@ -253,16 +253,14 @@ namespace belfem
             {
                 // On soft failure, the wrapper stays uninitialized so Solver::solve retries
                 // creation.
-                // The pool is per process. Matching collective create/free calls keep its state
-                // aligned.
-                // If ranks disagree on exhaustion, only some enter DMUMPS on MPI_COMM_WORLD.
+                // The creation status is the same on every rank.
                 // The shim owns slot rollback. A stale id could make free() destroy another
                 // instance.
                 mSolverID = 0 ;
 
                 if( this->soft_fail() )
                 {
-                    // tInfo is the shim's rank-local INFO(1), or -1000 if the pool is exhausted.
+                    // tInfo is INFOG(1) of JOB = -1, or -1000 if the pool is exhausted.
                     // print_soft_fail() reads mInfoG( 0 ), so store this creation status in both
                     // arrays.
                     mInfo.fill( 0 );
@@ -280,8 +278,8 @@ namespace belfem
                 // does, which this branch does not reach. Decode it here or a
                 // production run ( soft-fail off ) reads a bare -1000
                 BELFEM_ERROR( false,
-                    "couldn't initialize MUMPS solver: %s ( INFO(1) = %i )",
-                    tInfo == -1000 ? "the instance registry had no free slot"
+                    "couldn't initialize MUMPS solver: %s ( creation status = %i )",
+                    tInfo == -1000 ? "no free slot in the instance registry of at least one proc"
                                    : "the instance creation failed",
                     ( int ) tInfo );
             }
@@ -315,44 +313,11 @@ namespace belfem
             // over factors that no longer exist
             this->invalidate_factorization() ;
 
+            int_t tInfo = 0 ;
             if ( mInitialized )
             {
                 mumpstools_free_solver( mSolverID, mInfo.data() );
-
-                // check result
-                if( mInfo( 0 ) != 0 && mMatrix != nullptr )
-                {
-                    // INFO(1) < 0 is an error, > 0 is a warning ( see the MUMPS manual ).
-                    if( mInfo( 0 ) < 0 && this->rank() == 0 )
-                    {
-                        std::string tMessage = this->error_message(
-                                mInfo.data(),
-                                mNumRows,
-                                mNumNonZeros );
-
-                        BELFEM_ERROR( false,
-                               "MUMPS has thrown the error: %i\n%s",
-                                mInfo( 0 ),
-                                tMessage.c_str() );
-                    }
-                    else if( mInfo( 0 ) > 0 )
-                    {
-                        // Warnings are rank-local, so each rank reports its own.
-                        // check_warnings() can abort and mask the failure that caused teardown.
-                        // This site stays report-only.
-                        Cell< string > tWarnings;
-                        this->warning_message( mInfo.data(), tWarnings );
-
-                        for( const string & tWarning : tWarnings )
-                        {
-                            message( InfoLevel::Minimal,
-                                     "MUMPS returned a warning on proc %i ( INFO(1) = %i ): %s",
-                                     ( int ) this->rank(),
-                                     ( int ) mInfo( 0 ),
-                                     tWarning.c_str() );
-                        }
-                    }
-                }
+                tInfo = mInfo( 0 ) ;
 
                 mInitialized = false ;
 
@@ -361,8 +326,7 @@ namespace belfem
                 mSolverID = 0 ;
             }
 #endif
-            // Keep mMatrix through teardown reporting: only its address is used, the matrix may be gone.
-            // Leaving it set would let the next solve reuse an analysis that JOB = -2 destroyed.
+            // Leaving mMatrix set would let the next solve reuse an analysis that JOB = -2 destroyed.
             mMatrix = nullptr ;
 
 #ifdef BELFEM_MUMPS
@@ -383,8 +347,19 @@ namespace belfem
             // not to its successor
             this->clear_failure() ;
 
-            // call function from parent, nothing else to be done here
             Wrapper::free();
+
+#ifdef BELFEM_MUMPS
+            // Report only: the destructor must not raise. MUMPS gives every rank a negative
+            // INFO(1) if one rank fails.
+            if( tInfo < 0 )
+            {
+                std::fprintf( stderr, "MUMPS could not release its instance on proc %i ( INFO(1) = %i, INFO(2) = %i )\n",
+                    ( int ) this->rank(),
+                    ( int ) tInfo,
+                    ( int ) mInfo( 1 ) );
+            }
+#endif
         }
 
 //------------------------------------------------------------------------------
@@ -468,7 +443,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         bool
-        MUMPS::escalate_workspace( int_t & aJob )
+        MUMPS::escalate_workspace( const int_t aJob )
         {
             // The MUMPS user guide specifies the same INFOG(1:2) on every rank, so retries are
             // collective.
@@ -566,13 +541,6 @@ namespace belfem
                     return false ;
                 }
             }
-
-            // MUMPS reads ICNTL(14) and ICNTL(23) at factorization, so JOB = 5 reuses the analysis.
-            // The shim copies the right-hand side into the solution slot. JOB = 2 would leave it
-            // there.
-            // If MUMPS rejects JOB = 5 with -3, escalation stops and the failure reaches the
-            // caller.
-            aJob = 5 ;
 
             if( this->rank() == 0 )
             {
@@ -780,9 +748,9 @@ namespace belfem
 
             // MUMPS raises -9 (-8) when dynamic pivoting outgrows the real (integer) workspace
             // sized from the analysis estimate. The retry uses the machine's budget as ICNTL(23),
-            // then raises ICNTL(14). Both controls are read at the start of factorization, so
-            // reanalysis is unnecessary (MUMPS User Guide, errors -9 and -8 and Section 2.11).
+            // then raises ICNTL(14) (MUMPS User Guide, errors -9 and -8 and Section 2.11).
             // Rank-uniform INFOG lets all ranks leave or re-enter the collective call together.
+            // Keep the same JOB on a retry: only the analysis in JOB = 6 reports dropped entries.
             while( true )
             {
                 mIParameters( static_cast< index_t >( mumps::Parameter::Job ) ) = tJob ;
@@ -841,23 +809,15 @@ namespace belfem
             // decodes the true failure even when its local INFO reports -1 ("error on rank N").
             if( mInfoG( 0 ) < 0 )
             {
+                // Discard the previous analysis and factors: the next solve starts with JOB = 6.
+                mMatrix = nullptr ;
+                this->invalidate_factorization() ;
+
                 // Soft failure records and returns uniformly on all ranks because INFOG is
-                // rank-uniform.
-                // A -9 reaches here after workspace escalation gives up. The next attempt reuses
-                // the solver instance with JOB 6.
+                // rank-uniform. A -9 reaches here after workspace escalation gives up.
                 if ( this->soft_fail() )
                 {
                     this->flag_failure() ;
-
-                    // force a full JOB=6 ( analysis + factorization + solve )
-                    // on the next attempt: a failure during analysis leaves
-                    // no valid analysis for a JOB=5 reuse
-                    mMatrix = nullptr ;
-
-                    // and the factors this failure leaves behind, if any, are
-                    // not ones a frozen JOB 3 may solve against
-                    this->invalidate_factorization() ;
-
                     this->print_soft_fail() ;
                     return ;
                 }
@@ -1048,21 +1008,14 @@ namespace belfem
             // Use rank-uniform INFOG here for the same reason as in the vector overload.
             if( mInfoG( 0 ) < 0 )
             {
+                mMatrix = nullptr ;
+                this->invalidate_factorization() ;
+
                 // The same soft-failure contract applies as in the vector overload. All ranks
                 // return uniformly, and the next attempt reuses the solver instance with JOB 6.
                 if ( this->soft_fail() )
                 {
                     this->flag_failure() ;
-
-                    // force a full JOB=6 ( analysis + factorization + solve )
-                    // on the next attempt: a failure during analysis leaves
-                    // no valid analysis for a JOB=5 reuse
-                    mMatrix = nullptr ;
-
-                    // and the factors this failure leaves behind, if any, are
-                    // not ones a frozen JOB 3 may solve against
-                    this->invalidate_factorization() ;
-
                     this->print_soft_fail() ;
                     return ;
                 }

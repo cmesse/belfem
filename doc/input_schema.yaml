@@ -377,6 +377,9 @@ sections:
               `asm` selects Preconditioner::ASM. GASM shares the same spelling
               (PETSc uses "asm" for both) and the lookup returns the first
               match, so GASM is not selectable from a deck.
+              `spai` requires a PETSc built with SPAI, which the one in SCLS
+              is not. Without it, the first solve stops with an error (anchor
+              '"PCSetType"').
               DEFAULT CHANGED 2026-08-12: was `gamg` in parallel and `jacobi`
               in serial, i.e. the preconditioner depended on the rank count and
               a serial run solved with different numerics than a parallel one.

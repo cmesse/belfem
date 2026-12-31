@@ -38,7 +38,7 @@ end module mumpstools_common
 !> Creates a new MUMPS solver instance
 !> Initializes the solver structure and reserves a slot in the global solver array
 !> @param[out] aSolverID Unique ID of the created solver (1-based), -1 on failure
-!> @param[out] aInfo     Info status (0 = success, -1000 = max solvers reached)
+!> @param[out] aInfo     INFOG(1) of JOB = -1, or -1000 if a rank has no free slot
 !> @param[in]  aHostIsWorking Passed through to the MUMPS control parameter PAR
 !> @param[in]  aSymmetryMode  Passed through to the MUMPS control parameter SYM
 !-------------------------------------------------------------------------------
@@ -55,12 +55,8 @@ subroutine mumpstools_create_solver( aSolverID, aInfo, aHostIsWorking, aSymmetry
 
     integer :: k
 
-    ! MPI_BARRIER's status argument is a DEFAULT integer. aInfo is
-    ! integer( int_t ), which is 64-bit under BELFEM_INT64, so passing it
-    ! there was a kind mismatch -- and its value was overwritten by the
-    ! INFO(1) copy two lines later anyway, so the barrier status was never
-    ! read. mumpstools_free_solver already does this correctly
-    integer :: ierr
+    ! MPI wants default integers. int_t is 64-bit under BELFEM_INT64
+    integer :: ierr, tHaveSlotLocal, tHaveSlot
 
     if ( .not. allocated( gSolvers ) .and. gMaxNumSolvers .gt. 0 ) then
         allocate( gSolvers( gMaxNumSolvers ) )
@@ -87,21 +83,15 @@ subroutine mumpstools_create_solver( aSolverID, aInfo, aHostIsWorking, aSymmetry
         end if
     end do
 
-    if ( aSolverID .lt. 0 ) then
-        aInfo = -1000
+    ! DMUMPS is collective: if one rank has no free slot, no rank may call it
+    tHaveSlotLocal = 0
+    tHaveSlot = 0
+    if ( aSolverID .gt. 0 ) tHaveSlotLocal = 1
+    call MPI_ALLREDUCE( tHaveSlotLocal, tHaveSlot, 1, MPI_INTEGER, MPI_MIN, MPI_COMM_WORLD, ierr )
 
-        ! the exhaustion arm is collective too. Both arms of an agreeing pool
-        ! now carry a barrier, so a create no longer has one outcome that
-        ! synchronizes and one that does not.
-        !
-        ! This is hygiene, NOT a fix for ranks that DISAGREE about which slot
-        ! is free. On disagreement one rank returns here while another calls
-        ! DMUMPS, which is itself collective on MPI_COMM_WORLD -- the hang
-        ! simply moves inside MUMPS. Making that a loud error needs the chosen
-        ! slot allreduced before DMUMPS; it is deliberately not done here,
-        ! because a barrier placement is not that fix and must not be sold as
-        ! one. No in-tree caller can drive the pool to mixed occupancy today
-        call MPI_BARRIER( MPI_COMM_WORLD, ierr )
+    if ( tHaveSlot .eq. 0 ) then
+        aSolverID = -1
+        aInfo = -1000
     else
         gNumSolvers = gNumSolvers + 1
         tMUMPS => gSolvers( aSolverID )
@@ -112,31 +102,14 @@ subroutine mumpstools_create_solver( aSolverID, aInfo, aHostIsWorking, aSymmetry
         tMUMPS%SYM = aSymmetryMode
         tMUMPS%JOB = -1
 
-        ! kept immediately before DMUMPS, where it belongs: it synchronizes
-        ! the ranks for the collective JOB = -1, not for the slot decision
-        call MPI_BARRIER( MPI_COMM_WORLD, ierr )
-
         call DMUMPS( tMUMPS )
 
-        aInfo = tMUMPS%INFO( 1 )
+        ! after JOB = -1 only INFOG(1) is the same on every rank
+        aInfo = tMUMPS%INFOG( 1 )
 
-        ! roll the reservation back if the instance was never built. The
-        ! occupancy and the counter are written BEFORE the call above, so a
-        ! failed JOB = -1 used to leave the slot marked occupied forever --
-        ! one lost slot per failure, out of eight. Returning -1 also makes
-        ! this subroutine's own header comment true, and lets the existing
-        ! C++ mSolverID <= 0 gate catch the case with no second code path.
-        !
-        ! The pointers are nullified as the free path does: the slot may be
-        ! handed to the next tenant without the pool being reallocated, and
-        ! its JOB = -1 must not see this attempt's user pointers.
-        !
-        ! NOT ATTEMPTED: a JOB = -2 on the failed instance. Whether MUMPS
-        ! wants one after a failed JOB = -1 is not settled here -- the 5.5.1
-        ! guide was not available to this session. Occupancy rollback is the
-        ! right POOL accounting either way; a MUMPS-internal leak, if there
-        ! is one, is invisible from this side
-        if ( tMUMPS%INFO( 1 ) .lt. 0 ) then
+        ! Release the slot if JOB = -1 failed, and clear the user pointers before the
+        ! slot is reused. No JOB = -2 is sent for the failed instance.
+        if ( aInfo .lt. 0 ) then
             gOccupied( aSolverID ) = 0
             gNumSolvers = gNumSolvers - 1
 

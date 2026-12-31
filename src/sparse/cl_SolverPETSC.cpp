@@ -155,7 +155,7 @@ namespace belfem
                 else
                 {
                     // Zero the LHS vector explicitly when no initial guess
-                    VecZeroEntries( mData.mLHS );
+                    petsctools_check( VecZeroEntries( mData.mLHS ), "VecZeroEntries" );
                 }
                 mDistMatrix->distribute_rhs( aRHS );
 
@@ -180,19 +180,7 @@ namespace belfem
              // solve the system
             const PetscErrorCode tStatus = KSPSolve( mData.mKSP, mData.mRHS, mData.mLHS );
 
-            // the ranks can return different codes
-            const int tFailLocal = tStatus == 0 ? 0 : 1 ;
-            int tFail = tFailLocal ;
-            if( this->comm_size() > 1 )
-            {
-                allreduce( & tFailLocal, & tFail, 1 );
-            }
-            BELFEM_ERROR( tFail == 0,
-                       "PETSC has thrown an error in function KSPSolve() ( code on proc %i is %i )\n%s",
-                        ( int ) this->rank(),
-                        ( int ) tStatus,
-                        tStatus == 0 ? "the error is on another proc" :
-                            petsctools_error_message( tStatus ).c_str() );
+            petsctools_check( tStatus, "KSPSolve" );
 
             // Krylov convergence is reported through the converged reason. Initialize it in case
             // KSPGetConvergedReason fails, and include that call's status in the collective failure
@@ -469,16 +457,13 @@ namespace belfem
 #ifdef BELFEM_PETSC
             // create the solver
             PetscErrorCode tStatus = KSPCreate( mData.mComm, & mData.mKSP );
-            BELFEM_ERROR( tStatus == 0,
-                "KSPCreate failed with error %i", ( int ) tStatus );
+            petsctools_check( tStatus, "KSPCreate" );
 
             tStatus = KSPSetOperators( mData.mKSP, mData.mMat, mData.mMat );
-            BELFEM_ERROR( tStatus == 0,
-                "KSPSetOperators failed with error %i", ( int ) tStatus );
+            petsctools_check( tStatus, "KSPSetOperators" );
 
             tStatus = KSPGetPC( mData.mKSP, & mData.mPC );
-            BELFEM_ERROR( tStatus == 0,
-                "KSPGetPC failed with error %i", ( int ) tStatus );
+            petsctools_check( tStatus, "KSPGetPC" );
 
             // PETSc's default iteration budget is 10000. A max_it of 0 allows zero iterations.
             // KSPSetFromOptions lets -ksp_max_it override the deck value. The default absolute
@@ -493,12 +478,10 @@ namespace belfem
                     mParams->max_iterations() > 0 ?
                         ( PetscInt ) mParams->max_iterations() :
                         PETSC_DEFAULT );
-            BELFEM_ERROR( tStatus == 0,
-                "KSPSetTolerances failed with error %i", ( int ) tStatus );
+            petsctools_check( tStatus, "KSPSetTolerances" );
 
             tStatus = KSPSetFromOptions( mData.mKSP );
-            BELFEM_ERROR( tStatus == 0,
-                "KSPSetFromOptions failed with error %i", ( int ) tStatus );
+            petsctools_check( tStatus, "KSPSetFromOptions" );
 #endif
         }
 
@@ -562,19 +545,13 @@ namespace belfem
             PetscErrorCode aStatus = PCSetType( mData.mPC,
                     to_string( aPreconditioner ).c_str() ) ;
 
-            BELFEM_ASSERT( aStatus==0,
-                    "PETSc has thrown error %i during PCSetType(): %s",
-                    ( int ) aStatus,
-                    petsctools_error_message( aStatus ).c_str() );
+            petsctools_check( aStatus, "PCSetType" );
 
             // Configure GASM (restricted additive Schwarz) if requested
             if( aPreconditioner == Preconditioner::GASM )
             {
                 aStatus = PCASMSetType( mData.mPC, PC_ASM_RESTRICT );
-                BELFEM_ASSERT( aStatus==0,
-                        "PETSc has thrown error %i during PCASMSetType(): %s",
-                        ( int ) aStatus,
-                        petsctools_error_message( aStatus ).c_str() );
+                petsctools_check( aStatus, "PCASMSetType" );
             }
 
             //  for direct solver, there is never an initial guess
@@ -612,10 +589,7 @@ namespace belfem
             PetscErrorCode aStatus = KSPSetType( mData.mKSP,
                     to_string( tKrylovMethod ).c_str() );
 
-            BELFEM_ASSERT( aStatus==0,
-                    "PETSc has thrown error %i during KSPSetType(): %s",
-                    ( int ) aStatus,
-                    petsctools_error_message( aStatus ).c_str() );
+            petsctools_check( aStatus, "KSPSetType" );
 
             return aStatus ;
 #else
@@ -639,10 +613,7 @@ namespace belfem
                 aStatus = KSPSetInitialGuessNonzero( mData.mKSP, PETSC_FALSE );
             }
 
-            BELFEM_ASSERT( aStatus==0,
-                    "PETSc has thrown error %i during KSPSetInitialGuessNonzero(): %s",
-                    ( int ) aStatus,
-                    petsctools_error_message( aStatus ).c_str() );
+            petsctools_check( aStatus, "KSPSetInitialGuessNonzero" );
 
             return aStatus ;
 #else
@@ -665,11 +636,7 @@ namespace belfem
             PCType tPCType;
             aStatus = PCGetType( mData.mPC, &tPCType );
 
-            if( aStatus != 0 )
-            {
-                return aStatus;
-            }
-
+            petsctools_check( aStatus, "PCGetType" );
 
             /* https://petsc.org/release/manualpages/MatGraphOperations/MatGetOrdering/
              *  MATORDERINGNATURAL_OR_ND - Nested dissection unless matrix is SBAIJ then it is
@@ -708,10 +675,7 @@ namespace belfem
 
             aStatus = PCFactorSetMatOrderingType( mData.mPC, tPetscOrdering );
 
-            BELFEM_ASSERT( aStatus == 0,
-                    "PETSc has thrown error %i during PCFactorSetMatOrderingType(): %s",
-                    ( int ) aStatus,
-                    petsctools_error_message( aStatus ).c_str() );
+            petsctools_check( aStatus, "PCFactorSetMatOrderingType" );
 
             return aStatus;
 #else

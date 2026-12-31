@@ -18,6 +18,7 @@
  * failure this binary is meant to surface; the CTest TIMEOUT bounds it.
  */
 
+#include <memory>
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -26,6 +27,7 @@
 
 #ifdef BELFEM_PETSC
 #include <petscsys.h>
+#include "petsctools.hpp"
 #endif
 
 #include "typedefs.hpp"
@@ -988,6 +990,161 @@ TEST( SolverSetup, MumpsReportsDroppedEntriesOnEveryRank )
         // a new analysis is needed because the old one lacks this entry
         tSystem.expect_solved( tSolver );
     }
+}
+#endif
+
+#ifdef BELFEM_MUMPS
+// The residual tolerance is 1e-6 because the entries of the solution reach 3e3.
+TEST( SolverSetup, MumpsReportsDroppedEntriesAfterAWorkspaceRetry )
+{
+    const belfem::uint tM = 30, tN = tM * tM;
+    const bool tIsMaster = belfem::comm_rank() == 0;
+    belfem::SpMatrix * tA = nullptr;
+    belfem::Matrix< belfem::real > tK;
+    belfem::Vector< belfem::real > tX, tF;
+    if( tIsMaster )
+    {
+        tK.set_size( tN, tN, 0.0 );
+        belfem::uint tSeed = 7;
+        for( belfem::uint j = 0; j < tN; ++j )
+        {
+            for( belfem::uint i = 0; i < tN; ++i )
+            {
+                const belfem::uint tDistance = i > j ? i - j : j - i;
+                if( tDistance == 0 )
+                {
+                    // Small diagonal entries encourage delayed pivots and high workspace use.
+                    tK( i, j ) = 1e-9;
+                }
+                else if( tDistance == tM || ( tDistance == 1 && i / tM == j / tM ) )
+                {
+                    tSeed = ( 1103515245u * tSeed + 12345u ) % 2147483648u;
+                    tK( i, j ) = tSeed < 1073741824u ? -1.0 : 1.0;
+                }
+            }
+        }
+        tA = new belfem::SpMatrix( tK, belfem::SpMatrixType::CSC );
+        tF.set_size( tN, 1.0 );
+        tX.set_size( tN, 0.0 );
+    }
+    else
+    {
+        tA = new belfem::SpMatrix();
+    }
+    std::string tLog;
+    auto tMessage = [ & ]() -> std::string
+    {
+        belfem::Solver tSolver( belfem::SolverType::MUMPS );
+        ThrowOnError tScope;
+        std::string tCaught;
+        testing::internal::CaptureStdout();
+        try
+        {
+            tSolver.solve( *tA, tX, tF );
+        }
+        catch( const std::runtime_error & aError )
+        {
+            tCaught = aError.what();
+        }
+        tLog = testing::internal::GetCapturedStdout();
+        if( tIsMaster )
+        {
+            EXPECT_NE( tLog.find( "out of workspace" ), std::string::npos ) << "no retry took place";
+        }
+        return tCaught;
+    };
+
+    EXPECT_EQ( tMessage(), "" );
+    if( tIsMaster )
+    {
+        belfem::Vector< belfem::real > tR( tK * tX );
+        for( belfem::uint k = 0; k < tN; ++k )
+        {
+            EXPECT_NEAR( tR( k ), 1.0, 1e-6 ) << "row " << k;
+        }
+        tA->indices()[ 1 ] = tN + 5;
+    }
+    const std::string tWhat = tMessage();
+    EXPECT_NE( tWhat.find( "out-of-range" ), std::string::npos ) << tWhat;
+    delete tA;
+}
+#endif
+
+#ifdef BELFEM_MUMPS
+TEST( SolverSetup, MumpsRefusesANinthInstanceOnEveryRank )
+{
+    UnsymmetricSystem tSystem;
+    belfem::Cell< std::unique_ptr< belfem::Solver > > tSolvers;
+    tSolvers.set_size( 8 );
+    for( std::unique_ptr< belfem::Solver > & tSolver : tSolvers )
+    {
+        tSolver.reset( new belfem::Solver( belfem::SolverType::MUMPS ) );
+        tSystem.expect_solved( *tSolver );
+    }
+    belfem::Solver tNinth( belfem::SolverType::MUMPS );
+    EXPECT_NE( tSystem.message_of( tNinth, *tSystem.mRows, tSystem.mB ).find( "no free slot" ), std::string::npos );
+    EXPECT_FALSE( tNinth.wrapper()->is_initialized() );
+
+    tSolvers( 3 )->free();
+    tSystem.expect_solved( tNinth );
+}
+
+TEST( SolverSetup, MumpsRefusesFreezeAfterASingularSolve )
+{
+    UnsymmetricSystem tSystem;
+    belfem::Solver tSolver( belfem::SolverType::MUMPS );
+    belfem::Vector< belfem::real > tValues;
+    if( belfem::comm_rank() == 0 )
+    {
+        tValues.set_size( tSystem.mRows->number_of_nonzeros() );
+        for( belfem::index_t k = 0; k < tValues.length(); ++k )
+        {
+            tValues( k ) = tSystem.mRows->data()[ k ];
+            tSystem.mRows->data()[ k ] = 0.0;
+        }
+    }
+    EXPECT_NE( tSystem.message_of( tSolver, *tSystem.mRows, tSystem.mB ).find( "singular" ), std::string::npos );
+    EXPECT_TRUE( tSolver.wrapper()->is_initialized() );
+    {
+        ThrowOnError tScope;
+        EXPECT_THROW( tSolver.wrapper()->freeze_factorization( *tSystem.mRows ), std::runtime_error );
+    }
+    if( belfem::comm_rank() == 0 )
+    {
+        for( belfem::index_t k = 0; k < tValues.length(); ++k )
+        {
+            tSystem.mRows->data()[ k ] = tValues( k );
+        }
+    }
+    tSystem.expect_solved( tSolver );
+}
+#endif
+
+#ifdef BELFEM_PETSC
+TEST( SolverSetup, PetscRefusesAnUnknownPreconditionerOnEveryRank )
+{
+    belfem::SolverParameters tParams( belfem::SolverType::PETSc );
+    tParams.set_preconditioner( belfem::Preconditioner::UNDEFINED );
+    UnsymmetricSystem tSystem;
+    belfem::Solver tSolver( tParams );
+    EXPECT_NE( tSystem.message_of( tSolver, *tSystem.mRows, tSystem.mB ).find( "PCSetType" ), std::string::npos );
+}
+
+TEST( SolverSetup, PetscRefusesAnUnknownKrylovMethodOnEveryRank )
+{
+    belfem::SolverParameters tParams( belfem::SolverType::PETSc );
+    tParams.set_krylov_method( belfem::KrylovMethod::UNDEFINED );
+    UnsymmetricSystem tSystem;
+    belfem::Solver tSolver( tParams );
+    EXPECT_NE( tSystem.message_of( tSolver, *tSystem.mRows, tSystem.mB ).find( "KSPSetType" ), std::string::npos );
+}
+
+TEST( SolverSetup, PetscCheckRaisesOnEveryRank )
+{
+    const bool tFails = belfem::comm_rank() + 1 == belfem::comm_size();
+    ThrowOnError tScope;
+    EXPECT_THROW( belfem::petsctools_check( tFails ? PETSC_ERR_MEM : PETSC_SUCCESS, "VecCreate" ), std::runtime_error );
+    EXPECT_NO_THROW( belfem::petsctools_check( PETSC_SUCCESS, "VecCreate" ) );
 }
 #endif
 

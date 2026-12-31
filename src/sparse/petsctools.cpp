@@ -117,6 +117,26 @@ namespace belfem
 
 //------------------------------------------------------------------------------
 
+    void
+    petsctools_check( const PetscErrorCode aStatus, const char * aFunction )
+    {
+        const int tFailLocal = aStatus == 0 ? 0 : 1 ;
+        int tFail = tFailLocal ;
+        if( comm_size() > 1 )
+        {
+            allreduce( & tFailLocal, & tFail, 1 );
+        }
+        BELFEM_ERROR( tFail == 0,
+                   "PETSC has thrown an error in function %s() ( code on proc %i is %i )\n%s",
+                    aFunction,
+                    ( int ) comm_rank(),
+                    ( int ) aStatus,
+                    aStatus == 0 ? "the error is on another proc" :
+                        petsctools_error_message( aStatus ).c_str() );
+    }
+
+//------------------------------------------------------------------------------
+
     PetscErrorCode
     petsctools_allocate_vector(
             MPI_Comm aComm,
@@ -128,28 +148,19 @@ namespace belfem
 #ifdef BELFEM_PETSC
         PetscErrorCode aStatus = VecCreate( aComm, & aVec );
 
-        BELFEM_ERROR( aStatus==0,
-                     "PETSc has thrown error %i during VecCreate: %s",
-                     ( int ) aStatus,
-                     petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "VecCreate" );
 
         aStatus = VecSetSizes(
                 aVec,
                 aLocalLength,
                 aGlobalLength );
 
-        BELFEM_ERROR( aStatus==0,
-                     "PETSc has thrown error %i during VecSetSizes: %s",
-                     ( int ) aStatus,
-                     petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "VecSetSizes" );
 
         // set other parameters from passed options
         aStatus = VecSetFromOptions( aVec );
 
-        BELFEM_ERROR( aStatus==0,
-                     "PETSc has thrown error %i during VecSetFromOptions: %s",
-                     ( int ) aStatus,
-                     petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "VecSetFromOptions" );
 
         return aStatus ;
 #else
@@ -174,24 +185,15 @@ namespace belfem
                 aVector.data(),
                 INSERT_VALUES );
 
-        BELFEM_ASSERT( aStatus==0,
-              "PETSc has thrown error %i during VecSetValues(): %s",
-              ( int ) aStatus,
-              petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "VecSetValues" );
 
         aStatus = VecAssemblyBegin( aVec );
 
-        BELFEM_ASSERT( aStatus==0,
-              "PETSc has thrown error %i during VecAssemblyBegin(): %s",
-              ( int ) aStatus,
-              petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "VecAssemblyBegin" );
 
         aStatus = VecAssemblyEnd( aVec );
 
-        BELFEM_ASSERT( aStatus==0,
-              "PETSc has thrown error %i during VecAssemblyEnd(): %s",
-              ( int ) aStatus,
-              petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "VecAssemblyEnd" );
 
         return aStatus ;
 #else
@@ -209,10 +211,7 @@ namespace belfem
 
         PetscErrorCode aStatus = VecGetValues( aVec, tLength, aIndices.data(), aVector.data() ) ;
 
-        BELFEM_ASSERT( aStatus==0,
-             "PETSc has thrown error %i during VecGetValues(): %s",
-             ( int ) aStatus,
-             petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "VecGetValues" );
 
         return aStatus ;
 #else
@@ -226,27 +225,21 @@ namespace belfem
     petsctools_get_local_vector( Vec & aVec, Vector< PetscReal > & aVector )
     {
 #ifdef BELFEM_PETSC
-        const PetscReal * tArray;
+        const PetscReal * tArray = nullptr;
         PetscErrorCode aStatus = VecGetArrayRead( aVec, &tArray );
 
-        BELFEM_ASSERT( aStatus==0,
-             "PETSc has thrown error %i during VecGetArrayRead(): %s",
-             ( int ) aStatus,
-             petsctools_error_message( aStatus ).c_str() );
-
-        PetscInt tLocalSize = aVector.length();
-        for( PetscInt i = 0; i < tLocalSize; ++i )
+        // Restore local access before the collective check, which can raise on every rank.
+        if( aStatus == 0 )
         {
-            aVector( i ) = tArray[ i ];
+            PetscInt tLocalSize = aVector.length();
+            for( PetscInt i = 0; i < tLocalSize; ++i )
+            {
+                aVector( i ) = tArray[ i ];
+            }
+            aStatus = VecRestoreArrayRead( aVec, &tArray );
         }
 
-        // restore the array
-        aStatus = VecRestoreArrayRead( aVec, &tArray );
-
-        BELFEM_ASSERT( aStatus==0,
-             "PETSc has thrown error %i during VecRestoreArrayRead(): %s",
-             ( int ) aStatus,
-             petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "VecGetArrayRead or VecRestoreArrayRead" );
 
         return aStatus ;
 #else
@@ -261,27 +254,21 @@ namespace belfem
     {
 #ifdef BELFEM_PETSC
         // get writable access to the local portion of the vector
-        PetscReal * tArray;
+        PetscReal * tArray = nullptr;
         PetscErrorCode aStatus = VecGetArray( aVec, &tArray );
 
-        BELFEM_ASSERT( aStatus==0,
-             "PETSc has thrown error %i during VecGetArray(): %s",
-             ( int ) aStatus,
-             petsctools_error_message( aStatus ).c_str() );
-
-        PetscInt tLocalSize = aVector.length();
-        for( PetscInt i = 0; i < tLocalSize; ++i )
+        // See petsctools_get_local_vector.
+        if( aStatus == 0 )
         {
-            tArray[ i ] = aVector( i );
+            PetscInt tLocalSize = aVector.length();
+            for( PetscInt i = 0; i < tLocalSize; ++i )
+            {
+                tArray[ i ] = aVector( i );
+            }
+            aStatus = VecRestoreArray( aVec, &tArray );
         }
 
-        // restore the array
-        aStatus = VecRestoreArray( aVec, &tArray );
-
-        BELFEM_ASSERT( aStatus==0,
-             "PETSc has thrown error %i during VecRestoreArray(): %s",
-             ( int ) aStatus,
-             petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "VecGetArray or VecRestoreArray" );
 
         return aStatus ;
 #else
@@ -312,10 +299,7 @@ namespace belfem
             aDistMatrix->offdiagonal_values(),
             & aMat );
 
-        BELFEM_ERROR( aStatus==0,
-                 "PETSc has thrown error %i during MatCreateMPIAIJWithSplitArrays: %s",
-                 ( int ) aStatus,
-                 petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "MatCreateMPIAIJWithSplitArrays" );
 
         // NOTE: We do NOT set ISLocalToGlobalMapping because we're using
         // global column indices in the off-diagonal block of MatCreateMPIAIJWithSplitArrays.
@@ -324,16 +308,10 @@ namespace belfem
         // If we were to set the mapping, PETSc would expect local indices instead.
 
         aStatus =  MatAssemblyBegin( aMat, MAT_FINAL_ASSEMBLY );
-        BELFEM_ERROR( aStatus==0,
-                    "PETSc has thrown error %i during MatAssemblyBegin: %s",
-                    ( int ) aStatus,
-                    petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "MatAssemblyBegin" );
 
         aStatus =  MatAssemblyEnd( aMat, MAT_FINAL_ASSEMBLY );
-        BELFEM_ERROR( aStatus==0,
-                    "PETSc has thrown error %i during MatAssemblyEnd: %s",
-                    ( int ) aStatus,
-                    petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "MatAssemblyEnd" );
 
         return aStatus ;
 #else
@@ -358,17 +336,11 @@ namespace belfem
         // This triggers preconditioner rebuild on next KSPSolve
         aStatus = MatAssemblyBegin( aMat, MAT_FINAL_ASSEMBLY );
 
-        BELFEM_ERROR( aStatus==0,
-                    "PETSc has thrown error %i during MatAssemblyBegin: %s",
-                    ( int ) aStatus,
-                    petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "MatAssemblyBegin" );
 
         aStatus = MatAssemblyEnd( aMat, MAT_FINAL_ASSEMBLY );
 
-        BELFEM_ERROR( aStatus==0,
-                    "PETSc has thrown error %i during MatAssemblyEnd: %s",
-                    ( int ) aStatus,
-                    petsctools_error_message( aStatus ).c_str() );
+        petsctools_check( aStatus, "MatAssemblyEnd" );
 
         return aStatus;
 

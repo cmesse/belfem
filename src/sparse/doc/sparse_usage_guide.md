@@ -392,8 +392,7 @@ Unified interface to multiple sparse direct and iterative solver libraries. Auto
 #### Construction
 
 For MUMPS, STRUMPACK and PETSc, both constructors are **collective**: every rank must construct
-the `Solver`, and rank 0 supplies the solver settings to all ranks. SuperLU, UMFPACK and PARDISO
-are serial. Their constructors do not communicate, so a single rank can use them.
+a `Solver` of the same type. Rank 0 supplies the other settings. SuperLU, UMFPACK and PARDISO are serial. Their constructors do not communicate, so a single rank can use them.
 
 ```cpp
 // Use default solver (determined at compile time)
@@ -439,6 +438,7 @@ The `Matrix` overload is backend-dependent. PETSc and STRUMPACK abort with
 
 The `set_petsc()` and `set_mumps_*()` setters affect only their corresponding backends.
 When called on another solver type, they do nothing and issue no warning.
+Call each setter with the same arguments on all ranks.
 
 **PETSc (Iterative Solvers):**
 ```cpp
@@ -1259,7 +1259,7 @@ enum class Preconditioner {
     ICC,        // Incomplete Cholesky (SPD only)
     ILU,        // Incomplete LU
     HMG,        // Hybrid of PETSc preconditioners
-    SPAI,       // Sparse approximate inverse (Grote and Barnard)
+    SPAI,       // Sparse approximate inverse (Grote and Barnard); requires PETSc built with SPAI
     UNDEFINED
 };
 ```

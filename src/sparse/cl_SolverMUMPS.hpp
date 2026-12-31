@@ -150,7 +150,7 @@ namespace belfem
 
             /**
              * drop the frozen scope because the factors are no longer
-             * trustworthy. Called from both soft-failure paths and free()
+             * trustworthy. Called after a solve with a negative INFOG(1) and from free()
              */
             void
             invalidate_factorization();
@@ -160,12 +160,12 @@ namespace belfem
             /**
              * Both solve overloads use rank-uniform inputs and get the same decision without a
              * collective.
-             * On true, aJob is rewritten to 5 and the caller re-enters the collective solve.
+             * On true, the caller repeats the same JOB.
              * For -8 and -9, the measured budget can set ICNTL(23) before increasing ICNTL(14).
              * For -17 and -20, only ICNTL(14) increases, up to gMaxMemoryRelaxation. -19 gives up.
              */
             bool
-            escalate_workspace( int_t & aJob );
+            escalate_workspace( const int_t aJob );
 
             /**
              * Collective in initialize(). Returns the per-process budget in MB for ICNTL(23).
