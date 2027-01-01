@@ -411,6 +411,8 @@ tMesh->create_edges();    // TOO LATE
 > * All elements have **valid node pointers** (owned or ghost)
 > * All ghost elements have **complete connectivity**
 > * Nodes are **owned by lowest-rank proc** containing them
+> * A rank has either a thin shell facet with its master, its slave and **all layer elements** of its stack, or neither
+>   the facet nor any of those layers
 > * Sidesets may be **incomplete** unless explicitly redistributed
 
 **Checking ownership:**

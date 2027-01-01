@@ -109,6 +109,11 @@ namespace belfem
             void
             select_sources( mesh::Basis * aBasis );
 
+            // Selecting a shell facet or any layer element selects the whole stack, including
+            // the facet and its master and slave.
+            void
+            complete_thin_shells();
+
             void
             populate_t_matrices( const proc_t aTarget );
 

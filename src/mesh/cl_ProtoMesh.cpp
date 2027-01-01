@@ -1412,7 +1412,10 @@ namespace belfem
                     {
                         if ( mBlockMap.key_exists( b ) ) ++c ;
                     }
-                    BELFEM_ASSERT( c == 0 || c == mThinShellData( k ).mBlocksIDs.size(), "Thin shell blocks are not correctly defined" );
+                    BELFEM_ERROR( c == 0 || c == mThinShellData( k ).mBlocksIDs.size(),
+                        "This process has %u of the %u blocks of the thin shell on sideset %lu",
+                        ( unsigned int ) c, ( unsigned int ) mThinShellData( k ).mBlocksIDs.size(),
+                        ( long unsigned int ) mThinShellData( k ).mSideSetID );
 
                     if ( c > 0 ) ++tCount ;
                 }

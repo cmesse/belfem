@@ -460,6 +460,8 @@ namespace belfem
                 }
             }
 
+            this->complete_thin_shells();
+
             // flag the nodes of these elements and facets
             Cell< index_t > tElementIndices ;
             mElementBitset->where( tElementIndices );
@@ -536,6 +538,7 @@ namespace belfem
                 for ( index_t k : tNodeIndices )
                 {
                     Node * tNode = tNodes( k )->original();
+                    mNodeBitset->set( tNode->index() );
                     for ( uint d=0; d<tNode->number_of_duplicates(); ++d )
                     {
                         Node * tDup = tNode->duplicate( d );
@@ -641,6 +644,36 @@ namespace belfem
                 {
                     mControlPointBitset->where( tWhere ) ;
                     for ( index_t i : tWhere ) tCheck( mMesh->control_points()( i ), "controlpoint" ) ;
+                }
+
+                // the sources selected above can add facets and elements after complete_thin_shells()
+                if ( mFacetBitset != nullptr )
+                {
+                    mFacetBitset->where( tWhere ) ;
+                    for ( index_t i : tWhere )
+                    {
+                        Facet * tFacet = mMesh->facets()( i );
+                        BELFEM_ERROR( ( ! tFacet->has_master() || mElementBitset->test( tFacet->master()->index() ) )
+                                   && ( ! tFacet->has_slave()  || mElementBitset->test( tFacet->slave()->index() ) ),
+                            "select_entities( target %lu ): master or slave of facet %lu is not selected",
+                            ( long unsigned int ) aTarget, ( long unsigned int ) tFacet->id() );
+                    }
+                }
+                for ( ThinShell * tShell : mMesh->thin_shells() )
+                {
+                    for ( index_t e=0; e<tShell->facets().size(); ++e )
+                    {
+                        const bool tIsSelected = mFacetBitset->test( tShell->facets()( e )->index() );
+                        bool tIsComplete = true ;
+                        for ( Block * tBlock : tShell->blocks() )
+                        {
+                            tIsComplete = tIsComplete && mElementBitset->test( tBlock->elements()( e )->index() ) == tIsSelected ;
+                        }
+                        BELFEM_ERROR( tIsComplete,
+                            "select_entities( target %lu ): facet %lu of thin shell %lu and its layers are not selected together",
+                            ( long unsigned int ) aTarget, ( long unsigned int ) tShell->facets()( e )->id(),
+                            ( long unsigned int ) tShell->id() );
+                    }
                 }
             }
 #endif
@@ -900,6 +933,49 @@ namespace belfem
                 }
             }
         }
+
+        void
+        Distributor::complete_thin_shells()
+        {
+            for ( ThinShell * tShell : mMesh->thin_shells() )
+            {
+                Cell< Facet * > & tFacets = tShell->facets();
+                for ( Block * tBlock : tShell->blocks() )
+                {
+                    BELFEM_ERROR( tBlock->elements().size() == tFacets.size(),
+                        "Thin shell %lu has %lu facets, but its block %lu has %lu elements",
+                        ( long unsigned int ) tShell->id(), ( long unsigned int ) tFacets.size(),
+                        ( long unsigned int ) tBlock->id(), ( long unsigned int ) tBlock->elements().size() );
+                }
+
+                // element e of each layer block belongs to facet e
+                for ( index_t e=0; e<tFacets.size(); ++e )
+                {
+                    Facet * tFacet = tFacets( e );
+                    bool tIsSelected = mFacetBitset->test( tFacet->index() );
+                    for ( Block * tBlock : tShell->blocks() )
+                    {
+                        tIsSelected = tIsSelected || mElementBitset->test( tBlock->elements()( e )->index() );
+                    }
+                    if ( ! tIsSelected ) continue ;
+
+                    for ( Block * tBlock : tShell->blocks() )
+                    {
+                        mElementBitset->set( tBlock->elements()( e )->index() );
+                    }
+
+                    mFacetBitset->set( tFacet->index() );
+                    for ( uint k=0; k<tFacet->number_of_nodes(); ++k )
+                    {
+                        mNodeBitset->set( tFacet->node( k )->index() );
+                    }
+                    if ( tFacet->has_master() ) mElementBitset->set( tFacet->master()->index() );
+                    if ( tFacet->has_slave() ) mElementBitset->set( tFacet->slave()->index() );
+                }
+            }
+        }
+
+//-------------------------------------------------------------------------------
 
         void
         Distributor::select_sources( Basis * aBasis )
