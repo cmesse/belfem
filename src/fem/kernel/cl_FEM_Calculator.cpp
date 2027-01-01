@@ -2523,34 +2523,35 @@ namespace belfem
 
                 const Matrix< real > & J = this->Jm( aIndex );
 
+                // For a straight element, the rows of J are nodes 0, 2, and 1, each relative to node 3.
                 switch ( mMasterIndex )
                 {
                     case 0 :
                     {
-                        mNormal( 0 ) = J( 0, 1 ) * J( 1, 2 )-J( 0, 2 ) * J( 1, 1 );
-                        mNormal( 1 ) = J( 0, 2 ) * J( 1, 0 )-J( 0, 0 ) * J( 1, 2 );
-                        mNormal( 2 ) = J( 0, 0 ) * J( 1, 1 )-J( 0, 1 ) * J( 1, 0 );
+                        mNormal( 0 ) = J( 0, 1 ) * J( 2, 2 )-J( 0, 2 ) * J( 2, 1 );
+                        mNormal( 1 ) = J( 0, 2 ) * J( 2, 0 )-J( 0, 0 ) * J( 2, 2 );
+                        mNormal( 2 ) = J( 0, 0 ) * J( 2, 1 )-J( 0, 1 ) * J( 2, 0 );
                         break ;
                     }
                     case 1 :
                     {
-                        mNormal( 0 ) = J( 1, 1 ) * J( 2, 2 )-J( 1, 2 ) * J( 2, 1 );
-                        mNormal( 1 ) = J( 1, 2 ) * J( 2, 0 )-J( 1, 0 ) * J( 2, 2 );
-                        mNormal( 2 ) = J( 1, 0 ) * J( 2, 1 )-J( 1, 1 ) * J( 2, 0 );
+                        mNormal( 0 ) = J( 2, 1 ) * J( 1, 2 )-J( 2, 2 ) * J( 1, 1 );
+                        mNormal( 1 ) = J( 2, 2 ) * J( 1, 0 )-J( 2, 0 ) * J( 1, 2 );
+                        mNormal( 2 ) = J( 2, 0 ) * J( 1, 1 )-J( 2, 1 ) * J( 1, 0 );
                         break ;
                     }
                     case 2 :
                     {
-                        mNormal( 0 ) = J( 0, 2 ) * J( 2, 1 )-J( 0, 1 ) * J( 2, 2 );
-                        mNormal( 1 ) = J( 0, 0 ) * J( 2, 2 )-J( 0, 2 ) * J( 2, 0 );
-                        mNormal( 2 ) = J( 0, 1 ) * J( 2, 0 )-J( 0, 0 ) * J( 2, 1 );
+                        mNormal( 0 ) = J( 1, 1 ) * J( 0, 2 )-J( 1, 2 ) * J( 0, 1 );
+                        mNormal( 1 ) = J( 1, 2 ) * J( 0, 0 )-J( 1, 0 ) * J( 0, 2 );
+                        mNormal( 2 ) = J( 1, 0 ) * J( 0, 1 )-J( 1, 1 ) * J( 0, 0 );
                         break ;
                     }
                     case 3 :
                     {
-                        mNormal( 0 ) = ( J( 2, 1 )-J( 0, 1 ) ) * ( J( 1, 2 )-J( 2, 2 ) )+( J( 0, 2 )-J( 2, 2 ) ) * ( J( 1, 1 )-J( 2, 1 ) );
-                        mNormal( 1 ) = ( J( 0, 0 )-J( 2, 0 ) ) * ( J( 1, 2 )-J( 2, 2 ) )-( J( 0, 2 )-J( 2, 2 ) ) * ( J( 1, 0 )-J( 2, 0 ) );
-                        mNormal( 2 ) = ( J( 2, 0 )-J( 0, 0 ) ) * ( J( 1, 1 )-J( 2, 1 ) )+( J( 0, 1 )-J( 2, 1 ) ) * ( J( 1, 0 )-J( 2, 0 ) );
+                        mNormal( 0 ) = ( J( 1, 1 )-J( 0, 1 ) ) * ( J( 2, 2 )-J( 0, 2 ) )-( J( 1, 2 )-J( 0, 2 ) ) * ( J( 2, 1 )-J( 0, 1 ) );
+                        mNormal( 1 ) = ( J( 1, 2 )-J( 0, 2 ) ) * ( J( 2, 0 )-J( 0, 0 ) )-( J( 1, 0 )-J( 0, 0 ) ) * ( J( 2, 2 )-J( 0, 2 ) );
+                        mNormal( 2 ) = ( J( 1, 0 )-J( 0, 0 ) ) * ( J( 2, 1 )-J( 0, 1 ) )-( J( 1, 1 )-J( 0, 1 ) ) * ( J( 2, 0 )-J( 0, 0 ) );
                         break ;
                     }
                     default:
@@ -2559,8 +2560,7 @@ namespace belfem
                     }
                 }
 
-                // this gives us 2x the surface as with normal_tet_straight
-                // again, remember that the sum of all weights on a triangle is 0.5, so we are good!
+                // The triangle weights sum to 0.5, so the norm needs no additional factor.
                 mSurfaceIncrement = norm( mNormal );
 
                 mNormal /= mSurfaceIncrement ;
