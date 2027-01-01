@@ -9,11 +9,16 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 #include "commtools.hpp"
 #include "cl_Element.hpp"
 #include "cl_Face.hpp"
 #include "cl_Mesh_CurvedElementChecker.hpp"
 #include "assert.hpp"
+#include "meshtools.hpp"
 
 namespace belfem
 {
@@ -45,18 +50,28 @@ namespace belfem
                 // link the element function
                 this->link_check_function( tBlock->element_type() );
 
+                mIsSecondOrder = interpolation_order_numeric( tBlock->element_type() ) == 2 ;
+
                 // get elements on block
                 Cell< Element * > & tElements = tBlock->elements() ;
 
                 // loop over all elements
                 for( Element * tElement : tElements )
                 {
+                    if( mIsSecondOrder )
+                    {
+                        this->compute_tolerance( tElement );
+                    }
 
                     // perform flagging
                     if( ( this->*mFunCheck )( tElement ) )
                     {
                         tElement->set_curved_flag() ;
                         ++aCount ;
+                    }
+                    else if( mIsSecondOrder )
+                    {
+                        tElement->unset_curved_flag() ;
                     }
                 }
             }
@@ -106,6 +121,97 @@ namespace belfem
 
             // return element counter
             return aCount ;
+        }
+
+//------------------------------------------------------------------------------
+
+        void
+        CurvedElementChecker::compute_tolerance( const Element * aElement )
+        {
+            // the neighbors of each corner; on a simplex, one corner is enough
+            static const uint tTri[ 1 ][ 3 ]   = { { 1, 2, 0 } };
+            static const uint tQuad[ 4 ][ 3 ]  = { { 1, 3, 0 }, { 2, 0, 1 }, { 3, 1, 2 }, { 0, 2, 3 } };
+            static const uint tTet[ 1 ][ 3 ]   = { { 1, 2, 3 } };
+            static const uint tPenta[ 6 ][ 3 ] = { { 1, 2, 3 }, { 2, 0, 4 }, { 0, 1, 5 }, { 5, 4, 0 }, { 3, 5, 1 }, { 4, 3, 2 } };
+            static const uint tHex[ 8 ][ 3 ]   = { { 1, 3, 4 }, { 2, 0, 5 }, { 3, 1, 6 }, { 0, 2, 7 },
+                                                   { 7, 5, 0 }, { 4, 6, 1 }, { 5, 7, 2 }, { 6, 4, 3 } };
+
+            const uint ( * tNeighbors )[ 3 ] = nullptr ;
+            uint tNumCorners = 0 ;
+            bool tIsSurface = false ;
+            switch( geometry_type( aElement->type() ) )
+            {
+                case GeometryType::TRI   : tNeighbors = tTri ;   tNumCorners = 1 ; tIsSurface = true ; break ;
+                case GeometryType::QUAD  : tNeighbors = tQuad ;  tNumCorners = 4 ; tIsSurface = true ; break ;
+                case GeometryType::TET   : tNeighbors = tTet ;   tNumCorners = 1 ; break ;
+                case GeometryType::PENTA : tNeighbors = tPenta ; tNumCorners = 6 ; break ;
+                case GeometryType::HEX   : tNeighbors = tHex ;   tNumCorners = 8 ; break ;
+                default :
+                {
+                    BELFEM_ERROR( false, "No tolerance implemented for this element type" );
+                }
+            }
+
+            real tSize2 = 0.0 ;
+            real tDistance = 0.0 ;
+            for( uint i=0; i<3; ++i )
+            {
+                real tMin = aElement->node( 0 )->x( i );
+                real tMax = tMin ;
+                for( uint k=1; k<number_of_corner_nodes( aElement->type() ); ++k )
+                {
+                    tMin = std::min( tMin, aElement->node( k )->x( i ) );
+                    tMax = std::max( tMax, aElement->node( k )->x( i ) );
+                }
+                tSize2 += ( tMax - tMin ) * ( tMax - tMin );
+                tDistance = std::max( tDistance, std::max( std::abs( tMin ), std::abs( tMax ) ) );
+            }
+
+            // minimum corner volume, or area for a surface element
+            real tMeasure = BELFEM_REAL_MAX ;
+            for( uint c=0; c<tNumCorners; ++c )
+            {
+                real tEdge[ 3 ][ 3 ];
+                for( uint e=0; e<3; ++e )
+                {
+                    for( uint i=0; i<3; ++i )
+                    {
+                        tEdge[ e ][ i ] = aElement->node( tNeighbors[ c ][ e ] )->x( i ) - aElement->node( c )->x( i );
+                    }
+                }
+                const real tNx = tEdge[ 0 ][ 1 ] * tEdge[ 1 ][ 2 ] - tEdge[ 0 ][ 2 ] * tEdge[ 1 ][ 1 ];
+                const real tNy = tEdge[ 0 ][ 2 ] * tEdge[ 1 ][ 0 ] - tEdge[ 0 ][ 0 ] * tEdge[ 1 ][ 2 ];
+                const real tNz = tEdge[ 0 ][ 0 ] * tEdge[ 1 ][ 1 ] - tEdge[ 0 ][ 1 ] * tEdge[ 1 ][ 0 ];
+
+                tMeasure = std::min( tMeasure, tIsSurface ?
+                        std::sqrt( tNx * tNx + tNy * tNy + tNz * tNz ) :
+                        std::abs( tNx * tEdge[ 2 ][ 0 ] + tNy * tEdge[ 2 ][ 1 ] + tNz * tEdge[ 2 ][ 2 ] ) );
+            }
+
+            const real tAltitude = tSize2 > 0.0 ? tMeasure / ( tIsSurface ? std::sqrt( tSize2 ) : tSize2 ) : 0.0 ;
+
+            const real tRounding = std::numeric_limits< real >::epsilon() * tDistance ;
+            const real tLimit    = 1e-9 * tAltitude ;
+
+            // If rounding can hide a bend larger than tLimit, the negative tolerance keeps the element curved.
+            mTolerance = tRounding > tLimit ? -1.0 : std::min( 8.0 * tRounding, tLimit );
+        }
+
+//------------------------------------------------------------------------------
+
+        bool
+        CurvedElementChecker::check_plane() const
+        {
+            // the corners are in one plane if the two diagonals meet
+            const real tAx = mX[ 2 ] - mX[ 0 ], tAy = mY[ 2 ] - mY[ 0 ], tAz = mZ[ 2 ] - mZ[ 0 ];
+            const real tBx = mX[ 3 ] - mX[ 1 ], tBy = mY[ 3 ] - mY[ 1 ], tBz = mZ[ 3 ] - mZ[ 1 ];
+
+            const real tNx = tAy * tBz - tAz * tBy ;
+            const real tNy = tAz * tBx - tAx * tBz ;
+            const real tNz = tAx * tBy - tAy * tBx ;
+
+            return std::abs( ( mX[ 1 ] - mX[ 0 ] ) * tNx + ( mY[ 1 ] - mY[ 0 ] ) * tNy + ( mZ[ 1 ] - mZ[ 0 ] ) * tNz )
+                   > mTolerance * std::sqrt( tNx * tNx + tNy * tNy + tNz * tNz );
         }
 
 //------------------------------------------------------------------------------
@@ -439,8 +545,7 @@ namespace belfem
         bool
         CurvedElementChecker::check_quad4( Element * aElement )
         {
-            // we create a plane from 0->1 and 0-> 2. Then we check
-            // if point 3 is on this plane
+            // Check whether corner 3 lies in the plane through corners 0, 1, and 2.
 
             mX[ 0 ] = aElement->node( 0 )->x();
             mX[ 1 ] = aElement->node( 1 )->x();
@@ -456,6 +561,11 @@ namespace belfem
             mZ[ 1 ] = aElement->node( 1 )->z();
             mZ[ 2 ] = aElement->node( 2 )->z();
             mZ[ 3 ] = aElement->node( 3 )->z();
+
+            if( mIsSecondOrder )
+            {
+                return this->check_plane();
+            }
 
             // let  a = p1-p0 and b = p2-p0
             // then n = cross( a, b )
@@ -480,8 +590,7 @@ namespace belfem
         bool
         CurvedElementChecker::check_quad4_face( Element * aElement, const uint aFaceIndex )
         {
-            // we create a plane from 0->1 and 0-> 2. Then we check
-            // if point 3 is on this plane
+            // Check whether corner 3 lies in the plane through corners 0, 1, and 2.
 
             aElement->get_corner_nodes_of_facet( aFaceIndex, mNodes );
 
@@ -506,6 +615,11 @@ namespace belfem
             mZ[ 1 ] = mNodes( 1 )->z();
             mZ[ 2 ] = mNodes( 2 )->z();
             mZ[ 3 ] = mNodes( 3 )->z();
+
+            if( mIsSecondOrder )
+            {
+                return this->check_plane();
+            }
 
             // let  a = p1-p0 and b = p2-p0
             // then n = cross( a, b )
@@ -1010,6 +1124,14 @@ namespace belfem
                 return true ;
             }
 
+            if( this->check_midpoint( aElement->node( 0 )->x(),
+                                           aElement->node( 1 )->x(),
+                                           aElement->node( 3 )->x(),
+                                           aElement->node( 4 )->x(),
+                                           aElement->node( 15 )->x() ) )
+            {
+                return true ;
+            }
             if( this->check_midpoint( aElement->node( 0 )->y(),
                                            aElement->node( 1 )->y(),
                                            aElement->node( 3 )->y(),

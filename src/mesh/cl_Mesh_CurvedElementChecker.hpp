@@ -35,10 +35,14 @@ namespace belfem
             // sidesets on mesh
             Cell< SideSet * > & mSideSets ;
 
-            // epsilon environment for mesh
+            // limit of the plane check for first-order elements
             const real mTwoMeshEpsilon   = 2e-9 ;
-            const real mFourMeshEpsilon  = mTwoMeshEpsilon  + mTwoMeshEpsilon ;
-            const real mEightMeshEpsilon = mFourMeshEpsilon + mFourMeshEpsilon ;
+
+            // true if the elements of the current block are of second order
+            bool mIsSecondOrder = false ;
+
+            // permitted distance in m between a node and its position on the straight second-order element
+            real mTolerance = 0.0 ;
 
             // for quad4
             Cell< Node * > mNodes ;
@@ -71,6 +75,18 @@ namespace belfem
 
             void
             link_check_function( const ElementType aElementType );
+
+//------------------------------------------------------------------------------
+
+            // sets mTolerance for a second-order element; in doubt, the element stays curved
+            void
+            compute_tolerance( const Element * aElement );
+
+//------------------------------------------------------------------------------
+
+            // true if the corners in mX, mY, mZ do not lie in one plane, within mTolerance
+            bool
+            check_plane() const ;
 
 //------------------------------------------------------------------------------
 
@@ -203,12 +219,13 @@ namespace belfem
         }
 
 //------------------------------------------------------------------------------
+        // Subtract the midpoint before summing, so that rounding does not hide a small bend.
         inline bool
         CurvedElementChecker::check_midpoint( const real aA,
                                               const real aB,
                                               const real aC ) const
         {
-            return std::abs( aA + aB - aC - aC ) > mTwoMeshEpsilon ;
+            return std::abs( ( aA - aC ) + ( aB - aC ) ) > 2.0 * mTolerance ;
         }
 
 //------------------------------------------------------------------------------
@@ -220,7 +237,7 @@ namespace belfem
                                               const real aD,
                                               const real aE ) const
         {
-            return std::abs( aA + aB + aC + aD - aE - aE - aE - aE ) > mFourMeshEpsilon ;
+            return std::abs( ( aA - aE ) + ( aB - aE ) + ( aC - aE ) + ( aD - aE ) ) > 4.0 * mTolerance ;
         }
 
 //------------------------------------------------------------------------------
@@ -236,8 +253,8 @@ namespace belfem
                                               const real aH,
                                               const real aI ) const
         {
-            return std::abs( aA + aB + aC + aD + aE + aF + aG + aH
-                -aI - aI - aI - aI -aI - aI - aI - aI ) > mEightMeshEpsilon ;
+            return std::abs( ( aA - aI ) + ( aB - aI ) + ( aC - aI ) + ( aD - aI )
+                           + ( aE - aI ) + ( aF - aI ) + ( aG - aI ) + ( aH - aI ) ) > 8.0 * mTolerance ;
         }
 
 //------------------------------------------------------------------------------

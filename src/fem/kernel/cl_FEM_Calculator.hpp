@@ -616,7 +616,6 @@ namespace belfem
             bool mIsAllocated = false ;
 
             uint mNumberOfNodes = BELFEM_UINT_MAX ;
-            uint mNumberOfCornerNodes = BELFEM_UINT_MAX ;
             uint mNumberOfIntegrationPoints = 0 ;
 
             uint mNumberOfNodesOnMaster = BELFEM_UINT_MAX ;
@@ -630,7 +629,6 @@ namespace belfem
             uint mMasterIndex = BELFEM_UINT_MAX ;
 
             IntegrationData * mDomainIntegration    = nullptr ;
-            IntegrationData * mLinearIntegration    = nullptr ;
             IntegrationData * mThinShellIntegration = nullptr ;
             const IntegrationData * mMasterIntegration    = nullptr ;
             const IntegrationData * mSlaveIntegration     = nullptr ;
@@ -688,7 +686,6 @@ namespace belfem
 
             // pointers for faster access
             Matrix< real > mX  ;  // node coordinates
-            Matrix< real > mXc ;  // node coordinates at corners
             calculator::MatrixData * mJ    = nullptr ;  // jacobian matrix
             calculator::MatrixData * mInvJ = nullptr ;  // inverse of the jacobian matrix
             calculator::MatrixData * mN    = nullptr ;  // node interpolatoin operator
@@ -1712,9 +1709,7 @@ namespace belfem
             if ( aIndex != mJ->index() )
             {
                 mJ->set_index( aIndex );
-                mJ->matrix() = mIsCurved ?
-                        mDomainIntegration->dNdXi( aIndex ) * mX :
-                        mLinearIntegration->dNdXi( aIndex ) * mXc ;
+                mJ->matrix() = mDomainIntegration->dNdXi( aIndex ) * mX ;
             }
 
             return mJ->matrix() ;
@@ -2176,9 +2171,7 @@ namespace belfem
                 mDetJIndex = aIndex ;
 
                 // radius contribution
-                mDetJ = mIsCurved ? dot(
-                        mDomainIntegration->phi( aIndex ), mX.col( 1 ) ) :
-                        dot( mLinearIntegration->phi( aIndex ), mXc.col( 1 ) );
+                mDetJ = dot( mDomainIntegration->phi( aIndex ), mX.col( 1 ) );
 
                 mDetJ *= det( this->J( aIndex ) ) * 2.0 * constant::pi ;
             }
@@ -2196,9 +2189,7 @@ namespace belfem
                 mDetJIndex = aIndex ;
 
                 // radius contribution
-                mDetJ = mIsCurved ? dot(
-                        mDomainIntegration->phi( aIndex ), mX.col( 0 ) ) :
-                        dot( mLinearIntegration->phi( aIndex ), mXc.col( 0 ) );
+                mDetJ = dot( mDomainIntegration->phi( aIndex ), mX.col( 0 ) );
 
                 mDetJ *= det( this->J( aIndex ) ) * 2.0 * constant::pi ;
             }

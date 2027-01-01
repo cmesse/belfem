@@ -866,10 +866,6 @@ namespace belfem
             {
                 delete mDomainIntegration ;
             }
-            if ( mLinearIntegration != nullptr )
-            {
-                delete mLinearIntegration ;
-            }
         }
 
 //------------------------------------------------------------------------------
@@ -885,14 +881,6 @@ namespace belfem
             }
             mDomainIntegration = new IntegrationData( aElementType,
                                                 aInterpolationType );
-
-            if ( mLinearIntegration != nullptr )
-            {
-                delete mLinearIntegration ;
-            }
-
-            mLinearIntegration = new IntegrationData( mesh::linear_element_type( aElementType ),
-                                                      aInterpolationType );
         }
 
 //------------------------------------------------------------------------------
@@ -902,17 +890,11 @@ namespace belfem
         {
             mIntegrationOrder = aOrder ;
             mNumberOfNodes = mesh::number_of_nodes( mGroup->element_type() );
-            mNumberOfCornerNodes = mesh::number_of_corner_nodes( mGroup->element_type() );
 
             if( mDomainIntegration  != nullptr )
             {
                 mDomainIntegration->populate( aOrder,
                     mGroup->parent() != nullptr ? mGroup->parent()->integration_scheme() : IntegrationScheme::GAUSS );
-            }
-            if( mLinearIntegration != nullptr )
-            {
-                mLinearIntegration->populate( aOrder,
-                     mGroup->parent() != nullptr ? mGroup->parent()->integration_scheme() : IntegrationScheme::GAUSS );
             }
 
             // tables first: allocate_memory() precomputes the edge functions from them
@@ -1230,8 +1212,6 @@ namespace belfem
 
             mNumberOfNodes = mesh::number_of_nodes( mGroup->element_type() );
 
-            mNumberOfCornerNodes = mesh::number_of_corner_nodes( mGroup->element_type() );
-
             uint tNumDimensions = mMesh->number_of_dimensions() ;
 
             // get the number of dofs from first element. a group with only
@@ -1241,7 +1221,6 @@ namespace belfem
                 mGroup->elements()(0)->number_of_local_dofs() : 0 ;
 
             mX.set_size( mNumberOfNodes, tNumDimensions, BELFEM_QUIET_NAN );
-            mXc.set_size( mNumberOfCornerNodes, tNumDimensions, BELFEM_QUIET_NAN );
 
             mJ = this->create_matrix( "J", tNumDimensions, tNumDimensions );
             mInvJ = this->create_matrix( "InvJ", tNumDimensions, tNumDimensions );
@@ -1745,18 +1724,6 @@ namespace belfem
 
             mIsCurved = aElement->element()->is_curved() ;
             mIsLinear = mesh::interpolation_order( aElement->element()->type() ) == InterpolationOrder::LINEAR ;
-
-            // for curved elements, we can copy the corner nodes
-            if( ! mIsCurved )
-            {
-                for( uint j=0; j<mX.n_cols(); ++j )
-                {
-                    for( uint i=0; i<mNumberOfCornerNodes; ++i )
-                    {
-                        mXc( i, j ) = mX( i, j );
-                    }
-                }
-            }
 
             mB->set_index( BELFEM_UINT_MAX );
             mJ->set_index( BELFEM_UINT_MAX );

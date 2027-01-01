@@ -18,6 +18,7 @@ set( SOURCES
         test_BfmFile.cpp
         test_ExodusWriter.cpp
         test_MeshNeighbors.cpp
+        test_CurvedElementChecker.cpp
         test_TensorMeshBSpline.cpp
         )
 

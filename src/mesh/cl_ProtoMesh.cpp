@@ -1132,13 +1132,16 @@ namespace belfem
                 tCount = 0 ;
             }
 
-            if ( mElementExtra->mCurvedElementIDs.size() > 0 )
+            // rank 0 sends the IDs of the curved elements only
+            for ( Element * tElement : mMesh->elements() )
             {
-                for ( id_t tID : mElementExtra->mCurvedElementIDs )
-                {
-                    mElementMap( tID )->set_curved_flag();
-                }
+                tElement->unset_curved_flag();
             }
+            for ( id_t tID : mElementExtra->mCurvedElementIDs )
+            {
+                mElementMap( tID )->set_curved_flag();
+            }
+
             if ( tFData.size() > 0 )
             {
                 index_t tNumElems = tFData( tCount++ );
@@ -1186,6 +1189,10 @@ namespace belfem
                 }
             }
 
+            for ( Facet * tFacet : mMesh->facets() )
+            {
+                tFacet->element()->unset_curved_flag();
+            }
             for ( id_t tID : mFacetExtra->mCurvedFacetIDs )
             {
                 mFacetMap( tID )->element()->set_curved_flag();

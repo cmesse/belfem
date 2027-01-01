@@ -37,11 +37,10 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 
 ---
 
-## Active (15)
+## Active (14)
 
 - [side_coating_buffer_rim_and_field](side_coating_buffer_rim_and_field.md) — **IMPLEMENTED AND COMMITTED 2026-12-25 ( DR-207 ( 12 ), DR-213 b, d ); the quench comparison and two rulings are owed, blocks 1.0:** in every tape with a buffer the transport current could move into a loss-free sheet at the buffer's rims; an over-critical tape lost its voltage. Rule: no potential step at the long edges and on symmetry planes, all tapes, always on ( rulings 2026-12-22 ); the wall over the buffer takes −∇φ as its in-plane field. Owed: old against new on a shipped quench deck through its transition, with the current that changes sides at a bare 3D edge ( O4 ); the default of tied walls ( O1 ); O5 to O9 recorded open.
 - [curved_flag_first_order](curved_flag_first_order.md) — **PLAN AUDITED, NOT CODED ( 2026-12-31, DR-234 ):** the curved flag of warped first-order elements stays on rank 0; `dV_ts` then differs between ranks for layer elements without Maxwell. Seven early returns in the distributor go together
-- [curved_flag_second_order](curved_flag_second_order.md) — **PLAN AUDITED, R1 AND R2 DONE ( 2027-01-01 ):** the checker clears the curved flag of straight second-order elements. The wrong TET10 normals that the audit found are corrected ( DR-235 ); the flag itself is not coded
 - [side_coating_outer_trace_tie](side_coating_outer_trace_tie.md) — **IMPLEMENTED, TIED BY DEFAULT ( 2026-12-31; DR-213 stays open for ( f ), ( g ) and the comparison during a quench ):** the coating wall's outer edges are free, so its resistance grows with its width; hang them on the tape's bottom rim edge, check top = bottom, mark caches and dumps
 - [rutherford_terminal_cut_axial_pairing](rutherford_terminal_cut_axial_pairing.md) — **REPORT for Gregory ( DR-223 ):** `rutherford` stops in `clean_spfa` on the 4 mm air mesh because the terminal cut pairs with the axial loop to ≥ 3 on a two-edge loop; the 3 mm mesh has one too and passes ( pairing ≤ 2 ), so the class depends on the mesh. Lean: certificate, bound, and the shift by the free cut that keeps terminal pairings and zeroes the axial one; Maxima cross-check. Proposed core change, not made.
 - [first_cleaning_stops_on_raw_generator](first_cleaning_stops_on_raw_generator.md) — **PLAN ( DR-223 ), rewritten after jury round 1, both parts tried in a sandbox ( first cleaning, shift by the free cut ), waits for Gregory:** `rutherford` stops on 4 mm because the `Cohomology` constructor cleans the raw basis and raw generator 0 has no thin representative, although both recombined cuts are thin. Make that first test provisional. Closed core: Gregory.
@@ -97,8 +96,9 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 - [timestep_collapse_mitigation_design](cancelled/timestep_collapse_mitigation_design.md) — Concrete, code-level mitigation design for the Δt-collapse failure analysed in `todo/timestep_collapse_residual_floor_plan.md` (the `sidecoatings` t = 13.8762 ms abort and the `greg5` regression). Mechanism being fixed …
 - [timestep_collapse_residual_floor_plan](cancelled/timestep_collapse_residual_floor_plan.md) — Both `greg5` (2D tapestack, magnetic-only Picard) and `sidecoatings` (3D coated conductor, coupled Newton) ratchet Δt down to the deck minimum and abort. The mechanism, in one sentence: **the controller's promote/demote …
 
-## Closed (145) — [`closed/`](closed/)
+## Closed (146) — [`closed/`](closed/)
 
+- [curved_flag_second_order](closed/curved_flag_second_order.md) — **DONE 2027-01-01:** the mesh checker clears the curved flag of straight second-order elements, on every rank. Warped first-order elements stay with DR-234
 - [bdf_order_at_excitation_corners](closed/bdf_order_at_excitation_corners.md) — **DONE 2026-12-31:** the BDF order restarts after a corner of a `ramp` or `triangle`, with short steps ( `resolve corners` ); order rule for `bdf3` and `bdf4`; loss sum `Q`.
 - [integration_rules_quad_hex](closed/integration_rules_quad_hex.md) — **DONE 2026-12-31:** HEX27 takes 3x3x3 Gauss points by default ( order 0, `GAUSS` ); HEX8, HEX20, QUAD and PENTA18 stay by ruling, their default mass is not exact
 - [solver_setup_errors](closed/solver_setup_errors.md) — **CLOSED 2026-12-31 ( DR-233 struck ).** PETSc refuses an unknown preconditioner in release too; the MUMPS retry keeps the warning about dropped entries; setup and shutdown errors reach all ranks

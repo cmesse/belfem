@@ -18,6 +18,7 @@
 | 2026-01-16 | 1.3 | Added complete enum reference tables: ElementType (all enumerators), Connectivity (36 types), InterpolationOrder (8 types), InterpolationType (11 types) with detailed descriptions and use cases |
 | 2026-01-16 | 1.4 | Added ThinShell class documentation with layered structure details, usage examples, and physical context for electromagnetic simulations |
 | 2026-10-22 | 1.5 | InterpolationOrder table, numeric order, initial curved flag: pyramids and the quartic types LINE5, TRI15, TET35 |
+| 2027-01-01 | 1.6 | Curved flag of straight second-order elements is cleared |
 
 ---
 
@@ -1855,20 +1856,23 @@ for (mesh::Element* elem : tMesh->elements()) {
 - The element constructor sets the initial flag to `interpolation_order( type ) != LINEAR`. Every
   element whose type is outside the `LINEAR` row of the InterpolationOrder table starts with
   `is_curved() == true`, including every serendipity, quadratic, and higher-order element.
-- `flag_curved_elements()` runs a geometric check on every element of every block. It calls
-  `set_curved_flag()` where the check reports curvature, and it never calls `unset_curved_flag()`
-  on a block element. A straight-sided QUAD9 or HEX27 therefore keeps `is_curved() == true`
-  after the call, and the `else` branch above runs only for elements that start unflagged.
-- For facets, it sets the facet element's flag if the master or the slave is curved, and clears
-  it otherwise.
+- `flag_curved_elements()` checks the geometry of every element of every block and sets the flag of
+  curved elements. It clears the flag of a second-order element if its edges are straight, its other
+  nodes lie at the averages of their corners, and its four-sided faces are plane.
+- The tolerance accounts for coordinate rounding and is limited by the element's smallest corner
+  measure. If the result is uncertain, the element stays flagged as curved. This costs time but does
+  not reduce accuracy. As a result, a very thin, straight element can keep the flag.
+- For a first-order element, the check can set the flag but does not clear it.
+- For each facet, the check sets the facet element's flag if the master or the slave is curved.
+  Otherwise, it clears the flag.
 - A check function exists only for some block element types. In a 2D mesh these are LINE2, TRI3,
   QUAD4, QUAD4TS, TRI6, QUAD8, QUAD9, and QUAD9TS. In a 3D mesh they are LINE2, TRI3, TRI6, QUAD4,
   QUAD4TS, QUAD8, QUAD9, TET4, TET10, PENTA6, PENTA6TS, PENTA15, PENTA18, PENTA18TS, HEX8, HEX8TS,
-  HEX8TB, HEX20, and HEX27. Any other block type, such as a pyramid, TET20, TET35, HEX64, or
-  QUAD16, reaches `BELFEM_ERROR( false, "No check function implemented for this element type" )`.
+  HEX8TB, HEX20, HEX27, and HEX64, which always counts as curved. Any other block type, such as a
+  pyramid, TET20, TET35, or QUAD16, reaches `BELFEM_ERROR( false, "No check function implemented for this element type" )`.
   So does a 1D mesh ("Invalid mesh dimension").
 - The FEM `Kernel` constructor calls `flag_curved_elements()` on the master. The `Distributor`
-  carries the flags to the workers.
+  carries the flags to the workers, except when the mesh contains only first-order elements.
 
 **Manually set curved flag:**
 ```cpp

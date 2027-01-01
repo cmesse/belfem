@@ -87,6 +87,7 @@ namespace belfem
         Pipette::set_element_type( const ElementType aType )
         {
             mSurfaceFunction = nullptr ;
+            mVolumeFunctionLinear = nullptr ;
 
             this->reset_containers() ;
 
@@ -333,8 +334,8 @@ namespace belfem
         real
         Pipette::measure_higher_order( const Element * aElement )
         {
-            // use simple function if element has straight edges
-            if( ! aElement->is_curved() )
+            // second-order prisms and hexes have no function for straight edges
+            if( mVolumeFunctionLinear != nullptr && ! aElement->is_curved() )
             {
                 return ( this->*mVolumeFunctionLinear )( aElement );
             }

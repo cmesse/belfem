@@ -19,6 +19,7 @@ include_directories( ${BELFEM_SOURCE_DIR}/fem/thermal )
 set( SOURCES
         test_FacetIntegrationPoints.cpp
         test_FacetNormals.cpp
+        test_CurvedFlag.cpp
         test_LagrangeInterpolation.cpp
         test_EdgeFunctions.cpp
         test_Tet10FaceConformity.cpp
