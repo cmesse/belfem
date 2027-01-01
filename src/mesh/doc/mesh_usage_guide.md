@@ -1872,7 +1872,7 @@ for (mesh::Element* elem : tMesh->elements()) {
   pyramid, TET20, TET35, or QUAD16, reaches `BELFEM_ERROR( false, "No check function implemented for this element type" )`.
   So does a 1D mesh ("Invalid mesh dimension").
 - The FEM `Kernel` constructor calls `flag_curved_elements()` on the master. The `Distributor`
-  carries the flags to the workers, except when the mesh contains only first-order elements.
+  carries the flags to the workers.
 
 **Manually set curved flag:**
 ```cpp

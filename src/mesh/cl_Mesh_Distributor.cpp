@@ -2241,7 +2241,6 @@ namespace belfem
                 distribute( tFData );
                 distribute( tDData );
 
-                if ( mMaxElementOrder == 1 ) return ;
                 distribute( tCData );
             }
             else  // sending everything sequential
@@ -2257,7 +2256,6 @@ namespace belfem
                 send( tFData, aTarget );
                 send( tDData, aTarget );
 
-                if ( mMaxElementOrder == 1 ) return ;
                 send( tCData, aTarget );
             }
         }
@@ -2273,8 +2271,6 @@ namespace belfem
             receive( mProtoMesh->element_extra()->mEdgeData );
             receive( mProtoMesh->element_extra()->mFaceData );
             receive( mProtoMesh->element_extra()->mEdgeDirections );
-
-            if ( mMaxElementOrder == 1 ) return ;
 
             receive( mProtoMesh->element_extra()->mCurvedElementIDs );
         }
@@ -2294,8 +2290,6 @@ namespace belfem
             }
             distribute( tData );
 
-            if ( mMaxElementOrder == 1 ) return ;
-
             for ( proc_t p=1; p<mCommSize; ++p )
             {
                 tData( p ).clear();
@@ -2312,8 +2306,6 @@ namespace belfem
             if ( mNumberOfAllFacets == 0 ) return ;
 
             receive( mProtoMesh->facet_extra()->mNeighborData );
-
-            if ( mMaxElementOrder == 1 ) return ;
 
             receive( mProtoMesh->facet_extra()->mCurvedFacetIDs );
         }
@@ -2443,8 +2435,6 @@ namespace belfem
         void
         Distributor::flag_curved_elements(  proc_t aTarget )
         {
-            if ( mMaxElementOrder == 1 ) return ;
-
             const Cell< index_t > & tIndices = mTables( aTarget )->elements();
 
             mElementBitset->reset();
@@ -2474,7 +2464,6 @@ namespace belfem
         void
         Distributor::flag_curved_facets(  proc_t aTarget )
         {
-            if ( mMaxElementOrder == 1 ) return ;
             if ( mFacetBitset == nullptr ) return ;
 
             const Cell< index_t > & tIndices = mTables( aTarget )->facets();
