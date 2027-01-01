@@ -53,10 +53,6 @@ namespace belfem
             // pointer to matrix
             SpMatrix * mMatrix = nullptr ;
 
-            //! size of mMatrix for the error message of free(), which can outlive the matrix
-            int_t mNumRows = 0 ;
-            int_t mNumNonZeros = 0 ;
-
             //! While armed, a solve runs JOB 3 against the factors the last successful JOB 5 or 6
             //! built.
             //! Only the master records matrix identity. Workers record mArmed alone because the
@@ -296,10 +292,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
             string
-            error_message(
-                    const int_t   * aInfo,
-                    const int_t   & aN,
-                    const int_t   & aNNZ ) ;
+            error_message( const int_t * aInfo ) ;
 
 //------------------------------------------------------------------------------
 

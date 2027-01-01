@@ -52,3 +52,9 @@ memory guide ). **These last edits were not re-read by an auditor**, only swept 
 - PETSc objects created or assembled on some ranks only; a PETSc call that fails while the others wait inside it.
 - A failing creation of a MUMPS instance ( JOB -1 ): its slot; no trigger but a broken installation.
 - PARDISO is DR-231.
+
+## Follow-up 2027-01-01
+
+Leftovers removed from `cl_SolverMUMPS`: the members `mNumRows` and `mNumNonZeros` ( their only reader was the old shutdown message ) and two
+parameters of `error_message()` that nothing read. Codex ( gpt-6.1-terra, high ), Grok and Fable found the removal of the members safe; the
+parameters were read by Codex alone. `test_sparse` and `test_sparsempi` on 2 and 4 ranks passed in debug and release, no other suite.

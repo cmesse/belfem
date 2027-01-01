@@ -658,12 +658,9 @@ namespace belfem
                 return 3 ;
             }
 
-            // unfrozen: exactly the policy that was here before, unchanged
             if ( mMatrix != &aMatrix ) // matrix has not been initialized or has changed
             {
                 mMatrix = &aMatrix;
-                mNumRows = aMatrix.n_rows() ;
-                mNumNonZeros = aMatrix.number_of_nonzeros() ;
                 return 6 ; // initialize
             }
 
@@ -821,10 +818,7 @@ namespace belfem
                     return ;
                 }
 
-                std::string tMessage = this->error_message(
-                        mInfoG.data(),
-                        aMatrix.n_rows(),
-                        aMatrix.number_of_nonzeros() );
+                std::string tMessage = this->error_message( mInfoG.data() );
 
                 BELFEM_ERROR( false,
                        "MUMPS has thrown the error: %i\n%s",
@@ -1016,10 +1010,7 @@ namespace belfem
                     return ;
                 }
 
-                std::string tMessage = this->error_message(
-                        mInfoG.data(),
-                        aMatrix.n_rows(),
-                        aMatrix.number_of_nonzeros() );
+                std::string tMessage = this->error_message( mInfoG.data() );
 
                 BELFEM_ERROR( false,
                        "MUMPS has thrown the error: %i\n%s",
@@ -1041,10 +1032,7 @@ namespace belfem
 //------------------------------------------------------------------------------
 
         string
-        MUMPS::error_message(
-                const int_t   * aInfo,
-                const int_t   & aN,
-                const int_t   & aNNZ )
+        MUMPS::error_message( const int_t * aInfo )
         {
             // the string containing the error message
             string aMessage;
