@@ -1065,7 +1065,7 @@ namespace belfem
             {
                 aOutcome = ( int_t ) EigenOutcome::Ok ;
 
-#ifdef BELFEM_MUMPS
+#if defined( BELFEM_MUMPS ) && defined( BELFEM_ARPACK )
                 const bool tIsMaster = mParent->parent()->is_master() ;
 
                 // ---- sizing. Master decides, everyone is told: mN is a
@@ -1369,8 +1369,8 @@ namespace belfem
 
                 return tLambdaMin ;
 #else
-                // no MUMPS in this build, so there is no wrapper that can hold
-                // a factorization for repeated solves. Reported, not faked
+                // needs MUMPS to hold the factorization for repeated solves
+                // and ARPACK to drive them
                 aOutcome = ( int_t ) EigenOutcome::Infeasible ;
                 return BELFEM_QUIET_NAN ;
 #endif
