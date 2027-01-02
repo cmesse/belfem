@@ -113,8 +113,8 @@ current (`mA`, `A`, `kA`), voltage (`muV`…`kV`), flux density (`G`,
 (`nΩ`…`kΩ`, both `Ohm` and `Ω` accepted, `stringtools.cpp:995`),
 capacitance (`nF`…`F`), inductance (`nH`…`H`).
 
-A one-word numeric value is taken as already-SI and dimensionless. Write a space
-before the unit and a point as the decimal sign: `90deg` and `2,5` are not
+A one-word numeric value is taken as already-SI and dimensionless. Put a space
+before the unit and use a point as the decimal sign. `90deg` and `2,5` are not
 numbers, and setup stops when such a value is read as one. For a single number
 the message usually names the key, the section and the value; a few settings
 check the unit first and report that instead.

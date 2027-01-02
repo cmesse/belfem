@@ -219,8 +219,8 @@ namespace belfem
 //------------------------------------------------------------------------------
 
     /**
-     * convert string to real, return NAN unless the whole string is one number;
-     * spaces around it are allowed
+     * converts a string to a real number; returns NaN unless the whole
+     * string is one number. Spaces around it are allowed.
      */
      real
      to_real( const std::string & aString );

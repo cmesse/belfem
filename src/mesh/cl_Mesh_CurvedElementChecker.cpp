@@ -128,7 +128,7 @@ namespace belfem
         void
         CurvedElementChecker::compute_tolerance( const Element * aElement )
         {
-            // the neighbors of each corner; on a simplex, one corner is enough
+            // neighbors of the corners where the volume is measured; a simplex needs only one corner
             static const uint tTri[ 1 ][ 3 ]   = { { 1, 2, 0 } };
             static const uint tQuad[ 4 ][ 3 ]  = { { 1, 3, 0 }, { 2, 0, 1 }, { 3, 1, 2 }, { 0, 2, 3 } };
             static const uint tTet[ 1 ][ 3 ]   = { { 1, 2, 3 } };
@@ -167,7 +167,7 @@ namespace belfem
                 tDistance = std::max( tDistance, std::max( std::abs( tMin ), std::abs( tMax ) ) );
             }
 
-            // minimum corner volume, or area for a surface element
+            // smallest volume at a corner ( area for a surface element )
             real tMeasure = BELFEM_REAL_MAX ;
             for( uint c=0; c<tNumCorners; ++c )
             {

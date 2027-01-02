@@ -188,7 +188,7 @@ TEST( CurvedElementChecker, BentElementFarFromTheOriginKeepsTheFlag )
 
 TEST( CurvedElementChecker, BendHiddenByRoundingKeepsTheFlag )
 {
-    // Each midpoint is off, but the residual in check_midpoint rounds to zero; the first element needs the sum for that.
+    // Each midpoint is displaced, but rounding can hide this in check_midpoint.
     const real X = std::ldexp( 1.0, 19 ), q = std::ldexp( 1.0, -33 );
     const real h = std::ldexp( 1.0, -38 ), d = std::ldexp( 1.0, -55 );
     const real x[ 2 ][ 6 ][ 2 ] = {
