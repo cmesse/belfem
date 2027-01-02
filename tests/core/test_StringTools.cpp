@@ -236,11 +236,23 @@ TEST( StringTools, ToRealRejectsNonNumeric )
     EXPECT_TRUE( std::isnan( to_real( "Alpha" ) ) );
 }
 
-TEST( StringTools, ToRealStopsAtTrailingGarbage )
+TEST( StringTools, ToRealRejectsTextAfterTheNumber )
 {
-    // QUIRK: strtod-style parsing -- a numeric prefix is accepted and the
-    // remainder is silently ignored
-    EXPECT_NEAR( to_real( "3.5Alpha" ), 3.5, 1e-12 );
+    for ( const string & tWord : { string( "3.5Alpha" ), string( "90deg" ), string( "2,5" ), string( "1,2,3" ),
+                                   string( "1e" ), string( "1e-6x" ), string( "1 2" ), string( "2:4" ), string( "1-2" ),
+                                   string( "   " ), string( "90\0deg", 6 ) } )
+    {
+        EXPECT_TRUE( std::isnan( to_real( tWord ) ) ) << tWord ;
+    }
+}
+
+TEST( StringTools, ToRealAcceptsSignsAndOuterSpaces )
+{
+    EXPECT_EQ( to_real( "  2.5 \t" ), 2.5 );
+    EXPECT_EQ( to_real( "+90" ), 90.0 );
+    EXPECT_EQ( to_real( "-.5" ), -0.5 );
+    EXPECT_EQ( to_real( "5." ), 5.0 );
+    EXPECT_TRUE( std::isinf( to_real( "inf" ) ) );
 }
 
 TEST( StringTools, ToRealOfEmptyStringIsNan )
@@ -376,7 +388,8 @@ TEST( StringTools, UnitToSiExponentGuard )
     for ( const string & tSpec : { string( "m^inf" ), string( "m^nan" ),
                                    string( "m^1.5" ), string( "m^abc" ),
                                    string( "m^" ),    string( "m^40" ),
-                                   string( "m^-40" ) } )
+                                   string( "m^-40" ), string( "A/m^2junk" ),
+                                   string( "W/m^2/K" ) } )
     {
         EXPECT_THROW( unit_to_si( tSpec ), std::runtime_error ) << tSpec;
     }

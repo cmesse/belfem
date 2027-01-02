@@ -1812,8 +1812,8 @@ sections:
                 difference; both spellings are accepted and they are not
                 bit-identical.
               whitespace_pitfall: >
-                `1T` without a space is read as a bare dimensionless number and
-                then fails against A/m. The value/unit split is by whitespace.
+                `1T` without a space is not a number and setup stops. The
+                value/unit split is by whitespace.
               ferro_warning: >
                 B = mu0*H is exact only outside a magnetic material. When a
                 flux-density amplitude is used on a sideset bordering a Ferro

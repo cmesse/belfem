@@ -237,6 +237,17 @@ TEST( MeshConfigTag, OrderWithinAListChangesTheTag )
                      "tag_order_b.conf", current_deck( "1,3,5,7,9,13,11" ) );
 }
 
+TEST( MeshConfigTag, WordsThatOnlyLookNumericStayDistinct )
+{
+    expect_distinct( "tag_word_a.conf", current_deck( "1-2" ),
+                     "tag_word_b.conf", current_deck( "1e" ) );
+
+    RawDeck tGuard( "tag_word.conf", current_deck( "1-2" ) );
+    belfem::InputFile tInput( tGuard.mName );
+    const std::string tText = belfem::fem::maxwell::mesh_config_text( tInput );
+    EXPECT_NE( tText.find( " = 1-2\n" ), std::string::npos ) << tText ;
+}
+
 TEST( MeshConfigTag, SwappedUnlabelledPairsChangeTheTag )
 {
     // the ids of two unlabelled terminal pairs swapped between them

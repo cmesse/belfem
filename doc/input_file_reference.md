@@ -113,7 +113,11 @@ current (`mA`, `A`, `kA`), voltage (`muV`…`kV`), flux density (`G`,
 (`nΩ`…`kΩ`, both `Ohm` and `Ω` accepted, `stringtools.cpp:995`),
 capacitance (`nF`…`F`), inductance (`nH`…`H`).
 
-A one-word numeric value is taken as already-SI and dimensionless.
+A one-word numeric value is taken as already-SI and dimensionless. Write a space
+before the unit and a point as the decimal sign: `90deg` and `2,5` are not
+numbers, and setup stops when such a value is read as one. For a single number
+the message usually names the key, the section and the value; a few settings
+check the unit first and report that instead.
 
 ---
 
@@ -675,8 +679,8 @@ Four things about it are easy to get wrong.
   plugin whose fits fall back to a normal-state constant *at* its cutoff will
   still be asked for them there.
 - **A unit is required.** `92.5 K` — also `°K`, `C`/`°C`, `°F`, `R`/`°R`, all
-  converted to Kelvin on read. A bare number is dimensionless and rejected; so
-  is `92.5K` without the space, and a bare `F` is farad, not Fahrenheit.
+  converted to Kelvin on read. A bare number is dimensionless and rejected.
+  `92.5K` without the space is not a number and is rejected. A bare `F` is farad, not Fahrenheit.
 
 Set on a material with no jc, or given a non-positive or non-finite value, the
 key is fatal. On a `curve` (ferromagnet) section it is fatal too, like every
@@ -1249,9 +1253,8 @@ is read as *B* and converted to the field strength the weak form imposes,
 `H = B/µ₀`, using `constant::nu0`. Anything else is still required to carry the
 A/m dimension. Four things to know:
 
-- **Write the unit with a space.** `1 T` parses; `1T` is read as the bare number
-  `1` with no unit and then fails against A/m, because the value/unit split is
-  by whitespace.
+- **Write the unit with a space.** `1 T` parses; `1T` is not a number and stops
+  setup, because the value/unit split is by whitespace.
 - **`µ₀` is the CODATA value** (`1.25663706212e-6`), so `1 T` is `795774.71503`
   A/m. The Oersted spelling `10 kOe` gives `795774.71546` A/m — the Oersted is
   defined against the retired exact `4π×10⁻⁷`. The two differ by 5·10⁻¹⁰

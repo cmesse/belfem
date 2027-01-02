@@ -897,15 +897,15 @@ an empty string, as does any longer run of blanks or a comment.
 
 ```cpp
 bool string_to_bool(const std::string & aString);  // Accepts: 1, on, true, yes
-real to_real(const std::string & aString);          // strtod; NaN only if no number can be read
+real to_real(const std::string & aString);          // NaN unless the whole string is one number
 value unit_to_si(const string & aString);           // Parse unit strings
 
 bool is_integer(const string & aString);
 ```
 
-`to_real()` wraps `std::strtod`: it reads the longest numeric prefix and
-ignores the rest, so `"12abc"` returns `12`. It returns `BELFEM_QUIET_NAN` only
-when `std::strtod` reads no characters.
+`to_real()` wraps `std::strtod` and returns `BELFEM_QUIET_NAN` unless the whole
+string is one number. Spaces around the number are allowed; `"12abc"` and
+`"2,5"` return NaN.
 
 #### Formatting
 

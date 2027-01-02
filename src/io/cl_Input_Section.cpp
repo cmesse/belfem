@@ -10,6 +10,7 @@
  */
 
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 #include "cl_Input_Section.hpp"
@@ -134,9 +135,12 @@ namespace belfem
 
             mKeyLabels.push( tKey );
 
+            mRealKeys.erase_key( tKey );
+            mValueKeys.erase_key( tKey );
+
             Cell< string > tWords = string_to_words( tString );
 
-            real tReal = to_real( tString );
+            real tReal = tWords.size() == 0 ? BELFEM_QUIET_NAN : to_real( tWords( 0 ) );
 
             if( ! std::isnan( tReal ) )
             {
@@ -154,7 +158,11 @@ namespace belfem
                 {
                     const string & tUnit = tWords( 1 );
 
-                    if( std::isnan( to_real( tUnit ) ) )
+                    // a second word such as 2D starts with a number and is no unit
+                    char * tEnd ;
+                    std::strtod( tUnit.c_str(), & tEnd );
+
+                    if( tEnd == tUnit.c_str() )
                     {
 
                         value tValue = unit_to_si("K");
@@ -246,7 +254,7 @@ namespace belfem
             if( ! mKeys.key_exists( tKey ) )
             {
                 BELFEM_ERROR( false,
-                             this->error_key_not_exists( aKey ).c_str() );
+                             "%s", this->error_key_not_exists( aKey ).c_str() );
 
             }
 
@@ -271,13 +279,13 @@ namespace belfem
             if( !  mKeys.key_exists( tKey ) )
             {
                 BELFEM_ERROR( false,
-                             this->error_key_not_exists( aKey ).c_str() );
+                             "%s", this->error_key_not_exists( aKey ).c_str() );
 
             }
             else if ( ! mRealKeys.key_exists( tKey ) )
             {
                 BELFEM_ERROR( false,
-                             this->error_key_not_real( aKey ).c_str() );
+                             "%s", this->error_key_not_real( aKey ).c_str() );
             }
 
             return mRealKeys( tKey );
@@ -293,13 +301,13 @@ namespace belfem
             if( !  mKeys.key_exists( tKey ) )
             {
                 BELFEM_ERROR( false,
-                             this->error_key_not_exists( aKey ).c_str() );
+                             "%s", this->error_key_not_exists( aKey ).c_str() );
 
             }
             else if ( ! mValueKeys.key_exists( tKey ) )
             {
                 BELFEM_ERROR( false,
-                             this->error_key_not_real( aKey ).c_str() );
+                             "%s", this->error_key_not_real( aKey ).c_str() );
             }
 
             value aValue = mValueKeys( tKey );
@@ -370,7 +378,7 @@ namespace belfem
             const string tType = string_to_lower( aType ) ;
 
             BELFEM_ERROR( mSections.key_exists( tType ),
-                          this->error_section_not_exisits( aType ).c_str() );
+                          "%s", this->error_section_not_exisits( aType ).c_str() );
 
             return mSections( tType );
         }
@@ -384,7 +392,7 @@ namespace belfem
                         + string_to_lower( aLabel ) ;
 
             BELFEM_ERROR( mSections.key_exists( tKey ),
-                         this->error_section_not_exisits(
+                         "%s", this->error_section_not_exisits(
                              aType + " : " + aLabel ).c_str() );
 
             return mSections( tKey );
@@ -459,21 +467,19 @@ namespace belfem
         string
         Section::error_key_not_real( const string & aKey ) const
         {
-            string aMessage = mType ;
+            string tMessage = mKey ;
 
-            const Section * tSection = this ;
-
-            for( int k=mLevel; k>1; k-- )
+            for( const Section * tSection = mParent ; tSection != nullptr ; tSection = tSection->parent() )
             {
-                tSection = tSection->parent();
-
-                aMessage = tSection->key() + "->" + aMessage ;
+                tMessage = tSection->key() + "->" + tMessage ;
             }
 
-            return "Key '" + aKey = "' in section " + aMessage + " in file "
-                    + tSection->parent()->key() + " exists but is not a number : %s",
-                    mKeys( aKey ).c_str() ;
+            return "Key '" + aKey + "' in section " + tMessage + " : '"
+                    + mKeys( string_to_lower( aKey ) )
+                    + "' is not a number. Write a space before the unit and a point as decimal sign." ;
         }
+
+//------------------------------------------------------------------------------
 
         string
         Section::get_type( const string & aLine ) const

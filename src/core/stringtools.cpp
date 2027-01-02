@@ -9,6 +9,7 @@
  * See the top-level LICENSE file for the complete license and disclaimer.
  */
 
+#include <cctype>
 #include <cmath>
 
 #include "stringtools.hpp"
@@ -299,15 +300,14 @@ namespace belfem
         char * tEnd ;
         real aValue = std::strtod( aString.c_str(), & tEnd );
 
-        // check if this value works
-        if( tEnd == aString.c_str() )
+        const bool tIsRead = tEnd != aString.c_str() ;
+
+        while( std::isspace( static_cast< unsigned char >( *tEnd ) ) )
         {
-            return BELFEM_QUIET_NAN ;
+            ++tEnd ;
         }
-        else
-        {
-            return aValue ;
-        }
+
+        return ( tIsRead && tEnd == aString.c_str() + aString.size() ) ? aValue : BELFEM_QUIET_NAN ;
     }
 
 //------------------------------------------------------------------------------

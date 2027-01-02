@@ -3977,8 +3977,7 @@ namespace belfem
                             tThickness *= tUnit.first ;
 
                             // A negative thickness inverts the layer stack and flips the
-                            // sign of the QUAD4TS Jacobian. This check identifies the layer
-                            // and value and rejects NaN when to_real consumes no input.
+                            // sign of the QUAD4TS Jacobian. A malformed number is NaN.
                             BELFEM_ERROR( tThickness > 0.0,
                                 "Layer thickness for %s in layer stack %s must be positive, but is %s %s",
                                 tStrMat.c_str(),

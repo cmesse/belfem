@@ -485,6 +485,16 @@ TEST( BufferRim, UnsupportedTapesAreRefusedByName )
     }
 }
 
+TEST( BufferRim, ALayerWithADecimalCommaIsRefused )
+{
+    if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;
+
+    ScratchDir tDir ;
+    copy_mesh( "periodic_tape_tet4" );
+    const std::string tDeck = tDir.write( "input.conf", with_layers( gDeck, "    copper : 2,5 mum ;\n" ) );
+    EXPECT_NE( refusal( [ & ]() { TapeCase tSetup( tDeck ); } ).find( "must be positive, but is 2,5 mum" ), std::string::npos );
+}
+
 TEST( BufferRim, OutermostBufferIsRefused )
 {
     if ( ! can_run() ) GTEST_SKIP() << "needs MUMPS and one rank" ;

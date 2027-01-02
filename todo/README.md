@@ -95,8 +95,9 @@ rationale — is in git: `git show 18e57fe:todo/README.md`.
 - [timestep_collapse_mitigation_design](cancelled/timestep_collapse_mitigation_design.md) — Concrete, code-level mitigation design for the Δt-collapse failure analysed in `todo/timestep_collapse_residual_floor_plan.md` (the `sidecoatings` t = 13.8762 ms abort and the `greg5` regression). Mechanism being fixed …
 - [timestep_collapse_residual_floor_plan](cancelled/timestep_collapse_residual_floor_plan.md) — Both `greg5` (2D tapestack, magnetic-only Picard) and `sidecoatings` (3D coated conductor, coupled Newton) ratchet Δt down to the deck minimum and abort. The mechanism, in one sentence: **the controller's promote/demote …
 
-## Closed (148) — [`closed/`](closed/)
+## Closed (149) — [`closed/`](closed/)
 
+- [input_numbers_with_trailing_text](closed/input_numbers_with_trailing_text.md) — **DONE 2027-01-02:** text after a number stops with key and value ( `90deg`, `2,5 mum`, `W/m^2/K` ) instead of being cut off. Left open there: an angle without a unit stays radians, a missing semicolon drops a line without a message
 - [curved_flag_first_order](closed/curved_flag_first_order.md) — **CLOSED 2027-01-01 ( DR-234 struck ):** the curved flag of warped first-order elements reaches every rank; seven early returns in the distributor are gone
 - [thin_shell_complete_layers_on_every_rank](closed/thin_shell_complete_layers_on_every_rank.md) — **DONE 2027-01-01:** a rank gets a thin shell facet with all its layers or nothing of the stack ( DR-236 )
 - [curved_flag_second_order](closed/curved_flag_second_order.md) — **DONE 2027-01-01:** the mesh checker clears the curved flag of straight second-order elements, on every rank. Warped first-order elements stay with DR-234

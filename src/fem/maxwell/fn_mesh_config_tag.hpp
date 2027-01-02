@@ -77,10 +77,6 @@ namespace belfem
 
         namespace config_tag
         {
-            /**
-             * The whole-word filter keeps ID lists ("1,3,5") and ranges ("1:3") as strings.
-             * Passing them to to_real() would stop at the first separator and collapse both to 1.
-             */
             inline bool
             looks_numeric( const string & aWord )
             {
@@ -121,14 +117,13 @@ namespace belfem
                 if ( tWords.size() == 0 ) return "" ;
 
                 // a number, optionally followed by a unit
-                if ( tWords.size() <= 2 && looks_numeric( tWords( 0 ) ) )
-                {
-                    real tValue = to_real( tWords( 0 ) );
+                real tValue = tWords.size() <= 2 && looks_numeric( tWords( 0 ) )
+                            ? to_real( tWords( 0 ) ) : BELFEM_QUIET_NAN ;
 
+                if ( ! std::isnan( tValue ) )
+                {
                     if ( tWords.size() == 2 )
                     {
-                        // scale into SI; unit_to_si returns 1.0 for anything it
-                        // does not recognize, which is the identity we want here
                         tValue *= unit_to_si( tWords( 1 ) ).first ;
                     }
 

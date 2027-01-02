@@ -16,6 +16,7 @@
  * returns one flat list. Both keep deck word order and sort ranges ascending.
  */
 
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
@@ -186,4 +187,93 @@ TEST( InputSection, NonIntegerIdIsRefused )
             tSection->get_id_groups( "d", tGroups );
         },
         "Error reading id list", ": x" );
+}
+
+TEST( InputSection, TextAfterANumberIsRefusedWhenTheNumberIsRead )
+{
+    Deck tDeck( "    Phase : 90deg ;\n"
+                "    RRR : 2,5 ;\n"
+                "    tolerance : 1e-6x ;\n"
+                "    order : 2nd ;\n"
+                "    load : 50%n ;\n"
+                "    direction : 1x, 0, 0 ;\n" );
+    InputFile tInput( tDeck.mPath );
+    const input::Section * tSection = tInput.section( "test" );
+
+    expect_refusal( [ & ]() { tSection->get_value( "Phase", "rad" ); }, "'Phase'", "'90deg'" );
+    expect_refusal( [ & ]() { tSection->get_real( "RRR" ); }, "'RRR' in section ", "'2,5'" );
+    expect_refusal( [ & ]() { tSection->get_real( "tolerance" ); }, "->test", "'1e-6x'" );
+    expect_refusal( [ & ]() { tSection->get_int( "order" ); }, "'order'", "'2nd'" );
+    expect_refusal( [ & ]() { tSection->get_real( "load" ); }, "'load'", "'50%n'" );
+    expect_refusal( [ & ]()
+        {
+            Vector< real > tDirection ;
+            tSection->get_reals( "direction", tDirection );
+        }, "direction", "'1x'" );
+}
+
+TEST( InputSection, TheMessageNamesAllSectionsAndTheSpelling )
+{
+    Deck tDeck( "    outer : a%n\n    {\n        inner : b\n        {\n            RRR : 2,5 ;\n        }\n    }\n" );
+    InputFile tInput( tDeck.mPath );
+    const input::Section * tSection = tInput.section( "test" )->section( "outer", "a%n" )->section( "inner", "b" );
+
+    expect_refusal( [ & ]() { tSection->get_real( "RRR" ); },
+        "->test->outer:a%n->inner:b : '2,5'", "Write a space before the unit and a point as decimal sign." );
+}
+
+TEST( InputSection, NumbersWithASeparateUnitAreRead )
+{
+    Deck tDeck( "    phase : 90 deg ;\n"
+                "    bare : 90 ;\n"
+                "    temperature : -196 C ;\n"
+                "    thickness : +2.5 mum ;\n" );
+    InputFile tInput( tDeck.mPath );
+    const input::Section * tSection = tInput.section( "test" );
+
+    EXPECT_NEAR( tSection->get_value( "phase", "rad" ).first, std::acos( 0.0 ), 1e-12 );
+    EXPECT_EQ( tSection->get_value( "bare", "rad" ).first, 90.0 );
+    EXPECT_NEAR( tSection->get_value( "temperature", "K" ).first, 77.15, 1e-12 );
+    EXPECT_NEAR( tSection->get_value( "thickness", "m" ).first, 2.5e-6, 1e-18 );
+}
+
+TEST( InputSection, TextThatStartsWithADigitStaysReadableAsText )
+{
+    Deck tDeck( "    file : 2D_tape.msh ;\n"
+                "    ids : 1,2,3 ;\n"
+                "    pair : 3 2D ;\n"
+                "    signed : 3 -1 ;\n"
+                "    point : 3 .5 ;\n"
+                "    nan : 3 nan ;\n"
+                "    empty : ;\n"
+                "    flag ;\n" );
+    InputFile tInput( tDeck.mPath );
+    const input::Section * tSection = tInput.section( "test" );
+
+    EXPECT_EQ( tSection->get_string( "file" ), "2D_tape.msh" );
+    EXPECT_EQ( tSection->get_string( "pair" ), "3 2D" );
+    EXPECT_EQ( tSection->get_string( "empty" ), "" );
+    EXPECT_TRUE( tSection->get_bool( "flag" ) );
+    for ( const char * tKey : { "file", "ids", "pair", "signed", "point", "nan", "empty", "flag" } )
+    {
+        EXPECT_FALSE( tSection->key_is_real( tKey ) ) << tKey ;
+    }
+
+    Vector< id_t > tIDs ;
+    tSection->get_ids( "ids", tIDs );
+    expect_ids( tIDs, { 1, 2, 3 } );
+}
+
+TEST( InputSection, ARepeatedKeyKeepsNothingOfTheFirstValue )
+{
+    Deck tDeck( "    RRR : 50 ;\n"
+                "    RRR : 2,5 ;\n"
+                "    n : 2,5 ;\n"
+                "    n : 30 ;\n" );
+    InputFile tInput( tDeck.mPath );
+    const input::Section * tSection = tInput.section( "test" );
+
+    expect_refusal( [ & ]() { tSection->get_real( "RRR" ); }, "'RRR'", "'2,5'" );
+    expect_refusal( [ & ]() { tSection->get_value( "RRR", "-" ); }, "'RRR'", "'2,5'" );
+    EXPECT_EQ( tSection->get_real( "n" ), 30.0 );
 }
